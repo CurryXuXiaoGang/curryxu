@@ -10,6 +10,8 @@ import { registerAction } from '@/features/account/actions/register'
 import { useCooldown } from './useCooldown'
 import styles from './account-form.module.css'
 
+type AgreementHint = { anchor: 'code' | 'submit' }
+
 interface RegisterFormProps {
   next?: string
 }
@@ -28,7 +30,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
 
   // Agreement hint: shown directly below the button row ('code') or below the
   // label row ('submit'). A new object on every failure keeps future effects fresh.
-  type AgreementHint = { anchor: 'code' | 'submit' }
   const [agreementHint, setAgreementHint] = useState<AgreementHint | null>(null)
 
   // Server-side email error from sendCode (409 → field:'email')
@@ -57,6 +58,9 @@ export function RegisterForm({ next }: RegisterFormProps) {
 
   // Ref for checkbox focus
   const checkboxRef = useRef<HTMLInputElement>(null)
+
+  // Ref for the agree row; used by Task 4 (scroll/focus)
+  const agreeRowRef = useRef<HTMLDivElement>(null)
 
   // When countdown ends: update live region (second and final change)
   useEffect(() => {
@@ -279,13 +283,16 @@ export function RegisterForm({ next }: RegisterFormProps) {
           autoComplete="new-password"
         />
 
-        <div className={styles.agreeRow}>
+        <div ref={agreeRowRef} className={styles.agreeRow}>
           <label className={styles.agreeLabel} data-invalid={agreementHint ? 'true' : undefined}>
             <input
               ref={checkboxRef}
               type="checkbox"
               checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
+              onChange={(e) => {
+                setAgreed(e.target.checked)
+                if (e.target.checked) setAgreementHint(null)
+              }}
               aria-invalid={agreementHint ? true : undefined}
               aria-describedby={agreementHint ? 'agreement-hint' : undefined}
             />

@@ -161,7 +161,7 @@ describe('注册须同意协议 / 未勾选时请求验证码', () => {
 })
 
 describe('注册须同意协议 / 未勾选时提交注册', () => {
-  it('出现「请先勾选同意《用户协议》和《隐私政策》」、焦点在勾选框、动作未调用', async () => {
+  it('提示在勾选行内 label 之后、仅一条 alert、aria 正确、焦点在勾选框、动作未调用、按钮不 disabled', async () => {
     const user = userEvent.setup()
     renderForm()
 
@@ -170,10 +170,118 @@ describe('注册须同意协议 / 未勾选时提交注册', () => {
     await user.type(screen.getByLabelText('密码'), 'Abc12345!')
     await user.click(screen.getByRole('button', { name: '注册并登录' }))
 
-    expect(screen.getByText('请先勾选同意《用户协议》和《隐私政策》')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox')).toHaveFocus()
+    const checkbox = screen.getByRole('checkbox')
+    const label = checkbox.closest('label')!
+    const hintEl = document.getElementById('agreement-hint')
+    expect(hintEl).not.toBeNull()
+    // hint is in the same parent (agreeRow) as the label
+    expect(hintEl!.parentElement).toBe(label.parentElement)
+    // hint comes after label in DOM order
+    const siblings = Array.from(label.parentElement!.children)
+    expect(siblings.indexOf(label)).toBeLessThan(siblings.indexOf(hintEl!))
+    // hint contains role="alert"
+    expect(within(hintEl!).getByRole('alert')).toBeInTheDocument()
+    // message appears exactly once
+    expect(screen.getAllByText(AGREEMENT_REQUIRED_MESSAGE)).toHaveLength(1)
+    // aria attributes on checkbox
+    expect(checkbox).toHaveAttribute('aria-invalid', 'true')
+    expect(checkbox).toHaveAttribute('aria-describedby', 'agreement-hint')
     expect(vi.mocked(registerAction)).not.toHaveBeenCalled()
+    expect(checkbox).toHaveFocus()
     expect(screen.getByRole('button', { name: '注册并登录' })).not.toBeDisabled()
+  })
+})
+
+describe('注册须同意协议 / 先后点击两个按钮时提示只在最后一处', () => {
+  it('先点「获取验证码」再点「注册并登录」，提示移到勾选行内且总数为 1', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    // Hint should be after the code row
+    const codeRow = screen.getByRole('button', { name: '获取验证码' }).parentElement!
+    expect(codeRow.nextElementSibling).toBe(document.getElementById('agreement-hint'))
+
+    await user.click(screen.getByRole('button', { name: '注册并登录' }))
+
+    // Hint should now be inside the agree row (after label)
+    const checkbox = screen.getByRole('checkbox')
+    const label = checkbox.closest('label')!
+    const hintEl = document.getElementById('agreement-hint')
+    expect(hintEl).not.toBeNull()
+    expect(hintEl!.parentElement).toBe(label.parentElement)
+    const siblings = Array.from(label.parentElement!.children)
+    expect(siblings.indexOf(label)).toBeLessThan(siblings.indexOf(hintEl!))
+    // Total count still 1
+    expect(screen.getAllByText(AGREEMENT_REQUIRED_MESSAGE)).toHaveLength(1)
+  })
+})
+
+describe('注册须同意协议 / 勾选后错误态与提示消失', () => {
+  it('点「获取验证码」后勾选复选框，提示与错误态消失，sendCodeAction 未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox'))
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    const checkbox = screen.getByRole('checkbox')
+    expect(checkbox).not.toHaveAttribute('aria-invalid')
+    expect(checkbox).not.toHaveAttribute('aria-describedby')
+    expect(vi.mocked(sendCodeAction)).not.toHaveBeenCalled()
+  })
+
+  it('勾选后立刻再点「获取验证码」，sendCodeAction 被调用一次且页面无 alert', async () => {
+    const user = userEvent.setup()
+    vi.mocked(sendCodeAction).mockResolvedValue({ ok: true, resendAfterSeconds: 60 })
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(vi.mocked(sendCodeAction)).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('勾选再取消勾选，无 aria-invalid、无提示', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox'))
+
+    expect(screen.getByRole('checkbox')).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('提示显示期间在邮箱框输入文字，提示仍在', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+
+    expect(screen.getByRole('alert')).toBeInTheDocument()
   })
 })
 
