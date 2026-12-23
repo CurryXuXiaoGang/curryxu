@@ -8,7 +8,7 @@
 
 ## 2. 认证服务拒绝昵称时就地提示
 
-- [ ] 2.1 让注册操作识别认证服务的昵称错误（数组、字符串、英文三种形态），`ApiError` 带 `field: 'nickname'`，`registerAction` 透传（Req: 认证服务拒绝昵称时就地提示；Verify: `pnpm --dir apps/web exec vitest run src/lib/auth-api/errors.test.ts src/features/account/actions/register.test.ts`，其他 400 不带 `field`）
+- [ ] 2.1 让注册操作识别认证服务的昵称错误（数组、字符串、英文三种形态），`ApiError` 带 `field: 'nickname'` 与页面自己的文案「昵称需要 1 到 20 个字符，不能包含换行」，`registerAction` 透传（Req: 认证服务拒绝昵称时就地提示；Verify: `pnpm --dir apps/web exec vitest run src/lib/auth-api/errors.test.ts src/features/account/actions/register.test.ts`，其他 400 不带 `field`）
 - [ ] 2.2 让注册页把带 `field: 'nickname'` 的失败显示在昵称框下并聚焦，其他失败仍显示在表单上方（Req: 认证服务拒绝昵称时就地提示；Verify: `pnpm --dir apps/web exec vitest run src/features/account/components/RegisterForm.test.tsx`）
 
 ## 3. 测试替身同步

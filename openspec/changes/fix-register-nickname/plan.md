@@ -129,16 +129,16 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Modify: `apps/web/src/features/account/components/RegisterForm.tsx`、`RegisterForm.test.tsx`
 - Interfaces:
   - Consumes: Task 1 的 `FieldName`、`registerAction`、昵称输入框 `id="nickname"`；`stub.failNext('register', { status, body })`
-  - Produces: `ApiError.field?: 'nickname'`；`NICKNAME_INVALID_MESSAGES: readonly string[]`（从 `errors.ts` 导出：中文「名字需要 1 到 20 个字符，不能包含换行」与英文「Names must be 1 to 20 characters and can't contain line breaks」）；`registerAction` 的失败结果在昵称错误时带 `field: 'nickname'` 与服务端原文
+  - Produces: `ApiError.field?: 'nickname'`；`NICKNAME_INVALID_MESSAGES: readonly string[]`（从 `errors.ts` 导出，只用来识别：中文「名字需要 1 到 20 个字符，不能包含换行」与英文「Names must be 1 to 20 characters and can't contain line breaks」）；`NICKNAME_REJECTED_MESSAGE = '昵称需要 1 到 20 个字符，不能包含换行'`（从 `errors.ts` 导出，页面自己的文案）；`registerAction` 的失败结果在昵称错误时带 `field: 'nickname'` 与 `message: NICKNAME_REJECTED_MESSAGE`（不带服务端原文）
 
 - [ ] **Step 1: RED —— 写失败的用例**
-  - `errors.test.ts`：名称含「认证服务拒绝昵称时就地提示」。`normalizeError({ operation: 'register', status: 400, body })` 当 `body.message` 为 `['名字需要 1 到 20 个字符，不能包含换行']`、为同一字符串、为英文数组、为 `['email must be shorter than or equal to 320 characters', '名字需要 1 到 20 个字符，不能包含换行']` 时，都得到 `{ kind: 'business', status: 400, message: <命中的那条原文>, field: 'nickname' }`；`message` 为 `['email must be shorter than or equal to 320 characters']`、`'验证码错误或已过期'` 时没有 `field`（前者保持既有的 `INVALID_INPUT_MESSAGE` 归一）；同一段昵称文案用在 `operation: 'login'` 时没有 `field`。
-  - `register.test.ts`：`stub.failNext('register', { status: 400, body: { statusCode: 400, message: ['名字需要 1 到 20 个字符，不能包含换行'], error: 'Bad Request' } })`，合格入参 → 返回 `{ ok: false, field: 'nickname', message: '名字需要 1 到 20 个字符，不能包含换行' }`，不写 Cookie；`failNext` 注入 400「验证码错误或已过期」→ 返回的 `field` 为 `undefined`。
-  - `RegisterForm.test.tsx`：`registerAction` 返回 `{ ok: false, field: 'nickname', message: '名字需要 1 到 20 个字符，不能包含换行' }` → 昵称框 `aria-invalid="true"`、获得焦点、`aria-describedby` 指向的文字为该原文，页面没有 `alert`，四个输入框值不变；随后把昵称改为「小艾二号」再点提交，`registerAction` 被调用第 2 次且入参昵称为「小艾二号」；返回不带 `field` 的失败时，`alert` 出现，昵称框无 `aria-invalid`。
+  - `errors.test.ts`：名称含「认证服务拒绝昵称时就地提示」。`normalizeError({ operation: 'register', status: 400, body })` 当 `body.message` 为 `['名字需要 1 到 20 个字符，不能包含换行']`、为同一字符串、为英文数组、为 `['email must be shorter than or equal to 320 characters', '名字需要 1 到 20 个字符，不能包含换行']` 时，都得到 `{ kind: 'business', status: 400, message: NICKNAME_REJECTED_MESSAGE, field: 'nickname' }`（`message` 不是命中的服务端原文，也不含「名字」）；`message` 为 `['email must be shorter than or equal to 320 characters']`、`'验证码错误或已过期'` 时没有 `field`（前者保持既有的 `INVALID_INPUT_MESSAGE` 归一）；同一段昵称文案用在 `operation: 'login'` 时没有 `field`。
+  - `register.test.ts`：`stub.failNext('register', { status: 400, body: { statusCode: 400, message: ['名字需要 1 到 20 个字符，不能包含换行'], error: 'Bad Request' } })`，合格入参 → 返回 `{ ok: false, field: 'nickname', message: '昵称需要 1 到 20 个字符，不能包含换行' }`（页面自己的文案，不是替身返回的「名字…」），不写 Cookie；`failNext` 注入 400「验证码错误或已过期」→ 返回的 `field` 为 `undefined`。
+  - `RegisterForm.test.tsx`：`registerAction` 返回 `{ ok: false, field: 'nickname', message: '昵称需要 1 到 20 个字符，不能包含换行' }` → 昵称框 `aria-invalid="true"`、获得焦点、`aria-describedby` 指向的文字为该文案，页面没有 `alert`，四个输入框值不变；随后把昵称改为「小艾二号」再点提交，`registerAction` 被调用第 2 次且入参昵称为「小艾二号」；返回不带 `field` 的失败时，`alert` 出现，昵称框无 `aria-invalid`。
 - [ ] **Step 2: 运行并确认按预期失败**
   Run: `pnpm --dir apps/web exec vitest run src/lib/auth-api/errors.test.ts src/features/account/actions/register.test.ts src/features/account/components/RegisterForm.test.tsx`
   Expected: 三组新用例失败（没有 `field`；昵称错误显示成表单上方的 `alert`），其余通过，退出码非 0。
-- [ ] **Step 3: GREEN** —— `types.ts`：`ApiError` 加 `field?: 'nickname'`。`errors.ts`：导出 `NICKNAME_INVALID_MESSAGES`；在 `normalizeError` 里、通用 4xx 分支之前加：`operation === 'register' && status === 400` 且 `body.message`（字符串或数组中任一条）命中其中一条时返回 `{ kind: 'business', status: 400, message: 命中的原文, field: 'nickname' }`，找不到则走原有逻辑。`register.ts`：失败返回里加 `field: registerResult.error.field`。`RegisterForm.tsx`：失败结果带 `field === 'nickname'` 时 `setFieldErrors({ nickname: result.message })` 并聚焦昵称框，其他失败仍 `setFormError`；两个分支都要复位防重复提交的标记。
+- [ ] **Step 3: GREEN** —— `types.ts`：`ApiError` 加 `field?: 'nickname'`。`errors.ts`：导出 `NICKNAME_INVALID_MESSAGES`；在 `normalizeError` 里、通用 4xx 分支之前加：`operation === 'register' && status === 400` 且 `body.message`（字符串或数组中任一条）命中其中一条时返回 `{ kind: 'business', status: 400, message: NICKNAME_REJECTED_MESSAGE, field: 'nickname' }`（新增导出的常量，页面自己的文案，不返回命中的服务端原文），找不到则走原有逻辑。`register.ts`：失败返回里加 `field: registerResult.error.field`。`RegisterForm.tsx`：失败结果带 `field === 'nickname'` 时 `setFieldErrors({ nickname: result.message })` 并聚焦昵称框，其他失败仍 `setFormError`；两个分支都要复位防重复提交的标记。
 - [ ] **Step 4: 运行并确认通过，再跑全量**
   Run: `pnpm --dir apps/web exec vitest run src/lib/auth-api src/features/account`
   Expected: 全部通过。
@@ -189,7 +189,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 「注册输入校验 / 昵称为空」：昵称不填，提交后昵称框获得焦点、出现「请输入昵称」、`stub.requests` 里没有 `register`
   - 「注册输入校验 / 昵称含换行类字符」：`fill` 一个「小」与「艾」之间夹 U+2028 的字符串 → 「昵称不能包含换行」
   - 「注册输入校验 / 表情按一个字符计算」：`fill('😀'.repeat(20))` → 地址变为 `/`，请求体昵称为这 20 个表情
-  - 「认证服务拒绝昵称时就地提示 / 昵称被认证服务拒绝」：`stub.failNext('register', { status: 400, body: { statusCode: 400, message: ['名字需要 1 到 20 个字符，不能包含换行'], error: 'Bad Request' } })`，合格输入提交 → 昵称框下出现该原文、焦点在昵称框、其余三个输入框值保留、地址仍为 /register，随后访问 /account 被引导到 `/login?next=%2Faccount`
+  - 「认证服务拒绝昵称时就地提示 / 昵称被认证服务拒绝」：`stub.failNext('register', { status: 400, body: { statusCode: 400, message: ['名字需要 1 到 20 个字符，不能包含换行'], error: 'Bad Request' } })`，合格输入提交 → 昵称框下出现「昵称需要 1 到 20 个字符，不能包含换行」、页面上没有「名字」二字、焦点在昵称框、其余三个输入框值保留、地址仍为 /register，随后访问 /account 被引导到 `/login?next=%2Faccount`
   - 「认证服务拒绝昵称时就地提示 / 改正昵称后重新提交」：接上例把昵称改为「小艾二号」再提交 → 地址 `/`，`/account` 显示「小艾二号」
 - [ ] **Step 4: 更新其他 e2e** —— `login.spec.ts`：注册步骤补昵称，随后断言显示该昵称（不再是「alice」）；`credentials.spec.ts`、`rate-limit-headers.spec.ts`：注册步骤补昵称；`keyboard.spec.ts`：「只用键盘完成注册」在第一次提交失败后，焦点应在昵称框（密码、昵称都空时先提示昵称），输入昵称后 Tab 到密码框，再输入密码、依次 Tab 到「注册并登录」提交成功。
 - [ ] **Step 5: 运行并确认通过**
@@ -220,8 +220,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   Run: `make e2e`
   Expected: 退出码 0。
 - [ ] **Step 2: 密钥扫描** —— 与 CI 同一调用：`gitleaks git .`（本机没有就用与 CI 相同版本 8.30.1、配置 `.gitleaks.toml` 的官方镜像运行；工作区是 git worktree，要把主仓库的 `.git` 目录一并挂进容器）。Expected: 0 条发现。
-- [ ] **Step 3: 写 verification.md 并勾选 tasks.md** —— 按 design.md 的 Baseline Compliance 表自检；覆盖表列出每个 Scenario 对应的测试名；失败要逐个点名，包括不是本次造成的；不要把子 Agent 的自述当证据。
-- [ ] **Step 4: 提交** —— `git add openspec/changes/fix-register-nickname/verification.md openspec/changes/fix-register-nickname/tasks.md`，提交信息 `docs(spec): record the implementation evidence for fix-register-nickname`。
+- [ ] **Step 3: 截图（协调者要求，不属于规格）** —— 用 Playwright 对本地站点（`make e2e` 同一套替身与端口）截两张图存到 `.superpowers/reports/`：`fix-register-nickname-register-light.png`（浅色外观的注册页，含昵称框）与 `fix-register-nickname-nickname-error.png`（昵称报错状态）；截图只用临时脚本，不新增进仓库的测试或依赖，脚本用完删除。
+- [ ] **Step 4: 写 verification.md 并勾选 tasks.md** —— 按 design.md 的 Baseline Compliance 表自检；覆盖表列出每个 Scenario 对应的测试名；失败要逐个点名，包括不是本次造成的；不要把子 Agent 的自述当证据。
+- [ ] **Step 5: 提交** —— `git add openspec/changes/fix-register-nickname/verification.md openspec/changes/fix-register-nickname/tasks.md`，提交信息 `docs(spec): record the implementation evidence for fix-register-nickname`。
 
 ## Coverage: tasks.md → Plan Task
 
