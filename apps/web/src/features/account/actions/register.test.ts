@@ -323,3 +323,50 @@ describe('注册输入校验 / 昵称先于密码检查', () => {
     }
   })
 })
+
+describe('认证服务拒绝昵称时就地提示', () => {
+  it('register 400 body.message 数组含昵称拒绝文案 → field:nickname, 页面文案, 不写 Cookie', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.failNext('register', {
+      status: 400,
+      body: {
+        statusCode: 400,
+        message: ['名字需要 1 到 20 个字符，不能包含换行'],
+        error: 'Bad Request',
+      },
+    })
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    const result = await registerAction(VALID_INPUT)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.field).toBe('nickname')
+      expect(result.message).toBe('昵称需要 1 到 20 个字符，不能包含换行')
+      expect(result.message).not.toContain('名字')
+    }
+    expect(jar.names).toHaveLength(0)
+    expect(vi.mocked(redirect)).not.toHaveBeenCalled()
+  })
+
+  it('register 400 验证码错误（字符串 message）→ field 为 undefined', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.failNext('register', {
+      status: 400,
+      body: { statusCode: 400, message: '验证码错误或已过期', error: 'Bad Request' },
+    })
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    const result = await registerAction(VALID_INPUT)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.field).toBeUndefined()
+      expect(result.message).toBe('验证码错误或已过期')
+    }
+  })
+})

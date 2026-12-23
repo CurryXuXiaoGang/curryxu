@@ -25,7 +25,7 @@ export async function registerAction(input: {
     return { ok: false, message: csrfResult.message }
   }
 
-  // 2. Server-side validation (agreed → email → code → password)
+  // 2. Server-side validation (agreed → email → code → nickname → password)
   const validationError = validateRegister(input)
   if (validationError) {
     return { ok: false, ...validationError }
@@ -57,6 +57,7 @@ export async function registerAction(input: {
     return {
       ok: false,
       message: registerResult.error.message,
+      field: registerResult.error.field,
       retryAfterSeconds: registerResult.error.retryAfterSeconds,
     }
   }

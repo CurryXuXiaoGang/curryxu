@@ -619,3 +619,85 @@ describe('认证服务异常时的表现 / 注册时认证服务返回服务端�
     expect(screen.getByLabelText('昵称')).not.toHaveAttribute('aria-invalid', 'true')
   })
 })
+
+describe('认证服务拒绝昵称时就地提示', () => {
+  it('registerAction 返回 field:nickname → 昵称框 aria-invalid、获焦、描述文字为页面文案，无 alert，输入框值不变', async () => {
+    vi.mocked(registerAction).mockResolvedValue({
+      ok: false,
+      field: 'nickname',
+      message: '昵称需要 1 到 20 个字符，不能包含换行',
+    } as FormFailure)
+
+    renderForm()
+    fillValidForm()
+
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('button', { name: '注册并登录' }).closest('form')!)
+      await Promise.resolve()
+    })
+
+    const nicknameInput = screen.getByLabelText('昵称')
+    expect(nicknameInput).toHaveAttribute('aria-invalid', 'true')
+    expect(nicknameInput).toHaveFocus()
+    const descId = nicknameInput.getAttribute('aria-describedby')
+    expect(document.getElementById(descId!)?.textContent).toBe(
+      '昵称需要 1 到 20 个字符，不能包含换行',
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('验证码')).toHaveValue('123456')
+    expect(screen.getByLabelText('昵称')).toHaveValue('小艾')
+    expect(screen.getByLabelText('密码')).toHaveValue('Abc12345!')
+  })
+
+  it('昵称错误后改正昵称再提交，registerAction 被调用第 2 次且入参昵称为「小艾二号」', async () => {
+    vi.mocked(registerAction)
+      .mockResolvedValueOnce({
+        ok: false,
+        field: 'nickname',
+        message: '昵称需要 1 到 20 个字符，不能包含换行',
+      } as FormFailure)
+      .mockReturnValueOnce(new Promise<FormFailure>(() => {}))
+
+    renderForm()
+    fillValidForm()
+
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('button', { name: '注册并登录' }).closest('form')!)
+      await Promise.resolve()
+    })
+
+    // Fix nickname
+    fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '小艾二号' } })
+
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('button', { name: '注册并登录' }).closest('form')!)
+      await Promise.resolve()
+    })
+
+    expect(vi.mocked(registerAction)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(registerAction)).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ nickname: '小艾二号' }),
+    )
+  })
+
+  it('registerAction 返回不带 field 的失败 → alert 出现，昵称框无 aria-invalid', async () => {
+    vi.mocked(registerAction).mockResolvedValue({
+      ok: false,
+      message: '验证码错误或已过期',
+    } as FormFailure)
+
+    renderForm()
+    fillValidForm()
+
+    await act(async () => {
+      fireEvent.submit(screen.getByRole('button', { name: '注册并登录' }).closest('form')!)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent('验证码错误或已过期')
+    expect(screen.getByLabelText('昵称')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+})

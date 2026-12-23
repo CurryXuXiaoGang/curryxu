@@ -171,7 +171,13 @@ export function RegisterForm({ next }: RegisterFormProps) {
     startTransition(async () => {
       const result = await registerAction({ email, code, nickname, password, agreed, next })
       if (result?.ok === false) {
-        setFormError(result.message)
+        if (result.field === 'nickname') {
+          setFieldErrors({ nickname: result.message })
+          const el = document.getElementById('nickname') as HTMLInputElement | null
+          el?.focus()
+        } else {
+          setFormError(result.message)
+        }
         submittingRef.current = false
       }
     })

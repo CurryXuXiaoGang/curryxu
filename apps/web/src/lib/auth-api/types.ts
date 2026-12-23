@@ -8,6 +8,7 @@ export type ApiError = {
   kind: ApiErrorKind
   status: number | null
   message: string
+  field?: 'nickname'
   retryAfterSeconds?: number
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ApiError }
