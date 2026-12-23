@@ -101,6 +101,34 @@
 | docs/baseline/design.md §2、§5、§6、§7、§9 | 没有新增 CSS，`no-hardcoded-values` 契约测试在 `make check` 的 Vitest 里通过；截图可见带边框、显式标签、错误就地显示；`a11y.spec.ts` 对 /register 的 axe 检查在 `make e2e` 里通过；文案取自 App 与 owner 指定 | 符合 |
 | prod.md §4 BR-8、BR-9、BR-10 | 昵称只发给「我的秘书」，博客不存不记日志；失败时用户看到原因并可重试 | 符合 |
 
+### 第 1 次 verify 之后的修复（2026-12-23，回到实现处理 W1、S1、S2）
+
+owner 2026-12-23 在 Orca item「博客上线前准备」上答复：「W1、S2 补文档，S1 也修（缺昵称当空值处理），快速 verify 后开 PR」。下面是对三条发现的处理；之后由另一个新会话补跑第 2 次 verify，本节不替代它。
+
+| 发现 | 处理 | 提交 |
+|---|---|---|
+| W1 | design.md 补 D10（禁用字符检查对 `trim()` 之后的值做，规格场景里 U+2028 的位置，来源「Agent 自定，owner 2026-12-23 接受」） | 含本节的 docs(spec) 提交（`316c0b4` 之后的第一个提交，哈希见 `git log`） |
+| S1 | 先写失败的测试，再改 `validateNickname`、`isValidEmail`（参数改为 `unknown`，非字符串当空值）；design.md 补 D11，Test Strategy 补一行 | `316c0b4` fix(web) |
+| S2 | delta spec 补 MODIFIED 需求「注册须同意协议」（四个 Scenario 原文照抄，只在「未勾选时提交注册」的前提里补上「昵称」）；design.md Test Strategy 补一行；plan.md 的需求计数同步 | 含本节的 docs(spec) 提交（`316c0b4` 之后的第一个提交，哈希见 `git log`） |
+
+**S1 的红灯与绿灯（本次由我亲自运行，不是子 Agent 自述）**
+
+- 红灯（只有新增的测试、`validation.ts` 未改时）：`pnpm --dir apps/web exec vitest run src/features/account/validation.test.ts src/features/account/actions/register.test.ts` → `Test Files 2 failed (2)`、`Tests 15 failed | 55 passed (70)`；失败原因都是 `TypeError: Cannot read properties of undefined (reading 'trim')` 或 `raw.trim is not a function`（调用栈 `validateNickname` / `isValidEmail` ← `validateRegister` ← `registerAction`），不是拼写错误。15 条是：`validateNickname` 对 `undefined`、`null`、数字、数组、对象各一条；`isValidEmail` 对 `undefined`、`null`、数字、数组各一条；`validateRegister` 缺昵称、缺邮箱各一条；`validateLogin` 缺邮箱一条；`registerAction` 缺昵称、昵称为数字、缺邮箱各一条。
+- 绿灯（改动 `validation.ts` 两处之后）：同一条命令 `Test Files 2 passed (2)`、`Tests 70 passed (70)`；`vitest run src/features/account` `Test Files 17 passed (17)`、`Tests 209 passed (209)`；`tsc --noEmit`、`eslint src/features/account`、`prettier --check src/features/account` 无输出或通过。
+- 「昵称框下显示『请输入昵称』」：`registerAction` 对缺昵称返回 `{ ok: false, field: 'nickname', message: '请输入昵称' }`（`register.test.ts` 新用例，替身没有收到请求）；`RegisterForm` 把动作返回的 `field: 'nickname'` 显示在昵称框下并聚焦，由既有的 `RegisterForm.test.tsx`「认证服务拒绝昵称时就地提示」覆盖，没有新增组件用例。
+- 不改的部分：`validateRegister` 里 `input.password.length` 对缺失的密码同样会抛错，本次没有修（D11 的备选 (d)）：新旧注册页都一直发送密码，没有现实的触发，owner 也没有要求。
+
+**命令与结果**（在 `316c0b4` 之上、工作区含未提交的 design.md、spec.md、plan.md、verification.md 改动时运行；这些文件不参与 `make check` 与 `make e2e`）
+
+| 命令 | 结果 |
+|---|---|
+| `make check`（退出码 0） | `Contract check PASSED`；ruff `All checks passed!`、`48 files already formatted`；eslint 与 `prettier --check` 通过；mypy `Success: no issues found in 48 source files`；`tsc --noEmit` 无输出；pytest `77 passed in 30.04s`；Vitest `Test Files 55 passed (55)`、`Tests 541 passed (541)`（比上次的 526 多 15 条，就是上面的 15 条新用例）；`next build` 与两个 `docker build` 成功；`deploy-check`：`check-web-image.sh` ①至⑦ 全部「通过」，`deploy/tests/run.sh` `通过 61 / 失败 0`，末行 `deploy-check 通过`（本机没有 actionlint，该步按设计跳过） |
+| `make e2e`（退出码 0） | `Running 148 tests using 1 worker`，`148 passed (48.4s)`；`account_delete_failed` 日志行来自注销用例有意注入的失败 |
+| `openspec validate fix-register-nickname --strict` | `Change 'fix-register-nickname' is valid` |
+| `.sdd/scripts/check.sh` | `Totals: 5 passed, 0 failed (5 items)`、`Totals: 8 passed, 0 failed (8 items)`、`✓ 规格校验全部通过` |
+
+没有重跑 gitleaks：本次只新增了测试与文档，没有新的密钥类内容；与 CI 同一调用的扫描留给第 2 次 verify。没有 AWS 调用，没有访问线上认证服务。
+
 ## OpenSpec Verify
 
 ### 第 1 次（2026-12-23 21:58 +0800，被验证的 commit e3abc49，新上下文：是）
@@ -211,3 +239,16 @@
 
 ## Human Acceptance
 <!-- 关键功能必填：验收人、时间、步骤、结论 -->
+
+### 关键代码的人工 review
+
+- 验收人：owner
+- 时间：2026-12-23
+- 方式：在 Orca item「博客上线前准备」上答复。问「关键代码 review 的结论是?」，答「通过」。
+- 范围：owner 看的是第 1 次 verify 时的代码（`e3abc49`）。第 1 次 verify 之后新增的 S1 修复（提交 `316c0b4`：`validateNickname`、`isValidEmail` 对缺失或非字符串的值按空值处理）是 owner 答复同一条里要求的，但不在这次 review 的代码里；它只有自动化测试证明，请 owner 在 PR 评审时一并看。
+- W1 的处理结论：owner 同日答复「W1、S2 补文档」，已按此补记 design.md D10；来源标注为「Agent 自定，owner 2026-12-23 接受」。
+
+### 关键功能的人工验收（线上注册）
+
+- 状态：待做。线上注册的人工验收放在发布之后，由 owner 按 `deploy/README.md` 的账号流程，用一次性测试邮箱在线上走一遍（填写昵称、注册、登录、注销；注销会同时注销该邮箱在「我的秘书」的账号）。
+- 结果：发布后由 owner 补记（验收人、时间、步骤、结论）。在此之前，本 change 的线上行为只有测试替身证明，没有访问过线上认证服务。

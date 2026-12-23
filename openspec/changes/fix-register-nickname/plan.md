@@ -12,7 +12,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 **Tech Stack:** Next.js 16 / React 19 / TypeScript strict、Vitest + Testing Library、Playwright、bash（`deploy/tests/run.sh`）。
 
-**Spec:** `openspec/changes/fix-register-nickname/specs/account/spec.md`（5 条需求，其中 4 条 MODIFIED、1 条 ADDED）、`design.md`（D1 至 D9）。
+**Spec:** `openspec/changes/fix-register-nickname/specs/account/spec.md`（6 条需求，其中 5 条 MODIFIED、1 条 ADDED；「注册须同意协议」是 verify 第 1 次的 S2 之后补进来的，只改了一个 Scenario 的文字）、`design.md`（D1 至 D11；D10、D11 是 verify 第 1 次的 W1、S1 之后补记的）。
 
 ## Global Constraints
 
