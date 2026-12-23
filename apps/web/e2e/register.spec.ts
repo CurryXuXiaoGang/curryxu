@@ -402,6 +402,7 @@ test.describe('协议提示在小屏上可见', () => {
 
     await expect(page.locator('#agreement-hint')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('checkbox')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('label[data-invalid="true"]')).toBeInViewport({ ratio: 1 })
   })
 
   test('手机视口下提交注册时复选框可见', async ({ page }) => {
@@ -419,6 +420,7 @@ test.describe('协议提示在小屏上可见', () => {
 
     await expect(page.locator('#agreement-hint')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('checkbox')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('label[data-invalid="true"]')).toBeInViewport({ ratio: 1 })
   })
 
   test('减少动效偏好下滚动不带动画', async ({ page }) => {

@@ -102,6 +102,10 @@
      extends past its margin box; var(--space-3)=12px gives 3px clearance so the error border
      never visually overlaps the submit-path hint (D4). */
   gap: var(--space-3);
+  /* Why: agreeLabel's negative margin extends its border box 9px past this row's box; scrollIntoView
+     aligns the row edge, clipping the label frame — scroll-margin-block pushes the scroll target
+     away from the viewport edge so the full label border stays in view. */
+  scroll-margin-block: var(--space-3);
 }
 
 .agreeLabel {
