@@ -26,9 +26,9 @@ export function normalizeNickname(raw: string): string {
 
 // rule mirrors 我的秘书 parseProfileName; counting by code points so emoji counts as one character
 export function validateNickname(raw: string): string | null {
-  if (raw.trim() === '') return '请输入昵称'
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(raw)) return '昵称不能包含换行'
   const name = raw.trim()
+  if (name === '') return '请输入昵称'
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return '昵称不能包含换行'
   if ([...name].length > 20) return '昵称最多 20 个字符'
   return null
 }

@@ -264,6 +264,19 @@ describe('邮箱验证码注册并自动登录 / 昵称首尾空白被去掉', (
     const req = stub.requests.find((r) => r.op === 'register')
     expect(req?.body as Record<string, unknown>).toMatchObject({ nickname: '小艾' })
   })
+
+  it('昵称末尾 U+2028 被视为空白去掉，替身收到的 nickname 为 "小艾"', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.issueCode('alice@example.com', '123456')
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    await registerAction({ ...VALID_INPUT, nickname: '小艾' + String.fromCodePoint(0x2028) })
+
+    const req = stub.requests.find((r) => r.op === 'register')
+    expect(req?.body as Record<string, unknown>).toMatchObject({ nickname: '小艾' })
+  })
 })
 
 describe('注册输入校验 / 昵称内部空格保留', () => {

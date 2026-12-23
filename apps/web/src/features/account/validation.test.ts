@@ -150,7 +150,9 @@ describe('注册输入校验 / 昵称', () => {
     ['小' + String.fromCodePoint(0x0085) + '艾', '昵称不能包含换行'],
     ['小' + String.fromCodePoint(0x007f) + '艾', '昵称不能包含换行'],
     [String.fromCodePoint(0x0085), '昵称不能包含换行'],
-    ['汉'.repeat(21) + String.fromCodePoint(0x2028), '昵称不能包含换行'],
+    ['汉'.repeat(10) + String.fromCodePoint(0x2028) + '汉'.repeat(11), '昵称不能包含换行'],
+    ['小艾' + String.fromCodePoint(0x2028), null],
+    [String.fromCodePoint(0x2028) + '小艾', null],
   ])('validateNickname(%p) → %s', (raw, expected) => {
     expect(validateNickname(raw)).toBe(expected)
   })
