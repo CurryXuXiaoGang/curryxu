@@ -331,6 +331,59 @@ test('认证服务拒绝昵称时就地提示 / 昵称被认证服务拒绝', as
   await expect(page).toHaveURL('/login?next=%2Faccount')
 })
 
+// ─── 勾选框错误态的外观 ──────────────────────────────────────────────────────
+test('注册须同意协议 / 勾选框错误态的外观', async ({ page }) => {
+  for (const [colorScheme, expectedBorder, expectedAlertColor] of [
+    ['light', 'rgb(239, 68, 68)', 'rgb(185, 28, 28)'],
+    ['dark', 'rgb(248, 113, 113)', 'rgb(248, 113, 113)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto(REGISTER_PATH)
+    await page.getByLabel('邮箱').fill('alice@example.com')
+    await page.getByRole('button', { name: '获取验证码' }).click()
+    await expect(page.locator('main').getByRole('alert')).toBeVisible()
+
+    const borderTopColor = await page.evaluate(() => {
+      const label = document.querySelector('label[data-invalid="true"]')
+      return label ? getComputedStyle(label).borderTopColor : null
+    })
+    expect(borderTopColor, `${colorScheme} mode: label[data-invalid="true"] border-top-color`).toBe(
+      expectedBorder,
+    )
+
+    const alertFgColor = await page.evaluate(() => {
+      const alert = document.querySelector('main [role="alert"]')
+      return alert ? getComputedStyle(alert).color : null
+    })
+    expect(alertFgColor, `${colorScheme} mode: main [role="alert"] color`).toBe(expectedAlertColor)
+  }
+})
+
+// ─── 勾选框错误态的外观（提交时边框不遮挡提示）──────────────────────────────
+test('注册须同意协议 / 勾选框错误态的外观（提交时边框不遮挡提示）', async ({ page }) => {
+  await page.goto(REGISTER_PATH)
+  // Fill all four fields but do NOT check the checkbox — submit click must reach agreement check
+  await page.getByLabel('邮箱').fill('alice@example.com')
+  await page.getByLabel('验证码').fill('123456')
+  await page.getByLabel('昵称').fill('小艾')
+  await page.getByLabel('密码').fill('Abc12345!')
+  await page.getByRole('button', { name: '注册并登录' }).click()
+  await expect(page.locator('main').getByRole('alert')).toBeVisible()
+
+  const { labelBottom, hintTop } = await page.evaluate(() => {
+    const label = document.querySelector('label[data-invalid="true"]')
+    const hint = document.getElementById('agreement-hint')
+    if (!label || !hint) return { labelBottom: -1, hintTop: -1 }
+    return {
+      labelBottom: label.getBoundingClientRect().bottom,
+      hintTop: hint.getBoundingClientRect().top,
+    }
+  })
+  expect(hintTop, 'hint top edge must be below label bottom edge (no overlap)').toBeGreaterThan(
+    labelBottom,
+  )
+})
+
 // ─── 认证服务拒绝昵称时就地提示：改正后重新提交 ──────────────────────────────
 test('认证服务拒绝昵称时就地提示 / 改正昵称后重新提交', async ({ page, stub }) => {
   stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
