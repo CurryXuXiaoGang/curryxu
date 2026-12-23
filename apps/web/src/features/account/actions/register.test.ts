@@ -97,6 +97,7 @@ beforeEach(() => {
 const VALID_INPUT = {
   email: 'alice@example.com',
   code: '123456',
+  nickname: '小艾',
   password: 'Abc12345!',
   agreed: true,
 }
@@ -247,5 +248,65 @@ describe('注册须同意协议 / 未勾选时提交注册', () => {
     expect(result.ok).toBe(false)
     expect(result.field).toBe('agreed')
     expect(stub.requests).toHaveLength(0)
+  })
+})
+
+describe('邮箱验证码注册并自动登录 / 昵称首尾空白被去掉', () => {
+  it('入参昵称有首尾空白，替身收到的 nickname 为去掉空白后的值', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.issueCode('alice@example.com', '123456')
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    await registerAction({ ...VALID_INPUT, nickname: '  小艾  ' })
+
+    const req = stub.requests.find((r) => r.op === 'register')
+    expect(req?.body as Record<string, unknown>).toMatchObject({ nickname: '小艾' })
+  })
+})
+
+describe('注册输入校验 / 昵称内部空格保留', () => {
+  it('昵称 "小 艾" 请求体 nickname 为 "小 艾"', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.issueCode('alice@example.com', '123456')
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    await registerAction({ ...VALID_INPUT, nickname: '小 艾' })
+
+    const req = stub.requests.find((r) => r.op === 'register')
+    expect(req?.body as Record<string, unknown>).toMatchObject({ nickname: '小 艾' })
+  })
+})
+
+describe('注册输入校验 / 昵称为空', () => {
+  it('昵称全空白 → { ok: false, field: nickname, message: 请输入昵称 }，stub 无请求', async () => {
+    const result = await registerAction({ ...VALID_INPUT, nickname: '  ' })
+    expect(result).toEqual({ ok: false, field: 'nickname', message: '请输入昵称' })
+    expect(stub.requests).toHaveLength(0)
+  })
+})
+
+describe('注册输入校验 / 昵称含换行类字符', () => {
+  it('昵称含 \\n → field: nickname，消息为「昵称不能包含换行」，无替身请求', async () => {
+    const result = await registerAction({ ...VALID_INPUT, nickname: '小\n艾' })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.field).toBe('nickname')
+      expect(result.message).toBe('昵称不能包含换行')
+    }
+    expect(stub.requests).toHaveLength(0)
+  })
+})
+
+describe('注册输入校验 / 昵称先于密码检查', () => {
+  it('昵称为空、密码 abc → field: nickname', async () => {
+    const result = await registerAction({ ...VALID_INPUT, nickname: '', password: 'abc' })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.field).toBe('nickname')
+    }
   })
 })

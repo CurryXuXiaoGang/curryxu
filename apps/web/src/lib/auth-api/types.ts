@@ -31,7 +31,7 @@ export interface AuthApi {
     ctx: CallContext,
   ): Promise<Result<{ resendAfterSeconds: number }>>
   register(
-    input: { email: string; code: string; password: string },
+    input: { email: string; code: string; password: string; nickname: string },
     ctx: CallContext,
   ): Promise<Result<AuthSession>>
   login(input: { email: string; password: string }, ctx: CallContext): Promise<Result<AuthSession>>

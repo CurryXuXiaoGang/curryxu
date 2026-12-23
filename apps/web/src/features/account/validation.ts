@@ -20,13 +20,27 @@ export function isValidEmail(raw: string): boolean {
   return true
 }
 
+export function normalizeNickname(raw: string): string {
+  return raw.trim()
+}
+
+// rule mirrors 我的秘书 parseProfileName; counting by code points so emoji counts as one character
+export function validateNickname(raw: string): string | null {
+  if (raw.trim() === '') return '请输入昵称'
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(raw)) return '昵称不能包含换行'
+  const name = raw.trim()
+  if ([...name].length > 20) return '昵称最多 20 个字符'
+  return null
+}
+
 export function validateRegister(input: {
   agreed: boolean
   email: string
   code: string
+  nickname: string
   password: string
-}): { field: 'agreed' | 'email' | 'code' | 'password'; message: string } | null {
-  // 顺序：协议、邮箱、验证码、密码
+}): { field: 'agreed' | 'email' | 'code' | 'nickname' | 'password'; message: string } | null {
+  // 顺序：协议、邮箱、验证码、昵称、密码
   if (!input.agreed) {
     return { field: 'agreed', message: '请先勾选同意《用户协议》和《隐私政策》' }
   }
@@ -35,6 +49,10 @@ export function validateRegister(input: {
   }
   if (!/^\d{6}$/.test(input.code)) {
     return { field: 'code', message: '请输入邮箱收到的 6 位验证码' }
+  }
+  const nicknameError = validateNickname(input.nickname)
+  if (nicknameError) {
+    return { field: 'nickname', message: nicknameError }
   }
   // 长度检查先于字母数字检查
   if (input.password.length < 8) {
