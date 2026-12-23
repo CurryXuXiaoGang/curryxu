@@ -205,9 +205,64 @@ owner 2026-12-23 在 Orca item「博客上线前准备」上答复：「W1、S2 
 
 没有 CRITICAL；1 条 WARNING（W1，待处理：补记 design.md 或由 owner 明确接受）；2 条 SUGGESTION。所有适用检查都已运行；唯一没有核对的是「未核对的部分」里列出的几项边界，它们不影响结论。可以进入 G2 评审；G2 还差：W1 的处理结论、关键功能的人工验收（Human Acceptance）与关键代码的人工 review，这两项由 owner 完成，本次没有填写。
 
+### 第 2 次（2026-12-23 22:30 +0800，被验证的 commit f93b38c，新上下文：是）
+
+补跑原因：第 1 次 verify 之后，owner 要求处理 W1、S1、S2 并「快速 verify 后开 PR」，修复在 `316c0b4`（fix）与 `f93b38c`（docs）。验证者没有参与规划、实现与修复；没有任何 AWS 调用，也没有访问线上认证服务。`git fetch origin` 后 `git merge-base --is-ancestor origin/main HEAD` 成立：`origin/main` 仍是 `406e80c`，分支领先 15 个提交（含第 1 次 verify 的记录与本次的修复）、落后 0 个；`git diff --stat 406e80c HEAD -- package.json pnpm-lock.yaml apps/web/package.json openspec/specs` 无输出（没有依赖变化，`openspec/specs/` 没有被手改）。命令开始时与全部命令跑完后，`git status --short` 都为空。
+
+#### 总览
+
+| 维度 | 状态 |
+|---|---|
+| Completeness | tasks 10/10 已勾选；`account` 的 5 条 MODIFIED 与 1 条 ADDED 需求都有实现与自动化测试对应；新增的 MODIFIED 需求「注册须同意协议」与基线原文逐字一致（4 个 Scenario 全部保留），只在「未勾选时提交注册」的前提里补了「昵称」，5 个 MODIFIED 需求名都在基线里存在 |
+| Correctness | 6/6 条需求有实现；S1 的修复逻辑正确且有测试；没有新问题 |
+| Coherence | 遵循 design.md D1 至 D11；新增的 D10、D11 都标了来源；代码风格一致；没有偏离基线 |
+
+#### 亲自重跑的证据（commit f93b38c，工作区干净）
+
+| 命令 | 结果 |
+|---|---|
+| `make check` | 退出码 0：`Contract check PASSED`；ruff `All checks passed!`、`48 files already formatted`；eslint 与 `prettier --check` 通过；mypy `Success: no issues found in 48 source files`；`tsc --noEmit` 无输出；pytest `77 passed in 39.78s`；Vitest `Test Files 55 passed (55)`、`Tests 541 passed (541)`；`next build` 与两个 `docker build` 成功；`deploy-check`：`check-web-image.sh` ①至⑦ 全部「通过」，`deploy/tests/run.sh` `通过 61 / 失败 0`，末行 `deploy-check 通过`（本机没有 actionlint，该步按设计跳过，CI 另行运行） |
+| `make e2e` | 退出码 0，`Running 148 tests using 1 worker`，`148 passed (49.4s)`；`account_delete_failed` 日志行来自注销用例有意注入的失败 |
+| `openspec validate fix-register-nickname --strict` | `Change 'fix-register-nickname' is valid` |
+| `.sdd/scripts/check.sh` | `Totals: 5 passed, 0 failed (5 items)`、`Totals: 8 passed, 0 failed (8 items)`、`✓ 规格校验全部通过` |
+| `deploy/tests/run.sh` | 没有单独重跑（单独重跑被拒绝，按提示引用上面 `make check` 的 deploy-check 步骤的输出）：`--- 测试结果：通过 61 / 失败 0 ---` |
+| `docker run --rm -v <worktree>:<worktree>:ro -v <主仓库>/.git:<主仓库>/.git:ro -w <worktree> zricethezav/gitleaks:v8.30.1 git . --config .gitleaks.toml --redact --no-banner`（与 `.github/workflows/ci.yml:92` 同一调用，本机没有 gitleaks） | `268 commits scanned.`、`no leaks found`（扫描到 f93b38c，不含本节的提交） |
+| `git diff --check origin/main HEAD` | 无输出 |
+| 变异检查（第 1 次没做）：`git checkout e3abc49 -- apps/web/src/features/account/validation.ts` 把 `validation.ts` 临时换回修复前的版本，跑 `pnpm --dir apps/web exec vitest run src/features/account/validation.test.ts src/features/account/actions/register.test.ts` | `Test Files 2 failed (2)`、`Tests 15 failed | 55 passed (70)`；失败原因都是 `TypeError: Cannot read properties of undefined (reading 'trim')` 或 `raw.trim is not a function`（调用栈 `validateNickname` / `isValidEmail` ← `validateRegister` ← `registerAction`），15 条正是 S1 新增的那 15 条。之后 `git checkout HEAD -- apps/web/src/features/account/validation.ts` 恢复，`git status --short` 为空；后面的 `make check`、`make e2e` 都在恢复后的树上跑 |
+
+#### 重点核对
+
+- **W1 已消除**：design.md 的 D10（`design.md` Decisions 末尾第二条）记录了 `5207ce0`（规格场景里 U+2028 从末尾改到第 10 与第 11 个汉字之间）与 `d105d89`（禁用字符检查对 `trim()` 之后的值做，与服务端 `parseProfileName` 一致），备选、理由、来源齐全，来源写明「Agent 自定，owner 2026-12-23 接受」，符合 CLAUDE.md 硬性规则 9。D10 声称的用例都在：`validation.test.ts:153`（10 个汉字 + U+2028 + 11 个汉字 → 「昵称不能包含换行」）、`:154`、`:155`（昵称末尾或开头的 U+2028 被 `trim()` 去掉，合格）。
+- **S1 已消除，修复逻辑正确**：`validation.ts:6-7` `isValidEmail(raw: unknown)` 先 `typeof raw !== 'string'` 返回 false；`validation.ts:29-30` `validateNickname(raw: unknown)` 对非字符串得到空串，返回「请输入昵称」，与服务端 `parseProfileName` 对非字符串的处理一致（第 1 次已对照服务端源码）。`registerAction`（`register.ts:29-32`）先 `validateRegister` 再取值，所以第 48、51 行的 `input.email.trim()`、`normalizeNickname(input.nickname)` 执行时两者必为字符串，没有新的异常路径。`isValidEmail` 的其他调用方（`validateLogin`、`send-code.ts:27`、`validateRegister`）行为一致，缺邮箱得到「请输入正确的邮箱地址」。没有 `any`、`@ts-ignore`、`eslint-disable`、日志调用（grep 无命中）。
+- **S1 有测试且测试有效**：`validation.test.ts` 新增 `validateNickname` 对 undefined、null、数字、数组、对象，`isValidEmail` 对 undefined、null、数字、数组，`validateRegister` 缺昵称与缺邮箱，`validateLogin` 缺邮箱共 12 条；`register.test.ts` 新增动作缺 `nickname`、`nickname` 为数字、缺 `email` 共 3 条，都断言返回 `{ ok: false, field, message }` 且 `stub.requests` 长度为 0。上面的变异检查证明这 15 条在旧代码上全部变红，在修复版上全绿。
+- **S2 已消除**：delta spec 新增 MODIFIED 需求「注册须同意协议」，对照 `openspec/specs/account/spec.md:83-104` 逐字一致（需求正文与 4 个 Scenario），只有「未勾选时提交注册」的前提从「邮箱、验证码、密码均已填写且合格」变为「邮箱、验证码、昵称、密码均已填写且合格」；`openspec/specs/` 没有被手改（见上，对 `406e80c` 无差异），归档时才会同步。plan.md 的需求计数（6 条，5 条 MODIFIED、1 条 ADDED）与 delta spec 实际一致（`grep` 出 5 个 MODIFIED 需求与 1 个 ADDED 需求）。design.md Test Strategy 补了对应两行（S2 的行为不变、S1 的非 Scenario 行）。
+- **没有新问题**：`git diff --stat e3abc49 HEAD` 只有 7 个文件：`validation.ts`（5 增 4 减）、两个测试文件、design.md、plan.md、spec.md、verification.md；源码只改了 `validateNickname` 与 `isValidEmail` 的参数类型和一行判断。`RegisterForm` 没有改动，所以第 1 次 verify 的组件与 e2e 核对结论不变，148 条 e2e 在 f93b38c 上全部通过。
+- **分支含最新 `origin/main`**：见上。
+- **Human Acceptance**：owner 2026-12-23 的「关键代码 review 通过」已记入，范围写明是 `e3abc49`，S1 的修复（`316c0b4`）不在其中，请 owner 在 PR 评审时一并看；线上注册的人工验收标为发布后补记，本次没有填写。
+
+#### 未核对的部分（不是问题，只是本次验证的边界）
+
+- 第 1 次的三项边界仍然成立：没有读「我的秘书」App 的 Dart 源码，没有访问线上认证服务（「线上返回数组形态 400」仍是读代码的推断），深色外观只靠 axe 用例。
+- `validateRegister` 里 `input.password.length` 对缺失的密码仍会抛 `TypeError`；`/^\d{6}$/.test(input.code)` 对数字 `123456` 会因类型转换而通过。这两处是既有行为，design.md D11 备选 (d) 已明确记录并不修（新旧注册页都一直发送密码，没有现实的触发，owner 也没有要求），所以不计为新发现。
+- 没有单独重跑 `deploy/tests/run.sh`（见上），用 `make check` 的输出作为证据。
+
+#### 发现
+
+**CRITICAL（0 条）**：无。
+
+**WARNING（0 条）**：无。第 1 次的 W1 已消除。
+
+**SUGGESTION（0 条）**：无新增。第 1 次的 S1、S2 已消除。
+
+#### 结论
+
+CRITICAL 0、WARNING 0、SUGGESTION 0；第 1 次的 W1、S1、S2 都已消除，没有新问题。所有适用检查都已运行，没有跳过的检查（边界见上）。All checks passed. Ready for archive。归档与开 PR 由下一步执行；合并由 owner 决定，合并后需要重新发布站点，并按 `deploy/README.md` 账号流程用一次性测试邮箱在线上注册一次。
+
 ## Baseline Compliance
 
 第 1 次 verify（2026-12-23，commit e3abc49）对照 `docs/baseline/README.md` 列出的基线逐条核对。没有未批准的偏离；一处流程条款（CLAUDE.md 硬性规则 9）有缺口，见最后一行与 OpenSpec Verify 的 W1。
+
+第 2 次 verify（2026-12-23，commit f93b38c）：基线条款的核对结论没有变化，只有最后一行（CLAUDE.md 硬性规则 9）的缺口已消除，见下表该行与第 2 次的「重点核对」；`git diff --stat 9dabdfc HEAD -- docs/baseline docs/sdd/sdd-standard.md` 在 f93b38c 上仍无输出（基线没有变化）。新增的改动只在 `validation.ts`（参数类型放宽为 `unknown`）、两个测试文件和 change 的文档里：没有 `any`、没有日志、没有新依赖、没有 CSS，arch.md §1、§3、§4、§5 与 design.md 各条的结论不变；`make check` 541 条 Vitest（含 `no-hardcoded-values` 契约测试）与 148 条 e2e 都通过。
 
 | 基线条款 | 证据 | 结论 |
 |---|---|---|
@@ -235,7 +290,8 @@ owner 2026-12-23 在 Orca item「博客上线前准备」上答复：「W1、S2 
 | docs/baseline/prod.md §8 AC-1、AC-2、AC-4、AC-5、AC-6 | 注册页不展示内容、不受登录保护、没有成本、博客不保存个人数据、不是列表页（design.md Baseline Compliance 已写明） | 不适用 |
 | docs/sdd/sdd-standard §2 格式、提交约定 | `git diff --check origin/main HEAD` 无输出；12 个提交的主题都是 `docs(spec)`、`fix(web)`、`test(web)`、`docs(deploy)` | 符合 |
 | docs/sdd/sdd-standard §4 TDD、证据、可追溯 | Implementation Evidence 有先红后绿的记录（子 Agent 自述，只作参考）与命令、commit SHA；本次在最终树上重跑了全部命令 | 符合 |
-| CLAUDE.md 硬性规则 9（决策透明） | design.md D1 至 D9 都标了来源；但实现中对已批准规格文字的修改（提交 `5207ce0`）没有写进 design.md 的 Decisions | 有缺口（W1，不是对基线的偏离，需补记或由 owner 接受） |
+| CLAUDE.md 硬性规则 9（决策透明） | 第 1 次：design.md D1 至 D9 都标了来源；但实现中对已批准规格文字的修改（提交 `5207ce0`）没有写进 design.md 的 Decisions。第 2 次（f93b38c）：design.md 已补 D10（`5207ce0`、`d105d89`）与 D11（S1 的处理），备选、理由、来源齐全，来源标注「Agent 自定，owner 2026-12-23 接受」 | 第 1 次有缺口（W1，不是对基线的偏离）；第 2 次已消除，符合 |
+| docs/baseline/design.md §9 文案、prod.md BR-10（第 2 次补查 S1） | 缺昵称或昵称不是字符串的请求，注册操作返回 `{ ok: false, field: 'nickname', message: '请输入昵称' }` 而不是抛异常（`register.test.ts` 新增用例证明）；旧版注册页收到这个返回后具体怎么显示没有验证（旧页面不在仓库里）；文案没有新增，沿用既有的「请输入昵称」 | 符合 |
 
 ## Human Acceptance
 <!-- 关键功能必填：验收人、时间、步骤、结论 -->
