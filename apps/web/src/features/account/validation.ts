@@ -3,7 +3,8 @@
  * Minimal validation: contains exactly one "@", with non-empty local part and
  * host that includes at least one ".".
  */
-export function isValidEmail(raw: string): boolean {
+export function isValidEmail(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false
   const trimmed = raw.trim()
   const atIndex = trimmed.indexOf('@')
   if (atIndex <= 0) return false
@@ -24,9 +25,9 @@ export function normalizeNickname(raw: string): string {
   return raw.trim()
 }
 
-// 规则与「我的秘书」parseProfileName 一致，按码点计数是为了让表情算一个字符
-export function validateNickname(raw: string): string | null {
-  const name = raw.trim()
+// 规则与「我的秘书」parseProfileName 一致，按码点计数是为了让表情算一个字符；缺失或非字符串当空值
+export function validateNickname(raw: unknown): string | null {
+  const name = typeof raw === 'string' ? raw.trim() : ''
   if (name === '') return '请输入昵称'
   if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return '昵称不能包含换行'
   if ([...name].length > 20) return '昵称最多 20 个字符'

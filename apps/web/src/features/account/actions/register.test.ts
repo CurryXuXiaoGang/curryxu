@@ -302,6 +302,37 @@ describe('注册输入校验 / 昵称为空', () => {
   })
 })
 
+describe('注册输入校验 / 请求里缺昵称或昵称不是字符串（访客用的是发布前打开的旧注册页）', () => {
+  type RegisterInput = Parameters<typeof registerAction>[0]
+
+  it('请求没有 nickname → 不抛异常，{ ok: false, field: nickname, message: 请输入昵称 }，无替身请求', async () => {
+    const result = await registerAction({
+      ...VALID_INPUT,
+      nickname: undefined,
+    } as unknown as RegisterInput)
+    expect(result).toEqual({ ok: false, field: 'nickname', message: '请输入昵称' })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('nickname 不是字符串（数字 123）→ 同样当空值处理', async () => {
+    const result = await registerAction({
+      ...VALID_INPUT,
+      nickname: 123,
+    } as unknown as RegisterInput)
+    expect(result).toEqual({ ok: false, field: 'nickname', message: '请输入昵称' })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('请求没有 email → 不抛异常，{ ok: false, field: email, message: 请输入正确的邮箱地址 }，无替身请求', async () => {
+    const result = await registerAction({
+      ...VALID_INPUT,
+      email: undefined,
+    } as unknown as RegisterInput)
+    expect(result).toEqual({ ok: false, field: 'email', message: '请输入正确的邮箱地址' })
+    expect(stub.requests).toHaveLength(0)
+  })
+})
+
 describe('注册输入校验 / 昵称含换行类字符', () => {
   it('昵称含 \\n → field: nickname，消息为「昵称不能包含换行」，无替身请求', async () => {
     const result = await registerAction({ ...VALID_INPUT, nickname: '小\n艾' })

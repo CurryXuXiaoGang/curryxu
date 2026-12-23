@@ -158,6 +158,52 @@ describe('注册输入校验 / 昵称', () => {
   })
 })
 
+describe('注册输入校验 / 缺失或非字符串的字段按空值处理', () => {
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['数字', 123],
+    ['数组', ['小艾']],
+    ['对象', { name: '小艾' }],
+  ])('validateNickname(%s) → 请输入昵称，不抛异常', (_label, raw) => {
+    expect(validateNickname(raw)).toBe('请输入昵称')
+  })
+
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['数字', 123],
+    ['数组', ['alice@example.com']],
+  ])('isValidEmail(%s) → false，不抛异常', (_label, raw) => {
+    expect(isValidEmail(raw)).toBe(false)
+  })
+
+  it('validateRegister 入参没有 nickname → { field: nickname, message: 请输入昵称 }', () => {
+    const input = {
+      agreed: true,
+      email: 'alice@example.com',
+      code: '123456',
+      password: 'Abc12345!',
+    } as unknown as Parameters<typeof validateRegister>[0]
+    expect(validateRegister(input)).toEqual({ field: 'nickname', message: '请输入昵称' })
+  })
+
+  it('validateRegister 入参没有 email → { field: email, message: 请输入正确的邮箱地址 }', () => {
+    const input = {
+      agreed: true,
+      code: '123456',
+      nickname: '小艾',
+      password: 'Abc12345!',
+    } as unknown as Parameters<typeof validateRegister>[0]
+    expect(validateRegister(input)).toEqual({ field: 'email', message: '请输入正确的邮箱地址' })
+  })
+
+  it('validateLogin 入参没有 email → 邮箱提示，不抛异常', () => {
+    const input = { password: 'x' } as unknown as Parameters<typeof validateLogin>[0]
+    expect(validateLogin(input).email).toBe('请输入正确的邮箱地址')
+  })
+})
+
 describe('注册输入校验 / validateRegister 含昵称', () => {
   it('邮箱错误且昵称为空 → field: email', () => {
     const result = validateRegister({
