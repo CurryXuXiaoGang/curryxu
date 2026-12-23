@@ -945,3 +945,38 @@ describe('认证服务拒绝昵称时就地提示', () => {
     expect(screen.getByLabelText('昵称')).not.toHaveAttribute('aria-invalid', 'true')
   })
 })
+
+describe('协议提示可被读屏读到 / 提示被读屏朗读并关联到复选框', () => {
+  it('点「获取验证码」后页面内恰好一个 alert 且文字为协议提示、复选框 aria-describedby 指向同一句话、aria-invalid 为 true', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toHaveTextContent(AGREEMENT_REQUIRED_MESSAGE)
+
+    const checkbox = screen.getByRole('checkbox')
+    expect(checkbox).toHaveAttribute('aria-invalid', 'true')
+    const descId = checkbox.getAttribute('aria-describedby')
+    expect(document.getElementById(descId!)?.textContent).toContain(AGREEMENT_REQUIRED_MESSAGE)
+  })
+
+  it('点「注册并登录」后页面内恰好一个 alert 且文字为协议提示、复选框 aria-describedby 指向同一句话、aria-invalid 为 true', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.click(screen.getByRole('button', { name: '注册并登录' }))
+
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toHaveTextContent(AGREEMENT_REQUIRED_MESSAGE)
+
+    const checkbox = screen.getByRole('checkbox')
+    expect(checkbox).toHaveAttribute('aria-invalid', 'true')
+    const descId = checkbox.getAttribute('aria-describedby')
+    expect(document.getElementById(descId!)?.textContent).toContain(AGREEMENT_REQUIRED_MESSAGE)
+  })
+})
