@@ -384,6 +384,65 @@ test('注册须同意协议 / 勾选框错误态的外观（提交时边框不�
   )
 })
 
+// ─── 协议提示在小屏上可见 ─────────────────────────────────────────────────────
+test.describe('协议提示在小屏上可见', () => {
+  test.use({ viewport: { width: 375, height: 480 } })
+
+  test('手机视口下请求验证码的提示可见', async ({ page }) => {
+    await page.goto(REGISTER_PATH)
+    await page.getByLabel('邮箱').fill('alice@example.com')
+
+    const checkboxBottom = await page.evaluate(() => {
+      const cb = document.querySelector('input[type="checkbox"]')
+      return cb ? cb.getBoundingClientRect().bottom : -1
+    })
+    expect(checkboxBottom).toBeGreaterThan(480)
+
+    await page.getByRole('button', { name: '获取验证码' }).click()
+
+    await expect(page.locator('#agreement-hint')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('checkbox')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('手机视口下提交注册时复选框可见', async ({ page }) => {
+    await page.goto(REGISTER_PATH)
+    await page.getByLabel('邮箱').fill('alice@example.com')
+    await page.getByLabel('验证码').fill('123456')
+    await page.getByLabel('昵称').fill('小艾')
+    await page.getByLabel('密码').fill('Abc12345!')
+
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+    })
+
+    await page.getByRole('button', { name: '注册并登录' }).click()
+
+    await expect(page.locator('main').getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('checkbox')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('减少动效偏好下滚动不带动画', async ({ page }) => {
+    await page.goto(REGISTER_PATH)
+    await page.getByLabel('邮箱').fill('alice@example.com')
+
+    const checkboxBottom = await page.evaluate(() => {
+      const cb = document.querySelector('input[type="checkbox"]')
+      return cb ? cb.getBoundingClientRect().bottom : -1
+    })
+    expect(checkboxBottom).toBeGreaterThan(480)
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.getByRole('button', { name: '获取验证码' }).click()
+
+    const scrollYFirst = await page.evaluate(() => window.scrollY)
+    await page.waitForTimeout(500)
+    const scrollYSecond = await page.evaluate(() => window.scrollY)
+
+    expect(scrollYFirst).toBeGreaterThan(0)
+    expect(scrollYFirst).toBe(scrollYSecond)
+  })
+})
+
 // ─── 认证服务拒绝昵称时就地提示：改正后重新提交 ──────────────────────────────
 test('认证服务拒绝昵称时就地提示 / 改正昵称后重新提交', async ({ page, stub }) => {
   stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })

@@ -77,6 +77,16 @@ export function RegisterForm({ next }: RegisterFormProps) {
     }
   }, [isPending])
 
+  // Scroll runs after render so the hint insertion (≈40 px) is already in the DOM.
+  useEffect(() => {
+    if (!agreementHint) return
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth'
+    checkboxRef.current?.focus({ preventScroll: true })
+    agreeRowRef.current?.scrollIntoView({ block: 'nearest', behavior })
+  }, [agreementHint])
+
   const handleSendCode = useCallback(async () => {
     // Clear previous state
     setFieldErrors({})
@@ -88,7 +98,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
     // Client-side: agreed must be checked first (no network call involved)
     if (!agreed) {
       setAgreementHint({ anchor: 'code' })
-      checkboxRef.current?.focus()
       return
     }
 
@@ -109,7 +118,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
       } else {
         if (result.field === 'agreed') {
           setAgreementHint({ anchor: 'code' })
-          checkboxRef.current?.focus()
         } else if (result.field === 'email') {
           setEmailServerError({ message: result.message, suggestLogin: result.suggestLogin })
         } else {
@@ -139,7 +147,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
     // Client-side validation (agreed first per validateRegister ordering)
     if (!agreed) {
       setAgreementHint({ anchor: 'submit' })
-      checkboxRef.current?.focus()
       return
     }
 
@@ -173,7 +180,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
         }
         case 'agreed':
           setAgreementHint({ anchor: 'submit' })
-          checkboxRef.current?.focus()
           break
       }
       return

@@ -5,6 +5,19 @@ import type { SendCodeResult } from '@/features/account/actions/send-code'
 import type { FormFailure } from '@/features/account/types'
 import { AGREEMENT_REQUIRED_MESSAGE } from '@/features/account/validation'
 
+// ── Scroll / matchMedia stub state ────────────────────────────────────────
+
+interface ScrollCall {
+  element: Element
+  arg: boolean | ScrollIntoViewOptions | undefined
+  hintInDom: boolean
+}
+
+let scrollIntoViewCalls: ScrollCall[] = []
+let prefersReducedMotion = false
+let savedScrollIntoView: Element['scrollIntoView']
+let savedMatchMedia: Window['matchMedia']
+
 // ── Mock setup ─────────────────────────────────────────────────────────────
 
 vi.mock('@/features/account/actions/send-code', () => ({
@@ -36,6 +49,40 @@ function fillValidForm(emailValue = 'alice@example.com') {
 beforeEach(() => {
   vi.mocked(sendCodeAction).mockReset()
   vi.mocked(registerAction).mockReset()
+
+  scrollIntoViewCalls = []
+  savedScrollIntoView = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn(function (
+    this: Element,
+    arg?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrollIntoViewCalls.push({
+      element: this,
+      arg,
+      hintInDom: !!document.getElementById('agreement-hint'),
+    })
+  }) as unknown as Element['scrollIntoView']
+
+  prefersReducedMotion = false
+  savedMatchMedia = window.matchMedia
+  window.matchMedia = vi.fn(
+    (query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)' ? prefersReducedMotion : false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  ) as unknown as Window['matchMedia']
+})
+
+afterEach(() => {
+  Element.prototype.scrollIntoView = savedScrollIntoView
+  window.matchMedia = savedMatchMedia
 })
 
 // ── Tests ──────────────────────────────────────────────────────────────────
@@ -772,6 +819,56 @@ describe('认证服务异常时的表现 / 注册时认证服务返回服务端�
     expect(screen.getByLabelText('昵称')).toHaveValue('小艾')
     expect(screen.getByLabelText('密码')).toHaveValue('Abc12345!')
     expect(screen.getByLabelText('昵称')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('协议提示在小屏上可见 / 减少动效偏好下滚动不带动画', () => {
+  it('reduce=true 时点获取验证码，scrollIntoView 以 { behavior: "auto", block: "nearest" } 被调一次，元素含复选框，调用时提示已在 DOM', async () => {
+    prefersReducedMotion = true
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+    expect(scrollIntoViewCalls[0].arg).toEqual({ behavior: 'auto', block: 'nearest' })
+    expect(scrollIntoViewCalls[0].element.contains(screen.getByRole('checkbox'))).toBe(true)
+    expect(scrollIntoViewCalls[0].hintInDom).toBe(true)
+  })
+
+  it('reduce=false 时点获取验证码，scrollIntoView 以 { behavior: "smooth", block: "nearest" } 被调一次', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+    expect(scrollIntoViewCalls[0].arg).toEqual({ behavior: 'smooth', block: 'nearest' })
+  })
+
+  it('复选框 focus 以 { preventScroll: true } 调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    const checkbox = screen.getByRole('checkbox')
+    const focusSpy = vi.spyOn(checkbox, 'focus')
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it('同一按钮连点两次，scrollIntoView 共被调两次', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(scrollIntoViewCalls).toHaveLength(2)
   })
 })
 
