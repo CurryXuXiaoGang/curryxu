@@ -299,7 +299,7 @@ describe('发送注册验证码 / 每小时发送次数用尽', () => {
 })
 
 describe('发送注册验证码 / 邮件发送失败时可立即重试', () => {
-  it('表单上方出现该文案，三个输入框内容保留，按钮可再点', async () => {
+  it('表单上方出现该文案，四个输入框内容保留，按钮可再点', async () => {
     const user = userEvent.setup()
     vi.mocked(sendCodeAction).mockResolvedValue({
       ok: false,
@@ -311,6 +311,7 @@ describe('发送注册验证码 / 邮件发送失败时可立即重试', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
     await user.type(screen.getByLabelText('验证码'), '123456')
+    await user.type(screen.getByLabelText('昵称'), '小艾')
     await user.type(screen.getByLabelText('密码'), 'Abc12345!')
     await user.click(screen.getByRole('button', { name: '获取验证码' }))
 
@@ -320,6 +321,7 @@ describe('发送注册验证码 / 邮件发送失败时可立即重试', () => {
     // Inputs retain content
     expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
     expect(screen.getByLabelText('验证码')).toHaveValue('123456')
+    expect(screen.getByLabelText('昵称')).toHaveValue('小艾')
     expect(screen.getByLabelText('密码')).toHaveValue('Abc12345!')
 
     // Button still enabled

@@ -609,5 +609,6 @@ describe('认证服务替身契约 / 昵称规则与真实服务一致', () => {
     const body = (await res.json()) as { message: unknown }
     expect(typeof body.message).toBe('string')
     expect(body.message).not.toEqual(['名字需要 1 到 20 个字符，不能包含换行'])
+    expect(body.message).toBe('密码至少需要 8 位')
   })
 })

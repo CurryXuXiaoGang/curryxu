@@ -60,7 +60,7 @@ test('邮箱验证码注册并自动登录 / 昵称首尾空白被去掉', async
   await page.getByRole('button', { name: '注册并登录' }).click()
 
   // Wait for redirect to confirm success
-  await expect(page).not.toHaveURL(REGISTER_PATH)
+  await expect(page).toHaveURL('/')
 
   // Stub must have received the trimmed nickname
   const registerReq = stub.requests.find((r) => r.op === 'register')

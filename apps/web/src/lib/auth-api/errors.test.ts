@@ -173,7 +173,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
     expect(result.status).toBe(400)
     expect(result.message).toBe(NICKNAME_REJECTED_MESSAGE)
     expect(result.message).not.toContain('名字')
-    expect((result as { field?: string }).field).toBe('nickname')
+    expect(result.field).toBe('nickname')
   })
 
   it('register 400 body.message 字符串等于中文昵称拒绝文案 → field:nickname', () => {
@@ -183,7 +183,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
       body: { statusCode: 400, message: NICKNAME_INVALID_MESSAGES[0] },
     })
     expect(result.kind).toBe('business')
-    expect((result as { field?: string }).field).toBe('nickname')
+    expect(result.field).toBe('nickname')
     expect(result.message).toBe(NICKNAME_REJECTED_MESSAGE)
   })
 
@@ -194,7 +194,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
       body: { statusCode: 400, message: [NICKNAME_INVALID_MESSAGES[1]] },
     })
     expect(result.kind).toBe('business')
-    expect((result as { field?: string }).field).toBe('nickname')
+    expect(result.field).toBe('nickname')
     expect(result.message).toBe(NICKNAME_REJECTED_MESSAGE)
   })
 
@@ -211,7 +211,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
       },
     })
     expect(result.kind).toBe('business')
-    expect((result as { field?: string }).field).toBe('nickname')
+    expect(result.field).toBe('nickname')
     expect(result.message).toBe(NICKNAME_REJECTED_MESSAGE)
   })
 
@@ -223,7 +223,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
     })
     expect(result.kind).toBe('validation')
     expect(result.message).toBe(INVALID_INPUT_MESSAGE)
-    expect((result as { field?: string }).field).toBeUndefined()
+    expect(result.field).toBeUndefined()
   })
 
   it('register 400 body.message 字符串为验证码错误 → 无 field', () => {
@@ -233,7 +233,7 @@ describe('认证服务拒绝昵称时就地提示', () => {
       body: { message: '验证码错误或已过期' },
     })
     expect(result.kind).toBe('business')
-    expect((result as { field?: string }).field).toBeUndefined()
+    expect(result.field).toBeUndefined()
   })
 
   it('login 400 body.message 含昵称拒绝文案 → 无 field（login 操作不识别）', () => {
@@ -242,6 +242,6 @@ describe('认证服务拒绝昵称时就地提示', () => {
       status: 400,
       body: { message: NICKNAME_INVALID_MESSAGES[0] },
     })
-    expect((result as { field?: string }).field).toBeUndefined()
+    expect(result.field).toBeUndefined()
   })
 })

@@ -24,7 +24,7 @@ export function normalizeNickname(raw: string): string {
   return raw.trim()
 }
 
-// rule mirrors 我的秘书 parseProfileName; counting by code points so emoji counts as one character
+// 规则与「我的秘书」parseProfileName 一致，按码点计数是为了让表情算一个字符
 export function validateNickname(raw: string): string | null {
   const name = raw.trim()
   if (name === '') return '请输入昵称'
