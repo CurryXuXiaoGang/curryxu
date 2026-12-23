@@ -434,7 +434,11 @@ test.describe('协议提示在小屏上可见', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.getByRole('button', { name: '获取验证码' }).click()
 
-    const scrollYFirst = await page.evaluate(() => window.scrollY)
+    // Wait for the effect's scrollIntoView to settle before reading — instant
+    // scroll (behavior:'auto') means the position is already final at this point.
+    const scrollYFirst = await (
+      await page.waitForFunction(() => (window.scrollY > 0 ? window.scrollY : false))
+    ).jsonValue()
     await page.waitForTimeout(500)
     const scrollYSecond = await page.evaluate(() => window.scrollY)
 
