@@ -127,7 +127,27 @@ test('注册须同意协议 / 未勾选时请求验证码', async ({ page }) => 
   await page.getByLabel('邮箱').fill('alice@example.com')
   await page.getByRole('button', { name: '获取验证码' }).click()
 
+  // Wait for feedback to appear before measuring positions
   await expect(page.locator('main')).toContainText('请先勾选同意《用户协议》和《隐私政策》')
+
+  // Verify the hint is scoped inside main as a role="alert" (not the Next.js route announcer)
+  const alerts = page.locator('main').getByRole('alert')
+  await expect(alerts).toHaveCount(1)
+  await expect(alerts.first()).toContainText('请先勾选同意《用户协议》和《隐私政策》')
+
+  // Measure both rects in one evaluate to avoid inter-frame drift
+  const gap = await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button[type="button"]')).find(
+      (el) => el.textContent?.trim() === '获取验证码',
+    ) as HTMLElement | undefined
+    const hint = document.getElementById('agreement-hint')
+    if (!btn || !hint) return -1
+    const { bottom: btnBottom } = btn.getBoundingClientRect()
+    const { top: hintTop } = hint.getBoundingClientRect()
+    return hintTop - btnBottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(40)
 })
 
 // ─── 注册成功后记录协议版本 ──────────────────────────────────────────────────

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, fireEvent } from '@testing-library/react'
+import { render, screen, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SendCodeResult } from '@/features/account/actions/send-code'
 import type { FormFailure } from '@/features/account/types'
+import { AGREEMENT_REQUIRED_MESSAGE } from '@/features/account/validation'
 
 // ── Mock setup ─────────────────────────────────────────────────────────────
 
@@ -101,17 +102,61 @@ describe('Tab 顺序与 autocomplete', () => {
 })
 
 describe('注册须同意协议 / 未勾选时请求验证码', () => {
-  it('出现「请先勾选同意《用户协议》和《隐私政策》」、焦点在勾选框、动作未调用、按钮没有 disabled', async () => {
+  it('提示出现在按钮行下方、仅一条 alert、aria 属性正确、焦点在复选框、sendCodeAction 未调用、按钮不 disabled', async () => {
     const user = userEvent.setup()
     renderForm()
 
     await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
     await user.click(screen.getByRole('button', { name: '获取验证码' }))
 
-    expect(screen.getByText('请先勾选同意《用户协议》和《隐私政策》')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox')).toHaveFocus()
+    expect(screen.getAllByText(AGREEMENT_REQUIRED_MESSAGE)).toHaveLength(1)
+
+    const hintEl = document.getElementById('agreement-hint')
+    expect(hintEl).not.toBeNull()
+    const codeRow = screen.getByRole('button', { name: '获取验证码' }).parentElement!
+    expect(codeRow.nextElementSibling).toBe(hintEl)
+    expect(within(hintEl!).getByRole('alert')).toBeInTheDocument()
+
+    const checkbox = screen.getByRole('checkbox')
+    expect(checkbox).toHaveAttribute('aria-invalid', 'true')
+    expect(checkbox).toHaveAttribute('aria-describedby', 'agreement-hint')
+    expect(checkbox).toHaveFocus()
     expect(vi.mocked(sendCodeAction)).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+  })
+
+  it('邮箱留空、未勾选时请求验证码，提示是协议文案而不是邮箱提示', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    // Leave email empty, leave checkbox unchecked
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(screen.getByText(AGREEMENT_REQUIRED_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('请输入正确的邮箱地址')).toBeNull()
+    expect(vi.mocked(sendCodeAction)).not.toHaveBeenCalled()
+  })
+
+  it('服务端返回 field:agreed 时提示同样出现在按钮行下方', async () => {
+    const user = userEvent.setup()
+    vi.mocked(sendCodeAction).mockResolvedValue({
+      ok: false,
+      message: AGREEMENT_REQUIRED_MESSAGE,
+      field: 'agreed',
+    })
+    renderForm()
+
+    await user.click(screen.getByRole('checkbox'))
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await screen.findByRole('alert')
+
+    const hintEl = document.getElementById('agreement-hint')
+    expect(hintEl).not.toBeNull()
+    const codeRow = screen.getByRole('button', { name: '获取验证码' }).parentElement!
+    expect(codeRow.nextElementSibling).toBe(hintEl)
+    expect(within(hintEl!).getByRole('alert')).toBeInTheDocument()
   })
 })
 

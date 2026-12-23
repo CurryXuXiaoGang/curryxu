@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useTransition, useCallback } from 'react'
 import { TextField } from '@/components/form/TextField'
 import { PasswordField } from '@/components/form/PasswordField'
 import { FormAlert } from '@/components/form/FormAlert'
-import { validateRegister } from '@/features/account/validation'
+import { validateRegister, AGREEMENT_REQUIRED_MESSAGE } from '@/features/account/validation'
 import { sendCodeAction } from '@/features/account/actions/send-code'
 import { registerAction } from '@/features/account/actions/register'
 import { useCooldown } from './useCooldown'
@@ -23,8 +23,13 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const [password, setPassword] = useState('')
   const [agreed, setAgreed] = useState(false)
 
-  // Per-field errors from client-side validation (or sendCode agreed error)
+  // Per-field errors from client-side validation
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({})
+
+  // Agreement hint: shown directly below the button row ('code') or below the
+  // label row ('submit'). A new object on every failure keeps future effects fresh.
+  type AgreementHint = { anchor: 'code' | 'submit' }
+  const [agreementHint, setAgreementHint] = useState<AgreementHint | null>(null)
 
   // Server-side email error from sendCode (409 → field:'email')
   const [emailServerError, setEmailServerError] = useState<{
@@ -74,10 +79,11 @@ export function RegisterForm({ next }: RegisterFormProps) {
     setEmailServerError(null)
     setFormError(null)
     setCodeSentMessage(null)
+    setAgreementHint(null)
 
     // Client-side: agreed must be checked first (no network call involved)
     if (!agreed) {
-      setFieldErrors({ agreed: '请先勾选同意《用户协议》和《隐私政策》' })
+      setAgreementHint({ anchor: 'code' })
       checkboxRef.current?.focus()
       return
     }
@@ -98,7 +104,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
         startCooldown(result.resendAfterSeconds)
       } else {
         if (result.field === 'agreed') {
-          setFieldErrors({ agreed: result.message })
+          setAgreementHint({ anchor: 'code' })
           checkboxRef.current?.focus()
         } else if (result.field === 'email') {
           setEmailServerError({ message: result.message, suggestLogin: result.suggestLogin })
@@ -124,17 +130,21 @@ export function RegisterForm({ next }: RegisterFormProps) {
     setFieldErrors({})
     setEmailServerError(null)
     setFormError(null)
+    setAgreementHint(null)
 
     // Client-side validation (agreed first per validateRegister ordering)
     if (!agreed) {
-      setFieldErrors({ agreed: '请先勾选同意《用户协议》和《隐私政策》' })
+      setAgreementHint({ anchor: 'submit' })
       checkboxRef.current?.focus()
       return
     }
 
     const validationError = validateRegister({ agreed, email, code, nickname, password })
     if (validationError) {
-      setFieldErrors({ [validationError.field]: validationError.message })
+      // Why: 'agreed' is handled via agreementHint, not fieldErrors
+      if (validationError.field !== 'agreed') {
+        setFieldErrors({ [validationError.field]: validationError.message })
+      }
       // Focus the errored field
       switch (validationError.field) {
         case 'email': {
@@ -158,6 +168,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           break
         }
         case 'agreed':
+          setAgreementHint({ anchor: 'submit' })
           checkboxRef.current?.focus()
           break
       }
@@ -188,7 +199,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const codeError = fieldErrors['code']
   const nicknameError = fieldErrors['nickname']
   const passwordError = fieldErrors['password']
-  const agreedError = fieldErrors['agreed']
 
   // "去登录" link href respects the next param
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login'
@@ -245,6 +255,12 @@ export function RegisterForm({ next }: RegisterFormProps) {
           </button>
         </div>
 
+        {agreementHint?.anchor === 'code' && (
+          <div id="agreement-hint">
+            <FormAlert tone="danger">{AGREEMENT_REQUIRED_MESSAGE}</FormAlert>
+          </div>
+        )}
+
         <TextField
           id="nickname"
           label="昵称"
@@ -264,14 +280,14 @@ export function RegisterForm({ next }: RegisterFormProps) {
         />
 
         <div className={styles.agreeRow}>
-          <label className={styles.agreeLabel}>
+          <label className={styles.agreeLabel} data-invalid={agreementHint ? 'true' : undefined}>
             <input
               ref={checkboxRef}
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              aria-invalid={agreedError ? true : undefined}
-              aria-describedby={agreedError ? 'agreed-error' : undefined}
+              aria-invalid={agreementHint ? true : undefined}
+              aria-describedby={agreementHint ? 'agreement-hint' : undefined}
             />
             <span>
               我已阅读并同意
@@ -284,10 +300,10 @@ export function RegisterForm({ next }: RegisterFormProps) {
               </a>
             </span>
           </label>
-          {agreedError && (
-            <span id="agreed-error" className={styles.fieldError}>
-              {agreedError}
-            </span>
+          {agreementHint?.anchor === 'submit' && (
+            <div id="agreement-hint">
+              <FormAlert tone="danger">{AGREEMENT_REQUIRED_MESSAGE}</FormAlert>
+            </div>
           )}
         </div>
 
