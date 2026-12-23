@@ -87,16 +87,24 @@ test('邮箱验证码注册并自动登录 / 只用键盘完成注册', async ({
 
   // Form moves focus to checkbox (agreed error fires first)
   await expect(checkbox).toBeFocused()
+  // 协议提示可被读屏读到 / 只用键盘处理未勾选的提示: hint appears as alert in main
+  await expect(page.locator('main').getByRole('alert')).toContainText(
+    '请先勾选同意《用户协议》和《隐私政策》',
+  )
 
   // Space to tick the checkbox
   await page.keyboard.press('Space')
   await expect(checkbox).toBeChecked()
+  // 协议提示可被读屏读到 / 只用键盘处理未勾选的提示: hint clears after agreement
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
 
   // Tab forward: terms link, privacy link, submit button
   // Then Enter submits; nickname empty → validation error → focus → nickname input
   // (nickname is validated before password, so nickname error fires first)
   await page.keyboard.press('Tab') // terms link
+  await expect(page.getByRole('link', { name: '《用户协议》' })).toBeFocused()
   await page.keyboard.press('Tab') // privacy link
+  await expect(page.getByRole('link', { name: '《隐私政策》' })).toBeFocused()
   await page.keyboard.press('Tab') // submit
   await expect(submitBtn).toBeFocused()
   await page.keyboard.press('Enter')
