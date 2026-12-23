@@ -102,10 +102,112 @@
 | prod.md §4 BR-8、BR-9、BR-10 | 昵称只发给「我的秘书」，博客不存不记日志；失败时用户看到原因并可重试 | 符合 |
 
 ## OpenSpec Verify
-<!-- 每次运行 /openspec-verify-change 追加一个小节：时间、commit、是否新上下文、CRITICAL / WARNING / SUGGESTION 逐条与处理结论 -->
+
+### 第 1 次（2026-12-23 21:58 +0800，被验证的 commit e3abc49，新上下文：是）
+
+验证者没有参与规划与实现；没有任何 AWS 调用，也没有访问线上认证服务（只用本机命令、本机 Docker，并用 Read 只读「我的秘书」工作区的 `backend/src`）。`git fetch origin` 后 `git merge-base --is-ancestor origin/main HEAD` 成立：`origin/main` 是 `406e80c`，分支领先 12 个提交、落后 0 个。`x-baseline-rev 9dabdfc` 之后 `docs/baseline`、`docs/sdd/sdd-standard.md` 没有变化（`git diff --stat 9dabdfc HEAD -- docs/baseline docs/sdd/sdd-standard.md` 无输出）。`e6d4c2b`（Implementation Evidence 的被验证提交）与 `e3abc49` 之间只有 `tasks.md` 的勾选与本文件，所以下面在 `e3abc49` 上的重跑覆盖了实现者记录的提交。工作区在全部命令跑完后仍然干净。
+
+#### 总览
+
+| 维度 | 状态 |
+|---|---|
+| Completeness | tasks 10/10 已勾选；`account` 的 4 条 MODIFIED 与 1 条 ADDED 需求、31 个 Scenario（其中 14 个新增）都有实现与自动化测试对应；4 条 MODIFIED 需求保留了基线里的全部 17 个原有 Scenario，没有丢失 |
+| Correctness | 5/5 条需求有实现；新增与改动的 Scenario 都有测试；MODIFIED 块里没有基线文字之外的意外改动 |
+| Coherence | 遵循 design.md D1 至 D9；代码风格与相邻文件一致；没有偏离基线 |
+
+#### 亲自重跑的证据（commit e3abc49，工作区干净）
+
+| 命令 | 结果 |
+|---|---|
+| `make check` | 退出码 0：`Contract check PASSED`；ruff `All checks passed!`、`48 files already formatted`；eslint 与 `prettier --check` 通过；mypy `Success: no issues found in 48 source files`；`tsc --noEmit` 无输出；pytest `77 passed in 32.62s`；Vitest `Test Files 55 passed (55)`、`Tests 526 passed (526)`；`next build` 与两个 `docker build` 成功；`deploy-check`：`check-web-image.sh` ①至⑦ 全部「通过」，`deploy/tests/run.sh` `通过 61 / 失败 0`，末行 `deploy-check 通过`（本机没有 actionlint，该步按设计跳过，CI 另行运行） |
+| `make e2e` | 退出码 0，`Running 148 tests using 1 worker`，`148 passed (49.7s)`；`account_delete_failed` 日志行来自注销用例有意注入的失败 |
+| `openspec validate fix-register-nickname --strict` | `Change 'fix-register-nickname' is valid` |
+| `.sdd/scripts/check.sh` | `Totals: 5 passed, 0 failed (5 items)`、`Totals: 8 passed, 0 failed (8 items)`、`✓ 规格校验全部通过` |
+| `bash deploy/tests/run.sh` | `--- 测试结果：通过 61 / 失败 0 ---` |
+| `docker run --rm -v <worktree>:<worktree>:ro -v <主仓库>/.git:<主仓库>/.git:ro -w <worktree> zricethezav/gitleaks:v8.30.1 git . --config .gitleaks.toml --redact --no-banner`（与 `.github/workflows/ci.yml:92` 同一调用，本机没有 gitleaks） | `265 commits scanned.`、`no leaks found`（扫描到 e3abc49，不含本节的提交） |
+| `git diff --check origin/main HEAD` | 无输出 |
+
+#### 重点核对
+
+- **注册请求带昵称**：`registerAction` 把 `normalizeNickname(input.nickname)`（`trim()`）放进 `api.register` 的入参（`apps/web/src/features/account/actions/register.ts:46-54`）；`AuthApi.register` 的入参类型加了 `nickname: string`（`lib/auth-api/types.ts`）；`client.ts` 未改，`call('register', { body: input })` 把整个入参对象作为请求体，所以昵称确实进入请求。测试：`register.test.ts`「昵称首尾空白被去掉」（替身收到的 `nickname` 为「小艾」）、`client.test.ts`（请求体含 `nickname: '小艾'`）、`e2e/register.spec.ts`「昵称首尾空白被去掉」（从 `stub.requests` 取请求体断言）。
+- **前端规则与 `parseProfileName` 一致**（Read 了 `mysecretary/backend/src/users/profile-name.ts:5-19`）：服务端 `trim()` → 按码点计数 `[...name].length` 须为 1 至 20 → `/[\p{Cc}\p{Zl}\p{Zp}]/u` 不得命中（检查对象是去掉首尾空白后的 `name`）。站点 `validateNickname`（`validation.ts:27-34`）逐条相同：`raw.trim()`、`/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)`、`[...name].length > 20`；提示顺序为空、含禁用字符、超长。表驱动测试（`validation.test.ts:133-159`）覆盖 `'汉'.repeat(20)` 与 `'😀'.repeat(20)` 通过、21 个不通过、U+3000 与 U+00A0 视为空白、U+2028 / U+2029 / `\n` / `\t` / U+0085 / U+007F 提示换行、两端的 U+2028 被 `trim()` 去掉所以合格、「10 个汉字 + U+2028 + 11 个汉字」提示换行而不是超长。
+- **校验顺序为协议、邮箱、验证码、昵称、密码**：`validateRegister`（`validation.ts:43-66`）依次检查 `agreed`、`isValidEmail`、验证码 `^\d{6}$`、`validateNickname`、密码长度与字母数字；`RegisterForm.tsx:129-135` 先查协议再调 `validateRegister`；`registerAction` 在 CSRF 之后用同一个函数再校验一次（`register.ts:28-32`）。测试：`validation.test.ts`「邮箱错误且昵称为空 → email」「验证码错误且昵称为空 → code」「昵称为空且密码 abc → nickname」、`RegisterForm.test.tsx`「注册输入校验 / 昵称先于密码检查」、`register.test.ts`「注册输入校验 / 昵称先于密码检查」。
+- **服务端昵称错误显示页面自己的文案（owner 2026-12-23 的决定）**：`errors.ts:82-95` 在 `operation === 'register' && status === 400` 且消息（字符串，或数组中任一条）等于 `NICKNAME_INVALID_MESSAGES` 时返回 `field: 'nickname'`、`message: '昵称需要 1 到 20 个字符，不能包含换行'`。识别用的两条文案与服务端 `i18n/messages.ts:47-50` 的 `user.nameInvalid`（中文「名字需要 1 到 20 个字符，不能包含换行」、英文「Names must be 1 to 20 characters and can't contain line breaks」）逐字相同；`app.setup.ts:23-29` 的全局 `ValidationPipe` 没有自定义 `exceptionFactory`，所以 DTO 校验失败的 `message` 是数组，`errors.ts` 的数组、字符串、英文三种形态都认。`RegisterForm.tsx:174-178` 把 `field === 'nickname'` 的失败写进昵称框的错误并聚焦，其他失败仍走 `setFormError`。测试：`errors.test.ts`（数组、字符串、英文、混有邮箱错误的数组都识别，只含邮箱错误或验证码错误不识别，登录操作不识别）、`register.test.ts`、`RegisterForm.test.tsx:625-690`（描述文字经 `aria-describedby` 关联到昵称框、获焦、四个输入框保留）、`e2e/register.spec.ts`「昵称被认证服务拒绝」（页面里没有「名字」二字、焦点在昵称框、`/account` 被引导到 `/login?next=%2Faccount`）。截图 `.superpowers/reports/fix-register-nickname-nickname-error-from-service.png`（本地、不进仓库）显示文案在昵称框正下方，框为错误色边框并带焦点环。
+- **替身规则与真实服务一致**：`testing/auth-stub/server.ts:44-53` 的 `parseProfileName` 是独立副本（不引用站点的 `validateNickname`），与服务端逐行相同；注册分支顺序为昵称、密码、验证码（`server.ts:190-218`），与真实服务一致（DTO 的 `@IsProfileName()` 先于 `AuthService.register` 里的 `assertValidPassword`、`parseProfileName`、`verificationCodes.verify`，见 `auth.controller.ts:19-31`、`auth.service.ts:47-52`）；不合格返回 400，`message` 为数组 `['名字需要 1 到 20 个字符，不能包含换行']`；账号昵称取自请求，不再取邮箱前缀（`state.ts:105` 的邮箱前缀只用于 `seedUser` 没给昵称时，与注册无关）。`server.test.ts:450-610` 覆盖缺失、空串、纯空格、21 个汉字、U+2028、`\n`、20 个表情、两端空格、末尾 U+2028、顺序两条。
+- **登录、账号页、注销未受影响**：`git diff --name-only 406e80c HEAD -- apps/web/src` 只有注册相关的 14 个文件，没有登录、账号页、注销的源文件；`errors.ts` 的新分支只在注册操作的 400 上生效，`errors.test.ts` 有「login 400 含昵称拒绝文案 → 无 field」；`e2e` 里 `login.spec.ts`、`account.spec.ts`、`account-deletion.spec.ts`、`session.spec.ts` 全部在 148 条里通过（`login.spec.ts` 的改动只在「注册入口保留来源页」那条的注册步骤，其中一处断言从 `alice` 改为 `小艾`；其余登录、账号页、注销的用例未改动）。
+- **`deploy/README.md` 冒烟步骤已补昵称**：账号流程第 2 步改为「把邮件里的验证码、自己取的昵称（1 至 20 个字符）和密码填进注册表单」（`deploy/README.md:311`）；README 其余提到注册的地方（266 行的 `GET /register` → 200、317 行的验收清单）与昵称无关；`deploy/smoke.sh:173`、`scripts/check-web-image.sh` 只 GET `/register`，不提交表单；`bash deploy/tests/run.sh` 仍 61 / 0。
+- **分支含最新 `origin/main`**：见上。
+- **没有新增日志、依赖与样式**：`register.ts`、`validation.ts`、`errors.ts` 里没有 `logger.` 或 `console.`；`git diff --stat 406e80c HEAD` 没有 package 文件、锁文件、CSS 与 `openspec/specs/` 的改动；`no-hardcoded-values` 契约测试在 Vitest 的 526 条里通过。
+
+#### Design Adherence：D1 至 D9
+
+| 决定 | 实现是否遵循 | 说明 |
+|---|---|---|
+| D1 昵称框在验证码与密码之间，无提示文字，`autoComplete="nickname"`，不设 `maxLength` | 是，`RegisterForm.tsx:248-255`，`TextField` 不支持 `maxLength`，也没有提示 | 截图可见顺序与标签；`RegisterForm.test.tsx:487`「昵称输入框位于验证码与密码之间」 |
+| D2 规则与 `parseProfileName` 逐条一致 | 是 | 见「重点核对」；实现者发现「21 个汉字 + 末尾 U+2028」的规划用例与服务端语义冲突，改了规格场景与测试（见 W1） |
+| D3 顺序与「获取验证码」不检查昵称 | 是，`handleSendCode` 只查协议 | `RegisterForm.test.tsx:558`「昵称为空不影响获取验证码」 |
+| D4 文案取自 App | 是，三条文案与 design.md 一致 | 没有读 App 的 Dart 源码，文案来源以 design.md 记录为准（见「未核对的部分」） |
+| D5 校验放 `validation.ts`，动作再校验，客户端入参加 `nickname` | 是 | 见 S1：动作端的校验对缺失字段会抛错而不是返回提示 |
+| D6 就地显示服务端昵称错误，页面自己的文案 | 是 | 见「重点核对」 |
+| D7 替身独立实现、顺序、数组形态 | 是 | 见「重点核对」 |
+| D8 协议升版不影响博客 | 本 change 没有碰协议页与同意记录，与决定一致 | 对线上协议版本的核对没有重做（依赖 design.md 的记录，见「未核对的部分」） |
+| D9 同步 `deploy/README.md` | 是 | `deploy/README.md:311` |
+
+#### 未核对的部分（不是问题，只是本次验证的边界）
+
+- 没有读「我的秘书」App 的 Dart 源码（任务只要求对照 `backend/src`），文案「请输入昵称」「昵称最多 20 个字符」「昵称不能包含换行」与 App 的一致性以 design.md Context 的记录为准。
+- 没有访问线上认证服务，所以「线上返回的是数组形态的 400」仍是只读代码得出的推断（`app.setup.ts` 与 `profile-name.ts` 支持它）；`errors.ts` 同时认字符串形态，认不出时降级为通用提示，不会误挂。上线后的真实冒烟见 `deploy/README.md` 账号流程。
+- 没有做变异检查（没有改动任何源文件）；测试有效性依据是实现者记录的先红后绿证据（子 Agent 自述，只作参考）加上本次对测试断言的阅读。
+- 深色外观下的 `/register`：用 `e2e/a11y.spec.ts` 里 `/register` 的深色 axe 用例（已通过）作为依据，没有另外看深色截图。
+
+#### 发现
+
+**CRITICAL（0 条）**：无。
+
+**WARNING（1 条）**
+
+- **W1 实现中对已批准规格文字的一处修改，没有写进 design.md 的 Decisions**。提交 `5207ce0` 把 G1 已批准的 Scenario「昵称既含换行又超长时提示换行」里的 U+2028 从「末尾」改到「第 10 与第 11 个汉字之间」，`d105d89` 因此把禁用字符检查改为对 `trim()` 之后的值做。我自己核对了这个裁定是对的：ECMAScript 的 `String.prototype.trim()` 会去掉两端的 U+2028（行终止符），服务端 `parseProfileName` 先 `trim()` 再检查，所以「小艾 + 末尾 U+2028」在服务端合格；原规划用例会让页面比服务端更严。但 design.md 里 `U+2028` 只出现在 Test Strategy 表，Decisions 里没有这个决定（D2 只写了 `trim()`）；它只记在 apply 汇报和本文件「过程中的决定与偏差」里，违反 CLAUDE.md 硬性规则 9（Agent 替人做的决定要写进 design.md 的 Decisions 并标注「Agent 自定」）。行为意图没变，也不影响实现。建议：用 `/openspec-update-change fix-register-nickname` 在 design.md 里补一条（或并入 D2）「Agent 自定：禁用字符检查对 `trim()` 之后的值做；规格场景里的 U+2028 位置改为两字之间；两端的 U+2028 合格」，并请 owner 在 Human Acceptance 里明确接受；不补的话，至少要有 owner 的接受记录作为处理结论。
+
+**SUGGESTION（2 条）**
+
+- **S1 `validateNickname` 遇到缺失或非字符串的昵称会抛 `TypeError`，而 `parseProfileName` 对非字符串返回 null**。我用 `node -e` 直接调 `validateRegister({ agreed: true, email: 'a@b.co', code: '123456', password: 'abc12345' })`，输出 `THROWS TypeError Cannot read properties of undefined (reading 'trim')`。`registerAction` 是服务端动作，入参不受类型保护（design D5 自己说它是信任边界）；最现实的触发是：访客在发布前就打开了旧版注册页，发布后提交，旧页面发来的入参没有 `nickname`，得到 500 而不是「请输入昵称」。`isValidEmail` 对缺失的邮箱同样会抛（既有行为），所以这是沿用既有模式，不是新引入的缺陷；影响窗口很短。建议：`validateNickname` 开头加 `if (typeof raw !== 'string') return '请输入昵称'`（与 `parseProfileName` 的 `typeof raw !== 'string'` 一致），补一条测试；不阻塞。
+- **S2 基线规格里未改动的 Scenario「注册须同意协议 / 未勾选时提交注册」写的是「邮箱、验证码、密码均已填写且合格」，没有提昵称**（`openspec/specs/account/spec.md:92`）。结果仍然成立（协议检查排在最前，页面照样提示请先勾选协议），但归档后这段描述与表单的实际字段不完全对应。建议：下次改这条需求时顺手补上「昵称」；不阻塞，不必为它改本 change。
+
+#### 结论
+
+没有 CRITICAL；1 条 WARNING（W1，待处理：补记 design.md 或由 owner 明确接受）；2 条 SUGGESTION。所有适用检查都已运行；唯一没有核对的是「未核对的部分」里列出的几项边界，它们不影响结论。可以进入 G2 评审；G2 还差：W1 的处理结论、关键功能的人工验收（Human Acceptance）与关键代码的人工 review，这两项由 owner 完成，本次没有填写。
 
 ## Baseline Compliance
-<!-- verify 阶段对照适用基线的核对结果：| 基线条款 | 证据 | 结论 | -->
+
+第 1 次 verify（2026-12-23，commit e3abc49）对照 `docs/baseline/README.md` 列出的基线逐条核对。没有未批准的偏离；一处流程条款（CLAUDE.md 硬性规则 9）有缺口，见最后一行与 OpenSpec Verify 的 W1。
+
+| 基线条款 | 证据 | 结论 |
+|---|---|---|
+| arch.md §1 技术栈与版本 | `git diff --stat 406e80c HEAD` 没有 `package.json`、锁文件的改动，没有新增依赖 | 符合 |
+| arch.md §2 绿灯 = `make check`，另跑 `make e2e` | 在 e3abc49 上亲自重跑：`make check` 退出码 0（pytest 77 passed、Vitest 526 passed、`deploy/tests/run.sh` 61 / 0）；`make e2e` 退出码 0（148 passed） | 符合 |
+| arch.md §2 测试不得访问真实的 AWS、外部服务 | 注册相关的测试都走本机的认证服务替身；本次验证没有 AWS 调用，也没有访问线上认证服务 | 符合 |
+| arch.md §3 前端结构与依赖规则 | 改动只在 `features/account/`、`lib/auth-api/`（手写的认证客户端）、`testing/auth-stub/`；`components/form/TextField.tsx` 不在改动里（原样复用）；`components` 没有导入 `features`；没有新增 `fetch` | 符合 |
+| arch.md §3 接口约定、OpenAPI | `make check` 的 `api-contract` 输出 `Contract check PASSED`；`apps/api` 没有改动 | 符合 |
+| arch.md §4 TypeScript（strict、禁用 `any`） | `tsc --noEmit` 无输出、`eslint` 通过；对 7 个改动的源文件 grep `: any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`eslint-disable` 无命中 | 符合 |
+| arch.md §4 日志与脱敏（BR-9） | `register.ts`、`validation.ts`、`errors.ts` 里没有 `logger.` 或 `console.`，昵称与请求体不写日志；`e2e` 输出里的 `[WebServer]` 日志行只含操作名与状态 | 符合 |
+| arch.md §4 注释只写「为什么」 | `validation.ts:27`（为什么按码点计数）、`errors.ts:7`、`errors.ts:13`（为什么认服务端文案、为什么显示页面自己的文案）、`server.ts:44-45`（为什么替身用独立副本）都是原因而不是复述 | 符合 |
+| arch.md §5 测试分层与可追溯 | 31 个 Scenario 都有自动化测试，测试名含 Requirement 或 Scenario 名（部分 Scenario 由「注册输入校验 / 昵称」表驱动用例证明，名称含 Requirement 名，arch.md §5 允许）；Scenario → 测试覆盖表见 Implementation Evidence | 符合 |
+| arch.md §7 账号与会话 | `registerAction` 仍先做来源校验（`register.ts:22-26`）再校验输入；会话、Cookie、令牌的源文件不在改动里；昵称不是凭据，只发给「我的秘书」 | 符合 |
+| arch.md §8 发布与回滚 | 本 change 不发布；`deploy/tests/run.sh` 61 / 0；`deploy/README.md` 冒烟步骤已补昵称 | 符合 |
+| arch.md §9 工具链排除目录 | 没有新增目录与工具；`.superpowers/reports/` 里的截图被忽略，`git status` 干净，`make check` 在它存在时通过 | 符合 |
+| arch.md §10 影响清单追加项 | proposal.md Impact 逐项回答：接口契约不变、无迁移、无基础设施与成本变化、无新增依赖 | 符合 |
+| docs/baseline/design.md §2 令牌 | 没有 CSS 改动，昵称框复用 `TextField` 的样式与令牌；`no-hardcoded-values` 契约测试在 Vitest 的 526 条里通过 | 符合 |
+| docs/baseline/design.md §5 输入框 | 带边框、显式 `label`、错误信息经 `aria-describedby` 关联、`aria-invalid`（`TextField.tsx` 未改，`RegisterForm.test.tsx:517-536`、`:644`）；截图 `fix-register-nickname-register-light.png` 显示昵称框与邮箱、验证码、密码框外观一致，标签可见，没有提示文字 | 符合 |
+| docs/baseline/design.md §6 错误、§7 表单 | 错误就地显示在昵称框下并聚焦、已输入内容保留（`RegisterForm.tsx:174-178`；`e2e/register.spec.ts`「昵称被认证服务拒绝」断言四个输入框的值与焦点）；其他失败仍在表单上方 | 符合 |
+| docs/baseline/design.md §7 键盘与可访问性 | `keyboard.spec.ts`「只用键盘完成注册」通过（昵称为空时焦点落到昵称框，输入后 Tab 到密码框）；`RegisterForm.test.tsx`「Tab 顺序」含昵称；`a11y.spec.ts` 对 `/register` 的浅色与深色 axe 用例通过；`responsive.spec.ts`、`layout.spec.ts` 的 `/register` 320px 无横向滚动与对齐用例通过 | 符合 |
+| docs/baseline/design.md §9 文案 | 文案「请输入昵称」「昵称最多 20 个字符」「昵称不能包含换行」「昵称需要 1 到 20 个字符，不能包含换行」；数字前后有空格；术语统一为「昵称」，服务端原文里的「名字」在页面上不出现（`e2e` 断言 `not.toContainText('名字')`）；`docs/baseline/prod.md` 没有「昵称」条目，与之不冲突 | 符合 |
+| docs/baseline/design.md §10 走查清单 | 令牌、浅深色、键盘、320px、label 与错误关联、文案、axe 各项见上面几行；不涉及图片、标题层级、动效（`keyboard.spec.ts`「prefers-reduced-motion 时没有过渡动画」对 `/register` 仍通过）；深色下只靠 axe 用例，没有另看深色截图 | 符合 |
+| docs/baseline/prod.md §4 BR-8、BR-9 | 昵称只发给「我的秘书」，博客不存、不写日志；注销入口早已存在（`add-account-deletion`） | 符合 |
+| docs/baseline/prod.md §4 BR-10、§8 AC-3 | 认证服务拒绝或不可用时，用户在表单上方或昵称框下看到原因，输入保留，可立即重试（`注册时认证服务返回服务端错误`、`认证服务拒绝昵称时就地提示` 的测试） | 符合 |
+| docs/baseline/prod.md §8 AC-1、AC-2、AC-4、AC-5、AC-6 | 注册页不展示内容、不受登录保护、没有成本、博客不保存个人数据、不是列表页（design.md Baseline Compliance 已写明） | 不适用 |
+| docs/sdd/sdd-standard §2 格式、提交约定 | `git diff --check origin/main HEAD` 无输出；12 个提交的主题都是 `docs(spec)`、`fix(web)`、`test(web)`、`docs(deploy)` | 符合 |
+| docs/sdd/sdd-standard §4 TDD、证据、可追溯 | Implementation Evidence 有先红后绿的记录（子 Agent 自述，只作参考）与命令、commit SHA；本次在最终树上重跑了全部命令 | 符合 |
+| CLAUDE.md 硬性规则 9（决策透明） | design.md D1 至 D9 都标了来源；但实现中对已批准规格文字的修改（提交 `5207ce0`）没有写进 design.md 的 Decisions | 有缺口（W1，不是对基线的偏离，需补记或由 owner 接受） |
 
 ## Human Acceptance
 <!-- 关键功能必填：验收人、时间、步骤、结论 -->
