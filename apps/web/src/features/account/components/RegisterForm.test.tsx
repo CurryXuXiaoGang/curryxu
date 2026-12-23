@@ -221,16 +221,11 @@ describe('注册须同意协议 / 未勾选时提交注册', () => {
     const label = checkbox.closest('label')!
     const hintEl = document.getElementById('agreement-hint')
     expect(hintEl).not.toBeNull()
-    // hint is in the same parent (agreeRow) as the label
     expect(hintEl!.parentElement).toBe(label.parentElement)
-    // hint comes after label in DOM order
     const siblings = Array.from(label.parentElement!.children)
     expect(siblings.indexOf(label)).toBeLessThan(siblings.indexOf(hintEl!))
-    // hint contains role="alert"
     expect(within(hintEl!).getByRole('alert')).toBeInTheDocument()
-    // message appears exactly once
     expect(screen.getAllByText(AGREEMENT_REQUIRED_MESSAGE)).toHaveLength(1)
-    // aria attributes on checkbox
     expect(checkbox).toHaveAttribute('aria-invalid', 'true')
     expect(checkbox).toHaveAttribute('aria-describedby', 'agreement-hint')
     expect(vi.mocked(registerAction)).not.toHaveBeenCalled()
@@ -247,13 +242,11 @@ describe('注册须同意协议 / 先后点击两个按钮时提示只在最后�
     await user.type(screen.getByLabelText('邮箱'), 'alice@example.com')
     await user.click(screen.getByRole('button', { name: '获取验证码' }))
 
-    // Hint should be after the code row
     const codeRow = screen.getByRole('button', { name: '获取验证码' }).parentElement!
     expect(codeRow.nextElementSibling).toBe(document.getElementById('agreement-hint'))
 
     await user.click(screen.getByRole('button', { name: '注册并登录' }))
 
-    // Hint should now be inside the agree row (after label)
     const checkbox = screen.getByRole('checkbox')
     const label = checkbox.closest('label')!
     const hintEl = document.getElementById('agreement-hint')
@@ -261,7 +254,6 @@ describe('注册须同意协议 / 先后点击两个按钮时提示只在最后�
     expect(hintEl!.parentElement).toBe(label.parentElement)
     const siblings = Array.from(label.parentElement!.children)
     expect(siblings.indexOf(label)).toBeLessThan(siblings.indexOf(hintEl!))
-    // Total count still 1
     expect(screen.getAllByText(AGREEMENT_REQUIRED_MESSAGE)).toHaveLength(1)
   })
 })

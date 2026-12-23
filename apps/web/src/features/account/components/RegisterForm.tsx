@@ -59,7 +59,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
   // Ref for checkbox focus
   const checkboxRef = useRef<HTMLInputElement>(null)
 
-  // Ref for the agree row; used by Task 4 (scroll/focus)
+  // Ref for the agree row; needed by the post-render scroll effect
   const agreeRowRef = useRef<HTMLDivElement>(null)
 
   // When countdown ends: update live region (second and final change)
@@ -178,9 +178,6 @@ export function RegisterForm({ next }: RegisterFormProps) {
           el?.focus()
           break
         }
-        case 'agreed':
-          setAgreementHint({ anchor: 'submit' })
-          break
       }
       return
     }

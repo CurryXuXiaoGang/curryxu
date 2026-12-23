@@ -417,7 +417,7 @@ test.describe('协议提示在小屏上可见', () => {
 
     await page.getByRole('button', { name: '注册并登录' }).click()
 
-    await expect(page.locator('main').getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#agreement-hint')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('checkbox')).toBeInViewport({ ratio: 1 })
   })
 
