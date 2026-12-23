@@ -28,6 +28,7 @@
 | `make check`（`e6d4c2b`，退出码 0） | `api-contract` 通过（`Contract check PASSED`）；ruff `All checks passed!`、`48 files already formatted`；eslint 与 `prettier --check` 无输出并 `All matched files use Prettier code style!`；mypy `Success: no issues found in 48 source files`；`tsc --noEmit` 无输出；pytest `77 passed`；Vitest `Test Files 55 passed (55)`、`Tests 526 passed (526)`；`pnpm build` 与两个 `docker build` 成功；`deploy-check` 通过（镜像检查 ①至⑦ 全部通过，`deploy/tests/run.sh` `通过 61 / 失败 0`） |
 | `make e2e`（`e6d4c2b`，退出码 0） | `Running 148 tests using 1 worker`，`148 passed (48.9s)` |
 | `docker run --rm -v <worktree> -v <主仓库>/.git ... zricethezav/gitleaks:v8.30.1 git . --config .gitleaks.toml --redact --no-banner`（与 CI 同一调用，本机没有 gitleaks，工作区是 worktree 所以挂载主仓库的 `.git`；扫描到 `e6d4c2b`，不含本文件的提交） | `263 commits scanned.`、`no leaks found` |
+| 同一条 gitleaks 命令，在含本文件第一版的提交 `74c82ab` 之后重跑 | `264 commits scanned.`、`no leaks found`（不含记录这一行的提交） |
 | `openspec validate fix-register-nickname --strict` | `Change 'fix-register-nickname' is valid` |
 | `.sdd/scripts/check.sh` | `Totals: 5 passed, 0 failed (5 items)`（活动）、`Totals: 8 passed, 0 failed (8 items)`（归档）、`✓ 规格校验全部通过` |
 | `git diff --stat 9d0228d..HEAD`（对照子 Agent 的自述核对改了哪些文件） | 22 个文件：`apps/web` 的 `e2e/`（5 个 spec）、`src/features/account/`、`src/lib/auth-api/`、`src/testing/auth-stub/`，加 `deploy/README.md` 一行，以及 plan.md、spec.md 的澄清各一处；没有 package 文件、样式文件、后端或 `openspec/specs/` 的改动 |
