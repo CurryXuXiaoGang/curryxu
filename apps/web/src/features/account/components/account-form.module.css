@@ -50,6 +50,14 @@
   outline-offset: var(--focus-ring-offset);
 }
 
+/* ─── Action group: code row + prompt slot (vertical stack) ─────────────── */
+
+.actionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
 /* ─── Code row (input + secondary button side by side) ──────────────────── */
 
 .codeRow {

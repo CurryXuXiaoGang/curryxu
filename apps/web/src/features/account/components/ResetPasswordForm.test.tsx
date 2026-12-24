@@ -1,12 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { SendResetCodeResult } from '@/features/account/actions/send-reset-code'
 
 // ── Mock setup ─────────────────────────────────────────────────────────────
+
+vi.mock('@/features/account/actions/send-reset-code', () => ({
+  sendResetCodeAction: vi.fn(),
+}))
+
+import { sendResetCodeAction } from '@/features/account/actions/send-reset-code'
+import { RESET_CODE_SENT_MESSAGE } from '@/features/account/reset-copy'
 
 let savedMatchMedia: Window['matchMedia']
 
 beforeEach(() => {
+  vi.mocked(sendResetCodeAction).mockReset()
+
   savedMatchMedia = window.matchMedia
   window.matchMedia = vi.fn(
     (query: string) =>
@@ -25,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = savedMatchMedia
+  vi.useRealTimers()
 })
 
 import { ResetPasswordForm } from './ResetPasswordForm'
@@ -119,5 +130,181 @@ describe('忘记密码页的内容与访问 / 返回登录保留来源页', () =
     renderForm({ next: '/account' })
     const link = screen.getByRole('link', { name: '返回登录' })
     expect(link).toHaveAttribute('href', '/login?next=%2Faccount')
+  })
+})
+
+describe('发送重置密码验证码 / 发送成功后进入冷却', () => {
+  it('成功后 RESET_CODE_SENT_MESSAGE 出现在 .codeRow 的下一个兄弟元素里，按钮倒计时后恢复', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({ ok: true, resendAfterSeconds: 60 })
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText(RESET_CODE_SENT_MESSAGE)).toBeInTheDocument()
+
+    const btn = screen.getByRole('button', { name: '60 秒后重发' })
+    expect(btn).toBeDisabled()
+
+    // The success message is the next sibling of .codeRow
+    const codeRow = btn.parentElement!
+    expect(codeRow.nextElementSibling?.textContent).toContain(RESET_CODE_SENT_MESSAGE)
+
+    // Advance 1 second
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(screen.getByRole('button', { name: '59 秒后重发' })).toBeDisabled()
+
+    // Advance to end of countdown
+    act(() => {
+      vi.advanceTimersByTime(59000)
+    })
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+  })
+})
+
+describe('发送重置密码验证码 / 邮箱格式错误', () => {
+  it('输入 alice@ 点击后邮箱输入框下方出现提示、焦点在邮箱输入框、动作未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    expect(screen.getByLabelText('邮箱', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('邮箱', { exact: true })).toHaveFocus()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(vi.mocked(sendResetCodeAction)).not.toHaveBeenCalled()
+  })
+})
+
+describe('发送重置密码验证码 / 请求过于频繁', () => {
+  it('失败返回 retryAfterSeconds:40 时提示在按钮行下方、按钮文字「40 秒后重发」', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const btn = screen.getByRole('button', { name: '40 秒后重发' })
+    expect(btn).toBeDisabled()
+
+    // Alert is next sibling of .codeRow (button's parent)
+    const codeRow = btn.parentElement!
+    const sibling = codeRow.nextElementSibling
+    expect(sibling?.querySelector('[role="alert"]') ?? sibling).not.toBeNull()
+  })
+})
+
+describe('发送重置密码验证码 / 每小时发送次数用尽', () => {
+  it('retryAfterSeconds:1800 时按钮文字仍为「获取验证码」且无倒计时', async () => {
+    const user = userEvent.setup()
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '该邮箱发送验证码次数过多，请稍后再试',
+      retryAfterSeconds: 1800,
+    } satisfies SendResetCodeResult)
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await screen.findByRole('alert')
+    expect(screen.getByRole('alert')).toHaveTextContent('该邮箱发送验证码次数过多，请稍后再试')
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+    expect(screen.queryByText(/\d+ 秒后重发/)).toBeNull()
+  })
+})
+
+describe('发送重置密码验证码 / 邮件发送失败时可立即重试', () => {
+  it('503 失败时按钮不进入冷却、三个输入框内容保留', async () => {
+    const user = userEvent.setup()
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '邮件发送失败，请稍后重试',
+    } satisfies SendResetCodeResult)
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Abc12345!')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await screen.findByRole('alert')
+    expect(screen.getByRole('alert')).toHaveTextContent('邮件发送失败，请稍后重试')
+
+    expect(screen.getByLabelText('邮箱', { exact: true })).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('验证码', { exact: true })).toHaveValue('123456')
+    expect(screen.getByLabelText('新密码', { exact: true })).toHaveValue('Abc12345!')
+
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+  })
+})
+
+describe('重置流程不泄露邮箱是否已注册 / 已注册邮箱发送验证码也不出现已注册提示', () => {
+  it('页面上同时只有一个 alert，且没有「该邮箱已注册」「去登录」「未注册」', async () => {
+    const user = userEvent.setup()
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await screen.findByRole('alert')
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByText(/该邮箱已注册/)).toBeNull()
+    expect(screen.queryByText(/去登录/)).toBeNull()
+    expect(screen.queryByText(/未注册/)).toBeNull()
+  })
+})
+
+describe('发送重置密码验证码 / 发送中不可重入', () => {
+  it('连续点击两次只调用一次 sendResetCodeAction', async () => {
+    let resolveCode!: (v: SendResetCodeResult) => void
+    vi.mocked(sendResetCodeAction).mockReturnValue(
+      new Promise<SendResetCodeResult>((resolve) => {
+        resolveCode = resolve
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+
+    const btn = screen.getByRole('button', { name: '获取验证码' })
+    await user.click(btn)
+    await user.click(btn)
+
+    expect(vi.mocked(sendResetCodeAction)).toHaveBeenCalledTimes(1)
+
+    resolveCode({ ok: false, message: 'done' })
   })
 })

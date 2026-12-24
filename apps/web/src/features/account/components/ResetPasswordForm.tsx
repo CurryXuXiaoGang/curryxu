@@ -1,8 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { TextField } from '@/components/form/TextField'
 import { PasswordField } from '@/components/form/PasswordField'
+import { FormAlert } from '@/components/form/FormAlert'
+import { isValidEmail } from '@/features/account/validation'
+import { sendResetCodeAction } from '@/features/account/actions/send-reset-code'
+import { RESET_CODE_SENT_MESSAGE } from '@/features/account/reset-copy'
+import { useCooldown } from './useCooldown'
 import styles from './account-form.module.css'
 
 interface ResetPasswordFormProps {
@@ -10,43 +15,119 @@ interface ResetPasswordFormProps {
 }
 
 export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
+  const { secondsLeft, label: cooldownLabel, start: startCooldown } = useCooldown()
+
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
 
+  // Per-field errors from client-side email validation
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({})
+
+  // Success and failure prompts for the send-code slot (at most one at a time)
+  const [codeSuccessMsg, setCodeSuccessMsg] = useState<string | null>(null)
+  const [codeFailureMsg, setCodeFailureMsg] = useState<string | null>(null)
+
+  // Live region: announces once when code is sent, once when countdown ends
+  const [liveMessage, setLiveMessage] = useState('')
+  const wasCountingRef = useRef(false)
+
+  // Guard against concurrent sendCode calls
+  const sendingRef = useRef(false)
+  const [isSending, setIsSending] = useState(false)
+
   // Login link preserves next so users can return to their destination after resetting
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login'
+
+  const handleSendCode = useCallback(async () => {
+    setFieldErrors({})
+    setCodeSuccessMsg(null)
+    setCodeFailureMsg(null)
+
+    if (!isValidEmail(email)) {
+      setFieldErrors({ email: '请输入正确的邮箱地址' })
+      const el = document.getElementById('reset-email') as HTMLInputElement | null
+      el?.focus()
+      return
+    }
+
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setIsSending(true)
+
+    try {
+      const result = await sendResetCodeAction({ email })
+
+      if (result.ok) {
+        setCodeSuccessMsg(RESET_CODE_SENT_MESSAGE)
+        setLiveMessage('验证码已发送')
+        wasCountingRef.current = true
+        startCooldown(result.resendAfterSeconds)
+      } else {
+        setCodeFailureMsg(result.message)
+        if (result.retryAfterSeconds !== undefined) {
+          startCooldown(result.retryAfterSeconds)
+        }
+      }
+    } finally {
+      setIsSending(false)
+      sendingRef.current = false
+    }
+  }, [email, startCooldown])
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
   }
 
+  const emailError = fieldErrors['email']
+
   return (
     <div className={styles.container}>
+      {/* Always-present live region: announces code sent and countdown end */}
+      <div role="status" aria-live="polite" aria-atomic="true" className={styles.srOnly}>
+        {liveMessage}
+      </div>
+
       <form className={styles.form} onSubmit={handleSubmit}>
         <TextField
-          id="email"
+          id="reset-email"
           label="邮箱"
           type="email"
           value={email}
           onChange={setEmail}
+          error={emailError}
           autoComplete="email"
         />
 
-        <div className={styles.codeRow}>
-          <div className={styles.codeField}>
-            <TextField
-              id="code"
-              label="验证码"
-              type="text"
-              value={code}
-              onChange={setCode}
-              autoComplete="one-time-code"
-            />
+        <div className={styles.actionGroup}>
+          <div className={styles.codeRow}>
+            <div className={styles.codeField}>
+              <TextField
+                id="code"
+                label="验证码"
+                type="text"
+                value={code}
+                onChange={setCode}
+                autoComplete="one-time-code"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void handleSendCode()
+              }}
+              disabled={secondsLeft > 0}
+              className={styles.getCodeButton}
+            >
+              {isSending ? '发送中…' : cooldownLabel}
+            </button>
           </div>
-          <button type="button" className={styles.getCodeButton}>
-            获取验证码
-          </button>
+
+          {/* Prompt slot: failure takes precedence, only one shown at a time */}
+          {codeFailureMsg && <FormAlert tone="danger">{codeFailureMsg}</FormAlert>}
+          {!codeFailureMsg && codeSuccessMsg && (
+            <p className={styles.successNotice}>{codeSuccessMsg}</p>
+          )}
         </div>
 
         <PasswordField

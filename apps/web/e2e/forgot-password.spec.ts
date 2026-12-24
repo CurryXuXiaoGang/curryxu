@@ -1,12 +1,15 @@
 /**
  * e2e tests for the /forgot-password page and login-page entry.
  * Proves: 登录页提供忘记密码入口 / 忘记密码页的内容与访问
+ *        发送重置密码验证码 / 重置流程不泄露邮箱是否已注册（发码侧）
+ *        重置页的提示就近显示并在小屏可见 / 获取验证码的提示紧邻按钮所在行
  *
  * Uses e2e/support/stub.ts which starts a worker-scoped auth stub on port 4101
  * and resets it before each test.
  */
 import { test, expect } from './support/stub'
 import { loginAs } from './support/session'
+import { RESET_CODE_SENT_MESSAGE } from '../src/features/account/reset-copy'
 
 const LOGIN_PATH = '/login'
 const FORGOT_PATH = '/forgot-password'
@@ -84,4 +87,200 @@ test('忘记密码页的内容与访问 / 已登录用户访问重置页且没�
   await page.goto(FORGOT_PATH)
   await expect(page).toHaveURL('/')
   await expect(page.getByRole('button', { name: '重置密码' })).toHaveCount(0)
+})
+
+// ─── 发送重置密码验证码 / 发送成功后进入冷却 ─────────────────────────────────────
+
+test('发送重置密码验证码 / 发送成功后进入冷却', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  // Success message appears
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+
+  // Button shows cooldown
+  await expect(page.getByRole('button', { name: '60 秒后重发' })).toBeDisabled()
+
+  // Stub received correct request
+  const req = stub.requests.find((r) => r.op === 'sendCode')
+  expect(req).toBeDefined()
+  const body = req!.body as Record<string, unknown>
+  expect(body['email']).toBe('alice@example.com')
+  expect(body['purpose']).toBe('reset_password')
+})
+
+// ─── 发送重置密码验证码 / 请求过于频繁 ──────────────────────────────────────────
+
+test('发送重置密码验证码 / 请求过于频繁', async ({ page, stub }) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  // Alert appears with correct text
+  const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toHaveCount(1)
+  await expect(alert).toContainText('发送太频繁，请 40 秒后再试')
+
+  // Button shows cooldown
+  await expect(page.getByRole('button', { name: '40 秒后重发' })).toBeDisabled()
+
+  // Alert is within 40px of the .codeRow bottom edge
+  const gap = await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((el) =>
+      el.textContent?.includes('秒后重发'),
+    ) as HTMLElement | undefined
+    const codeRow = btn?.parentElement as HTMLElement | undefined
+    const alertEl = document.querySelector('[role="alert"]') as HTMLElement | null
+    if (!codeRow || !alertEl) return -1
+    const { bottom: rowBottom } = codeRow.getBoundingClientRect()
+    const { top: alertTop } = alertEl.getBoundingClientRect()
+    return alertTop - rowBottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(40)
+})
+
+// ─── 发送重置密码验证码 / 每小时发送次数用尽 ─────────────────────────────────────
+
+test('发送重置密码验证码 / 每小时发送次数用尽', async ({ page, stub }) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '该邮箱发送验证码次数过多，请稍后再试',
+      retryAfterSeconds: 1800,
+    },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText(
+    '该邮箱发送验证码次数过多，请稍后再试',
+  )
+  await expect(page.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+  await expect(page.locator('main')).not.toContainText(/\d+ 秒后重发/)
+})
+
+// ─── 发送重置密码验证码 / 邮件发送失败时可立即重试 ───────────────────────────────
+
+test('发送重置密码验证码 / 邮件发送失败时可立即重试', async ({ page, stub }) => {
+  stub.failNext('sendCode', {
+    status: 503,
+    body: { statusCode: 503, message: '邮件发送失败，请稍后重试' },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('邮件发送失败，请稍后重试')
+  await expect(page.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+})
+
+// ─── 重置流程不泄露邮箱是否已注册 / 未注册邮箱发送验证码的表现与已注册邮箱相同 ──────
+
+test('重置流程不泄露邮箱是否已注册 / 未注册邮箱发送验证码的表现与已注册邮箱相同', async ({
+  page,
+  stub,
+}) => {
+  // Unregistered email — no seedUser
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('nobody@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  // Same success message as registered email
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+  await expect(page.getByRole('button', { name: '60 秒后重发' })).toBeDisabled()
+
+  // No leak words (RESET_CODE_SENT_MESSAGE contains "如果该邮箱已注册" as a conditional, which is correct)
+  await expect(page.locator('main')).not.toContainText('未注册')
+  await expect(page.locator('main')).not.toContainText('没有账号')
+  await expect(page.locator('main').getByRole('link', { name: '去登录' })).toHaveCount(0)
+  await expect(page.locator('main').getByRole('link', { name: '去注册' })).toHaveCount(0)
+
+  // Stub received request with correct purpose
+  const req = stub.requests.find((r) => r.op === 'sendCode')
+  expect(req).toBeDefined()
+  const body = req!.body as Record<string, unknown>
+  expect(body['purpose']).toBe('reset_password')
+
+  stub.reset()
+
+  // Compare with registered email (same response text)
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+})
+
+// ─── 重置流程不泄露邮箱是否已注册 / 已注册邮箱发送验证码也不出现已注册提示 ──────────
+
+test('重置流程不泄露邮箱是否已注册 / 已注册邮箱发送验证码也不出现已注册提示', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+  // No standalone "该邮箱已注册" error or "去登录" link (RESET_CODE_SENT_MESSAGE uses "如果该邮箱已注册" as conditional)
+  await expect(page.locator('main').getByRole('link', { name: '去登录' })).toHaveCount(0)
+})
+
+// ─── 重置页的提示就近显示并在小屏可见 / 获取验证码的提示紧邻按钮所在行 ────────────
+
+test('重置页的提示就近显示并在小屏可见 / 获取验证码的提示紧邻按钮所在行', async ({
+  page,
+  stub,
+}) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  // Only one alert in main
+  const alerts = page.locator('main').getByRole('alert')
+  await expect(alerts).toHaveCount(1)
+  await expect(alerts.first()).toContainText('发送太频繁，请 40 秒后再试')
+
+  // Alert top edge ≤ 40px from .codeRow bottom edge
+  const gap = await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((el) =>
+      el.textContent?.includes('秒后重发'),
+    ) as HTMLElement | undefined
+    const codeRow = btn?.parentElement as HTMLElement | undefined
+    const alertEl = document.querySelector('[role="alert"]') as HTMLElement | null
+    if (!codeRow || !alertEl) return -1
+    const { bottom: rowBottom } = codeRow.getBoundingClientRect()
+    const { top: alertTop } = alertEl.getBoundingClientRect()
+    return alertTop - rowBottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(40)
 })
