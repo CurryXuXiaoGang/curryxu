@@ -333,6 +333,28 @@ describe('注册输入校验 / 请求里缺昵称或昵称不是字符串（访�
   })
 })
 
+describe('验证码前后的空白被去掉 / 注册页的验证码前后空白被去掉', () => {
+  it('registerAction 收到验证码 " 123456 " 时，替身收到的注册请求里 code 为 "123456"', async () => {
+    stub.setLegal({ version: '2026-12-03', terms: 'Terms', privacy: 'Privacy' })
+    stub.issueCode('alice@example.com', '123456')
+
+    const jar = createTestJar()
+    vi.mocked(getNextCookieJar).mockResolvedValue(jar)
+
+    await registerAction({ ...VALID_INPUT, code: ' 123456 ' })
+
+    const req = stub.requests.find((r) => r.op === 'register')
+    expect(req).toBeDefined()
+    expect((req!.body as Record<string, unknown>)['code']).toBe('123456')
+  })
+
+  it('只有空白的验证码不合格', async () => {
+    const result = await registerAction({ ...VALID_INPUT, code: '      ' })
+    expect(result).toEqual({ ok: false, field: 'code', message: '请输入邮箱收到的 6 位验证码' })
+    expect(stub.requests).toHaveLength(0)
+  })
+})
+
 describe('注册输入校验 / 昵称含换行类字符', () => {
   it('昵称含 \\n → field: nickname，消息为「昵称不能包含换行」，无替身请求', async () => {
     const result = await registerAction({ ...VALID_INPUT, nickname: '小\n艾' })

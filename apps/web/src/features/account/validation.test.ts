@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { isValidEmail, validateLogin, validateNickname, validateRegister } from './validation'
+import {
+  isValidEmail,
+  validateLogin,
+  validateNickname,
+  validateRegister,
+  normalizeCode,
+  validatePassword,
+  validateReset,
+} from './validation'
 
 describe('邮箱密码登录 / 注册输入校验', () => {
   describe('isValidEmail', () => {
@@ -247,5 +255,184 @@ describe('注册输入校验 / validateRegister 含昵称', () => {
       password: 'Abc12345!',
     })
     expect(result).toBeNull()
+  })
+})
+
+describe('重置密码输入校验', () => {
+  describe('validatePassword', () => {
+    it('abc1234（7 位）→ 密码至少需要 8 位', () => {
+      expect(validatePassword('abc1234')).toBe('密码至少需要 8 位')
+    })
+    it('abcdefgh（无数字）→ 密码需要同时包含字母和数字', () => {
+      expect(validatePassword('abcdefgh')).toBe('密码需要同时包含字母和数字')
+    })
+    it('65 位含字母数字 → 密码最多 64 位', () => {
+      const pw = 'a1' + 'a'.repeat(63)
+      expect(pw.length).toBe(65)
+      expect(validatePassword(pw)).toBe('密码最多 64 位')
+    })
+    it('Abc12345（8 位）→ null', () => {
+      expect(validatePassword('Abc12345')).toBeNull()
+    })
+    it('64 位含字母数字 → null', () => {
+      const pw = 'a1' + 'a'.repeat(62)
+      expect(pw.length).toBe(64)
+      expect(validatePassword(pw)).toBeNull()
+    })
+  })
+
+  describe('validateReset', () => {
+    const validBase = { email: 'alice@example.com', code: '123456', newPassword: 'Abc12345' }
+
+    it('邮箱 alice@ → { field: email, message: 请输入正确的邮箱地址 }', () => {
+      expect(validateReset({ ...validBase, email: 'alice@' })).toEqual({
+        field: 'email',
+        message: '请输入正确的邮箱地址',
+      })
+    })
+
+    it('验证码 12345 → 验证码提示', () => {
+      expect(validateReset({ ...validBase, code: '12345' })).toEqual({
+        field: 'code',
+        message: '请输入邮箱收到的 6 位验证码',
+      })
+    })
+    it('验证码 12345a → 验证码提示', () => {
+      expect(validateReset({ ...validBase, code: '12345a' })).toEqual({
+        field: 'code',
+        message: '请输入邮箱收到的 6 位验证码',
+      })
+    })
+    it("验证码 '123 456' → 验证码提示", () => {
+      expect(validateReset({ ...validBase, code: '123 456' })).toEqual({
+        field: 'code',
+        message: '请输入邮箱收到的 6 位验证码',
+      })
+    })
+    it('验证码 6 个空格 → 验证码提示', () => {
+      expect(validateReset({ ...validBase, code: '      ' })).toEqual({
+        field: 'code',
+        message: '请输入邮箱收到的 6 位验证码',
+      })
+    })
+
+    it('新密码 abc1234（7 位）→ { field: password, message: 密码至少需要 8 位 }', () => {
+      expect(validateReset({ ...validBase, newPassword: 'abc1234' })).toEqual({
+        field: 'password',
+        message: '密码至少需要 8 位',
+      })
+    })
+    it('新密码 abcdefgh（无数字）→ { field: password, message: 密码需要同时包含字母和数字 }', () => {
+      expect(validateReset({ ...validBase, newPassword: 'abcdefgh' })).toEqual({
+        field: 'password',
+        message: '密码需要同时包含字母和数字',
+      })
+    })
+    it('新密码 65 位含字母数字 → { field: password, message: 密码最多 64 位 }', () => {
+      const pw = 'a1' + 'a'.repeat(63)
+      expect(validateReset({ ...validBase, newPassword: pw })).toEqual({
+        field: 'password',
+        message: '密码最多 64 位',
+      })
+    })
+
+    it('Abc12345（8 位）→ null', () => {
+      expect(validateReset(validBase)).toBeNull()
+    })
+    it('64 位含字母数字 → null', () => {
+      const pw = 'a1' + 'a'.repeat(62)
+      expect(validateReset({ ...validBase, newPassword: pw })).toBeNull()
+    })
+
+    it('邮箱 alice@、验证码 123、密码 abc 同时出错 → 只返回邮箱提示', () => {
+      expect(validateReset({ email: 'alice@', code: '123', newPassword: 'abc' })).toEqual({
+        field: 'email',
+        message: '请输入正确的邮箱地址',
+      })
+    })
+  })
+})
+
+describe('验证码前后的空白被去掉', () => {
+  describe('normalizeCode', () => {
+    it("' 123456 ' → '123456'", () => {
+      expect(normalizeCode(' 123456 ')).toBe('123456')
+    })
+    it("'　123456 '（全角空格）→ '123456'", () => {
+      expect(normalizeCode('　123456 ')).toBe('123456')
+    })
+    it("'123 456' → '123 456'（中间空格不动）", () => {
+      expect(normalizeCode('123 456')).toBe('123 456')
+    })
+  })
+
+  it("validateReset 对 ' 123456 ' 通过验证码检查", () => {
+    expect(
+      validateReset({ email: 'alice@example.com', code: ' 123456 ', newPassword: 'Abc12345' }),
+    ).toBeNull()
+  })
+  it("validateReset 对 '　123456 ' 通过验证码检查", () => {
+    expect(
+      validateReset({
+        email: 'alice@example.com',
+        code: '　123456 ',
+        newPassword: 'Abc12345',
+      }),
+    ).toBeNull()
+  })
+  it("validateReset 对 '123 456' 返回验证码提示", () => {
+    expect(
+      validateReset({ email: 'alice@example.com', code: '123 456', newPassword: 'Abc12345' }),
+    ).toEqual({ field: 'code', message: '请输入邮箱收到的 6 位验证码' })
+  })
+  it('validateReset 对 6 个空格返回验证码提示', () => {
+    expect(
+      validateReset({ email: 'alice@example.com', code: '      ', newPassword: 'Abc12345' }),
+    ).toEqual({ field: 'code', message: '请输入邮箱收到的 6 位验证码' })
+  })
+
+  it("validateRegister 对 ' 123456 ' 通过验证码检查", () => {
+    expect(
+      validateRegister({
+        agreed: true,
+        email: 'alice@example.com',
+        code: ' 123456 ',
+        nickname: '小艾',
+        password: 'Abc12345',
+      }),
+    ).toBeNull()
+  })
+  it("validateRegister 对 '　123456 ' 通过验证码检查", () => {
+    expect(
+      validateRegister({
+        agreed: true,
+        email: 'alice@example.com',
+        code: '　123456 ',
+        nickname: '小艾',
+        password: 'Abc12345',
+      }),
+    ).toBeNull()
+  })
+  it("validateRegister 对 '123 456' 返回验证码提示", () => {
+    expect(
+      validateRegister({
+        agreed: true,
+        email: 'alice@example.com',
+        code: '123 456',
+        nickname: '小艾',
+        password: 'Abc12345',
+      }),
+    ).toEqual({ field: 'code', message: '请输入邮箱收到的 6 位验证码' })
+  })
+  it('validateRegister 对 6 个空格返回验证码提示', () => {
+    expect(
+      validateRegister({
+        agreed: true,
+        email: 'alice@example.com',
+        code: '      ',
+        nickname: '小艾',
+        password: 'Abc12345',
+      }),
+    ).toEqual({ field: 'code', message: '请输入邮箱收到的 6 位验证码' })
   })
 })

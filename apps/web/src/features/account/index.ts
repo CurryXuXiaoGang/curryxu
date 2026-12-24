@@ -11,5 +11,12 @@ export { LogoutButton } from './components/LogoutButton'
 export { DeleteAccountPanel } from './components/DeleteAccountPanel'
 export { AccountDeletedNotice } from './components/AccountDeletedNotice'
 export { sanitizeNextPath } from './next-path'
-export { validateLogin, validateRegister, isValidEmail } from './validation'
+export {
+  validateLogin,
+  validateRegister,
+  isValidEmail,
+  normalizeCode,
+  validatePassword,
+  validateReset,
+} from './validation'
 export type { FormFailure, FieldName } from './types'
