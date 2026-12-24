@@ -142,4 +142,7 @@ CRITICAL 0、WARNING 0、SUGGESTION 1，没有跳过的检查。Ready for archiv
 | docs/baseline/prod.md §8 AC-1 至 AC-6 | 不展示内容、不涉及登录、外部服务、成本与个人数据，不是列表页 | 不适用 |
 
 ## Human Acceptance
-<!-- 关键功能必填：验收人、时间、步骤、结论 -->
+
+- **范围**：本 change 只改发布后冒烟检查的比较逻辑，没有用户可见的站点行为变化；离线证据已由 `make check` 与上面的 OpenSpec Verify 给出。线上是否真的返回带 `:443` 的 `Location`、重新发布后冒烟是否 7/7，只有下次发布才能证明，本 change 不对 AWS 或线上站点发请求。
+- **批准**：owner 2026-12-24 在 Orca item「博客上线前准备」上批准这个修复（「冒烟检查改成带不带 :443 都算通过，开一个小 fix- change，可以吗? → 可以」）。design.md 的 D2 至 D6（Agent 自定）因此标注为「Agent 自定，owner 2026-12-24 批准本修复」。
+- **待 owner 确认**：下次发布后，owner 确认冒烟检查 7/7 通过（含 `http-redirect`）。步骤：触发一次发布（或手动运行 deploy 工作流的 smoke 模式），在运行日志里看到 7 行「通过 …」且含「通过 http-redirect」，退出码 0。结论：待确认（验收人：owner；时间：下次发布后）。
