@@ -26,7 +26,7 @@
 
 ## 6. 提示在小屏可见
 
-- [ ] 6.1 让提示出现后滚动到「提示与触发按钮」同屏，减少动效偏好时不带动画，焦点留在按钮上（Req: 重置页的提示就近显示并在小屏可见；Verify: `ResetPasswordForm.test.tsx` 局部桩 `scrollIntoView` 与 `matchMedia`，断言调用参数且调用时提示已在 DOM，先红后绿；`make e2e E2E_ARGS="e2e/forgot-password.spec.ts"` 新增 375 × 320 视口用例，先把页面滚到规格给定的前置位置，再断言提示与按钮同屏，该用例对没有滚动代码的实现失败；两处紧邻按钮的 40px 判据用例通过）
+- [x] 6.1 让提示出现后滚动到「提示与触发按钮」同屏，减少动效偏好时不带动画，焦点留在按钮上（Req: 重置页的提示就近显示并在小屏可见；Verify: `ResetPasswordForm.test.tsx` 局部桩 `scrollIntoView` 与 `matchMedia`，断言调用参数且调用时提示已在 DOM，先红后绿；`make e2e E2E_ARGS="e2e/forgot-password.spec.ts"` 新增 375 × 320 视口用例，先把页面滚到规格给定的前置位置，再断言提示与按钮同屏，该用例对没有滚动代码的实现失败；两处紧邻按钮的 40px 判据用例通过）
 
 ## 7. 可访问性与外观
 
