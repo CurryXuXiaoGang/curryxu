@@ -14,7 +14,7 @@ import {
 type ParseFn<T> = (body: unknown) => T | null
 
 // Operations that carry X-Service-Key and X-Trusted-Client-IP
-const IP_KEYED_OPS = new Set<AuthOperation>(['sendCode', 'register', 'login'])
+const IP_KEYED_OPS = new Set<AuthOperation>(['sendCode', 'register', 'login', 'resetPassword'])
 
 export const DEFAULT_TIMEOUT_MS = 15000
 
@@ -116,7 +116,7 @@ export function createAuthApi(options: {
         {
           method: 'POST',
           path: '/auth/email/send-code',
-          body: { email: input.email, purpose: 'register' },
+          body: { email: input.email, purpose: input.purpose },
           ctx,
         },
         parseSendCode,
@@ -171,6 +171,18 @@ export function createAuthApi(options: {
       return call(
         'deleteAccount',
         { method: 'DELETE', path: '/users/me', bearer: accessToken, ctx },
+        parseSuccess,
+      )
+    },
+    resetPassword(input, ctx) {
+      return call(
+        'resetPassword',
+        {
+          method: 'POST',
+          path: '/auth/password/reset',
+          body: { email: input.email, code: input.code, newPassword: input.newPassword },
+          ctx,
+        },
         parseSuccess,
       )
     },
