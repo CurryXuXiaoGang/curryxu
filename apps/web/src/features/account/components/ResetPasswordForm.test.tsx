@@ -467,7 +467,7 @@ describe('重置密码输入校验 / 多个问题只提示第一个', () => {
 
 describe('重置密码输入校验 / 恰好 8 位的新密码可以提交', () => {
   it('8 位密码调用了动作', async () => {
-    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+    vi.mocked(resetPasswordAction).mockResolvedValue({ ok: false, message: 'mock' } as FormFailure)
 
     const user = userEvent.setup()
     renderForm()
@@ -487,7 +487,7 @@ describe('重置密码输入校验 / 恰好 8 位的新密码可以提交', () =
 
 describe('重置密码输入校验 / 恰好 64 位的新密码可以提交', () => {
   it('64 位密码调用了动作', async () => {
-    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+    vi.mocked(resetPasswordAction).mockResolvedValue({ ok: false, message: 'mock' } as FormFailure)
 
     const user = userEvent.setup()
     renderForm()
@@ -508,7 +508,7 @@ describe('重置密码输入校验 / 恰好 64 位的新密码可以提交', () 
 
 describe('验证码前后的空白被去掉 / 重置页（表单层）', () => {
   it('验证码框填 " 123456 " 提交时动作收到 code: "123456"', async () => {
-    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+    vi.mocked(resetPasswordAction).mockResolvedValue({ ok: false, message: 'mock' } as FormFailure)
 
     const user = userEvent.setup()
     renderForm()
@@ -601,7 +601,7 @@ describe('用验证码重置密码 / 连续点击只发一次重置请求', () =
 
 describe('用验证码重置密码 / Enter 键等同于点击「重置密码」', () => {
   it('在「新密码」输入框按 Enter 与点击「重置密码」等价且只调用一次', async () => {
-    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+    vi.mocked(resetPasswordAction).mockResolvedValue({ ok: false, message: 'mock' } as FormFailure)
 
     const user = userEvent.setup()
     renderForm()

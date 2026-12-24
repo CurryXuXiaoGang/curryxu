@@ -131,8 +131,8 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
         newPassword,
         next,
       })
-      // On success, server redirects — result will be null/undefined in tests
-      if (!result) return
+      // On success, server redirects (throws NEXT_REDIRECT) — this code
+      // only runs when the action returns a FormFailure.
       if (result.field) {
         setFieldErrors({ [result.field]: result.message ?? '' })
         if (result.field === 'email') {
