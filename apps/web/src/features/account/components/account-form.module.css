@@ -56,6 +56,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  /* Why: scrollIntoView aligns the group edge to the viewport edge; scroll-margin-block
+     keeps the group away from the edge so the full prompt stays in view on small screens. */
+  scroll-margin-block: var(--space-3);
 }
 
 /* ─── Code row (input + secondary button side by side) ──────────────────── */

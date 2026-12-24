@@ -32,6 +32,15 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   // Failure prompt for the reset submit slot
   const [resetFailureMsg, setResetFailureMsg] = useState<string | null>(null)
 
+  // Refs for the two action groups; used by the post-render scroll effects
+  const codeGroupRef = useRef<HTMLDivElement>(null)
+  const submitGroupRef = useRef<HTMLDivElement>(null)
+
+  // Prompt-sequence counters: incrementing triggers the scroll effect even when
+  // the message string hasn't changed (same error appearing twice in a row).
+  const [codePromptSeq, setCodePromptSeq] = useState(0)
+  const [submitPromptSeq, setSubmitPromptSeq] = useState(0)
+
   // Double-click guard for reset submit
   const submittingRef = useRef(false)
   const [isPending, startTransition] = useTransition()
@@ -41,6 +50,24 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
       submittingRef.current = false
     }
   }, [isPending])
+
+  // Scroll runs after render so the prompt insertion is already in the DOM.
+  // Focus is intentionally left on the clicked button (no focus() call here).
+  useEffect(() => {
+    if (codePromptSeq === 0) return
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth'
+    codeGroupRef.current?.scrollIntoView({ block: 'nearest', behavior })
+  }, [codePromptSeq])
+
+  useEffect(() => {
+    if (submitPromptSeq === 0) return
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth'
+    submitGroupRef.current?.scrollIntoView({ block: 'nearest', behavior })
+  }, [submitPromptSeq])
 
   // Live region: announces once when code is sent, once when countdown ends
   const [liveMessage, setLiveMessage] = useState('')
@@ -83,11 +110,13 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
 
       if (result.ok) {
         setCodeSuccessMsg(RESET_CODE_SENT_MESSAGE)
+        setCodePromptSeq((s) => s + 1)
         setLiveMessage('验证码已发送')
         wasCountingRef.current = true
         startCooldown(result.resendAfterSeconds)
       } else {
         setCodeFailureMsg(result.message)
+        setCodePromptSeq((s) => s + 1)
         if (result.retryAfterSeconds !== undefined) {
           startCooldown(result.retryAfterSeconds)
         }
@@ -144,6 +173,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
         }
       } else {
         setResetFailureMsg(result.message ?? '重置失败，请重试')
+        setSubmitPromptSeq((s) => s + 1)
       }
     })
   }
@@ -170,7 +200,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
           autoComplete="email"
         />
 
-        <div className={styles.actionGroup}>
+        <div ref={codeGroupRef} className={styles.actionGroup}>
           <div className={styles.codeRow}>
             <div className={styles.codeField}>
               <TextField
@@ -211,7 +241,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
           autoComplete="new-password"
         />
 
-        <div className={styles.actionGroup}>
+        <div ref={submitGroupRef} className={styles.actionGroup}>
           {resetFailureMsg && <FormAlert tone="danger">{resetFailureMsg}</FormAlert>}
           <button type="submit" className={styles.submitButton} disabled={isPending}>
             重置密码

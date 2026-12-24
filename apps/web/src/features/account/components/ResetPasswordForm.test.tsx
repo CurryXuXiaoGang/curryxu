@@ -18,17 +18,42 @@ import { sendResetCodeAction } from '@/features/account/actions/send-reset-code'
 import { resetPasswordAction } from '@/features/account/actions/reset-password'
 import { RESET_CODE_SENT_MESSAGE } from '@/features/account/reset-copy'
 
+// ── Scroll / matchMedia stub state ────────────────────────────────────────
+
+interface ScrollCall {
+  element: Element
+  arg: boolean | ScrollIntoViewOptions | undefined
+  hintInDom: boolean
+}
+
+let scrollIntoViewCalls: ScrollCall[] = []
+let prefersReducedMotion = false
+let savedScrollIntoView: Element['scrollIntoView']
 let savedMatchMedia: Window['matchMedia']
 
 beforeEach(() => {
   vi.mocked(sendResetCodeAction).mockReset()
   vi.mocked(resetPasswordAction).mockReset()
 
+  scrollIntoViewCalls = []
+  savedScrollIntoView = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn(function (
+    this: Element,
+    arg?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrollIntoViewCalls.push({
+      element: this,
+      arg,
+      hintInDom: !!this.querySelector('[role="alert"]'),
+    })
+  }) as unknown as Element['scrollIntoView']
+
+  prefersReducedMotion = false
   savedMatchMedia = window.matchMedia
   window.matchMedia = vi.fn(
     (query: string) =>
       ({
-        matches: false,
+        matches: query === '(prefers-reduced-motion: reduce)' ? prefersReducedMotion : false,
         media: query,
         onchange: null,
         addEventListener: vi.fn(),
@@ -41,6 +66,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  Element.prototype.scrollIntoView = savedScrollIntoView
   window.matchMedia = savedMatchMedia
   vi.useRealTimers()
 })
@@ -614,6 +640,142 @@ describe('用验证码重置密码 / Enter 键等同于点击「重置密码」'
     await waitFor(() => {
       expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+describe('重置页的提示就近显示并在小屏可见 / 滚动行为', () => {
+  it('发送失败后 scrollIntoView 被调用一次，调用时提示已在 DOM，参数 { behavior: "smooth", block: "nearest" }，元素含「获取验证码」按钮', async () => {
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+    expect(scrollIntoViewCalls[0].arg).toEqual({ behavior: 'smooth', block: 'nearest' })
+    expect(scrollIntoViewCalls[0].hintInDom).toBe(true)
+    expect(
+      scrollIntoViewCalls[0].element.contains(screen.getByRole('button', { name: '40 秒后重发' })),
+    ).toBe(true)
+  })
+
+  it('reduce=true 时 scrollIntoView 以 { behavior: "auto", block: "nearest" } 被调', async () => {
+    prefersReducedMotion = true
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+    expect(scrollIntoViewCalls[0].arg).toEqual({ behavior: 'auto', block: 'nearest' })
+  })
+
+  it('重置失败后对包含「重置密码」按钮与提示的组调用 scrollIntoView', async () => {
+    vi.mocked(resetPasswordAction).mockResolvedValue({
+      ok: false,
+      message: '验证码错误或已过期',
+    } as FormFailure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await screen.findByRole('alert')
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+    expect(scrollIntoViewCalls[0].arg).toEqual({ behavior: 'smooth', block: 'nearest' })
+    expect(
+      scrollIntoViewCalls[0].element.contains(screen.getByRole('button', { name: '重置密码' })),
+    ).toBe(true)
+    expect(scrollIntoViewCalls[0].hintInDom).toBe(true)
+  })
+
+  it('焦点仍在「获取验证码」按钮上（发送失败后 scrollIntoView 不移焦点）', async () => {
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // The button text changes to "40 秒後重發" after failure + cooldown starts; focus stays on same DOM node
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '40 秒后重发' }))
+  })
+
+  it('没有提示时不调用 scrollIntoView', () => {
+    renderForm()
+    expect(scrollIntoViewCalls).toHaveLength(0)
+  })
+
+  it('同一提示连续出现两次时 scrollIntoView 被调用两次', async () => {
+    vi.mocked(sendResetCodeAction).mockResolvedValue({
+      ok: false,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    } satisfies SendResetCodeResult)
+
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollIntoViewCalls).toHaveLength(1)
+
+    // Advance past cooldown so button is clickable again
+    act(() => {
+      vi.advanceTimersByTime(40000)
+    })
+
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(scrollIntoViewCalls).toHaveLength(2)
   })
 })
 

@@ -8,8 +8,38 @@
  * and resets it before each test.
  */
 import { test, expect } from './support/stub'
+import type { Page, Locator } from '@playwright/test'
 import { loginAs } from './support/session'
 import { RESET_CODE_SENT_MESSAGE, RESET_DONE_MESSAGE } from '../src/features/account/reset-copy'
+
+// ── Scroll helpers ────────────────────────────────────────────────────────────
+
+/** Scrolls the page so the button's bottom edge is exactly 8 px above the viewport bottom,
+ *  then asserts the precondition (within 1 px tolerance). */
+async function scrollButtonBottomTo8pxAboveViewportBottom(page: Page, button: Locator) {
+  const scrollAmount = await button.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const target = window.innerHeight - 8
+    return rect.bottom - target
+  })
+  if (scrollAmount !== 0) {
+    await page.evaluate((amount: number) => window.scrollBy(0, amount), scrollAmount)
+  }
+  const bottom = await button.evaluate((el) => el.getBoundingClientRect().bottom)
+  const innerHeight = await page.evaluate(() => window.innerHeight)
+  expect(Math.abs(bottom - (innerHeight - 8))).toBeLessThanOrEqual(1)
+}
+
+/** Polls scrollY until it has not changed for 500 ms. */
+async function waitForScrollStop(page: Page) {
+  let lastY = await page.evaluate(() => window.scrollY)
+  for (;;) {
+    await page.waitForTimeout(500)
+    const currentY = await page.evaluate(() => window.scrollY)
+    if (currentY === lastY) return
+    lastY = currentY
+  }
+}
 
 const LOGIN_PATH = '/login'
 const FORGOT_PATH = '/forgot-password'
@@ -479,6 +509,132 @@ test('验证码前后的空白被去掉 / 重置页的验证码前后空白被�
   expect(req).toBeDefined()
   const body = req!.body as Record<string, unknown>
   expect(body['code']).toBe('123456')
+})
+
+// ─── 重置页的提示就近显示并在小屏可见 / 手机视口 ───────────────────────────────────
+
+test('重置页的提示就近显示并在小屏可见 / 手机视口下获取验证码的提示可见', async ({
+  page,
+  stub,
+}) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    },
+  })
+
+  await page.setViewportSize({ width: 375, height: 320 })
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+
+  const getCodeBtn = page.getByRole('button', { name: '获取验证码' })
+  await scrollButtonBottomTo8pxAboveViewportBottom(page, getCodeBtn)
+
+  await getCodeBtn.click()
+
+  // Wait for the alert to be fully visible — toBeInViewport({ ratio: 1 }) retries
+  // until the scroll animation completes, so no separate waitForScrollStop needed.
+  const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toBeInViewport({ ratio: 1 })
+
+  // The cooldown button is the same DOM element, now showing "40 秒后重发"
+  const resendBtn = page.getByRole('button', { name: '40 秒后重发' })
+  await expect(resendBtn).toBeInViewport({ ratio: 1 })
+})
+
+test('重置页的提示就近显示并在小屏可见 / 手机视口下重置失败时提示与按钮可见', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.failNext('resetPassword', {
+    status: 400,
+    body: { statusCode: 400, message: '验证码错误或已过期' },
+  })
+
+  await page.setViewportSize({ width: 375, height: 320 })
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+
+  // Spec literal precondition: scroll to very bottom
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+
+  const submitBtn = page.getByRole('button', { name: '重置密码' })
+  await submitBtn.click()
+  await expect(page.locator('main').getByRole('alert')).toBeVisible()
+  await waitForScrollStop(page)
+
+  const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toBeInViewport({ ratio: 1 })
+  await expect(submitBtn).toBeInViewport({ ratio: 1 })
+})
+
+test('重置页的提示就近显示并在小屏可见 / 手机视口下重置失败时提示与按钮可见（按钮在视口下沿时）', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.failNext('resetPassword', {
+    status: 400,
+    body: { statusCode: 400, message: '验证码错误或已过期' },
+  })
+
+  await page.setViewportSize({ width: 375, height: 320 })
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+
+  // Stricter precondition: submit button bottom is 8 px above viewport bottom
+  const submitBtn = page.getByRole('button', { name: '重置密码' })
+  await scrollButtonBottomTo8pxAboveViewportBottom(page, submitBtn)
+
+  await submitBtn.click()
+  await expect(page.locator('main').getByRole('alert')).toBeVisible()
+  await waitForScrollStop(page)
+
+  const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toBeInViewport({ ratio: 1 })
+  await expect(submitBtn).toBeInViewport({ ratio: 1 })
+})
+
+test('重置页的提示就近显示并在小屏可见 / 减少动效偏好下滚动不带动画', async ({ page, stub }) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    },
+  })
+
+  await page.setViewportSize({ width: 375, height: 320 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+
+  const getCodeBtn = page.getByRole('button', { name: '获取验证码' })
+  await scrollButtonBottomTo8pxAboveViewportBottom(page, getCodeBtn)
+
+  const scrollYBefore = await page.evaluate(() => window.scrollY)
+
+  await getCodeBtn.click()
+  // Wait for the alert to appear: React has re-rendered and the effect has fired
+  await expect(page.locator('main').getByRole('alert')).toBeVisible()
+
+  // With behavior:'auto', scroll is instantaneous — scrollY is already at final position
+  const scrollYAfterClick = await page.evaluate(() => window.scrollY)
+  expect(scrollYAfterClick).toBeGreaterThan(scrollYBefore)
+
+  // 500 ms later: no ongoing animation, position must not have changed
+  await page.waitForTimeout(500)
+  const scrollYFinal = await page.evaluate(() => window.scrollY)
+  expect(scrollYFinal).toBe(scrollYAfterClick)
 })
 
 test('验证码前后的空白被去掉 / 验证码中间的空白不合格（重置页）', async ({ page, stub }) => {
