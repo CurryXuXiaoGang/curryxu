@@ -210,6 +210,68 @@ describe('注册输入校验 / 缺失或非字符串的字段按空值处理', (
     const input = { password: 'x' } as unknown as Parameters<typeof validateLogin>[0]
     expect(validateLogin(input).email).toBe('请输入正确的邮箱地址')
   })
+
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['数字', 123456],
+    ['数组', ['123456']],
+    ['对象', { code: '123456' }],
+  ])('normalizeCode(%s) → 空字符串，不抛异常', (_label, raw) => {
+    expect(normalizeCode(raw)).toBe('')
+  })
+
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['null', null],
+    ['数字', 12345678],
+    ['数组', ['Abc12345']],
+    ['对象', { password: 'Abc12345' }],
+  ])('validatePassword(%s) → 密码至少需要 8 位，不抛异常', (_label, raw) => {
+    expect(validatePassword(raw)).toBe('密码至少需要 8 位')
+  })
+
+  it('validateReset 入参没有 code → { field: code, message: 请输入邮箱收到的 6 位验证码 }', () => {
+    const input = {
+      email: 'alice@example.com',
+      newPassword: 'Newpass123',
+    } as unknown as Parameters<typeof validateReset>[0]
+    expect(validateReset(input)).toEqual({
+      field: 'code',
+      message: '请输入邮箱收到的 6 位验证码',
+    })
+  })
+
+  it('validateReset 入参没有 newPassword → { field: password, message: 密码至少需要 8 位 }', () => {
+    const input = {
+      email: 'alice@example.com',
+      code: '123456',
+    } as unknown as Parameters<typeof validateReset>[0]
+    expect(validateReset(input)).toEqual({ field: 'password', message: '密码至少需要 8 位' })
+  })
+
+  it('validateRegister 入参没有 code → { field: code, message: 请输入邮箱收到的 6 位验证码 }', () => {
+    const input = {
+      agreed: true,
+      email: 'alice@example.com',
+      nickname: '小艾',
+      password: 'Abc12345!',
+    } as unknown as Parameters<typeof validateRegister>[0]
+    expect(validateRegister(input)).toEqual({
+      field: 'code',
+      message: '请输入邮箱收到的 6 位验证码',
+    })
+  })
+
+  it('validateRegister 入参没有 password → { field: password, message: 密码至少需要 8 位 }', () => {
+    const input = {
+      agreed: true,
+      email: 'alice@example.com',
+      code: '123456',
+      nickname: '小艾',
+    } as unknown as Parameters<typeof validateRegister>[0]
+    expect(validateRegister(input)).toEqual({ field: 'password', message: '密码至少需要 8 位' })
+  })
 })
 
 describe('注册输入校验 / validateRegister 含昵称', () => {

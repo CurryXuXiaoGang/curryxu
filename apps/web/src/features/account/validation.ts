@@ -1,11 +1,13 @@
 export const AGREEMENT_REQUIRED_MESSAGE = '请先勾选同意《用户协议》和《隐私政策》'
 
-export function normalizeCode(raw: string): string {
-  return raw.trim()
+// 缺失或非字符串当空值：Server Action 的入参来自可被伪造的请求
+export function normalizeCode(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim() : ''
 }
 
-// 规则与「我的秘书」passwordRuleError 一致；长度检查先于字母数字检查
-export function validatePassword(password: string): string | null {
+// 规则与「我的秘书」passwordRuleError 一致；长度检查先于字母数字检查；缺失或非字符串当空值
+export function validatePassword(raw: unknown): string | null {
+  const password = typeof raw === 'string' ? raw : ''
   if (password.length < 8) return '密码至少需要 8 位'
   if (password.length > 64) return '密码最多 64 位'
   if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) return '密码需要同时包含字母和数字'

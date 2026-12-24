@@ -268,6 +268,62 @@ describe('重置密码输入校验 / 服务端复核', () => {
   })
 })
 
+describe('重置密码输入校验 / 请求里缺字段或字段不是字符串（伪造的 Server Action 请求）', () => {
+  type ResetInput = Parameters<typeof resetPasswordAction>[0]
+  const VALID: ResetInput = {
+    email: 'alice@example.com',
+    code: '123456',
+    newPassword: 'Newpass123',
+  }
+
+  it('请求没有 code → 不抛异常，{ ok: false, field: code, message: 请输入邮箱收到的 6 位验证码 }，无替身请求', async () => {
+    const result = await resetPasswordAction({ ...VALID, code: undefined } as unknown as ResetInput)
+    expect(result).toEqual({
+      ok: false,
+      field: 'code',
+      message: '请输入邮箱收到的 6 位验证码',
+    })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('code 不是字符串（数字 123456）→ 同样当空值处理', async () => {
+    const result = await resetPasswordAction({ ...VALID, code: 123456 } as unknown as ResetInput)
+    expect(result).toEqual({
+      ok: false,
+      field: 'code',
+      message: '请输入邮箱收到的 6 位验证码',
+    })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('请求没有 newPassword → 不抛异常，{ ok: false, field: password, message: 密码至少需要 8 位 }，无替身请求', async () => {
+    const result = await resetPasswordAction({
+      ...VALID,
+      newPassword: undefined,
+    } as unknown as ResetInput)
+    expect(result).toEqual({ ok: false, field: 'password', message: '密码至少需要 8 位' })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('newPassword 不是字符串（数组）→ 同样当空值处理', async () => {
+    const result = await resetPasswordAction({
+      ...VALID,
+      newPassword: ['Newpass123'],
+    } as unknown as ResetInput)
+    expect(result).toEqual({ ok: false, field: 'password', message: '密码至少需要 8 位' })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('请求没有 email → 不抛异常，{ ok: false, field: email, message: 请输入正确的邮箱地址 }，无替身请求', async () => {
+    const result = await resetPasswordAction({
+      ...VALID,
+      email: undefined,
+    } as unknown as ResetInput)
+    expect(result).toEqual({ ok: false, field: 'email', message: '请输入正确的邮箱地址' })
+    expect(stub.requests).toHaveLength(0)
+  })
+})
+
 describe('用验证码重置密码 / 验证码错误时不改变登录态', () => {
   it('替身返回 400「验证码错误或已过期」→ 返回失败，redirect 未调用', async () => {
     stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })

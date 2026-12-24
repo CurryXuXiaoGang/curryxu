@@ -331,6 +331,28 @@ describe('注册输入校验 / 请求里缺昵称或昵称不是字符串（访�
     expect(result).toEqual({ ok: false, field: 'email', message: '请输入正确的邮箱地址' })
     expect(stub.requests).toHaveLength(0)
   })
+
+  it('请求没有 code → 不抛异常，{ ok: false, field: code, message: 请输入邮箱收到的 6 位验证码 }，无替身请求', async () => {
+    const result = await registerAction({
+      ...VALID_INPUT,
+      code: undefined,
+    } as unknown as RegisterInput)
+    expect(result).toEqual({
+      ok: false,
+      field: 'code',
+      message: '请输入邮箱收到的 6 位验证码',
+    })
+    expect(stub.requests).toHaveLength(0)
+  })
+
+  it('请求没有 password → 不抛异常，{ ok: false, field: password, message: 密码至少需要 8 位 }，无替身请求', async () => {
+    const result = await registerAction({
+      ...VALID_INPUT,
+      password: undefined,
+    } as unknown as RegisterInput)
+    expect(result).toEqual({ ok: false, field: 'password', message: '密码至少需要 8 位' })
+    expect(stub.requests).toHaveLength(0)
+  })
 })
 
 describe('验证码前后的空白被去掉 / 注册页的验证码前后空白被去掉', () => {
