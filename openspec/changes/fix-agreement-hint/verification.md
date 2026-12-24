@@ -184,6 +184,16 @@ owner 看过上面的 verify 结论后答复：「review 通过、补完这些�
 - **S3 owner 接受，不改**：根字号 200% 且视口很小时，按钮下的提示会滚出视口顶端、只剩红框（无横向滚动、无重叠）。这是 design.md Risks 已记录的取舍，规格只要求 100% 字号下的 375 × 480；owner 在真机复测时若觉得不够，按 Risks 的办法改为两处同时显示（D3 备选 a），另开 change。
 - 合并由 owner 自己 review 后完成，不在 worker 的授权内。
 
+补完上述小项后，在 `060f78b`（代码止于 `b26f34b`，其后只有文档提交）上复验，`git fetch origin` 后 `origin/main` 仍是 `20a723e`，本分支落后 0 个提交：
+
+| 命令 | 输出摘要 |
+|---|---|
+| `make check` | 退出码 0：`Contract check PASSED`；ruff、eslint、prettier、`tsc --noEmit`、mypy 通过；后端 `77 passed`；vitest `Test Files 55 passed (55)`、`Tests 555 passed (555)`；`docker build` 两个镜像成功；`deploy-check`：`测试结果：通过 61 / 失败 0` |
+| `make e2e` | 退出码 0：`157 passed (53.4s)` |
+| `openspec validate fix-agreement-hint --strict` | `Change 'fix-agreement-hint' is valid` |
+| `.sdd/scripts/check.sh` | `Totals: 5 passed, 0 failed`、`Totals: 9 passed, 0 failed`、`规格校验全部通过` |
+| gitleaks v8.30.1（docker，与 CI 同一调用） | `286 commits scanned.`、`no leaks found` |
+
 ## Baseline Compliance
 
 时间：2026-12-24（Asia/Shanghai），验证所在提交 `e01916a`，新上下文，由验证者独立对照 docs/baseline/arch.md（代码规范）、docs/baseline/design.md（界面规范）与 docs/baseline/prod.md 核对，不沿用实施阶段的「基线自检」结论。基线之间没有冲突；没有偏离基线（design.md 的 Baseline Compliance 全部为「否」，核对后成立）。
