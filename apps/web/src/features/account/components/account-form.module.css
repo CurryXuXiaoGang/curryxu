@@ -136,6 +136,15 @@
   border-radius: var(--radius-md);
 }
 
+/* ─── Forgot-password entry below submit button ─────────────────────────── */
+
+.forgotEntry {
+  font-size: var(--text-sm);
+  color: var(--accent-text);
+  margin-top: var(--space-1);
+  display: block;
+}
+
 /* ─── Register entry below login form ───────────────────────────────────── */
 
 .registerEntry {

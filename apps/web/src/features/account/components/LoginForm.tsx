@@ -63,6 +63,9 @@ export function LoginForm({ next, notice }: LoginFormProps) {
   // Register link preserves a valid next param so users return to their destination after signup
   const registerHref = next ? `/register?next=${encodeURIComponent(next)}` : '/register'
 
+  // Forgot-password link preserves the same next so the reset flow can return users properly
+  const forgotHref = next ? `/forgot-password?next=${encodeURIComponent(next)}` : '/forgot-password'
+
   return (
     <div className={styles.container}>
       {notice === 'login-required' && <p className={styles.notice}>需要登录后才能访问该页面</p>}
@@ -95,6 +98,10 @@ export function LoginForm({ next, notice }: LoginFormProps) {
           登录
         </button>
       </form>
+
+      <a href={forgotHref} className={styles.forgotEntry}>
+        忘记密码？
+      </a>
 
       <p className={styles.registerEntry}>
         还没有账号？
