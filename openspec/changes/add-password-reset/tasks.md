@@ -22,7 +22,7 @@
 
 - [x] 5.1 新增 `resetPasswordAction`（跨站校验、服务端复核输入、邮箱去首尾空白、新密码原样、成功后跳转登录页、失败返回认证服务的原因、不写日志），并把表单提交接上：失败提示显示在「重置密码」按钮正上方、输入全部保留、不改变登录态、连续点击只发一次请求（Req: 用验证码重置密码、重置成功后回到登录页、验证码前后的空白被去掉；Verify: `reset-password.test.ts` 与 `ResetPasswordForm.test.tsx` 先红后绿，日志探针不含新密码、验证码与服务密钥；`make e2e E2E_ARGS="e2e/forgot-password.spec.ts"` 的提交内容、首尾空格、验证码前后空白与中间空白、验证码错误、连续点击、新旧密码用例通过）
 - [x] 5.2 让登录页在地址含 `reset=1` 时显示「密码已重置，请用新密码登录」，保留 `next`，与「需要登录后才能访问该页面」不同时出现，不认其他取值（Req: 重置成功后回到登录页；Verify: `app/login/page.test.tsx` 与 `LoginForm.test.tsx` 新增用例先红后绿；`e2e/forgot-password.spec.ts` 的重置成功、保留来源页、新密码生效旧密码失效、`reset=yes` 用例通过）
-- [ ] 5.3 在既有的横切 e2e 里补重置用例：跨站重置被拒绝；发码与重置都带服务密钥与来源地址，两处超出限额的提示；重置时服务端错误与发码时不可达；重置的地址栏与脚本里没有凭据，`/forgot-password` 页面里没有服务密钥（Req: 跨站写请求被拒绝、认证请求来源限流、认证服务异常时的表现、凭据不外泄、重置流程不泄露邮箱是否已注册；Verify: `make e2e E2E_ARGS="e2e/cross-site.spec.ts"`、`e2e/rate-limit-headers.spec.ts`、`e2e/resilience.spec.ts`、`e2e/credentials.spec.ts` 各自通过，新增用例名含 Requirement 与 Scenario 名，既有用例不变）
+- [x] 5.3 在既有的横切 e2e 里补重置用例：跨站重置被拒绝；发码与重置都带服务密钥与来源地址，两处超出限额的提示；重置时服务端错误与发码时不可达；重置的地址栏与脚本里没有凭据，`/forgot-password` 页面里没有服务密钥（Req: 跨站写请求被拒绝、认证请求来源限流、认证服务异常时的表现、凭据不外泄、重置流程不泄露邮箱是否已注册；Verify: `make e2e E2E_ARGS="e2e/cross-site.spec.ts"`、`e2e/rate-limit-headers.spec.ts`、`e2e/resilience.spec.ts`、`e2e/credentials.spec.ts` 各自通过，新增用例名含 Requirement 与 Scenario 名，既有用例不变）
 
 ## 6. 提示在小屏可见
 
