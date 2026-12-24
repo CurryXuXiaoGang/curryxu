@@ -540,8 +540,9 @@ test('重置页的提示就近显示并在小屏可见 / 手机视口下获取�
   const alert = page.locator('main').getByRole('alert')
   await expect(alert).toBeInViewport({ ratio: 1 })
 
-  // The cooldown button is the same DOM element, now showing "40 秒后重发"
-  const resendBtn = page.getByRole('button', { name: '40 秒后重发' })
+  // The cooldown button text counts down every second; match any "N 秒后重发" to avoid a
+  // race when smooth-scroll takes > 1 s on a loaded CI runner.
+  const resendBtn = page.getByRole('button', { name: /\d+ 秒后重发/ })
   await expect(resendBtn).toBeInViewport({ ratio: 1 })
 })
 
