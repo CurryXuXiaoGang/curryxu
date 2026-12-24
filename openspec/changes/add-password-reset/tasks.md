@@ -11,8 +11,8 @@
 
 ## 3. 登录页入口与重置页
 
-- [ ] 3.1 在登录页的「登录」按钮下方加「忘记密码？」链接，合法的 `next` 带到链接上，不合法或缺失时不带（Req: 登录页提供忘记密码入口；Verify: `pnpm --dir apps/web exec vitest run src/features/account/components/LoginForm.test.tsx` 新增三个 Scenario 的用例先红后绿；既有登录页用例与 `e2e/login.spec.ts`、`e2e/keyboard.spec.ts` 的 Tab 顺序断言不变且通过）
-- [ ] 3.2 新增 `/forgot-password` 页面与表单骨架：标题、三个输入框、新密码的「显示密码」开关、「获取验证码」与「重置密码」按钮、「返回登录」链接（保留 `next`）、已登录用户被带走、`noindex`；此时按钮只渲染不接线（Req: 忘记密码页的内容与访问；Verify: `app/forgot-password/page.test.tsx` 与 `ResetPasswordForm.test.tsx` 先红后绿；`make e2e E2E_ARGS="e2e/forgot-password.spec.ts"` 的页面、返回登录、已登录访问三类用例通过）
+- [x] 3.1 在登录页的「登录」按钮下方加「忘记密码？」链接，合法的 `next` 带到链接上，不合法或缺失时不带（Req: 登录页提供忘记密码入口；Verify: `pnpm --dir apps/web exec vitest run src/features/account/components/LoginForm.test.tsx` 新增三个 Scenario 的用例先红后绿；既有登录页用例与 `e2e/login.spec.ts`、`e2e/keyboard.spec.ts` 的 Tab 顺序断言不变且通过）
+- [x] 3.2 新增 `/forgot-password` 页面与表单骨架：标题、三个输入框、新密码的「显示密码」开关、「获取验证码」与「重置密码」按钮、「返回登录」链接（保留 `next`）、已登录用户被带走、`noindex`；此时按钮只渲染不接线（Req: 忘记密码页的内容与访问；Verify: `app/forgot-password/page.test.tsx` 与 `ResetPasswordForm.test.tsx` 先红后绿；`make e2e E2E_ARGS="e2e/forgot-password.spec.ts"` 的页面、返回登录、已登录访问三类用例通过）
 
 ## 4. 发送重置密码验证码
 
