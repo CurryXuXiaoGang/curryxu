@@ -18,7 +18,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login'
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    // Task 6 will wire the submit action; prevent default for now
     e.preventDefault()
   }
 

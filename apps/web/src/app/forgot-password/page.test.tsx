@@ -133,7 +133,7 @@ describe('忘记密码页的内容与访问 / 已登录用户访问重置页', (
   })
 })
 
-describe('SEO 与结构', () => {
+describe('忘记密码页的内容与访问 / SEO 设置', () => {
   it('页面 metadata 含 robots: { index: false }', async () => {
     const mod = await import('./page')
     const meta = (mod as Record<string, unknown>)['metadata']

@@ -3,8 +3,7 @@ import { redirect } from 'next/navigation'
 import { getAuthApi } from '@/lib/auth-api'
 import { getSessionUser } from '@/lib/session'
 import { getNextCookieJar, getCallContext } from '@/lib/session/next'
-import { ResetPasswordForm } from '@/features/account/components/ResetPasswordForm'
-import { sanitizeNextPath } from '@/features/account'
+import { ResetPasswordForm, sanitizeNextPath } from '@/features/account'
 
 export const metadata: Metadata = {
   robots: { index: false },
