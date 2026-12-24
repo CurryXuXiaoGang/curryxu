@@ -206,6 +206,67 @@ SUGGESTION 4 与实施阶段「已知缺口」的逐项处理：
 
 **留给新会话 verify 的事**：重新核对 Baseline Compliance 里 docs/baseline/design.md §7 那一行（焦点）与 design D5；核对合入 main 之后的树；核对 D6 的收紧是否与规格、测试、plan 一致。
 
+### 第 2 次（2026-12-24 21:53 +0800）
+
+- 被验证的树：`04d677e`（`04d677e819e7e6b266cd6034cc1f32d48752d234`），分支 `feature/add-password-reset`，工作区干净。`git fetch origin` 后 origin/main 为 `035a5bb`，`git merge-base --is-ancestor origin/main HEAD` exit 0，本分支已包含最新主干（合并提交 `43cad80`）。
+- 是否新上下文：是。独立会话，验证者没有参与规划、实现与第 1 次之后的修复；没有对 AWS 做任何调用，没有改「我的秘书」与其他 change。
+- 结论：**CRITICAL 0，WARNING 0，SUGGESTION 3**。第 1 次的 2 条 WARNING 与 4 条 SUGGESTION 都已消除或按已写明的理由保留，没有发现新的 CRITICAL 或 WARNING。
+
+| 维度 | 状态 |
+|---|---|
+| Completeness | 12/12 tasks 勾选；14 条 Requirement（10 ADDED + 4 MODIFIED）、72 条 Scenario 全部在 specs 中 |
+| Correctness | 14/14 条 Requirement 有实现；72/72 条 Scenario 有自动化测试（71 条名称原样出现在测试名里，1 条既有 Scenario「没有配置服务密钥时两项都不带」对应 `client.test.ts` 里名为「没有配置服务密钥时两个头都没有」的用例，所在 describe 含 Requirement 名「认证请求来源限流」） |
+| Coherence | D1 至 D15 与实现一致；D5（焦点）、D6（手机视口）、D15（非字符串按空值）经修复后与规格、测试、plan.md 一致；不新增依赖、目录与共享组件的承诺成立 |
+
+**验证者亲自重跑的命令（在 `04d677e` 上）**
+
+| 命令 | 结果 |
+|---|---|
+| `git fetch origin`；`git merge-base --is-ancestor origin/main HEAD` | origin/main `035a5bb`；exit 0（已包含） |
+| `git diff origin/main HEAD --name-only -- .github docs openspec/specs openspec/changes/archive apps/web/package.json apps/web/pnpm-lock.yaml apps/api deploy` | 只有 `docs/baseline/prod.md`（`account` 一行补「重置密码」，已在 G1 获 owner 接受）；没有工作流、依赖、后端、deploy、主规格与归档目录的改动 |
+| `make check` | exit 0。`api-contract` Contract check PASSED；ruff、eslint、prettier、mypy、`tsc --noEmit` 无问题；pytest 77 passed；Vitest 59 个文件 721 个用例通过；`next build`、两个镜像构建通过；`deploy-check` 通过 63 / 失败 0（含合入的 `fix-smoke-redirect-port` 新增的 deploy 测试） |
+| `make e2e` | exit 0，`204 passed (1.2m)`；带 `WebServer` 前缀的服务端输出共 20 行，对 `Newpass123`、`123456`、`000000`、`Abc12345`、`OldPass123`、`newPassword`、`eyJ` 搜索 0 命中 |
+| 焦点变异检查：把 `ResetPasswordForm.tsx` 里「重置密码」与「获取验证码」按钮的 `aria-disabled` 临时改回 `disabled`，`make e2e E2E_ARGS="e2e/forgot-password.spec.ts --grep 焦点"` | 4 条焦点用例全部失败：`Expected: focused / Received: inactive`，DOM 为 `<button disabled type="button" …>60 秒后重发</button>`（`forgot-password.spec.ts:682`、`:700`、`:721`、`:735`）。用 `git checkout --` 还原，`git status` 干净 |
+| `openspec validate add-password-reset --strict` | `Change 'add-password-reset' is valid` |
+| `.sdd/scripts/check.sh` | schema 通过；`validate --all --strict` 5 项通过；`validate --archived` 11 项通过；`✓ 规格校验全部通过` |
+| gitleaks（docker `zricethezav/gitleaks:v8.30.1 git . --config .gitleaks.toml --redact --no-banner`，与 `.github/workflows/ci.yml` 同一调用） | `335 commits scanned.`、`no leaks found` |
+| `pnpm --dir apps/web audit --audit-level=high`（CI 里另有的一步） | `No known vulnerabilities found` |
+| Scenario 追溯（一次性脚本，已删除）：逐条取 specs 中的 Scenario 名，在 `apps/web/src` 与 `apps/web/e2e` 的测试文件里做字面搜索 | 72 条，71 条命中，1 条见上表说明 |
+| `sanitizeNextPath` 对非字符串入参的行为（把函数逻辑原样贴进 `node -e` 复现） | 数字、数组、对象都抛 `TypeError: raw.startsWith is not a function`，见 SUGGESTION 1 |
+
+**重点核对（任务书逐项）**
+
+| 核对项 | 证据 | 结论 |
+|---|---|---|
+| 第 1 次 WARNING 1：本分支包含最新 origin/main | 见上表，合并提交 `43cad80`，`make check` 在合并后的树上 exit 0 | 已消除 |
+| 第 1 次 WARNING 2：焦点留在被点击的按钮上 | 实现：冷却期的「获取验证码」与提交期间的「重置密码」用 `aria-disabled`、不用 `disabled`（`ResetPasswordForm.tsx:209-219`、`:241-247`），点击在 `onClick`（`:211-214`）与 `handleSubmit` 第一行（`:125`）拦截；e2e 在 Chromium 里用 `toBeFocused()`（Playwright 以元素是否为 `document.activeElement` 判定）断言重置失败、发码失败进入冷却、发码成功进入冷却后焦点仍在按钮上，并断言冷却期间在焦点所在的按钮上按 Enter 与空格不再发请求（`e2e/forgot-password.spec.ts:682-760`）；上表的变异检查证明这 4 条在回到 `disabled` 时失败；组件用例断言按钮有 `aria-disabled` 而没有 `disabled`、冷却期点击不再调用动作、提交期间在输入框按 Enter 不再调用动作也不弹校验提示（`ResetPasswordForm.test.tsx`）；`a11y.spec.ts` 的 axe 检查（含冷却态，浅色与深色）在 204 条里通过；CSS 为 `.getCodeButton[aria-disabled='true']` 补了禁用样式并排除悬停 | 已消除 |
+| 非字符串入参不再 500 | `validation.ts:4-6` `normalizeCode(raw: unknown)` 非字符串返回空串；`:9-15` `validatePassword(raw: unknown)` 非字符串当空串（提示「密码至少需要 8 位」）；`isValidEmail` 与 `validateNickname` 原本就按 unknown 处理；`resetPasswordAction`（`reset-password.ts:21-39`）与 `registerAction`（`register.ts:29-32`）都先过校验，`.trim()` 只在校验通过之后才碰到字符串；用例：`reset-password.test.ts`（缺 code、code 为数字、缺 newPassword、newPassword 为数组、缺 email，均返回校验提示、替身没有收到请求）、`register.test.ts`（缺 code、缺 password）、`validation.test.ts`（`normalizeCode`、`validatePassword`、`validateReset`、`validateRegister`）。`next` 字段不在这次范围内，见 SUGGESTION 1 | 已消除（`code`、`newPassword`、`email`） |
+| 第 1 次 SUGGESTION 1：`client.ts` 过期注释 | `grep` 无「sendCode/register/login」，`IP_KEYED_OPS`（`:17`）含 `resetPassword` | 已消除 |
+| 第 1 次 SUGGESTION 2：两条 375 × 320 Scenario 与测试一致 | 规格 GIVEN 为「按钮下边缘距视口下沿 8 CSS 像素」，WHEN 含「等待页面滚动停止」；`e2e/forgot-password.spec.ts:516-578` 两条都先用辅助函数把按钮放到距视口下沿 8 像素，点击后 `waitForScrollStop`，再断言提示与按钮同屏；「滚到最底部」的用例已删，规格、design D6、测试策略表、plan.md 里没有残留（`grep` 只在 verification.md 的历史记录里出现） | 已消除 |
+| 第 1 次 SUGGESTION 3 与 4 | 3 见上；4 的可修小项（重复 `normalizeCode`、`resetPasswordSample` 未被使用、解释「是什么」的注释）已处理，`resetPasswordSample` 现在被 `client.test.ts:488` 使用；其余按上面「第 1 次 verify 之后的处理」表里写明的理由保留 | 已消除或理由成立 |
+| 登录、注册、注销不受影响 | `git diff f529013 HEAD` 里既有测试只改了签名与断言方式，没有删除既有 Scenario 的断言；`make check`、`make e2e` 全绿 | 通过 |
+
+**CRITICAL（0）**
+
+无。
+
+**WARNING（0）**
+
+无。
+
+**SUGGESTION（3）**
+
+1. **`resetPasswordAction` 成功后的 `next` 对非字符串不设防。** `reset-password.ts:49` 把 `input.next` 交给 `resetLoginPath`，后者调用 `sanitizeNextPath(raw: string | null | undefined)`（`next-path.ts:8-22`），对数字、数组、对象会在 `raw.startsWith` 处抛 `TypeError`；此时 `api.resetPassword` 已经成功，所以伪造请求得到 500，密码已被改掉。只有手工伪造 Server Action 请求且握有有效验证码的人才能触发，没有数据外泄，正常页面传来的 `next` 一定是字符串或缺失；`registerAction`（`register.ts:87`）与登录动作的 `redirect(sanitizeNextPath(input.next))` 早已是同样的形态，不是这次修复引入的。建议后续把 `sanitizeNextPath` 的入参改为 `unknown` 并当空值处理（与 `normalizeCode` 同样做法），三个动作一起受益，各补一条用例。不阻塞。
+2. **修复报告里留给 owner 的两项**：把「提示出现后焦点仍在触发它的按钮上」升格为 Scenario（现在是 design D5 的决定，由 e2e 支撑用例钉住，不进归档后的主规格）；注册页「获取验证码」冷却后焦点同样落回 `BODY`（`RegisterForm.tsx:258` 的 `disabled`），登录页没有这个问题。这两项都不在本 change 范围内，建议另起 change 与下面的小项一起处理。
+3. **已分诊并写明理由而保留的小项**：发码动作本身被拒绝时按钮静默恢复（注册页同样）、`noValidate` 只在重置表单、`.forgotEntry` 类名被「返回登录」复用、「忘记密码？」与「返回登录」紧贴按钮的视觉间距、两个滚动 effect 重复读取 `matchMedia`、`ResetPasswordForm.tsx:81`、`:179`、`:222` 的少量注释偏向描述「是什么」（arch.md §4 要求只写为什么；注册页同样写法）。
+
+**未验证的项**
+
+- `docs/baseline/design.md` §10「放大浏览器字号到 200% 后内容不丢失、不重叠」：重置页没有自动化覆盖，本次也没有人工检查（站点外壳的 e2e 只覆盖首页在 320px 宽放大根字号后无横向滚动）；320px 无横向滚动条已由 e2e 覆盖。与第 1 次相同，不作为本次的阻塞项。
+- iOS Safari 真机与软键盘弹出时的表现：属于 Human Acceptance，由 owner 发布后用自己的账号验收（见「## Human Acceptance」），结果届时补记。
+
+**最终评估**：无 CRITICAL，无 WARNING，3 条建议。已具备归档条件；发布后的 iPhone 验收由 owner 用自己的账号完成，不阻塞归档与 PR。
+
 ## Baseline Compliance
 <!-- verify 阶段对照适用基线的核对结果：| 基线条款 | 证据 | 结论 | -->
 
@@ -240,6 +301,20 @@ SUGGESTION 4 与实施阶段「已知缺口」的逐项处理：
 | prod.md §8 AC-1、AC-2、AC-4、AC-5、AC-6 | design.md 已写明不适用或部分不适用（重置页是公开页，不展示内容，无站点侧成本，不保存个人数据） | 不适用 |
 | docs/sdd/sdd-standard.md 提交与流程约定 | 规划产物用 `docs(spec)`、基线小改动用 `docs(baseline)`、代码用 `feat`/`test`/`fix`/`refactor`；规格 delta 通过 `openspec validate --strict`；`openspec/specs/` 没有手改（`git diff 402327d HEAD -- openspec/specs` 为空）；没有写 `docs/superpowers/` | 符合 |
 
+第 2 次（2026-12-24 21:53 +0800，树 `04d677e`，新上下文）。结论：没有未批准的偏离；第 1 次的两处不符都已消除。下表只列有变化的行，其余行与第 1 次一致，证据由本次重跑的 `make check`（exit 0）、`make e2e`（204 passed）、`openspec validate --strict` 与 `.sdd/scripts/check.sh` 继续支持。
+
+| 基线条款 | 证据 | 结论 |
+|---|---|---|
+| docs/baseline/design.md §7 可访问性（焦点） | 冷却期的「获取验证码」与提交期间的「重置密码」用 `aria-disabled`，焦点留在被点击的按钮上；Chromium e2e 用 `toBeFocused()` 断言 4 处（`forgot-password.spec.ts:682`、`:700`、`:721`、`:735`），把 `aria-disabled` 临时改回 `disabled` 后这 4 条失败（`Expected: focused / Received: inactive`）；键盘 e2e 与 axe（含冷却态、浅色与深色）通过 | 符合（第 1 次的「部分不符」已消除） |
+| arch.md §4 注释只写为什么 | 第 1 次指出的 `:25`、`:44`、`:84` 处解释「是什么」的注释已删；`:81`、`:179`、`:222` 仍有少量偏描述的注释，与注册页写法一致（OpenSpec Verify 第 2 次的 SUGGESTION 3） | 轻微不符，不构成偏离 |
+| arch.md §1 技术栈与版本 | `git diff origin/main HEAD --name-only` 在 `apps/web/package.json`、`apps/web/pnpm-lock.yaml`、`apps/api`、`deploy`、`.github` 下为空；`pnpm audit --audit-level=high` 无已知漏洞 | 符合 |
+| arch.md §2 绿灯与测试不访问外部 | `make check` exit 0（Vitest 721 个用例，`deploy-check` 63 / 0）；`make e2e` 204 passed；全部用例走测试替身，没有访问 AWS 与线上认证服务 | 符合 |
+| arch.md §5 测试分层与可追溯 | 72 条 Scenario 都有自动化测试，71 条名称原样出现在测试名，1 条（既有）靠 describe 里的 Requirement 名 | 符合 |
+| arch.md §4 日志与脱敏（BR-9） | `make e2e` 服务端输出 20 行，对 7 个测试凭据字符串搜索 0 命中；gitleaks 335 个提交 no leaks found | 符合 |
+| prod.md §3 能力地图 | 相对 origin/main 只改了 `docs/baseline/prod.md` 里 `account` 一行，补「重置密码」，与 design.md 一致 | 符合 |
+| docs/sdd/sdd-standard.md 提交与流程约定 | `openspec/specs/` 相对 origin/main 无改动；没有写 `docs/superpowers/`；规格 delta 通过 `validate --strict` | 符合 |
+| docs/baseline/design.md §10 走查清单（200% 字号） | 仍没有自动化与人工证据 | 一项未验证，其余符合（与第 1 次相同） |
+
 ## Human Acceptance
 <!-- 关键功能必填：验收人、时间、步骤、结论 -->
 
@@ -250,4 +325,4 @@ SUGGESTION 4 与实施阶段「已知缺口」的逐项处理：
 
 ### 线上验收（iPhone 真机）
 
-- 状态：待做。发布之后由 owner 用自己的账号在 iPhone 上做（会真的发邮件、改密码，只用自己的账号），内容含：获取验证码的提示与按钮在软键盘弹出时是否同屏、重置失败的提示与按钮是否同屏、点击后焦点与键盘重试、重置成功后登录页的提示、用新密码登录。结果届时由 owner 或其授权的人补记到这里（验收人、时间、步骤、结论）。
+- 状态：待做，不阻塞归档与 PR。由 owner 在发布（合并后自动发布）之后，用自己的账号在 iPhone 上验收，结果届时补记到这里（会真的发邮件、改密码，只用自己的账号），内容含：获取验证码的提示与按钮在软键盘弹出时是否同屏、重置失败的提示与按钮是否同屏、点击后焦点与键盘重试、重置成功后登录页的提示、用新密码登录。结果届时由 owner 或其授权的人补记到这里（验收人、时间、步骤、结论）。
