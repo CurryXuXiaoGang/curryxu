@@ -22,17 +22,13 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   const [code, setCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
 
-  // Per-field errors from client-side email validation
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({})
 
-  // Success and failure prompts for the send-code slot (at most one at a time)
   const [codeSuccessMsg, setCodeSuccessMsg] = useState<string | null>(null)
   const [codeFailureMsg, setCodeFailureMsg] = useState<string | null>(null)
 
-  // Failure prompt for the reset submit slot
   const [resetFailureMsg, setResetFailureMsg] = useState<string | null>(null)
 
-  // Refs for the two action groups; used by the post-render scroll effects
   const codeGroupRef = useRef<HTMLDivElement>(null)
   const submitGroupRef = useRef<HTMLDivElement>(null)
 
@@ -41,7 +37,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   const [codePromptSeq, setCodePromptSeq] = useState(0)
   const [submitPromptSeq, setSubmitPromptSeq] = useState(0)
 
-  // Double-click guard for reset submit
   const submittingRef = useRef(false)
   const [isPending, startTransition] = useTransition()
 
@@ -69,7 +64,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
     submitGroupRef.current?.scrollIntoView({ block: 'nearest', behavior })
   }, [submitPromptSeq])
 
-  // Live region: announces once when code is sent, once when countdown ends
   const [liveMessage, setLiveMessage] = useState('')
   const wasCountingRef = useRef(false)
 
@@ -81,7 +75,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
     }
   }, [secondsLeft])
 
-  // Guard against concurrent sendCode calls
   const sendingRef = useRef(false)
   const [isSending, setIsSending] = useState(false)
 
@@ -131,8 +124,8 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
     e.preventDefault()
     if (submittingRef.current) return
 
-    const trimmedCode = normalizeCode(code)
-    const validationError = validateReset({ email, code: trimmedCode, newPassword })
+    const normalizedCode = normalizeCode(code)
+    const validationError = validateReset({ email, code: normalizedCode, newPassword })
     if (validationError) {
       setFieldErrors({ [validationError.field]: validationError.message })
       if (validationError.field === 'email') {
@@ -147,7 +140,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
 
     submittingRef.current = true
 
-    // Clear opposing notices before submitting
     setCodeSuccessMsg(null)
     setCodeFailureMsg(null)
     setResetFailureMsg(null)
@@ -156,7 +148,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
     startTransition(async () => {
       const result = await resetPasswordAction({
         email,
-        code: normalizeCode(code),
+        code: normalizedCode,
         newPassword,
         next,
       })

@@ -49,7 +49,6 @@ export function createAuthApi(options: {
       headers['Authorization'] = `Bearer ${request.bearer}`
     }
 
-    // Service key + trusted IP only for sendCode/register/login
     if (IP_KEYED_OPS.has(operation) && serviceKey) {
       headers['X-Service-Key'] = serviceKey
       const ip = request.ctx.clientIp
