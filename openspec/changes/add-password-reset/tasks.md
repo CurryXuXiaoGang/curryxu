@@ -34,7 +34,7 @@
 
 ## 8. 全量验证
 
-- [ ] 8.1 在最终树上跑全量检查并记录证据（Req: 全部；Verify: `make check`、`make e2e`、`gitleaks git .`（与 CI 同一调用）通过，命令、输出摘要与 commit SHA 写入 verification.md）
+- [x] 8.1 在最终树上跑全量检查并记录证据（Req: 全部；Verify: `make check`、`make e2e`、`gitleaks git .`（与 CI 同一调用）通过，命令、输出摘要与 commit SHA 写入 verification.md）
 
 ## Workflow follow-up
 
