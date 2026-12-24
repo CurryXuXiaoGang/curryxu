@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useTransition } from 'react'
 import { TextField } from '@/components/form/TextField'
 import { PasswordField } from '@/components/form/PasswordField'
 import { FormAlert } from '@/components/form/FormAlert'
-import { isValidEmail } from '@/features/account/validation'
+import { isValidEmail, validateReset, normalizeCode } from '@/features/account/validation'
 import { sendResetCodeAction } from '@/features/account/actions/send-reset-code'
+import { resetPasswordAction } from '@/features/account/actions/reset-password'
 import { RESET_CODE_SENT_MESSAGE } from '@/features/account/reset-copy'
 import { useCooldown } from './useCooldown'
 import styles from './account-form.module.css'
@@ -27,6 +28,19 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   // Success and failure prompts for the send-code slot (at most one at a time)
   const [codeSuccessMsg, setCodeSuccessMsg] = useState<string | null>(null)
   const [codeFailureMsg, setCodeFailureMsg] = useState<string | null>(null)
+
+  // Failure prompt for the reset submit slot
+  const [resetFailureMsg, setResetFailureMsg] = useState<string | null>(null)
+
+  // Double-click guard for reset submit
+  const submittingRef = useRef(false)
+  const [isPending, startTransition] = useTransition()
+
+  useEffect(() => {
+    if (!isPending) {
+      submittingRef.current = false
+    }
+  }, [isPending])
 
   // Live region: announces once when code is sent, once when countdown ends
   const [liveMessage, setLiveMessage] = useState('')
@@ -51,6 +65,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
     setFieldErrors({})
     setCodeSuccessMsg(null)
     setCodeFailureMsg(null)
+    setResetFailureMsg(null)
 
     if (!isValidEmail(email)) {
       setFieldErrors({ email: '请输入正确的邮箱地址' })
@@ -85,9 +100,57 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+
+    const trimmedCode = normalizeCode(code)
+    const validationError = validateReset({ email, code: trimmedCode, newPassword })
+    if (validationError) {
+      setFieldErrors({ [validationError.field]: validationError.message })
+      if (validationError.field === 'email') {
+        document.getElementById('reset-email')?.focus()
+      } else if (validationError.field === 'code') {
+        document.getElementById('code')?.focus()
+      } else if (validationError.field === 'password') {
+        document.getElementById('newPassword')?.focus()
+      }
+      return
+    }
+
+    if (submittingRef.current) return
+    submittingRef.current = true
+
+    // Clear opposing notices before submitting
+    setCodeSuccessMsg(null)
+    setCodeFailureMsg(null)
+    setResetFailureMsg(null)
+    setFieldErrors({})
+
+    startTransition(async () => {
+      const result = await resetPasswordAction({
+        email,
+        code: normalizeCode(code),
+        newPassword,
+        next,
+      })
+      // On success, server redirects — result will be null/undefined in tests
+      if (!result) return
+      if (result.field) {
+        setFieldErrors({ [result.field]: result.message ?? '' })
+        if (result.field === 'email') {
+          document.getElementById('reset-email')?.focus()
+        } else if (result.field === 'code') {
+          document.getElementById('code')?.focus()
+        } else if (result.field === 'password') {
+          document.getElementById('newPassword')?.focus()
+        }
+      } else {
+        setResetFailureMsg(result.message ?? '重置失败，请重试')
+      }
+    })
   }
 
   const emailError = fieldErrors['email']
+  const codeError = fieldErrors['code']
+  const passwordError = fieldErrors['password']
 
   return (
     <div className={styles.container}>
@@ -96,7 +159,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
         {liveMessage}
       </div>
 
-      <form className={styles.form} onSubmit={handleSubmit}>
+      <form className={styles.form} onSubmit={handleSubmit} noValidate>
         <TextField
           id="reset-email"
           label="邮箱"
@@ -116,6 +179,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
                 type="text"
                 value={code}
                 onChange={setCode}
+                error={codeError}
                 autoComplete="one-time-code"
               />
             </div>
@@ -143,12 +207,16 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
           label="新密码"
           value={newPassword}
           onChange={setNewPassword}
+          error={passwordError}
           autoComplete="new-password"
         />
 
-        <button type="submit" className={styles.submitButton}>
-          重置密码
-        </button>
+        <div className={styles.actionGroup}>
+          {resetFailureMsg && <FormAlert tone="danger">{resetFailureMsg}</FormAlert>}
+          <button type="submit" className={styles.submitButton} disabled={isPending}>
+            重置密码
+          </button>
+        </div>
       </form>
 
       <a href={loginHref} className={styles.forgotEntry}>

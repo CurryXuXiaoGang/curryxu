@@ -6,12 +6,13 @@ import { PasswordField } from '@/components/form/PasswordField'
 import { FormAlert } from '@/components/form/FormAlert'
 import { validateLogin } from '@/features/account/validation'
 import { loginAction } from '@/features/account/actions/login'
+import { RESET_DONE_MESSAGE } from '@/features/account/reset-copy'
 import type { FormFailure } from '@/features/account/types'
 import styles from './account-form.module.css'
 
 interface LoginFormProps {
   next?: string
-  notice?: 'login-required'
+  notice?: 'login-required' | 'password-reset'
 }
 
 type LoginState = FormFailure | null
@@ -68,6 +69,11 @@ export function LoginForm({ next, notice }: LoginFormProps) {
 
   return (
     <div className={styles.container}>
+      {notice === 'password-reset' && (
+        <p role="status" className={styles.successNotice}>
+          {RESET_DONE_MESSAGE}
+        </p>
+      )}
       {notice === 'login-required' && <p className={styles.notice}>需要登录后才能访问该页面</p>}
 
       {serverError && <FormAlert tone="danger">{serverError.message}</FormAlert>}

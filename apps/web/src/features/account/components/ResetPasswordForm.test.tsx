@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SendResetCodeResult } from '@/features/account/actions/send-reset-code'
+import type { FormFailure } from '@/features/account/types'
 
 // ── Mock setup ─────────────────────────────────────────────────────────────
 
@@ -9,13 +10,19 @@ vi.mock('@/features/account/actions/send-reset-code', () => ({
   sendResetCodeAction: vi.fn(),
 }))
 
+vi.mock('@/features/account/actions/reset-password', () => ({
+  resetPasswordAction: vi.fn(),
+}))
+
 import { sendResetCodeAction } from '@/features/account/actions/send-reset-code'
+import { resetPasswordAction } from '@/features/account/actions/reset-password'
 import { RESET_CODE_SENT_MESSAGE } from '@/features/account/reset-copy'
 
 let savedMatchMedia: Window['matchMedia']
 
 beforeEach(() => {
   vi.mocked(sendResetCodeAction).mockReset()
+  vi.mocked(resetPasswordAction).mockReset()
 
   savedMatchMedia = window.matchMedia
   window.matchMedia = vi.fn(
@@ -343,5 +350,308 @@ describe('发送重置密码验证码 / 倒计时结束后状态播报被清空�
     })
 
     expect(liveRegion.textContent).toBe('验证码已发送')
+  })
+})
+
+// ── Submit / 重置密码输入校验 ───────────────────────────────────────────────
+
+describe('重置密码输入校验 / 邮箱格式错误时提交', () => {
+  it('填写 alice@ 点击「重置密码」→ 邮箱输入框下方出现提示、焦点在邮箱框、动作未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const emailInput = screen.getByLabelText('邮箱', { exact: true })
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveFocus()
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+    // Error under email input
+    const descId = emailInput.getAttribute('aria-describedby')
+    expect(descId).toBeTruthy()
+    expect(document.getElementById(descId!)?.textContent).toBe('请输入正确的邮箱地址')
+  })
+})
+
+describe('重置密码输入校验 / 验证码不是 6 位数字', () => {
+  it('验证码 12345 → 验证码输入框下方出现提示、焦点在验证码框、动作未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '12345')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const codeInput = screen.getByLabelText('验证码', { exact: true })
+    expect(codeInput).toHaveAttribute('aria-invalid', 'true')
+    expect(codeInput).toHaveFocus()
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+  })
+})
+
+describe('重置密码输入校验 / 新密码过短', () => {
+  it('新密码 abc1234 → 新密码输入框下方出现「密码至少需要 8 位」、焦点在新密码框、动作未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'abc1234')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const pwInput = screen.getByLabelText('新密码', { exact: true })
+    expect(pwInput).toHaveAttribute('aria-invalid', 'true')
+    expect(pwInput).toHaveFocus()
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+    const descId = pwInput.getAttribute('aria-describedby')
+    expect(document.getElementById(descId!)?.textContent).toBe('密码至少需要 8 位')
+  })
+})
+
+describe('重置密码输入校验 / 新密码缺少数字', () => {
+  it('新密码 abcdefgh → 「密码需要同时包含字母和数字」', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'abcdefgh')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const pwInput = screen.getByLabelText('新密码', { exact: true })
+    expect(pwInput).toHaveAttribute('aria-invalid', 'true')
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+  })
+})
+
+describe('重置密码输入校验 / 新密码超过 64 位', () => {
+  it('65 位密码 → 「密码最多 64 位」', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Abc1' + 'x'.repeat(61))
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const pwInput = screen.getByLabelText('新密码', { exact: true })
+    expect(pwInput).toHaveAttribute('aria-invalid', 'true')
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+    const descId = pwInput.getAttribute('aria-describedby')
+    expect(document.getElementById(descId!)?.textContent).toBe('密码最多 64 位')
+  })
+})
+
+describe('重置密码输入校验 / 多个问题只提示第一个', () => {
+  it('邮箱 alice@、验证码 123、密码 abc → 只报邮箱错误', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'abc')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    // Only the email error should appear
+    const emailInput = screen.getByLabelText('邮箱', { exact: true })
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    // Code and password inputs should NOT have errors
+    expect(screen.getByLabelText('验证码', { exact: true })).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('新密码', { exact: true })).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+describe('重置密码输入校验 / 恰好 8 位的新密码可以提交', () => {
+  it('8 位密码调用了动作', async () => {
+    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Abc12345')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await waitFor(() => {
+      expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+    })
+    const call = vi.mocked(resetPasswordAction).mock.calls[0]![0]
+    expect(call.newPassword).toBe('Abc12345')
+  })
+})
+
+describe('重置密码输入校验 / 恰好 64 位的新密码可以提交', () => {
+  it('64 位密码调用了动作', async () => {
+    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    const pw = 'Abc1' + 'x'.repeat(60)
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), pw)
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await waitFor(() => {
+      expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+    })
+    const call = vi.mocked(resetPasswordAction).mock.calls[0]![0]
+    expect(call.newPassword).toBe(pw)
+  })
+})
+
+describe('验证码前后的空白被去掉 / 重置页（表单层）', () => {
+  it('验证码框填 " 123456 " 提交时动作收到 code: "123456"', async () => {
+    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), ' 123456 ')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await waitFor(() => {
+      expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+    })
+    const call = vi.mocked(resetPasswordAction).mock.calls[0]![0]
+    expect(call.code).toBe('123456')
+  })
+
+  it('验证码框填 "123 456" 时提示在验证码输入框下方且动作未调用', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123 456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    const codeInput = screen.getByLabelText('验证码', { exact: true })
+    expect(codeInput).toHaveAttribute('aria-invalid', 'true')
+    expect(vi.mocked(resetPasswordAction)).not.toHaveBeenCalled()
+  })
+})
+
+describe('用验证码重置密码 / 验证码错误时不改变登录态', () => {
+  it('动作返回失败后 FormAlert 在「重置密码」按钮前、三个输入框内容保留、按钮仍可点击', async () => {
+    const failure: FormFailure = { ok: false, message: '验证码错误或已过期' }
+    vi.mocked(resetPasswordAction).mockResolvedValue(failure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '000000')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await screen.findByRole('alert')
+
+    // Alert is adjacent sibling before the submit button
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('验证码错误或已过期')
+
+    const submitBtn = screen.getByRole('button', { name: '重置密码' })
+    // Alert should come before the submit button in document order
+    expect(alert.compareDocumentPosition(submitBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Input values preserved
+    expect(screen.getByLabelText('邮箱', { exact: true })).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('验证码', { exact: true })).toHaveValue('000000')
+    expect(screen.getByLabelText('新密码', { exact: true })).toHaveValue('Newpass123')
+
+    // Button still clickable
+    expect(submitBtn).not.toBeDisabled()
+  })
+})
+
+describe('用验证码重置密码 / 连续点击只发一次重置请求', () => {
+  it('慢响应下连点两次「重置密码」，动作只被调用 1 次', async () => {
+    let resolveAction!: (v: FormFailure) => void
+    vi.mocked(resetPasswordAction).mockReturnValue(
+      new Promise<FormFailure>((res) => {
+        resolveAction = res
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+
+    const btn = screen.getByRole('button', { name: '重置密码' })
+    await user.click(btn)
+    await user.click(btn)
+
+    expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+
+    resolveAction({ ok: false, message: 'done' })
+  })
+})
+
+describe('用验证码重置密码 / Enter 键等同于点击「重置密码」', () => {
+  it('在「新密码」输入框按 Enter 与点击「重置密码」等价且只调用一次', async () => {
+    vi.mocked(resetPasswordAction).mockResolvedValue(null as unknown as FormFailure)
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('重置页的提示就近显示并在小屏可见 / 重置失败的提示紧邻重置按钮', () => {
+  it('动作失败后页面同时只有一个 alert（发码提示被清除）', async () => {
+    // First trigger a code-sent success notice
+    vi.mocked(sendResetCodeAction).mockResolvedValue({ ok: true, resendAfterSeconds: 60 })
+
+    const user = userEvent.setup()
+    vi.useFakeTimers()
+    const fakeUser = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    renderForm()
+    await fakeUser.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await fakeUser.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // Code sent notice is shown
+    expect(screen.queryByText(RESET_CODE_SENT_MESSAGE)).toBeInTheDocument()
+
+    vi.useRealTimers()
+
+    // Now mock a failure on submit
+    const failure: FormFailure = { ok: false, message: '验证码错误或已过期' }
+    vi.mocked(resetPasswordAction).mockResolvedValue(failure)
+
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    await screen.findByRole('alert')
+
+    // Only one alert
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    // Code sent notice is gone
+    expect(screen.queryByText(RESET_CODE_SENT_MESSAGE)).not.toBeInTheDocument()
   })
 })

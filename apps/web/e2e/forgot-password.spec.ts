@@ -9,7 +9,7 @@
  */
 import { test, expect } from './support/stub'
 import { loginAs } from './support/session'
-import { RESET_CODE_SENT_MESSAGE } from '../src/features/account/reset-copy'
+import { RESET_CODE_SENT_MESSAGE, RESET_DONE_MESSAGE } from '../src/features/account/reset-copy'
 
 const LOGIN_PATH = '/login'
 const FORGOT_PATH = '/forgot-password'
@@ -287,6 +287,260 @@ test('重置页的提示就近显示并在小屏可见 / 获取验证码的提�
     const { bottom: rowBottom } = codeRow.getBoundingClientRect()
     const { top: alertTop } = alertEl.getBoundingClientRect()
     return alertTop - rowBottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(40)
+})
+
+// ─── 用验证码重置密码 / 提交的内容 ───────────────────────────────────────────
+
+test('用验证码重置密码 / 提交的内容', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('  alice@example.com  ')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1')
+
+  const req = stub.requests.find((r) => r.op === 'resetPassword')
+  expect(req).toBeDefined()
+  const body = req!.body as Record<string, unknown>
+  expect(body['email']).toBe('alice@example.com')
+  expect(body['code']).toBe('123456')
+  expect(body['newPassword']).toBe('Newpass123')
+})
+
+// ─── 用验证码重置密码 / 新密码首尾空格原样提交 ──────────────────────────────
+
+test('用验证码重置密码 / 新密码首尾空格原样提交', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill(' Abc12345 ')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1')
+
+  const req = stub.requests.find((r) => r.op === 'resetPassword')
+  expect(req).toBeDefined()
+  const body = req!.body as Record<string, unknown>
+  expect(body['newPassword']).toBe(' Abc12345 ')
+})
+
+// ─── 用验证码重置密码 / 验证码错误时不改变登录态 ────────────────────────────
+
+test('用验证码重置密码 / 验证码错误时不改变登录态', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('验证码错误或已过期')
+  await expect(page).toHaveURL(FORGOT_PATH)
+
+  await expect(page.getByLabel('邮箱', { exact: true })).toHaveValue('alice@example.com')
+  await expect(page.getByLabel('验证码', { exact: true })).toHaveValue('000000')
+  await expect(page.getByLabel('新密码', { exact: true })).toHaveValue('Newpass123')
+  await expect(page.getByRole('button', { name: '重置密码' })).not.toBeDisabled()
+
+  const cookies = await page.context().cookies()
+  expect(cookies.find((c) => c.name === 'cx_access_token')).toBeUndefined()
+
+  await page.goto('/account')
+  await expect(page).toHaveURL(/\/login/)
+})
+
+// ─── 用验证码重置密码 / 连续点击只发一次重置请求 ────────────────────────────
+
+test('用验证码重置密码 / 连续点击只发一次重置请求', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+  stub.delayNext('resetPassword', 1000)
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).dblclick()
+
+  await expect(page).toHaveURL('/login?reset=1', { timeout: 5000 })
+
+  const resetRequests = stub.requests.filter((r) => r.op === 'resetPassword')
+  expect(resetRequests).toHaveLength(1)
+})
+
+// ─── 重置成功后回到登录页 / 重置成功后回到登录页并提示 ──────────────────────
+
+test('重置成功后回到登录页 / 重置成功后回到登录页并提示', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1')
+
+  await expect(page.locator('main').getByRole('status')).toContainText(RESET_DONE_MESSAGE)
+
+  const cookies = await page.context().cookies()
+  expect(cookies.find((c) => c.name === 'cx_access_token')).toBeUndefined()
+  expect(cookies.find((c) => c.name === 'cx_refresh_token')).toBeUndefined()
+
+  await page.goto('/account')
+  await expect(page).toHaveURL('/login?next=%2Faccount')
+})
+
+// ─── 重置成功后回到登录页 / 新密码生效且旧密码失效 ──────────────────────────
+
+test('重置成功后回到登录页 / 新密码生效且旧密码失效', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1')
+
+  await page.getByLabel('邮箱').fill('alice@example.com')
+  await page.getByLabel('密码').fill('Abc12345!')
+  await page.getByRole('button', { name: '登录' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('邮箱或密码错误')
+
+  await page.getByLabel('密码').fill('Newpass123')
+  await page.getByRole('button', { name: '登录' }).click()
+
+  await expect(page).toHaveURL('/')
+})
+
+// ─── 重置成功后回到登录页 / 重置成功后保留来源页 ────────────────────────────
+
+test('重置成功后回到登录页 / 重置成功后保留来源页', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(`${FORGOT_PATH}?next=%2Faccount`)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1&next=%2Faccount')
+
+  await expect(page.locator('main').getByRole('status')).toContainText(RESET_DONE_MESSAGE)
+  await expect(page.locator('main')).not.toContainText('需要登录后才能访问该页面')
+
+  await page.getByLabel('邮箱').fill('alice@example.com')
+  await page.getByLabel('密码').fill('Newpass123')
+  await page.getByRole('button', { name: '登录' }).click()
+
+  await expect(page).toHaveURL('/account')
+})
+
+// ─── 重置成功后回到登录页 / 地址不含 reset=1 时不显示重置提示 ───────────────
+
+test('重置成功后回到登录页 / 地址不含 reset=1 时不显示重置提示', async ({ page }) => {
+  await page.goto('/login?reset=yes')
+  await expect(page.locator('main')).not.toContainText(RESET_DONE_MESSAGE)
+})
+
+// ─── 验证码前后的空白被去掉 / 重置页 ────────────────────────────────────────
+
+test('验证码前后的空白被去掉 / 重置页的验证码前后空白被去掉', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+  stub.issueCode('alice@example.com', '123456', 'reset_password')
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('　123456 ')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page).toHaveURL('/login?reset=1')
+  await expect(page.locator('main')).not.toContainText('请输入邮箱收到的 6 位验证码')
+
+  const req = stub.requests.find((r) => r.op === 'resetPassword')
+  expect(req).toBeDefined()
+  const body = req!.body as Record<string, unknown>
+  expect(body['code']).toBe('123456')
+})
+
+test('验证码前后的空白被去掉 / 验证码中间的空白不合格（重置页）', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123 456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page.getByLabel('验证码', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  await expect(page).toHaveURL(FORGOT_PATH)
+  expect(stub.requests.filter((r) => r.op === 'resetPassword')).toHaveLength(0)
+})
+
+// ─── 重置流程不泄露邮箱是否已注册 / 未注册邮箱重置失败的提示与验证码错误相同
+
+test('重置流程不泄露邮箱是否已注册 / 未注册邮箱重置失败的提示与验证码错误相同', async ({
+  page,
+  stub,
+}) => {
+  stub.failNext('resetPassword', {
+    status: 400,
+    body: { statusCode: 400, message: '验证码错误或已过期' },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('nobody@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('123456')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('验证码错误或已过期')
+  await expect(page.locator('main')).not.toContainText('未注册')
+  await expect(page.locator('main')).not.toContainText('没有账号')
+})
+
+// ─── 重置页的提示就近显示并在小屏可见 / 重置失败的提示紧邻重置按钮 ──────────
+
+test('重置页的提示就近显示并在小屏可见 / 重置失败的提示紧邻重置按钮', async ({ page, stub }) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+  await page.getByRole('button', { name: '重置密码' }).click()
+
+  const alerts = page.locator('main').getByRole('alert')
+  await expect(alerts).toHaveCount(1)
+  await expect(alerts.first()).toContainText('验证码错误或已过期')
+
+  const gap = await page.evaluate(() => {
+    const alertEl = document.querySelector('[role="alert"]') as HTMLElement | null
+    const submitBtn = Array.from(document.querySelectorAll('button[type="submit"]')).find(
+      (el) => el.textContent?.trim() === '重置密码',
+    ) as HTMLElement | undefined
+    if (!alertEl || !submitBtn) return -1
+    const { bottom: alertBottom } = alertEl.getBoundingClientRect()
+    const { top: btnTop } = submitBtn.getBoundingClientRect()
+    return btnTop - alertBottom
   })
   expect(gap).toBeGreaterThanOrEqual(0)
   expect(gap).toBeLessThanOrEqual(40)

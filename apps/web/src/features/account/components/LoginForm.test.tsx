@@ -10,8 +10,9 @@ vi.mock('@/features/account/actions/login', () => ({
 import { loginAction } from '@/features/account/actions/login'
 import { LoginForm } from './LoginForm'
 import type { FormFailure } from '@/features/account/types'
+import { RESET_DONE_MESSAGE } from '@/features/account/reset-copy'
 
-function renderForm(props?: { next?: string; notice?: 'login-required' }) {
+function renderForm(props?: { next?: string; notice?: 'login-required' | 'password-reset' }) {
   return render(<LoginForm {...props} />)
 }
 
@@ -204,5 +205,36 @@ describe('[Review Focus 2] 双击防重', () => {
     await user.click(submitBtn)
 
     expect(vi.mocked(loginAction)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('重置成功后回到登录页 / notice="password-reset"', () => {
+  it('显示 RESET_DONE_MESSAGE，不显示「需要登录后才能访问该页面」', () => {
+    renderForm({ notice: 'password-reset' })
+    expect(screen.getByText(RESET_DONE_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('需要登录后才能访问该页面')).toBeNull()
+  })
+
+  it('有 role="status" 的元素包含 RESET_DONE_MESSAGE', () => {
+    renderForm({ notice: 'password-reset' })
+    const statusEl = screen.getByRole('status')
+    expect(statusEl).toHaveTextContent(RESET_DONE_MESSAGE)
+  })
+
+  it('notice="password-reset" 且 next="/account" 时仍只显示 RESET_DONE_MESSAGE', () => {
+    renderForm({ notice: 'password-reset', next: '/account' })
+    expect(screen.getByText(RESET_DONE_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('需要登录后才能访问该页面')).toBeNull()
+  })
+
+  it('notice 缺失时不显示 RESET_DONE_MESSAGE', () => {
+    renderForm()
+    expect(screen.queryByText(RESET_DONE_MESSAGE)).toBeNull()
+  })
+
+  it('notice="login-required" 时不显示 RESET_DONE_MESSAGE', () => {
+    renderForm({ notice: 'login-required' })
+    expect(screen.queryByText(RESET_DONE_MESSAGE)).toBeNull()
+    expect(screen.getByText('需要登录后才能访问该页面')).toBeInTheDocument()
   })
 })
