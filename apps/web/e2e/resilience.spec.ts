@@ -84,8 +84,9 @@ test('认证服务异常时的表现 / 重置时认证服务返回服务端错�
   await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
   await page.getByRole('button', { name: '重置密码' }).click()
 
-  // Error appears directly above the submit button.
+  // Error appears directly above the submit button — exactly one alert at a time.
   const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toHaveCount(1)
   await expect(alert).toContainText('服务暂时不可用，请稍后重试')
 
   // All inputs preserved.
@@ -113,8 +114,9 @@ test('认证服务异常时的表现 / 发送重置验证码时认证服务不�
   await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
   await page.getByRole('button', { name: '获取验证码' }).click()
 
-  // Error appears directly below the code row (the sendCode prompt slot).
+  // Error appears directly below the code row (the sendCode prompt slot) — exactly one alert.
   const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toHaveCount(1)
   await expect(alert).toContainText('服务暂时不可用，请稍后重试')
 
   // Email preserved.
