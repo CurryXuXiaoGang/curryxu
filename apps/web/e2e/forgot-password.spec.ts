@@ -535,9 +535,10 @@ test('重置页的提示就近显示并在小屏可见 / 手机视口下获取�
 
   await getCodeBtn.click()
 
-  // Wait for the alert to be fully visible — toBeInViewport({ ratio: 1 }) retries
-  // until the scroll animation completes, so no separate waitForScrollStop needed.
   const alert = page.locator('main').getByRole('alert')
+  await expect(alert).toBeVisible()
+  await waitForScrollStop(page)
+
   await expect(alert).toBeInViewport({ ratio: 1 })
 
   // The cooldown button text counts down every second; match any "N 秒后重发" to avoid a
@@ -562,36 +563,8 @@ test('重置页的提示就近显示并在小屏可见 / 手机视口下重置�
   await page.getByLabel('验证码', { exact: true }).fill('000000')
   await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
 
-  // Spec literal precondition: scroll to very bottom
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-
-  const submitBtn = page.getByRole('button', { name: '重置密码' })
-  await submitBtn.click()
-  await expect(page.locator('main').getByRole('alert')).toBeVisible()
-  await waitForScrollStop(page)
-
-  const alert = page.locator('main').getByRole('alert')
-  await expect(alert).toBeInViewport({ ratio: 1 })
-  await expect(submitBtn).toBeInViewport({ ratio: 1 })
-})
-
-test('重置页的提示就近显示并在小屏可见 / 手机视口下重置失败时提示与按钮可见（按钮在视口下沿时）', async ({
-  page,
-  stub,
-}) => {
-  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
-  stub.failNext('resetPassword', {
-    status: 400,
-    body: { statusCode: 400, message: '验证码错误或已过期' },
-  })
-
-  await page.setViewportSize({ width: 375, height: 320 })
-  await page.goto(FORGOT_PATH)
-  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
-  await page.getByLabel('验证码', { exact: true }).fill('000000')
-  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
-
-  // Stricter precondition: submit button bottom is 8 px above viewport bottom
+  // Page "scrolled to the very bottom" also passes without any scroll code (84 px bottom padding),
+  // so the spec's GIVEN puts the button's bottom edge 8 px above the viewport bottom instead.
   const submitBtn = page.getByRole('button', { name: '重置密码' })
   await scrollButtonBottomTo8pxAboveViewportBottom(page, submitBtn)
 
