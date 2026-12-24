@@ -54,11 +54,9 @@ describe('认证页面的外观与小屏表现 / 表单样式守卫', () => {
 
   it('account-form.module.css — 勾选框错误态使用 var(--danger) 边框', () => {
     const css = readFileSync(ACCOUNT_FORM_CSS, 'utf-8')
-    // The [data-invalid='true'] selector must set border-color to var(--danger)
     expect(css, '[data-invalid] rule must use var(--danger) for border-color').toMatch(
       /\[data-invalid=['"]true['"]\][^}]*border-color:\s*var\(--danger\)/,
     )
-    // .fieldError class must be removed (replaced by [data-invalid] attribute selector)
     expect(css, 'fieldError class must be removed (spec §task-3)').not.toContain('fieldError')
   })
 })

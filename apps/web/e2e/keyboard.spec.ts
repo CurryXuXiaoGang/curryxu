@@ -139,8 +139,8 @@ test('协议提示可被读屏读到 / 只用键盘处理未勾选的提示', as
   expect(emailFocused, '邮箱输入框应在12次Tab内获得焦点').toBe(true)
   await page.keyboard.type('alice@example.com')
 
-  await page.keyboard.press('Tab') // code input
-  await page.keyboard.press('Tab') // get-code button
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
   await expect(getCodeBtn).toBeFocused()
   await page.keyboard.press('Enter')
 

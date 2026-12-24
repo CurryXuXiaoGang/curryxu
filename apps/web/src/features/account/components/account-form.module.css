@@ -100,7 +100,7 @@
   flex-direction: column;
   /* Why: gap must exceed the 9px (1px border + var(--space-2) padding) that the label's border box
      extends past its margin box; var(--space-3)=12px gives 3px clearance so the error border
-     never visually overlaps the submit-path hint (D4). */
+     never visually overlaps the submit-path hint. */
   gap: var(--space-3);
   /* Why: agreeLabel's negative margin extends its border box 9px past this row's box; scrollIntoView
      aligns the row edge, clipping the label frame — scroll-margin-block pushes the scroll target
