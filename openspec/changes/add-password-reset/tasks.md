@@ -30,7 +30,7 @@
 
 ## 7. 可访问性与外观
 
-- [ ] 7.1 补重置页与重置成功提示的自动化检查：浅色与深色的 axe（含错误态，及 `/login?reset=1`）、320px 无横向滚动条、只用键盘完成重置；发现的问题在本任务内修复（Req: 重置页的可访问性与外观；Verify: `make e2e E2E_ARGS="e2e/a11y.spec.ts"`、`e2e/responsive.spec.ts`、`e2e/keyboard.spec.ts` 通过，`pnpm --dir apps/web exec vitest run src/styles` 契约测试通过）
+- [x] 7.1 补重置页与重置成功提示的自动化检查：浅色与深色的 axe（含错误态，及 `/login?reset=1`）、320px 无横向滚动条、只用键盘完成重置；发现的问题在本任务内修复（Req: 重置页的可访问性与外观；Verify: `make e2e E2E_ARGS="e2e/a11y.spec.ts"`、`e2e/responsive.spec.ts`、`e2e/keyboard.spec.ts` 通过，`pnpm --dir apps/web exec vitest run src/styles` 契约测试通过）
 
 ## 8. 全量验证
 
