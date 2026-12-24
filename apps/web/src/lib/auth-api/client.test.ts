@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import { createAuthApi, DEFAULT_TIMEOUT_MS } from './client'
 import { startAuthStub } from '@/testing/auth-stub/server'
 import type { AuthStub } from '@/testing/auth-stub/server'
+import { resetPasswordSample } from './samples'
 
 let stub: AuthStub
 
@@ -484,7 +485,7 @@ describe('用验证码重置密码 / 提交的内容', () => {
 
   it('200 + resetPasswordSample → { ok: true, value: { success: true } }', async () => {
     const fetchImpl = (): Promise<Response> =>
-      Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      Promise.resolve(new Response(JSON.stringify(resetPasswordSample), { status: 200 }))
     const api = createAuthApi({ baseUrl: 'http://127.0.0.1:0', fetchImpl })
     const result = await api.resetPassword(
       { email: 'a@b.co', code: '123456', newPassword: 'Abc12345' },
