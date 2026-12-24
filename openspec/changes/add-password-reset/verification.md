@@ -49,7 +49,7 @@
 | 用验证码重置密码 | 提交的内容、新密码首尾空格原样提交、验证码错误时不改变登录态、连续点击只发一次重置请求 | `src/lib/auth-api/client.test.ts`、`reset-password.test.ts`、`ResetPasswordForm.test.tsx`、`e2e/forgot-password.spec.ts` |
 | 重置成功后回到登录页 | 重置成功后回到登录页并提示、新密码生效且旧密码失效、重置成功后保留来源页、地址不含 reset=1 时不显示重置提示 | `src/testing/auth-stub/server.test.ts`、`src/app/login/page.test.tsx`、`LoginForm.test.tsx`、`e2e/forgot-password.spec.ts` |
 | 重置流程不泄露邮箱是否已注册 | 未注册邮箱发送验证码的表现与已注册邮箱相同、未注册邮箱重置失败的提示与验证码错误相同、已注册邮箱发送验证码也不出现已注册提示 | `send-reset-code.test.ts`、`reset-password.test.ts`、`ResetPasswordForm.test.tsx`、`e2e/forgot-password.spec.ts` |
-| 重置页的提示就近显示并在小屏可见 | 获取验证码的提示紧邻按钮所在行、重置失败的提示紧邻重置按钮、手机视口下获取验证码的提示可见、手机视口下重置失败时提示与按钮可见（另有「按钮在视口下沿时」的加严用例）、减少动效偏好下滚动不带动画 | `ResetPasswordForm.test.tsx`、`e2e/forgot-password.spec.ts` |
+| 重置页的提示就近显示并在小屏可见 | 获取验证码的提示紧邻按钮所在行、重置失败的提示紧邻重置按钮、手机视口下获取验证码的提示可见、手机视口下重置失败时提示与按钮可见（第 1 次 verify 之后，规格 GIVEN 已收紧为按钮下边缘距视口下沿 8 像素，两条用例都等滚动停止后再断言，见 OpenSpec Verify 的处理记录）、减少动效偏好下滚动不带动画；另有不对应 Scenario 的支撑用例：提示出现后焦点仍在触发它的按钮上（design D5） | `ResetPasswordForm.test.tsx`、`e2e/forgot-password.spec.ts` |
 | 重置页的可访问性与外观 | 浅色、深色外观下的对比度、重置成功提示在两种外观下的对比度、320px 宽度下没有横向滚动条、只用键盘完成重置 | `e2e/a11y.spec.ts`、`e2e/responsive.spec.ts`、`e2e/keyboard.spec.ts` |
 | 跨站写请求被拒绝（MODIFIED） | 跨站重置密码请求（既有三条不变） | `e2e/cross-site.spec.ts`、`reset-password.test.ts` |
 | 认证请求来源限流（MODIFIED） | 发送重置验证码与重置密码同样带上、重置页发送验证码超出限额时的提示、重置页提交超出限额时的提示（既有七条不变；「没有配置服务密钥时两项都不带」由 `client.test.ts` 里名为「没有配置服务密钥时两个头都没有」的既有用例证明） | `e2e/rate-limit-headers.spec.ts`、`client.test.ts` |
@@ -161,6 +161,51 @@
 
 **最终评估**：无 CRITICAL。2 条 WARNING 未处理，在它们处理或由 owner 写明理由、并且合入 origin/main 后重跑 `make check` 之前，不宣称可以归档。另有 4 条建议。
 
+### 第 1 次 verify 之后的处理（2026-12-24，实施会话做的修复，不是 verify；仍需新会话补跑 `/openspec-verify-change`）
+
+owner 2026-12-24 在 Orca item「博客：忘记密码」上的答复：「都修（焦点不丢、非字符串按空值），合入最新 main，快速 verify 后开 PR」。以下逐条对应上面的 WARNING 与 SUGGESTION；上面第 1 次的原文不改，以本节为准。没有 push、没有开 PR、没有 archive，没有对 AWS 做调用，没有改「我的秘书」与其他 change。
+
+| 条目 | 处理 | 提交 | 证据 |
+|---|---|---|---|
+| WARNING 1 本分支不含最新 origin/main | 已处理：`git fetch` 后合入 `origin/main`（`035a5bb`，`fix-smoke-redirect-port`），无冲突，合并提交单独成一个 | `43cad80` | 合入后 `make check` exit 0（pytest 77、Vitest 59 个文件 698 个用例、`deploy-check` 63 通过 / 0 失败，比之前多 2 条是对方新增的 deploy 测试）；`openspec validate add-password-reset --strict` 通过 |
+| WARNING 2 焦点落回 BODY | 已处理，owner 选「焦点不丢」。做法（Agent 自定，已写入 design D5）：「获取验证码」冷却期与「重置密码」提交期间改用 `aria-disabled` 而不是 `disabled`，点击在处理函数里拦截；`handleSubmit` 的重复提交判断挪到最前面（`aria-disabled` 挡不住输入框里的 Enter）；`.getCodeButton` 增加 `[aria-disabled='true']` 的样式 | `cd39cc6` | RED（Chromium）：新增 4 条 e2e 在原实现上失败，`Expected: focused / Received: inactive`，DOM 为 `<button disabled …>`；组件用例 4 条失败（找不到 `aria-disabled`）。GREEN：`e2e/forgot-password.spec.ts` 33 passed；`ResetPasswordForm.test.tsx` 40 passed。变异检查：把重复提交判断放回校验之后，新增的「提交进行中改坏验证码后按 Enter」用例失败；去掉冷却期点击的拦截，「冷却期间点击不再调用动作」失败（动作被调用 2 次），均已还原 |
+| WARNING 2 的对照：注册页与登录页 | 只记录，不在本 change 里改。一次性 Chromium 探针（已删除，树恢复干净）：注册页点「获取验证码」进入冷却后 `document.activeElement` 是 `BODY`（同样的问题，`RegisterForm.tsx` 的 `disabled={secondsLeft > 0}`）；登录页登录失败后焦点仍在「登录」按钮上（没有问题）。已写入 design D5 与 Risks，待另起 change | `ac38357` | 探针输出 `BODY:跳到正文curryxu首页账号注册验证码:disabled=false`（注册页）、`BUTTON:登录:disabled=false`（登录页） |
+| SUGGESTION 1 `client.ts:52` 过期注释 | 已处理：直接删掉（`IP_KEYED_OPS` 上方的注释已准确） | `b406b46` | `make check` 通过 |
+| SUGGESTION 2 两个 375 × 320 场景的测试与规格措辞一致 | 已处理，选择改规格措辞、让测试与之一致，而不是放宽测试（Agent 自定，owner 授权「改测试或改规格措辞，写明选择」）。(a) 获取验证码那条：测试改为点击后先等页面滚动停止（500 毫秒内不变）再断言，与规格 WHEN 一致，不改规格；(b) 重置失败那条：规格 GIVEN 的「页面已滚动到最底部」在没有滚动代码时也成立（实施阶段裁决 2），收紧为「页面已滚动到使『重置密码』按钮的下边缘距视口下沿 8 CSS 像素」，只保留原来的加严用例，删掉「滚到最底部」那条先红不了的用例；design D6、测试策略表、plan.md 同步 | `becae77`（测试）、`ac38357`（规格、design、plan） | `e2e/forgot-password.spec.ts` 32 passed；`openspec validate add-password-reset --strict` 通过 |
+| SUGGESTION 3 非字符串入参 | 已处理（owner：非字符串按空值，与昵称修复同样做法）：`normalizeCode(raw: unknown)` 非字符串返回空串，`validatePassword(raw: unknown)` 非字符串当空串（提示「密码至少需要 8 位」）；design D15 同步 | `1edb9ce`、`ac38357` | RED：18 条新用例失败（`Cannot read properties of undefined (reading 'trim')`、`'length'`，数字与对象密码给出了「需要同时包含字母和数字」的错误提示）；GREEN：`src/features/account` 20 个文件 350 个用例通过。覆盖：`validation.test.ts`（`normalizeCode`、`validatePassword`、`validateReset`、`validateRegister`）、`reset-password.test.ts`（缺 code、code 为数字、缺 newPassword、newPassword 为数组、缺 email）、`register.test.ts`（缺 code、缺 password） |
+| SUGGESTION 4 已披露的小项 | 见下面的逐项表 | | |
+
+SUGGESTION 4 与实施阶段「已知缺口」的逐项处理：
+
+| 小项 | 处理 | 理由 |
+|---|---|---|
+| 重置表单里少量解释「是什么」的注释（`:25`、`:44`、`:84` 等） | 已处理，`b406b46`（只改重置表单；注册页同样写法不动） | arch.md §4 只写为什么 |
+| `handleSubmit` 重复计算 `normalizeCode(code)` | 已处理，`b406b46` | 提交时只规范化一次 |
+| `resetPasswordSample` 导出了但用例写的是字面量 | 已处理，`5788316`（以它命名的用例改用样本） | 样本改动时测试会跟着变 |
+| 发码动作本身被拒绝时（浏览器到 Next.js 的网络中断）按钮静默恢复 | 不改 | 注册页同样的模式；要给访客一句新文案，文案须 owner 确认（D7）；只改重置页会让两页行为不一致。建议另起 change 与注册页一起收 |
+| `noValidate` 只加在重置表单 | 不改 | 重置表单有意用自定义的内联提示与焦点位置（规格要求），原生气泡会抢在前面；登录与注册表单是既有页面，改它们是行为变化，不属于本 change |
+| `.forgotEntry` 被「返回登录」链接复用，名字不准 | 不改 | 只是类名不准，没有行为影响；改名要同时动登录页与重置页的样式引用，建议和下一条的视觉间距一起在后续 change 里收 |
+| 「忘记密码？」与「返回登录」紧贴按钮 | 不改 | 沿用登录页「去注册」一行的既有做法；视觉调整需要 owner 看图决定 |
+| 两个滚动 effect 里重复读取 `matchMedia` | 不改 | 两处各两行，抽函数的收益小于新增抽象的成本 |
+| 键盘 e2e 没有单独断言邮箱输入框的焦点环 | 不改 | 邮箱与验证码输入框是同一个 `TextField` 组件，验证码输入框的焦点环已断言；登录页的 `keyboard.spec.ts` 已断言邮箱输入框的焦点环 |
+| 没有成功提示后滚动的组件用例 | 不改 | 成功与失败共用同一个 `codePromptSeq` 与同一个 effect，失败路径的用例已钉住滚动调用；成功路径只多一行 `setCodePromptSeq` |
+| `stubSetPassword` 对未注册邮箱静默不做事 | 不改 | 重置路由先校验验证码，而替身对未注册邮箱发重置验证码时不记码（`server.test.ts` 已钉住），正常路径到不了；只有测试里手工给未注册邮箱 `issueCode` 才会触发，真实服务在那种情况下的行为（统一 400）不被任何用例依赖 |
+
+**最终门禁**（最终代码树：最后一次代码改动是 `becae77`，其后只有 `ac38357` 的规划产物提交；HEAD `ac38357`，2026-12-24 21:36–21:42 +0800 在本会话重跑）：
+
+| 命令 | 结果 |
+|---|---|
+| `make check` | exit 0。`api-contract` 通过；ruff、eslint、prettier、mypy、`tsc --noEmit` 无问题；pytest 77 passed；Vitest 59 个文件 721 个用例通过（698 → 721，新增的是焦点、冷却点击、提交期间 Enter 与非字符串入参的用例）；`next build`、两个镜像构建通过；`deploy-check` 通过 63 / 失败 0 |
+| `make e2e` | exit 0。Playwright 204 passed（1.2 分钟）：201 − 1（删掉先红不了的「滚到最底部」用例）+ 4（焦点 3 条与冷却期按键 1 条）；带 `WebServer` 前缀的服务端输出共 20 行，对 `Newpass123`、`123456`、`000000`、`Abc12345`、`OldPass123`、`newPassword`、`eyJ` 搜索无命中 |
+| `openspec validate add-password-reset --strict` | `Change 'add-password-reset' is valid` |
+| `.sdd/scripts/check.sh` | schema 通过；`validate --all --strict` 5 项通过；`validate --archived` 11 项通过；`✓ 规格校验全部通过` |
+
+没有重跑 gitleaks（留给新会话的 verify）。
+
+**提交**（本节涉及）：合并 `43cad80`；焦点 `cd39cc6`；非字符串入参 `1edb9ce`；注释与重复计算 `b406b46`；样本 `5788316`；手机视口测试 `becae77`；规格、design、plan `ac38357`。
+
+**留给新会话 verify 的事**：重新核对 Baseline Compliance 里 docs/baseline/design.md §7 那一行（焦点）与 design D5；核对合入 main 之后的树；核对 D6 的收紧是否与规格、测试、plan 一致。
+
 ## Baseline Compliance
 <!-- verify 阶段对照适用基线的核对结果：| 基线条款 | 证据 | 结论 | -->
 
@@ -197,3 +242,12 @@
 
 ## Human Acceptance
 <!-- 关键功能必填：验收人、时间、步骤、结论 -->
+
+### 关键代码 review
+
+- 验收人：owner。时间：2026-12-24。出处：Orca item「博客：忘记密码」，问「关键代码 review 的结论是?」，owner 答复「通过」。
+- 说明：owner 答复时对照的是第 1 次 verify 报告列出的关键文件（树 `f529013`）。这之后的修复提交（`cd39cc6`、`1edb9ce`、`b406b46`、`5788316`、`becae77`、`ac38357`）是在这个答复之后由实施会话做的，owner 是否复看由 owner 决定；本节不替 owner 声明它们已被 review。
+
+### 线上验收（iPhone 真机）
+
+- 状态：待做。发布之后由 owner 用自己的账号在 iPhone 上做（会真的发邮件、改密码，只用自己的账号），内容含：获取验证码的提示与按钮在软键盘弹出时是否同屏、重置失败的提示与按钮是否同屏、点击后焦点与键盘重试、重置成功后登录页的提示、用新密码登录。结果届时由 owner 或其授权的人补记到这里（验收人、时间、步骤、结论）。
