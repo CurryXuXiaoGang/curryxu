@@ -308,3 +308,40 @@ describe('发送重置密码验证码 / 发送中不可重入', () => {
     resolveCode({ ok: false, message: 'done' })
   })
 })
+
+describe('发送重置密码验证码 / 倒计时结束后状态播报被清空，再次发送会重新播报', () => {
+  it('倒计时结束后 role="status" 容器为空，再次发送后容器再次含「验证码已发送」', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({ ok: true, resendAfterSeconds: 60 })
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const liveRegion = screen.getByRole('status')
+    expect(liveRegion.textContent).toBe('验证码已发送')
+
+    // Advance past full countdown
+    act(() => {
+      vi.advanceTimersByTime(60000)
+    })
+
+    // Live region must be cleared after countdown ends
+    expect(liveRegion.textContent).toBe('')
+
+    // Second send: live region must re-announce
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(liveRegion.textContent).toBe('验证码已发送')
+  })
+})

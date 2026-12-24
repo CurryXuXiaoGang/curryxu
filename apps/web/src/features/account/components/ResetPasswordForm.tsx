@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { TextField } from '@/components/form/TextField'
 import { PasswordField } from '@/components/form/PasswordField'
 import { FormAlert } from '@/components/form/FormAlert'
@@ -31,6 +31,14 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
   // Live region: announces once when code is sent, once when countdown ends
   const [liveMessage, setLiveMessage] = useState('')
   const wasCountingRef = useRef(false)
+
+  // When countdown ends: clear live region so a repeat send produces a fresh DOM mutation
+  useEffect(() => {
+    if (wasCountingRef.current && secondsLeft === 0) {
+      setLiveMessage('')
+      wasCountingRef.current = false
+    }
+  }, [secondsLeft])
 
   // Guard against concurrent sendCode calls
   const sendingRef = useRef(false)

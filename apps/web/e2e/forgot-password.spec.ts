@@ -209,6 +209,10 @@ test('重置流程不泄露邮箱是否已注册 / 未注册邮箱发送验证�
   // No leak words (RESET_CODE_SENT_MESSAGE contains "如果该邮箱已注册" as a conditional, which is correct)
   await expect(page.locator('main')).not.toContainText('未注册')
   await expect(page.locator('main')).not.toContainText('没有账号')
+  // Success prompt is a plain <p>, not an alert; no alert may contain "该邮箱已注册"
+  await expect(page.locator('main [role="alert"]').filter({ hasText: '该邮箱已注册' })).toHaveCount(
+    0,
+  )
   await expect(page.locator('main').getByRole('link', { name: '去登录' })).toHaveCount(0)
   await expect(page.locator('main').getByRole('link', { name: '去注册' })).toHaveCount(0)
 
@@ -241,7 +245,10 @@ test('重置流程不泄露邮箱是否已注册 / 已注册邮箱发送验证�
   await page.getByRole('button', { name: '获取验证码' }).click()
 
   await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
-  // No standalone "该邮箱已注册" error or "去登录" link (RESET_CODE_SENT_MESSAGE uses "如果该邮箱已注册" as conditional)
+  // Success prompt is a plain <p>, not an alert; no alert may contain "该邮箱已注册"
+  await expect(page.locator('main [role="alert"]').filter({ hasText: '该邮箱已注册' })).toHaveCount(
+    0,
+  )
   await expect(page.locator('main').getByRole('link', { name: '去登录' })).toHaveCount(0)
 })
 
