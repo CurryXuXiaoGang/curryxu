@@ -20,7 +20,7 @@
 | `288427c` | 截图复核后修复：`scroll-margin-block`，使滚动后红框完整可见（e2e 先红：红框只有 81.7% 在视口内） |
 | `8f403bb` | 测试命名：读屏与键盘两个 Scenario 各有一个以 Scenario 名命名的测试 |
 
-代码与测试改动统计（`git diff --stat 20a723e..HEAD -- apps`）：10 个文件，+501 / −37（含测试）。生产代码只有 `RegisterForm.tsx`、`account-form.module.css`、`validation.ts`、`actions/send-code.ts` 四个文件；没有新增依赖。
+代码与测试改动统计（`git diff --stat 20a723e..HEAD -- apps`）：10 个文件，+564 / −37（含测试；原写 +501，2026-12-24 verify 实测为 +564，已更正）。生产代码只有 `RegisterForm.tsx`、`account-form.module.css`、`validation.ts`、`actions/send-code.ts` 四个文件；没有新增依赖。
 
 ### 命令与结果（均在 `8f403bb` 上运行）
 
@@ -173,6 +173,17 @@
 
 **Final Assessment**：No critical issues found in the checks that ran. iOS Safari 真机上的实际表现 Not verified：自动化只在 Chromium 上（design.md D8），由 owner 在 Human Acceptance 复测。1 warning、3 suggestions。
 
+#### Verify 后的处理与 owner 评审（2026-12-24，Orca item「博客上线前准备」）
+
+owner 看过上面的 verify 结论后答复：「review 通过、补完这些文档小项后归档并开 PR 吗? → 通过，补文档后开 PR」。据此记录：
+
+- **关键代码人工 review 通过**：本 change 改动的生产代码（`RegisterForm.tsx`、`account-form.module.css`、`validation.ts`、`actions/send-code.ts`）及其测试，owner 2026-12-24 review 通过。
+- **W1 已处理**：design.md 的 Decisions 补记 D9（R1，Task 1 同时接上提交路径）、D10（R2，`.agreeRow` 间距改为 `--space-3`）、D11（R7，`scroll-margin-block`），来源均为「Agent 自定，owner 2026-12-24 接受」，没有偏离基线。
+- **S1 已处理**：删掉了残留的复述注释与任务、决定编号引用，涉及 `keyboard.spec.ts` 的 `// code input`、`// get-code button`，`form-style.test.ts` 的两行注释，`account-form.module.css` 注释里的「(D4)」；提交 `b26f34b`，只改注释，断言与样式规则没动（`fieldError` 的否定断言及其信息字符串保留，不属于注释）。
+- **S2 已处理**：「Implementation Evidence」里的 diff 统计更正为 `+564 / −37`。
+- **S3 owner 接受，不改**：根字号 200% 且视口很小时，按钮下的提示会滚出视口顶端、只剩红框（无横向滚动、无重叠）。这是 design.md Risks 已记录的取舍，规格只要求 100% 字号下的 375 × 480；owner 在真机复测时若觉得不够，按 Risks 的办法改为两处同时显示（D3 备选 a），另开 change。
+- 合并由 owner 自己 review 后完成，不在 worker 的授权内。
+
 ## Baseline Compliance
 
 时间：2026-12-24（Asia/Shanghai），验证所在提交 `e01916a`，新上下文，由验证者独立对照 docs/baseline/arch.md（代码规范）、docs/baseline/design.md（界面规范）与 docs/baseline/prod.md 核对，不沿用实施阶段的「基线自检」结论。基线之间没有冲突；没有偏离基线（design.md 的 Baseline Compliance 全部为「否」，核对后成立）。
@@ -234,4 +245,13 @@
 
 ## Human Acceptance
 
-待 owner 发布后在 iOS Safari 真机上复测：不勾选点「获取验证码」，提示在按钮下方、勾选框标红并在屏幕内；再点「注册并登录」同样标红并可见。自动化只能在 Chromium 上验证（design.md D8），真机结果由 owner 填写验收人、时间、步骤、结论。
+- 验收人：owner（curry）
+- 时间：待补记（owner 合并并重发站点之后）
+- 步骤：
+  1. 合并后，owner 在本机运行 `bash deploy/deploy.sh release` 重发站点。
+  2. 用 iPhone 的 Safari 打开 `https://blog.curryxu.com/register`，填好邮箱但不勾选协议，点「获取验证码」：提示出现在该按钮下方，协议勾选框标红且滚进屏幕内，没有发出验证码。
+  3. 填好验证码、昵称、密码，仍不勾选，点「注册并登录」：提示出现在勾选框所在行内，勾选框标红且在屏幕内，没有提交注册。
+  4. 勾选协议：提示与红框消失。
+- 结论：待补记。复测不通过时，回到 design.md D6 调整滚动策略，另开 `fix-` change。
+
+本节是归档与开 PR 时的状态：自动化只能在 Chromium 上验证（design.md D8），iOS Safari 真机的结果要等发布后由 owner 复测并补记在这里；owner 已于 2026-12-24 接受 verify 结论并同意归档、开 PR（见「OpenSpec Verify」末尾的「Verify 后的处理与 owner 评审」）。
