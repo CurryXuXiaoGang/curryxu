@@ -183,8 +183,10 @@ describe('发送重置密码验证码 / 发送成功后进入冷却', () => {
 
     expect(screen.getByText(RESET_CODE_SENT_MESSAGE)).toBeInTheDocument()
 
+    // aria-disabled, not disabled: a disabled button drops focus to BODY in Chromium (design D5)
     const btn = screen.getByRole('button', { name: '60 秒后重发' })
-    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).not.toHaveAttribute('disabled')
 
     // The success message is the next sibling of .codeRow
     const codeRow = btn.parentElement!
@@ -194,13 +196,48 @@ describe('发送重置密码验证码 / 发送成功后进入冷却', () => {
     act(() => {
       vi.advanceTimersByTime(1000)
     })
-    expect(screen.getByRole('button', { name: '59 秒后重发' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '59 秒后重发' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
 
     // Advance to end of countdown
     act(() => {
       vi.advanceTimersByTime(59000)
     })
-    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('冷却期间点击「N 秒后重发」不会再调用发送动作，提示与倒计时保持不变', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    vi.mocked(sendResetCodeAction).mockResolvedValue({ ok: true, resendAfterSeconds: 60 })
+
+    renderForm()
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(vi.mocked(sendResetCodeAction)).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: '60 秒后重发' }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(vi.mocked(sendResetCodeAction)).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(RESET_CODE_SENT_MESSAGE)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '60 秒后重发' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 })
 
@@ -239,7 +276,8 @@ describe('发送重置密码验证码 / 请求过于频繁', () => {
     })
 
     const btn = screen.getByRole('button', { name: '40 秒后重发' })
-    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).not.toHaveAttribute('disabled')
 
     // Alert is next sibling of .codeRow (button's parent)
     const codeRow = btn.parentElement!
@@ -264,7 +302,10 @@ describe('发送重置密码验证码 / 每小时发送次数用尽', () => {
 
     await screen.findByRole('alert')
     expect(screen.getByRole('alert')).toHaveTextContent('该邮箱发送验证码次数过多，请稍后再试')
-    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(screen.queryByText(/\d+ 秒后重发/)).toBeNull()
   })
 })
@@ -291,7 +332,10 @@ describe('发送重置密码验证码 / 邮件发送失败时可立即重试', (
     expect(screen.getByLabelText('验证码', { exact: true })).toHaveValue('123456')
     expect(screen.getByLabelText('新密码', { exact: true })).toHaveValue('Abc12345!')
 
-    expect(screen.getByRole('button', { name: '获取验证码' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '获取验证码' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 })
 
@@ -595,7 +639,8 @@ describe('用验证码重置密码 / 验证码错误时不改变登录态', () =
     expect(screen.getByLabelText('新密码', { exact: true })).toHaveValue('Newpass123')
 
     // Button still clickable
-    expect(submitBtn).not.toBeDisabled()
+    expect(submitBtn).not.toHaveAttribute('aria-disabled', 'true')
+    expect(submitBtn).not.toHaveAttribute('disabled')
   })
 })
 
@@ -617,11 +662,49 @@ describe('用验证码重置密码 / 连续点击只发一次重置请求', () =
 
     const btn = screen.getByRole('button', { name: '重置密码' })
     await user.click(btn)
+
+    // While pending the button is aria-disabled, not disabled, so it keeps focus (design D5)
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).not.toHaveAttribute('disabled')
+
     await user.click(btn)
 
     expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
 
     resolveAction({ ok: false, message: 'done' })
+  })
+
+  it('提交进行中把验证码改坏后在输入框按 Enter，动作仍只调用 1 次且不弹出校验提示', async () => {
+    let resolveAction!: (v: FormFailure) => void
+    vi.mocked(resetPasswordAction).mockReturnValue(
+      new Promise<FormFailure>((res) => {
+        resolveAction = res
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderForm()
+
+    await user.type(screen.getByLabelText('邮箱', { exact: true }), 'alice@example.com')
+    await user.type(screen.getByLabelText('验证码', { exact: true }), '123456')
+    await user.type(screen.getByLabelText('新密码', { exact: true }), 'Newpass123')
+    await user.click(screen.getByRole('button', { name: '重置密码' }))
+
+    // aria-disabled does not stop implicit submission, so handleSubmit itself must ignore it
+    const codeInput = screen.getByLabelText('验证码', { exact: true })
+    await user.clear(codeInput)
+    await user.type(codeInput, '12{Enter}')
+
+    expect(vi.mocked(resetPasswordAction)).toHaveBeenCalledTimes(1)
+    expect(codeInput).not.toHaveAttribute('aria-invalid', 'true')
+
+    resolveAction({ ok: false, message: 'done' })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '重置密码' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+    })
   })
 })
 

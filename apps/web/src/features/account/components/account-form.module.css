@@ -90,7 +90,7 @@
   transition: background var(--motion-fast) var(--ease-standard);
 }
 
-.getCodeButton:hover:not(:disabled) {
+.getCodeButton:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--surface-warm);
 }
 
@@ -99,7 +99,9 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-.getCodeButton:disabled {
+/* Why: the reset page uses aria-disabled so the button keeps focus during the cooldown. */
+.getCodeButton:disabled,
+.getCodeButton[aria-disabled='true'] {
   color: var(--muted);
   cursor: not-allowed;
 }

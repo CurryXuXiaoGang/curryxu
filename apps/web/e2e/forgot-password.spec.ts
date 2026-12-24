@@ -702,3 +702,83 @@ test('重置页的提示就近显示并在小屏可见 / 重置失败的提示�
   expect(gap).toBeGreaterThanOrEqual(0)
   expect(gap).toBeLessThanOrEqual(40)
 })
+
+// ─── 重置页的提示就近显示并在小屏可见 / 提示出现后焦点仍在触发它的按钮上 ──────
+// design D5：被禁用的按钮在 Chromium 里会让焦点落回 BODY，jsdom 里复现不了，所以只能在这里证明。
+
+test('重置页的提示就近显示并在小屏可见 / 重置失败的提示出现后焦点仍在「重置密码」按钮上', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByLabel('验证码', { exact: true }).fill('000000')
+  await page.getByLabel('新密码', { exact: true }).fill('Newpass123')
+
+  const submitBtn = page.getByRole('button', { name: '重置密码' })
+  await submitBtn.click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('验证码错误或已过期')
+  await expect(submitBtn).toBeFocused()
+})
+
+test('重置页的提示就近显示并在小屏可见 / 发码失败进入冷却后焦点仍在倒计时按钮上', async ({
+  page,
+  stub,
+}) => {
+  stub.failNext('sendCode', {
+    status: 429,
+    body: {
+      statusCode: 429,
+      message: '发送太频繁，请 40 秒后再试',
+      retryAfterSeconds: 40,
+    },
+  })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  await expect(page.locator('main').getByRole('alert')).toContainText('发送太频繁，请 40 秒后再试')
+  await expect(page.getByRole('button', { name: /\d+ 秒后重发/ })).toBeFocused()
+})
+
+test('重置页的提示就近显示并在小屏可见 / 发码成功进入冷却后焦点仍在倒计时按钮上', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+  await expect(page.getByRole('button', { name: /\d+ 秒后重发/ })).toBeFocused()
+})
+
+test('重置页的提示就近显示并在小屏可见 / 冷却期间焦点在倒计时按钮上时按 Enter 或空格不会再发一次验证码', async ({
+  page,
+  stub,
+}) => {
+  stub.seedUser({ email: 'alice@example.com', password: 'Abc12345!' })
+
+  await page.goto(FORGOT_PATH)
+  await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+  await page.getByRole('button', { name: '获取验证码' }).click()
+
+  const cooldownBtn = page.getByRole('button', { name: /\d+ 秒后重发/ })
+  await expect(cooldownBtn).toBeFocused()
+  expect(stub.requests.filter((r) => r.op === 'sendCode')).toHaveLength(1)
+
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  // A stray request would reach the stub within a few milliseconds; wait well past that.
+  await page.waitForTimeout(500)
+
+  expect(stub.requests.filter((r) => r.op === 'sendCode')).toHaveLength(1)
+  await expect(page.locator('main').getByText(RESET_CODE_SENT_MESSAGE)).toBeVisible()
+  await expect(cooldownBtn).toBeFocused()
+})

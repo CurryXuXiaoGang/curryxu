@@ -129,6 +129,7 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (submittingRef.current) return
 
     const trimmedCode = normalizeCode(code)
     const validationError = validateReset({ email, code: trimmedCode, newPassword })
@@ -144,7 +145,6 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
       return
     }
 
-    if (submittingRef.current) return
     submittingRef.current = true
 
     // Clear opposing notices before submitting
@@ -213,12 +213,14 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
                 autoComplete="one-time-code"
               />
             </div>
+            {/* aria-disabled, not disabled: a disabled button drops focus to BODY in Chromium (design D5) */}
             <button
               type="button"
               onClick={() => {
+                if (secondsLeft > 0) return
                 void handleSendCode()
               }}
-              disabled={secondsLeft > 0}
+              aria-disabled={secondsLeft > 0 || undefined}
               className={styles.getCodeButton}
             >
               {isSending ? '发送中…' : cooldownLabel}
@@ -243,7 +245,12 @@ export function ResetPasswordForm({ next }: ResetPasswordFormProps) {
 
         <div ref={submitGroupRef} className={styles.actionGroup}>
           {resetFailureMsg && <FormAlert tone="danger">{resetFailureMsg}</FormAlert>}
-          <button type="submit" className={styles.submitButton} disabled={isPending}>
+          {/* aria-disabled for the same reason; clicks and Enter still reach handleSubmit, which guards re-entry */}
+          <button
+            type="submit"
+            className={styles.submitButton}
+            aria-disabled={isPending || undefined}
+          >
             重置密码
           </button>
         </div>
