@@ -7,7 +7,7 @@
 
 ## 2. 输入规则
 
-- [ ] 2.1 把注册校验里的密码规则抽成共用的 `validatePassword`，新增按邮箱、验证码、新密码顺序检查的 `validateReset`，并让注册与重置的验证码都先去掉首尾空白再校验与提交（Req: 重置密码输入校验、验证码前后的空白被去掉；Verify: `pnpm --dir apps/web exec vitest run src/features/account/validation.test.ts src/features/account/actions/register.test.ts` 新增 8 位与 64 位边界、三种密码错误、邮箱错误、验证码非 6 位数字、前后空白（半角、全角）被去掉、中间空白与 6 个空格被拒绝、多个问题只报第一个、注册动作提交去空白之后的验证码；`make e2e E2E_ARGS="e2e/register.spec.ts"` 新增注册页前后空白与 6 个空格两个用例；均先红后绿，既有注册校验用例不变且通过）
+- [x] 2.1 把注册校验里的密码规则抽成共用的 `validatePassword`，新增按邮箱、验证码、新密码顺序检查的 `validateReset`，并让注册与重置的验证码都先去掉首尾空白再校验与提交（Req: 重置密码输入校验、验证码前后的空白被去掉；Verify: `pnpm --dir apps/web exec vitest run src/features/account/validation.test.ts src/features/account/actions/register.test.ts` 新增 8 位与 64 位边界、三种密码错误、邮箱错误、验证码非 6 位数字、前后空白（半角、全角）被去掉、中间空白与 6 个空格被拒绝、多个问题只报第一个、注册动作提交去空白之后的验证码；`make e2e E2E_ARGS="e2e/register.spec.ts"` 新增注册页前后空白与 6 个空格两个用例；均先红后绿，既有注册校验用例不变且通过）
 
 ## 3. 登录页入口与重置页
 
