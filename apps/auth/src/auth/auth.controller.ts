@@ -5,7 +5,7 @@ import { isApp } from '../sessions/client'
 import { clearAccessCookie, setAccessCookie, setRefreshCookie } from '../sessions/cookies'
 import type { SessionTokens } from '../sessions/session.service'
 import { AuthService } from './auth.service'
-import { RegisterDto, SendCodeDto } from './dto'
+import { LoginDto, RegisterDto, SendCodeDto } from './dto'
 
 @Controller('api/auth')
 export class AuthController {
@@ -27,6 +27,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.respondWithSession(req, res, await this.auth.register(dto), 'active')
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { tokens, termsCurrent } = await this.auth.login(dto)
+    return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
   }
 
   // App 只从响应体拿令牌，网页只从 Cookie 拿

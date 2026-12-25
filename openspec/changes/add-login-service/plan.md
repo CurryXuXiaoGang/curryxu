@@ -264,8 +264,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 网页且 `terms_version !== LEGAL_VERSION`：只发 `cx_refresh`、清 `cx_access`、返回 `terms_required`；App 不看版本。`create` 返回 `null` 时按密码错误返回 401。
 - Verify: `pnpm --dir apps/auth exec vitest run test/integration/login.test.ts`；`make check`。
 
-- [ ] 移植与编写测试，确认按预期失败
-- [ ] 实现登录与锁定；测试转绿
+- [x] 移植与编写测试，确认按预期失败
+- [x] 实现登录与锁定；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 邮箱密码登录与锁定`
 
 ### Task 8: 续期、退出、会话查询与重置密码
