@@ -1,8 +1,8 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.2 ｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.3 ｜ 作用于：design、tasks、plan、apply、verify
 >
-> 技术栈：React + Python FastAPI + PostgreSQL + AWS。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
+> 技术栈：React + Python FastAPI + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
 ## 1. 技术栈与版本
 这里只写**主版本**；精确版本以各自的锁文件为准（`pnpm-lock.yaml`、`uv.lock`），升级走 PR。
@@ -18,7 +18,10 @@
 | 后端框架 | FastAPI + Pydantic v2 + Uvicorn | 当前稳定 | FastAPI 尚未 1.0，升级时看变更日志 |
 | 数据访问 | SQLAlchemy 2.x（异步）+ psycopg 3 + Alembic | 2.x / 3.x | 异步与同步不混用 |
 | 依赖与环境 | uv | 最新稳定 | |
-| 数据库 | PostgreSQL（Amazon RDS） | 18 | RDS 上最新的正式版；19 仍是预览，不用 |
+| 数据库 | PostgreSQL（Amazon RDS，与「我的秘书」共用实例） | 16.16 | 共用实例以省费用；登录服务的集成测试用 `postgres:16.16`。本机 compose 仍是 18（`make dev`、`make auth-dev`） |
+| 登录服务（`apps/auth`）语言与框架 | Node.js + TypeScript strict + NestJS | 26 / 6 / 12 | 只用于登录服务；其余后端仍按上面的 Python 栈 |
+| 登录服务数据访问 | TypeORM + pg，显式迁移（`synchronize` 恒为 false） | 1 / 8 | |
+| 登录服务包管理与测试 | pnpm（独立的 `package.json` 与锁文件）、Vitest、ESLint + Prettier | 12 / 4 | 不建根级 workspace |
 
 **AWS 服务选型**
 
@@ -26,34 +29,37 @@
 |---|---|---|
 | CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront（部署另开 change）。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入** |
 | 域名与证书 | Route 53 + ACM | 域名由维护人提供；当前站点域名 `blog.curryxu.com` |
-| 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change** |
+| 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change**。另有登录服务 auth（独立的 ARM64 Fargate 任务，起步 1 个任务），部署由后续 change 完成 |
 | 任务队列 | SQS（含死信队列） | 长任务与重计算经队列交给 worker |
-| 数据库 | RDS for PostgreSQL 18 | 起步单可用区；开启加密、自动备份与时间点恢复 |
+| 数据库 | RDS for PostgreSQL 16.16（与「我的秘书」共用实例） | 登录服务用库 `curryxu`、账号 `curryxu_app`、密钥 `curryxu/db`（`docs/contracts/login.md` §12）；起步单可用区；开启加密、自动备份与时间点恢复 |
 | 对象存储 | S3 | 媒体与用户导出文件；桶私有，经 CloudFront OAC 或预签名链接访问；IaC 状态另用独立桶 |
-| 邮件 | Amazon SES | 暂无使用方：账号验证邮件由「我的秘书」发送，博客后端不发邮件；首个需要发邮件的 change 启用并改写本行，启用后退信与投诉要监控 |
+| 邮件 | Amazon SES | 使用方：登录服务（账号验证码邮件）。博客后端不发邮件。退信与投诉要监控（由部署 change 接入） |
 | 镜像仓库 | ECR | |
 | 密钥与配置 | Secrets Manager（密钥）+ SSM Parameter Store（非敏感配置） | **当前（`add-site-deployment`）非敏感配置写在 ECS 任务定义的环境变量里，未使用 SSM（偏离基线，已批准 owner 2026-12-22）** |
 | 日志与监控 | CloudWatch Logs / Metrics / Alarms | |
 | 基础设施即代码 | CloudFormation + bash 脚本 | Terraform 由 owner 要求改为 CloudFormation（`add-site-deployment`，偏离原定 Terraform，已批准 owner 2026-12-22）；脚本放 `deploy/`，幂等 |
 | CI/CD | GitHub Actions，通过 OIDC 假设 IAM 角色 | 不使用长期访问密钥；发布须 `production` Environment 手动批准 |
-| Region | ap-southeast-1（新加坡） | CloudFront 是全球的，源站放新加坡。各服务（含 RDS 18、SQS；SES 启用时再核对）在该 Region 的可用性，由基础设施 change 用 AWS CLI 核对，不满足时在它的 design.md 里记录并回到这里改 |
+| Region | ap-southeast-1（新加坡） | CloudFront 是全球的，源站放新加坡。各服务（含 RDS 16.16、SQS、SES）在该 Region 的可用性，由基础设施 change 用 AWS CLI 核对，不满足时在它的 design.md 里记录并回到这里改 |
 
 **AI 供应商**未定，由第一个使用 AI 的 change 决定，但所有 AI 调用必须经 §3 的统一 AI 网关层。
 
 ## 2. 常用命令（「绿灯」以此为准）
-仓库根目录的 `Makefile` 是唯一入口，内部分别调用前后端的工具。**绿灯 = `make check` 通过。**
+仓库根目录的 `Makefile` 是唯一入口，内部分别调用前端、后端和登录服务的工具。**绿灯 = `make check` 通过。**
 
 | 用途 | 命令 | 包含 |
 |---|---|---|
-| **全量检查（绿灯）** | `make check` | `api-contract` + `lint` + `typecheck` + `test` + `build` + `deploy-check`（含接口契约一致性检查与 CloudFormation 离线检查；不含 e2e）；`lint`、`typecheck`、`test`、`build` 都含 `apps/home` |
-| 全量测试 | `make test` | 后端 pytest（含连真实 PostgreSQL 的集成测试）+ 前端 Vitest（`apps/web` 与 `apps/home`） |
-| 类型检查 | `make typecheck` | 后端 mypy + 前端 `tsc --noEmit`（`apps/web` 与 `apps/home`） |
-| lint | `make lint` | 后端 `ruff check` 与 `ruff format --check`；前端 ESLint 与 Prettier 检查（`apps/web` 与 `apps/home`） |
-| 构建 | `make build` | 前端生产构建（`pnpm build`；`apps/home` 构建后检查首屏 JS 体积）+ 后端容器镜像构建（`docker build`）+ 站点镜像构建（`docker build apps/web`，`add-site-deployment` 新增） |
+| **全量检查（绿灯）** | `make check` | `api-contract` + `lint` + `typecheck` + `test` + `build` + `auth-image-check` + `deploy-check`（含接口契约一致性检查与 CloudFormation 离线检查；不含 e2e）；`lint`、`typecheck`、`test`、`build` 都含 `apps/home` 与 `apps/auth` |
+| 全量测试 | `make test` | 后端 pytest（含连真实 PostgreSQL 的集成测试）+ 前端 Vitest（`apps/web` 与 `apps/home`）+ 登录服务 Vitest（含 testcontainers `postgres:16.16` 集成测试） |
+| 类型检查 | `make typecheck` | 后端 mypy + 前端（`apps/web` 与 `apps/home`）与登录服务 `tsc --noEmit` |
+| lint | `make lint` | 后端 `ruff check` 与 `ruff format --check`；前端（`apps/web` 与 `apps/home`）与登录服务的 ESLint 与 Prettier 检查 |
+| 构建 | `make build` | 前端生产构建（`pnpm build`；`apps/home` 构建后检查首屏 JS 体积）+ 后端容器镜像构建（`docker build`）+ 站点镜像构建（`docker build apps/web`，`add-site-deployment` 新增）+ 登录服务编译与镜像构建（`docker build apps/auth`） |
 | CloudFormation 离线检查 | `make deploy-check` | `cfn-lint` 模板语法、模板断言、镜像检查、`bash deploy/tests/run.sh`；shellcheck 与 actionlint「有则运行、没有就跳过」（actionlint 在 CI 里由 `ci.yml` 的 `security` 作业另行下载运行）（`add-site-deployment` 新增） |
+| 登录服务镜像检查 | `make auth-image-check` | `scripts/check-auth-image.sh`：非 root、带 RDS 根证书与协议原文、不含 `.env`、私钥与源码；须先构建镜像 |
 | 端到端 | `make e2e` | `scripts/e2e.sh`：依次跑 `apps/web` 与 `apps/home`，`E2E_APP=web\|home` 只跑一个，只给 `E2E_ARGS` 时只跑 `apps/web`；`apps/home` 不起 compose（Playwright 用构建产物起 HTTPS 假站点，端口 3443）。`apps/web` 部分：独立 compose 项目（`curryxu-e2e`）起 PostgreSQL（5532）与 API（8100）；站点由 Playwright `webServer` 以 `next start` 起（端口 3100）；含可访问性检查；`E2E_ARGS` 可传单个用例路径 |
 | 本地运行 | `make dev` | `scripts/dev.sh`：docker compose 起 PostgreSQL；`make migrate`；并行起 API 热更新（`APP_ENV=local`，端口 8000）与前端热更新开发服务（端口 3000）；Ctrl-C 同时退出两者、留下 postgres。不起邮件捕获工具；邮件发送、SQS 本地模拟、MinIO、worker 由首个用到它们的 change 加入并同步改写本行 |
 | 数据库迁移 | `make migrate` | `cd apps/api && uv run alembic upgrade head` |
+| 登录服务数据库迁移 | `make auth-migrate` | 编译 `apps/auth` 后执行 `node dist/migrate.js`，连接参数取 `DB_*` |
+| 登录服务本地运行 | `make auth-dev` | `scripts/auth-dev.sh`：docker compose 起 PostgreSQL，库 `curryxu_auth` 不存在则创建，迁移后前台启动（端口 4000，假发信）；配置见 `apps/auth/README.md` |
 | 重新生成接口客户端 | `make api-client` | 导出 `apps/api/openapi.json`，生成 `apps/web/src/lib/api-client/`（`scripts/api-client.sh`） |
 | 接口契约检查 | `make api-contract` | 记录两处内容哈希，重新生成，比较前后（`scripts/check-api-contract.sh`） |
 
@@ -66,6 +72,7 @@
 |---|---|
 | 后端单元或集成（指定路径或测试名） | `cd apps/api && uv run pytest <路径>` 或 `<路径>::<测试名>` |
 | 前端单元与组件（指定文件） | `pnpm --dir apps/web exec vitest run <文件路径>`；`pnpm --dir apps/home exec vitest run <文件路径>` |
+| 登录服务单元或集成（指定文件，路径相对 `apps/auth`；需要 Docker） | `pnpm --dir apps/auth exec vitest run <文件路径>` |
 | 端到端（指定 spec 文件） | `make e2e E2E_ARGS="e2e/<文件>.spec.ts"`（`apps/web`）；`make e2e E2E_APP=home E2E_ARGS="e2e/<文件>.spec.ts"`（`apps/home`） |
 
 ### 本地环境前置
@@ -80,7 +87,7 @@
 | Docker SDK（testcontainers） | 忽略 docker CLI context | Colima/OrbStack 等非 Docker Desktop 运行时须显式设置 `DOCKER_HOST`（指向 runtime socket）；Colima 还需 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`，否则 `make test` 的集成测试无法连到 Docker |
 | TLS 检查代理 | 若企业网络做 TLS 检查，需在 Docker VM 里信任企业 CA | 否则 `docker build` 与镜像拉取会以 `x509: certificate signed by unknown authority` 失败 |
 
-默认端口：PostgreSQL 5432，API 8000，前端 3000；与宿主机服务冲突时用环境变量覆盖：`POSTGRES_PORT=5433 make dev`（`DATABASE_URL` 自动按 `POSTGRES_PORT` 派生）。`make e2e` 固定使用另一组端口（PostgreSQL 5532、API 8100、站点 3100），与开发环境互不干扰。
+默认端口：PostgreSQL 5432，API 8000，前端 3000，登录服务 4000；与宿主机服务冲突时用环境变量覆盖：`POSTGRES_PORT=5433 make dev`（`DATABASE_URL` 自动按 `POSTGRES_PORT` 派生）。`make e2e` 固定使用另一组端口（PostgreSQL 5532、API 8100、站点 3100），与开发环境互不干扰。
 
 | 项 | 值 |
 |---|---|
@@ -89,11 +96,12 @@
 > `chore-bootstrap-site`（工程骨架、测试、本地环境、CI 检查）已实现上述命令。`add-site-deployment`（CloudFormation + bash 部署脚本，2026-12-23）已实现 §1 中的基础设施部分与 §8 的发布流程（站点 `blog.curryxu.com`；api 与 worker 待首个需要它们的 change）。
 
 ## 3. 分层、目录与依赖规则
-**模块化单体**：一个代码库、一份后端代码，按模块划分边界；不拆微服务。
+**模块化单体**：一个代码库、一份后端代码，按模块划分边界；不拆微服务。唯一例外是登录服务 `apps/auth`：账号要被多个站点共用，独立部署。
 
 ```
 apps/web/      前端：Next.js 应用
 apps/home/     前端：curryxu.com 静态站（Vite + React Router）
+apps/auth/     登录服务：NestJS 应用，独立部署
 apps/api/      后端：FastAPI 应用，同时提供 worker 的入口
   app/
     main.py    应用工厂 create_app（uvicorn 用 --factory）
@@ -108,7 +116,7 @@ scripts/       契约检查、dev 与 e2e 的辅助脚本
 **后端**（`apps/api/app/`）
 
 ```
-core/          用量（quota）、任务、集成适配层、AI 网关层、数据库、统一错误格式、日志与脱敏、配置（账号与鉴权由「我的秘书」负责，见 §7）
+core/          用量（quota）、任务、集成适配层、AI 网关层、数据库、统一错误格式、日志与脱敏、配置（账号与鉴权由登录服务负责，见 §7）
 content/       内容站：文章、标签、订阅源、媒体等
 tools/<tool>/  每个工具一个模块
 ```
@@ -120,6 +128,10 @@ tools/<tool>/  每个工具一个模块
   - `repositories` 是**唯一**发 SQL 的地方。
 - **API 与 worker**：同一个镜像，启动命令不同。视频处理等重计算可以用独立的镜像（含 ffmpeg）和更大的规格，但仍是同一份代码库。
 
+**登录服务**（`apps/auth/src/`）：按能力分模块（`auth/`、`codes/`、`sessions/`、`tokens/`、`legal/`、`email/`），HTTP 横切逻辑在 `http/`，实体在 `entities/`，迁移在 `migrations/`。
+- 分层 `controllers → services → repositories`；手写 SQL 只出现在 `*.repository.ts`，service 可以直接用 ORM 的实体仓库做简单读写。
+- 不与 `apps/api`、`apps/web` 互相导入；其他服务只通过 `docs/contracts/login.md` 的接口和公钥与它交互。
+
 **`core` 里的统一机制（所有模块必须使用，不得各写各的）**
 - **用量（quota）**：有成本的功能都经它检查与扣减；检查和扣减必须是原子的，防止并发时超限（BR-11）。
 - **任务**：长任务与重计算经 SQS 交给 worker；**队列只传任务 id，任务状态与进度存数据库**；处理逻辑必须幂等；失败自动重试至多 3 次，之后进死信队列并告警（BR-12）。
@@ -129,7 +141,9 @@ tools/<tool>/  每个工具一个模块
 **个人数据的强制规则**（BR-7 到 BR-9）
 - 保存个人数据的表必须有 `user_id` 并建索引；读写它的 repository 方法**必须接收并校验 `user_id`**，禁止裸查询。
 - **登记制**：新增个人数据表的 change，必须把该表登记进「数据导出」与「账号注销」流程，并带测试。
-- 本库没有 users 表，user_id 指「我的秘书」账号的标识，不建外键。
+- 博客后端（`apps/api`）的库没有 users 表，user_id 指登录服务账号的编号，不建外键。
+- 登录服务的库里，`users` 表以 `id` 作为账号本身；验证码表按邮箱（账号可能还不存在）；发信额度表不含个人数据。这三张表不适用上面的 `user_id` 规则和登记制。
+- 登录服务的 `auth_sessions` 有三个操作不带 `user_id`，已批准（owner 2026-12-25），只限这三个：按令牌摘要查找、按令牌摘要删除（这时还不知道是谁，令牌是随机生成的，本身就是凭证）；清理过期会话（要跨所有用户）。这张表的其他操作仍必须接收并校验 `user_id`。
 
 **前端**（`apps/web/src/`）：`app/`（路由）、`features/<capability>/`（按能力组织，每个工具一个目录）、`components/`（通用 UI）、`lib/`（工具与接口客户端）。
 - `features` 之间只能通过各自的 `index.ts` 互相引用，**工具之间不得互相引用**；`components` 不得导入 `features`。
@@ -143,13 +157,14 @@ tools/<tool>/  每个工具一个模块
 - 错误响应统一用 RFC 9457 `application/problem+json`。
 - 列表接口分页：`page` 与 `page_size`（默认 10，最大 50）。
 - 公开 GET 要返回合理的 `Cache-Control` 与 `ETag`；**带登录态的响应必须标记为不可被共享缓存**。
+- 登录服务例外：路径是 `/api/auth/*`、`/api/legal/*`（不带 `v1`），错误体是 `{statusCode, message}`（429 另带 `retryAfterSeconds`），以 `docs/contracts/login.md` 为准。
 - 长任务接口：创建时返回 202 与任务 id，另提供查询进度的接口。
 - OpenAPI 是契约：破坏性变更必须在 change 的 design.md 里写明迁移方式。
 
 **数据库约定**
 - 表与列用 `snake_case`，时间一律 `timestamptz`（UTC），每张表有 `created_at` 与 `updated_at`。
-- 外键要有显式索引。对外只暴露 slug 或不可猜测的标识，不暴露自增 id。
-- 迁移用 Alembic，**已应用的迁移文件不得修改**。
+- 外键要有显式索引。对外只暴露 slug 或不可猜测的标识，不暴露自增 id。例外：账号编号是自增值（保留「我的秘书」的老编号），可出现在访问令牌的 `sub` 和会话接口里。
+- 迁移用 Alembic（登录服务用 TypeORM 迁移），**已应用的迁移文件不得修改**。
 - 迁移必须向前兼容，分两次发布：先「扩展」（加列、加表，旧代码仍可运行），再「收缩」（删旧列）。破坏性迁移要在 design.md 里获得批准，并注明回滚方式。
 
 ## 4. 编码规范
@@ -158,9 +173,15 @@ tools/<tool>/  每个工具一个模块
 - 业务错误用领域异常，在统一的异常处理里转成 problem+json；不吞异常，不裸 `except`。
 - 配置只来自环境变量，用 `pydantic-settings` 加载并校验；密钥不进代码与镜像。
 - 所有外部调用（HTTP、AI、邮件）**必须设置超时**。
-- 博客后端不存密码、不做密码哈希；账号密码由「我的秘书」负责。
+- 博客后端（`apps/api`）不存密码、不做密码哈希；账号密码由登录服务负责，它只存 scrypt 摘要。
 - 日志用结构化 JSON，并经统一的脱敏过滤；**不记录密码、令牌、手机号、证件号与完整请求体**（BR-9）。
 - 禁止：`print` 调试、字符串拼接 SQL、在异步路径里做阻塞调用、在 `routers` 里直接访问数据库。
+
+**登录服务（Node / TypeScript）**
+- TypeScript `strict`，ESLint + Prettier 管 lint 与格式化。
+- 配置只来自环境变量，启动时集中校验，不合格拒绝启动且日志只指出变量名；`APP_ENV` 不是 `local` 一律按生产处理。
+- 业务错误经统一的异常过滤器转成约定的错误体；发信和数据库调用必须设置超时。
+- 日志为结构化 JSON，不记录密码、验证码、令牌、邮箱、密钥和完整请求体。例外：本机的假发信会打印邮箱与验证码，生产拒绝启用。
 
 **TypeScript / React**
 - `strict` 打开；禁止 `any`（确需时用 `unknown` 加收窄，或写明理由）。
@@ -179,6 +200,8 @@ tools/<tool>/  每个工具一个模块
 | 后端单元 | service 与纯函数，不连数据库 | pytest | `apps/api/tests/unit/` | `make test` |
 | 后端集成 | repository、接口、迁移，连**真实 PostgreSQL**（容器）；**含权限与数据隔离测试** | pytest + testcontainers + httpx | `apps/api/tests/integration/` | `make test` |
 | 任务与集成 | worker 的处理逻辑、集成适配器、AI 网关；用**假服务**，不访问真实外部与 AI | pytest | `apps/api/tests/integration/` | `make test` |
+| 登录服务单元 | service 与纯函数 | Vitest | `apps/auth/test/unit/` | `make test` |
+| 登录服务集成 | 接口、repository、迁移，连**真实 PostgreSQL 16.16**（容器，起不来即失败，不跳过）；发信用假实现 | Vitest + testcontainers + supertest | `apps/auth/test/integration/` | `make test` |
 | 前端单元与组件 | 纯函数、组件的渲染与交互 | Vitest + Testing Library | 与源码同目录，`*.test.ts(x)` | `make test` |
 | 端到端 | 浏览器里走完整的访客、注册用户与作者流程 | Playwright | `apps/web/e2e/`、`apps/home/e2e/` | `make e2e` |
 | 产物检查 | RSS、sitemap 的有效性；草稿不泄漏到任何公开产物；接口契约一致 | 脚本 | `scripts/` 与 CI | `make check` |
@@ -209,7 +232,7 @@ tools/<tool>/  每个工具一个模块
 | 月度 AWS 成本 | 上限未定，见遗留事项 | AWS Budgets |
 
 ## 7. 安全与隐私
-- **账号**：账号体系（邮箱加密码、邮箱验证码、登录失败锁定、发信与接口限流、协议文档与同意记录）由「我的秘书」的线上账号服务提供，博客后端不存账号与密码、不发验证邮件、不签发令牌。站点（`apps/web`）只做界面与会话：认证客户端是手写的（`apps/web/src/lib/auth-api/`），不是生成的接口客户端；令牌只放 `HttpOnly`、`SameSite=Lax`（生产环境加 `Secure`）的 Cookie，写请求校验来源以防 CSRF，服务密钥只在服务端；调用时转发访客自己的来源地址，让「我的秘书」按访客限流。后端日后如需识别登录用户，由首个需要它的 change 设计令牌校验并回填本节。
+- **账号**：账号体系（邮箱加密码、邮箱验证码、登录失败锁定、发信与接口限流、协议文档与同意记录）由本仓库的登录服务（`apps/auth`，接口见 `docs/contracts/login.md`）提供，只有它能签发令牌；博客后端不存账号与密码、不发验证邮件、不签发令牌。以下是站点现状（仍调用「我的秘书」账号服务，切换到登录服务由后续 change 完成）：站点（`apps/web`）只做界面与会话：认证客户端是手写的（`apps/web/src/lib/auth-api/`），不是生成的接口客户端；令牌只放 `HttpOnly`、`SameSite=Lax`（生产环境加 `Secure`）的 Cookie，写请求校验来源以防 CSRF，服务密钥只在服务端；调用时转发访客自己的来源地址，让「我的秘书」按访客限流。后端日后如需识别登录用户，由首个需要它的 change 按约定 §4 用登录服务的公钥校验访问令牌，并回填本节。
 - **角色与权限**：visitor、user、author 三种角色，**权限只在服务端校验**。作者账号权限最高，**必须启用二次验证（TOTP）**。
 - **数据隔离**：BR-7 在代码里的落点见 §3「个人数据的强制规则」。
 - **个人数据**：RDS 与 S3 开启静态加密；全程 HTTPS，开启 HSTS；备份受同样的访问控制。数据导出与账号注销的实现见 §3 的登记制（BR-8）。
@@ -217,7 +240,7 @@ tools/<tool>/  每个工具一个模块
 - **密钥与权限**：密钥放 Secrets Manager，不进仓库与镜像；IAM 按最小权限；GitHub Actions 用 OIDC，不放长期密钥；S3 桶全部私有。
 - **依赖**：新增依赖要说明用途、许可证与体积；每个 PR 跑依赖漏洞与密钥泄漏扫描。
 - **隐私**：只收集必要的个人信息（BR-9）；不引入第三方统计或追踪脚本，确需时先写明用途与隐私影响。合规要求见遗留事项。
-- **CORS**：只允许本站域名。
+- **CORS**：只允许本站域名。登录服务另对 `refresh`、`logout`（及以后的 `account/delete`）向约定 §7 列出的站点开放，返回具体来源，不用 `*`。
 
 ## 8. 可观测性与运维
 - **环境**：本地（docker compose）和生产两套；暂不建 staging，控制成本。
@@ -245,12 +268,12 @@ proposal 的 Impact 在 sdd-standard §3.1 与 prod.md §7 的清单之外，还
 - **依赖与供应链**：新增依赖的用途、许可证与体积。
 
 ## 已确认的默认值
-以下条款由维护人 curry 于 2026-12-11 确认采用默认值：Next.js、ECS Fargate（web、api、worker）加 ALB、SQS、本地加生产两个环境、§1 的工具链与版本、模块化单体、账号体系（邮箱加密码并验证邮箱；2026-12-19 起由「我的秘书」账号服务提供，见 §7）、容量假设（百级注册用户，并发低于 50）、维护人（curry）。Region 为新加坡，由维护人确认。IaC 由 owner 2026-12-22 确认改为 CloudFormation（`add-site-deployment`，偏离原定 Terraform）。站点域名 `blog.curryxu.com`（owner 2026-12-22 确认）。月度成本上限 20 美元，只统计博客，按标签 `Project=curryxu-blog`（owner 2026-12-22 确认）。
+以下条款由维护人 curry 于 2026-12-11 确认采用默认值：Next.js、ECS Fargate（web、api、worker）加 ALB、SQS、本地加生产两个环境、§1 的工具链与版本、模块化单体、账号体系（邮箱加密码并验证邮箱；2026-12-19 起由「我的秘书」账号服务提供，2026-12-25 owner 确认改由本仓库的登录服务提供，见 §7）、容量假设（百级注册用户，并发低于 50）、维护人（curry）。Region 为新加坡，由维护人确认。IaC 由 owner 2026-12-22 确认改为 CloudFormation（`add-site-deployment`，偏离原定 Terraform）。站点域名 `blog.curryxu.com`（owner 2026-12-22 确认）。月度成本上限 20 美元，只统计博客，按标签 `Project=curryxu-blog`（owner 2026-12-22 确认）。
 
 ## 遗留事项（不影响本文件使用）
 - **AI 供应商**：未定，由第一个使用 AI 的 change 决定（Amazon Bedrock 或第三方 API），并需同时考虑 prod.md 的合规遗留事项。
 - **微信视频号发布能力**：能否由程序发布，需要先核实官方是否开放（BR-10）。核实前，不得为它开 change。
 - **合规**：见 prod.md 的遗留事项。
-- **后端识别登录用户**：后端如何校验「我的秘书」签发的令牌，由首个需要后端鉴权的 change 决定并回填 §3、§7。
-- **账号注销与数据导出的对接**：BR-8 要求注销后 30 天内删除个人数据，「我的秘书」注销账号后如何通知本站、本站如何导出与删除，由首个保存个人数据的 change 与对方确认。
+- **后端识别登录用户**：令牌由登录服务签发，格式与公钥见 `docs/contracts/login.md` §4；博客后端如何接入，由首个需要后端鉴权的 change 决定并回填 §3、§7。
+- **账号注销与数据导出的对接**：BR-8 要求注销后 30 天内删除个人数据。注销通知的格式见 `docs/contracts/login.md` §10；博客开始保存个人数据时接入该通知，本站如何导出与删除由那个 change 决定。
 - **作者角色与 TOTP**：§7 的作者账号由谁认证、TOTP 由谁提供，由首个需要作者后台的 change 决定。
