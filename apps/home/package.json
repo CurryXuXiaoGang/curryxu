@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/check-size.mjs",
     "preview": "vite preview",
+    "fake-auth": "node e2e/support/fake-auth/cli.ts",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
