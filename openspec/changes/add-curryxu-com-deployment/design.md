@@ -172,6 +172,15 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 部署策略的三处修改（协调者 2026-12-25 同意，已列给 owner）：`acm:RequestCertificate` 不支持资源级授权，限在 `certificate/*` 上匹配不到，改为单独一条 `Resource: "*"`、用 `acm:DomainNames` 限定 `curryxu.com`；`cloudfront:CreateDistribution` 移到已有的 `Resource: "*"` 语句（按不支持资源级授权处理）；加 `budgets:TagResource`、`UntagResource`、`ListTagsForResource`，因为部署带栈标签，预算可能要打标签。上面的 Access Analyzer 检查早于这些修改。
 
+部署策略再补本站自有资源的缺口（协调者 2026-12-25 同意，已列给 owner）：核对 CloudFormation 处理器权限时发现，只改部署策略，不改边界。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出；都没有实际试部署。
+
+- `cloudfront:TagResource`、`UntagResource` 扩到 `function/curryxu-com-*`（确认）；原有的 `cloudfront:ListTagsForResource` 已被 `cloudfront:List*` 覆盖，删去。
+- `s3:TagResource`、`UntagResource`、`ListTagsForResource`（`s3:*Tag*Resource`）：建带标签的桶需要 `s3:TagResource`（确认；处理器在 `CreateBucket` 里带标签是按 schema 推断）。
+- `s3:GetAccelerate`/`Analytics`/`IntelligentTiering`/`Inventory`/`Lifecycle`/`Metrics`/`ReplicationConfiguration`（`s3:Get*Configuration`）：原策略缺这些（确认）；读处理器被拒时是否失败（疑似）。
+- `acm:RemoveTagsFromCertificate`（疑似），限带 `Project=curryxu-com` 标签的资源。
+- `cloudformation:TagResource`、`UntagResource`（`cloudformation:*TagResource`）（疑似，依据弱）。
+- `cloudwatch:UntagResource`（确认，只在栈标签变化时需要）；`ec2:DeleteTags`（同上），限带 `Project=curryxu-com` 标签的资源。
+
 **备选（不采用）：不接受本机能读签名私钥和数据库口令**。owner 2026-12-25 定：接受本机能读，用上面的默认做法。备选的改法记录如下：
 
 - 密钥拆成两个：`curryxu-com/auth`（签名私钥、额外公钥、验证码密钥）本机读写都不给；`curryxu-com/origin`（回源密钥三个键）本机照旧可读写。每月多 0.40 美元。
@@ -202,12 +211,12 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 ```json
 {"Version":"2012-10-17","Statement":[
-{"Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:DescribeStack*","cloudformation:GetTemplate","cloudformation:ContinueUpdateRollback"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
+{"Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:DescribeStack*","cloudformation:GetTemplate","cloudformation:ContinueUpdateRollback","cloudformation:*TagResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
 {"Effect":"Allow","Action":["cloudformation:DescribeStacks","cloudformation:DescribeStackResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/mysecretary-base/*"},
 {"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:DescribeLogGroups","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZonesByName","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
-{"Effect":"Allow","Action":["cloudfront:GetDistribution*","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:UpdateDomainAssociation","cloudfront:AssociateAlias","cloudfront:*TagResource","cloudfront:ListTagsForResource","cloudfront:*Invalidation"],"Resource":"arn:aws:cloudfront::*:distribution/*"},
+{"Effect":"Allow","Action":["cloudfront:GetDistribution*","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:UpdateDomainAssociation","cloudfront:AssociateAlias","cloudfront:*TagResource","cloudfront:*Invalidation"],"Resource":["arn:aws:cloudfront::*:distribution/*","arn:aws:cloudfront::*:function/curryxu-com-*"]},
 {"Effect":"Allow","Action":["cloudfront:*Function","cloudfront:*OriginAccessControl*","cloudfront:*ResponseHeadersPolicy*"],"Resource":"*"},
-{"Effect":"Allow","Action":["s3:*Bucket*","s3:*EncryptionConfiguration","s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::curryxu-com-*","arn:aws:s3:::curryxu-com-*/*"]},
+{"Effect":"Allow","Action":["s3:*Bucket*","s3:*EncryptionConfiguration","s3:GetObject","s3:PutObject","s3:DeleteObject","s3:Get*Configuration","s3:*Tag*Resource"],"Resource":["arn:aws:s3:::curryxu-com-*","arn:aws:s3:::curryxu-com-*/*"]},
 {"Effect":"Allow","Action":["acm:DescribeCertificate","acm:DeleteCertificate","acm:*TagsToCertificate","acm:ListTagsForCertificate"],"Resource":"arn:aws:acm:*:*:certificate/*"},
 {"Effect":"Allow","Action":"acm:RequestCertificate","Resource":"*","Condition":{"ForAllValues:StringEquals":{"acm:DomainNames":"curryxu.com"},"Null":{"acm:DomainNames":"false"}}},
 {"Effect":"Allow","Action":["route53:GetHostedZone","route53:ListResourceRecordSets","route53:ChangeResourceRecordSets","route53:GetChange"],"Resource":["arn:aws:route53:::hostedzone/Z08695444PTHE3MWTCGD","arn:aws:route53:::change/*"]},
@@ -219,7 +228,8 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 {"Effect":"Allow","Action":["secretsmanager:CreateSecret","secretsmanager:PutSecretValue","secretsmanager:GetSecretValue","secretsmanager:DescribeSecret","secretsmanager:ListSecretVersionIds","secretsmanager:TagResource"],"Resource":"arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu-com/*"},
 {"Effect":"Allow","Action":"secretsmanager:DescribeSecret","Resource":"arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu/db-*"},
 {"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:ap-southeast-1:*:log-group:/ecs/curryxu-com/*"},
-{"Effect":"Allow","Action":["cloudwatch:PutMetricAlarm","cloudwatch:DeleteAlarms","cloudwatch:SetAlarmState","cloudwatch:TagResource","cloudwatch:ListTagsForResource"],"Resource":"arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"},
+{"Effect":"Allow","Action":["cloudwatch:PutMetricAlarm","cloudwatch:DeleteAlarms","cloudwatch:SetAlarmState","cloudwatch:*Tag*Resource"],"Resource":"arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"},
+{"Effect":"Allow","Action":["acm:RemoveTagsFromCertificate","ec2:DeleteTags"],"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Project":"curryxu-com"}}},
 {"Effect":"Allow","Action":["budgets:ViewBudget","budgets:ModifyBudget","budgets:TagResource","budgets:UntagResource","budgets:ListTagsForResource"],"Resource":"arn:aws:budgets::*:budget/curryxu-com-*"},
 {"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:DeleteRolePolicy","iam:DeleteRole","iam:UpdateAssumeRolePolicy"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"],"Condition":{"ArnEquals":{"iam:PermissionsBoundary":"arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"}}},
 {"Effect":"Allow","Action":["iam:GetRole","iam:GetRolePolicy","iam:List*RolePolicies","iam:TagRole","iam:UntagRole"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"]},

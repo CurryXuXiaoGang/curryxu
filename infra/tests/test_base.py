@@ -375,6 +375,40 @@ class DeployPolicyTest(unittest.TestCase):
     def granting(self, action):
         return [s for s in self.statements if s["Effect"] == "Allow" and action in as_list(s["Action"])]
 
+    def resources_for(self, action):
+        """按 IAM 的通配与大小写规则，返回授予该动作的各语句的资源。"""
+        found = []
+        for s in self.statements:
+            if s["Effect"] == "Allow" and any(
+                fnmatch.fnmatchcase(action.lower(), pattern.lower()) for pattern in as_list(s["Action"])
+            ):
+                found += as_list(s["Resource"])
+        return found
+
+    def test_stack_tags_on_own_resources(self):
+        # CloudFormation 会把栈标签传到资源上，缺打标签权限时创建或回滚失败
+        for action, resource in (
+            ("cloudfront:TagResource", "arn:aws:cloudfront::*:function/curryxu-com-*"),
+            ("cloudfront:UntagResource", "arn:aws:cloudfront::*:function/curryxu-com-*"),
+            ("s3:TagResource", "arn:aws:s3:::curryxu-com-*"),
+            ("s3:UntagResource", "arn:aws:s3:::curryxu-com-*"),
+            ("s3:ListTagsForResource", "arn:aws:s3:::curryxu-com-*"),
+            ("cloudformation:TagResource", "arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"),
+            ("cloudwatch:UntagResource", "arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"),
+        ):
+            self.assertIn(resource, self.resources_for(action), action)
+
+    def test_bucket_configuration_reads(self):
+        # 这些动作名里没有 Bucket，s3:*Bucket* 匹配不到
+        for name in ("Accelerate", "Analytics", "IntelligentTiering", "Inventory", "Lifecycle", "Metrics", "Replication"):
+            action = f"s3:Get{name}Configuration"
+            self.assertIn("arn:aws:s3:::curryxu-com-*", self.resources_for(action), action)
+
+    def test_tag_removal_limited_to_site_resources(self):
+        for action in ("acm:RemoveTagsFromCertificate", "ec2:DeleteTags"):
+            (statement,) = self.granting(action)
+            self.assertEqual(statement["Condition"], {"StringEquals": {"aws:ResourceTag/Project": "curryxu-com"}})
+
     def test_request_certificate_only_for_site_domain(self):
         (statement,) = self.granting("acm:RequestCertificate")
         # 该动作不支持资源级授权，只能靠条件收窄
