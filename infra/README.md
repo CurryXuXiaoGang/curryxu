@@ -15,7 +15,7 @@
 切换身份后先确认，输出应以 `user/curryxu` 结尾（管理员步骤相反）：
 
 ```bash
-aws sts get-caller-identity --query Arn --output text
+aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
 ```
 
 首次部署也用 `curryxu`：用管理员部署会把缺的权限藏起来，到第一次更新或删除时才暴露。
@@ -41,7 +41,7 @@ aws sts get-caller-identity --query Arn --output text
 ```bash
 # 【管理员】
 for p in curryxu-com-boundary curryxu-com-deploy; do
-  aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document "file://infra/iam/$p.json"
+  aws accessanalyzer validate-policy --region ap-southeast-1 --policy-type IDENTITY_POLICY --policy-document "file://infra/iam/$p.json"
 done
 ```
 
@@ -105,7 +105,7 @@ done
 
 ```bash
 # 【curryxu】预期失败
-aws iam create-role --role-name curryxu-com-task --assume-role-policy-document \
+aws iam create-role --region ap-southeast-1 --role-name curryxu-com-task --assume-role-policy-document \
   '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ecs-tasks.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
 ```
 
@@ -119,16 +119,16 @@ aws iam create-role --role-name curryxu-com-task --assume-role-policy-document \
 - 主页的构建产物对**真实的登录服务**联调过 `POST /api/auth/terms/agree`（重新同意新版协议）和 `POST /api/auth/account/delete`（注销账号）。联调由协调者安排，没有脚本。
 - 「权限」一节做完。
 - AWS CLI 升级到认识 `cloudfront update-domain-association` 的版本（`cutover.sh` 第一步会检查）。
-- 秘书的 `mysecretary-base` 栈是 `UPDATE_COMPLETE`（已确认）；**建库那一步还没跑**。
+- 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；**建库那一步还没跑**。
 
 所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
 
 ### 第一次授权：上线准备
 
-**1. 建库**（在秘书仓库做，照它手册「拆三库和搬账号」一节；那里是什么身份要求以它为准）：
+**1. 建库**（【管理员】，在秘书仓库做，照它手册「拆三库和搬账号」一节）：
 
 1. 带 `db-split.sh` 的分支合进秘书的 `main`，确认后端镜像发布成功。
-2. 更新 `mysecretary-base`（三个密钥含 `curryxu/db`，以及本站要读的输出都在里面）：先 `--no-execute-changeset` 看变更集，只应新增密钥和输出，数据库实例不能替换或重启。
+2. `mysecretary-base` 的更新**已经做完，不用再跑**。如果之后它的模板又有改动、需要重跑 `deploy/deploy.sh infra`：`deploy.local.env` 里的两项预算设置必须与线上一致，先用 `--no-execute-changeset` 看变更集，数据库实例不能替换或重启。
 3. 在已发布过的提交上运行 `deploy/db-split.sh step1`。
 4. 不运行 `step2`、`move-users`，它们属于切换窗口。
 
@@ -161,7 +161,13 @@ infra/base.sh
 [10:00:00] 栈 curryxu-com-base 部署完成，监听器原有项未变
 ```
 
-失败时照它打印的提示做。首次部署失败，提示删整个栈（不要手工删规则）；**删 `base` 栈会一起删掉 ECR 仓库里的全部镜像和 ALB 证书**。优先级 110、111 被别人占了会在改任何东西之前停下：
+失败时照它打印的提示做：
+
+- 部署失败但监听器原有项未变：脚本只让你看 `describe-stack-events`。修掉原因后重跑；首次创建失败留下的栈，脚本自己删掉重建。
+- 监听器比对不符：首次部署提示删整个栈（不要手工删规则）；已经部署过的提示**不要删规则或栈**，先查清差异。
+- **删 `base` 栈会一起删掉 ECR 仓库里的全部镜像和 ALB 证书。**
+
+优先级 110、111 被别人占了会在改任何东西之前停下：
 
 ```text
 [10:00:00] https://mysecretary.curryxu.com/health 200
@@ -202,18 +208,23 @@ arn:aws:iam::123456789012:role/curryxu-com-ci
 
 ```bash
 # 【GitHub】两条都会提示输入值，避免进命令历史
-gh secret set AWS_ROLE_ARN          # ci.sh 最后一行
-gh secret set EXPECTED_ACCOUNT_ID   # 账号号码
+# AWS_ROLE_ARN 填 ci.sh 最后一行
+gh secret set AWS_ROLE_ARN
+# EXPECTED_ACCOUNT_ID 填账号号码
+gh secret set EXPECTED_ACCOUNT_ID
 ```
 
 ```bash
-# 【GitHub】在 main 上
-git rev-parse --short=8 origin/main   # 即版本号
+# 【GitHub】先取远端最新的 main，输出即版本号
+git fetch origin
+git rev-parse --short=8 origin/main
 gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<版本> -f url=https://<默认域名>
 gh run watch
 ```
 
 首次发布 `url` **必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
+
+首次发布时要盯一项没实测过的行为：`AUTH_EXTRA_PUBLIC_KEYS` 平时是空串，Fargate 上注入空值没试过。如果任务起不来、报 `ResourceInitializationError` 并指向这个键，需要改 `infra/secrets.sh`（不让它为空）再发布。
 
 再单独跑一次预检（发布作业里已经跑过一次；**一分钟内重跑，第一次登录会得 429**，隔一分钟）：
 
@@ -248,10 +259,14 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 
 ```bash
 D=https://<默认域名>
-curl -sS -i "$D/" | head -20                            # 200，带五个安全头
-curl -sS -i -H 'Accept-Language: zh' "$D/nope"          # 404，中文正常显示，带五个安全头
-curl -sS -i "$D/404.css"                                # 200
-curl -sS -o /dev/null -w '%{http_code}\n' "$D/nope.js"  # 404；如果是 403，停下来改桶策略里 ListBucket 的条件
+# 应为 200，带五个安全头
+curl -sS -i "$D/" | head -20
+# 应为 404，中文正常显示，带五个安全头
+curl -sS -i -H 'Accept-Language: zh' "$D/nope"
+# 应为 200
+curl -sS -i "$D/404.css"
+# 应为 404；如果是 403，停下来改桶策略里 ListBucket 的条件
+curl -sS -o /dev/null -w '%{http_code}\n' "$D/nope.js"
 for p in '/..' '//' '/%2e%2e' '/../releases/' '/../releases/<版本>/index.html'; do
   echo "== $p"; curl -sS --path-as-is -i "$D$p" | head -30
 done
@@ -281,8 +296,6 @@ infra/cutover.sh new
 
 它先把旧分发配置存到 `~/.curryxu-com-backup`（含账号号码，不要进仓库），按原值部署一次 `edge`，移别名，再以 `AttachDomain=true` 部署。`update-domain-association` 因旧分发没停用被拒时，它自动改用备用办法（写 TXT 记录 `_.curryxu.com` 后 `associate-alias`）。生效要几分钟，期间不同地区可能看到旧站或新站。
 
-**切换当天还要做**：秘书 PR 122 改了它 `app.yaml` 里的两个角色，在秘书仓库用**【管理员】**凭证运行它的 `deploy/release.sh`（它的 CI 角色没有 IAM 写权限）。
-
 然后 owner 做：
 
 ```bash
@@ -295,6 +308,17 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 - 误用了秘书里的邮箱：在账号页注销那个账号，再跑一次搬账号脚本。
 - 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期。
 
+#### 验收通过后：发布秘书
+
+线上检查和手机验收都通过后，当天还要做这一步（没通过先看下面的「回退」）。秘书 PR 122 改了它 `app.yaml` 里的两个角色，它的 CI 角色没有 IAM 写权限：**【管理员】**在秘书仓库运行它的 `deploy/release.sh`。
+
+做完**马上把身份切回 `curryxu`** 并确认，输出应以 `user/curryxu` 结尾：
+
+```bash
+export AWS_PROFILE=<本机里 curryxu 的 profile 名>
+aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
+```
+
 #### 回退
 
 线上检查或手机验收不过：
@@ -305,7 +329,6 @@ infra/cutover.sh old
 ```
 
 ```text
-[10:00:00] 把 curryxu.com 的 A、AAAA 记录指向 d1swogufpdr3am.cloudfront.net
 [10:00:00] update-domain-association：把 curryxu.com 移到分发 EDBL6ZL4AAU2D
 [10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
 [10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
@@ -316,6 +339,8 @@ infra/cutover.sh old
 
 #### 切换脚本报错时
 
+下表的命令身份都是【curryxu】。
+
 | 现象 | 做法 |
 |---|---|
 | `移别名之前的部署失败，别名没有动` | 修掉原因，重跑 `infra/cutover.sh new` |
@@ -323,6 +348,7 @@ infra/cutover.sh old
 | `别名不在新分发上了（回滚摘掉了它）` | **马上** `infra/cutover.sh old`，查清原因之前不要再切 |
 | `别名仍在新分发上` | 站点正常。修掉原因后重跑 `infra/cutover.sh new`，或 `old` 回退 |
 | CloudFront 报「DNS 记录指向另一个分发」一类的错 | 先 `infra/cutover.sh old`，再 `infra/cutover.sh new` |
+| `new` 报 `移别名失败`，原因是源分发没有停用 | 两个分发都不要停用；运行 `infra/cutover.sh new --associate-alias` |
 | `old` 报没有权限移别名（`AccessDenied`） | 可试 `infra/cutover.sh old --associate-alias` |
 | `associate-alias 失败` | TXT 刚写入可能还查不到，过几分钟同样参数重跑；一直失败且站点打不开，控制台给目标分发加备用域名 `curryxu.com` |
 
@@ -330,8 +356,6 @@ infra/cutover.sh old
 
 ```text
 [10:00:00] 两个分发都没有别名 curryxu.com，用 update-distribution 加回旧分发
-[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
-[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
 [10:00:00] 回退完成：curryxu.com 在旧分发上
 ```
 
@@ -383,9 +407,15 @@ infra/cleanup-old.sh
 infra/cleanup-old.sh --delete
 ```
 
-删旧分发、旧 OAC、旧桶。证书、它的验证记录和所有 DNS 记录保留。中途失败可重跑。旧桶开过版本控制时脚本拒绝，owner 在控制台清空删除。用过备用办法的话，在 Route 53 控制台删掉 TXT 记录 `_.curryxu.com`。
+删旧分发、旧 OAC、旧桶。证书、它的验证记录和所有 DNS 记录保留。中途失败可重跑。
 
-最后把根域名记录收进 `edge` 栈。**导入的资源标识没有实测过**（清单里没有 `SetIdentifier`）：先建一条临时记录和一个临时栈（名字用 `curryxu-com-` 开头），照 `infra/cfn/dns-import.json` 走一遍 `create-change-set --change-set-type IMPORT`。试不通就不要运行下面这条，两条记录一直留在栈外，站点不受影响。
+旧桶开过版本控制时，脚本在删任何东西之前就拒绝，重跑也不会继续。这时三样都要【管理员】在控制台手工删：停用并删除旧分发 `EDBL6ZL4AAU2D`，删除源访问控制 `E2QFRK1Y1B6801`，清空（含全部对象版本）并删除旧桶。删之前照样要过上面的检查和确认。
+
+用过备用办法的话，【管理员】在 Route 53 控制台删掉 TXT 记录 `_.curryxu.com`。
+
+最后把根域名记录收进 `edge` 栈。**导入的资源标识没有实测过**（清单里没有 `SetIdentifier`）：先用【curryxu】建一条临时记录和一个临时栈（名字用 `curryxu-com-` 开头），照 `infra/cfn/dns-import.json` 走一遍 `create-change-set --change-set-type IMPORT`（带 `--region ap-southeast-1`），试完同样用【curryxu】删掉临时栈和临时记录。试不通就不要运行下面这条，两条记录一直留在栈外，站点不受影响。
+
+运行前提：`infra/dns.sh point-new` 已做过；本地 `infra/cfn/edge.yaml` 与线上栈不一致时导入会被拒绝，先运行一次 `infra/edge.sh`。
 
 ```bash
 # 【curryxu】
@@ -403,6 +433,9 @@ infra/dns.sh import
 
 ```bash
 # 【GitHub】action: release-all（先登录服务后静态页）、release-auth、release-web
+# 版本号取下面两条的输出
+git fetch origin
+git rev-parse --short=8 origin/main
 gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位>
 ```
 
@@ -425,9 +458,10 @@ gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f vers
 
 ```bash
 # 【GitHub】
-gh run list --workflow curryxu-com-release.yml          # 找以前成功的发布
+# 找以前成功的发布
+gh run list --workflow curryxu-com-release.yml
 gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本>
-gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web  -f version=<旧版本>
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f version=<旧版本>
 ```
 
 - `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
@@ -444,7 +478,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web  -f ve
 
 密钥是 Secrets Manager 里的 `curryxu-com/auth`。脚本不打印密钥值，本机不留私钥。身份【curryxu】。**一步一条命令，上一步检查通过再做下一步。** 服务还没部署时重启会跳过。
 
-| 换什么 | 命令 | 说明 |
+| 换什么 | 命令（【curryxu】） | 说明 |
 |---|---|---|
 | 回源密钥 | `infra/secrets.sh origin 1`，然后 `origin 2`，然后 `origin 3` | ① 负载均衡同时认新旧两个 → ② 分发改发新值 → ③ 去掉旧值 |
 | 签名私钥（例行） | `infra/secrets.sh signing 1`，然后 `signing 2`，然后 `signing 3` | ① 公开新公钥 → ② 换私钥 → ③ 换任务完成满 930 秒后删旧公钥 |
@@ -516,11 +550,68 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web  -f ve
 
 先问 owner。共用的 ALB、集群、数据库在秘书的栈里：**秘书删栈会连带本站**，删秘书之前先做完这里。
 
-1. 【curryxu】删 `curryxu-com-app`、`curryxu-com-migrate`：
-   `aws cloudformation delete-stack --stack-name curryxu-com-app`，等 `aws cloudformation wait stack-delete-complete --stack-name curryxu-com-app`，再删 `migrate`。
-2. 【curryxu】删 `curryxu-com-ci`；【GitHub】`gh secret delete AWS_ROLE_ARN`、`gh secret delete EXPECTED_ACCOUNT_ID`。
-3. `edge`：先移走别名（旧分发还在时 `infra/cutover.sh old`；已删时在控制台从分发上去掉备用域名，`edge.sh` 不会替你摘）；清空静态桶（桶名是栈输出 `WebBucketName`，`aws s3 rm s3://<桶名> --recursive`）；删 `curryxu-com-edge`。根域名记录会保留，手工删或改指别处。
-4. 【curryxu】删 `curryxu-com-base`：**会一起删掉 ECR 仓库里的全部镜像和 ALB 证书**，并移除监听器上本站的两条规则和证书。
+1. 【curryxu】删 `curryxu-com-app`，等删完；再删 `curryxu-com-migrate`：
+
+```bash
+# 【curryxu】
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-app
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-app
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-migrate
+```
+
+2. 删 CI 角色与仓库 secrets：
+
+```bash
+# 【curryxu】
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-ci
+# 【GitHub】
+gh secret delete AWS_ROLE_ARN
+gh secret delete EXPECTED_ACCOUNT_ID
+```
+
+3. `edge`：
+   1. 移走别名。旧分发还在时用【curryxu】`infra/cutover.sh old`；已删时【管理员】在控制台从分发上去掉备用域名（`edge.sh` 不会替你摘）。
+   2. 【curryxu】清空静态桶（桶名是栈输出 `WebBucketName`），再删栈：
+
+```bash
+# 【curryxu】
+aws s3 rm s3://<桶名> --recursive --region ap-southeast-1
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-edge
+```
+
+根域名记录会保留，【管理员】在 Route 53 控制台手工删或改指别处。
+4. 删 `base`：**会一起删掉 ECR 仓库里的全部镜像和 ALB 证书**，并移除监听器上本站的两条规则和证书。
+
+```bash
+# 【curryxu】
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-base
+```
+
 5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
 
-监听器出问题要紧急止损时：删优先级 110、111 两条规则，秘书和博客回到原状（`curryxu.com` 的 `/api` 不可用）。之后要删掉整个 `base` 栈重建，直接重跑 `base.sh` 不会补回规则。
+### 监听器出问题时紧急止损
+
+删掉优先级 110、111 两条规则，秘书和博客回到原状；发往 `curryxu.com` 的请求（含 `/api`）会落到监听器的默认动作，也就是秘书，本站接口不可用。
+
+```bash
+# 【curryxu】先取两条规则的 ARN
+aws cloudformation describe-stack-resources --region ap-southeast-1 --stack-name curryxu-com-base --query "StackResources[?ResourceType=='AWS::ElasticLoadBalancingV2::ListenerRule'].PhysicalResourceId" --output text
+# 【curryxu】每个 ARN 运行一次
+aws elbv2 delete-rule --region ap-southeast-1 --rule-arn <ARN>
+```
+
+直接重跑 `base.sh` 不会补回规则。恢复按这个顺序做：
+
+1. 【curryxu】删 `curryxu-com-app`（它用着 `base` 的目标组），等删完：上面第 1 步的前两条命令。
+2. 【curryxu】删 `curryxu-com-base`，等删完：
+
+```bash
+# 【curryxu】
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-base
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-base
+```
+
+3. 【curryxu】运行 `infra/base.sh`。
+4. 【GitHub】重新发布登录服务（`action=release-auth`，版本是 `main` 当前提交）。
+
+删 `base` 时 ECR 里的镜像全部丢失，**之前的版本不能再用 `rollback-auth` 回滚**。
