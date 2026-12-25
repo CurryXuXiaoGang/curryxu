@@ -149,3 +149,17 @@ describe('协议页面安全展示 / 正文第一个标题与页面标题重复'
     expect(headings()).toEqual(['H1 用户协议', 'H2 我的秘书用户协议', 'H2 用户协议'])
   })
 })
+
+describe('协议页面安全展示 / 只去掉正文开头的重复标题', () => {
+  it.each([
+    ['前面有段落', '<p>前言</p><h1>用户协议</h1>'],
+    ['前面有文字', '前言<h1>用户协议</h1>'],
+    ['前面有空段落', '<p></p><h1>用户协议</h1>'],
+    ['标题在表格里', '<table><tbody><tr><th><h2>用户协议</h2></th></tr></tbody></table>'],
+  ])('%s：保留', async (_case, head) => {
+    open('terms', 'zh-CN', reply(200, { ...DOCUMENT, html: `${head}<p>协议正文</p>` }))
+
+    await screen.findByText('协议正文')
+    expect(screen.getAllByRole('heading', { name: '用户协议' })).toHaveLength(2)
+  })
+})
