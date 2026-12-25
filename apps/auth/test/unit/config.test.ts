@@ -262,7 +262,7 @@ describe('启动时校验密钥与配置', () => {
             DB_NAME: await createDatabase(),
           },
           encoding: 'utf8',
-          timeout: 30_000,
+          timeout: 15_000,
         })
         expect(failed.signal).toBeNull()
         expect(failed.status).toBe(1)
@@ -273,7 +273,7 @@ describe('启动时校验密钥与配置', () => {
       } finally {
         blocker.close()
       }
-    }, 40_000)
+    }, 20_000)
 
     function migrate(env: NodeJS.ProcessEnv): SpawnSyncReturns<string> {
       return spawnSync(process.execPath, [join(outDir, 'migrate.js')], {
