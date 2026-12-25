@@ -2,6 +2,7 @@
 # 删除切换前的旧站资源（分发、OAC、桶）。默认只检查和列清单，带 --delete 才删。在 owner 本机运行。
 # 证书、证书的验证记录和所有 DNS 记录都不动：新分发和 ALB 证书还靠它们。
 # 用法：cleanup-old.sh [--delete]
+# --delete 要在终端里输入确认词。
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -28,6 +29,16 @@ check_records() {
     *) die "还有记录指向旧分发 ${OLD_DOMAIN}：
 ${others}" ;;
   esac
+}
+
+# 现在的线上状态仍然允许删旧资源。确认前后各查一次：等人输入时线上可能被改过
+check_new() {
+  local aliases attach
+  aliases="$(dist_aliases "$NEW_ID")"
+  has_domain "$aliases" || die "别名 ${DOMAIN} 不在新分发 ${NEW_ID} 上，不能删旧资源"
+  attach="$(edge_param AttachDomain)" || die "读不到栈 ${EDGE_STACK} 的参数"
+  [ "$attach" = true ] || die "栈的 AttachDomain 是 ${attach}，切换没有做完，不能删旧资源"
+  check_records
 }
 
 old_config() {
@@ -117,34 +128,46 @@ confirm() {
   [ "$answer" = "$DOMAIN" ] || die "没有确认，什么都没删"
 }
 
-delete_distribution() {
-  local dir etag enabled
-  enabled="$(old_config 'DistributionConfig.Enabled')" || die "读不到旧分发"
-  case "$enabled" in
-    True | true)
-      dir="$(backup_dir)"
-      aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$dir/old-before-disable.json" ||
-        die "读不到旧分发的配置"
-      etag="$(python3 -I -c '
+# 读旧分发配置，打印“是否启用 版本号”，另存一份停用后的配置。
+# 别名检查和版本号出自同一次读取：之后有人加别名，带 --if-match 的写会失败
+read_old_for_delete() {
+  local dir="$1"
+  aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$dir/old-before-delete.json" ||
+    die "读不到旧分发的配置"
+  python3 -I -c '
 import json, sys
 with open(sys.argv[1]) as f:
     data = json.load(f)
-data["DistributionConfig"]["Enabled"] = False
+config = data["DistributionConfig"]
+if config["Aliases"]["Quantity"] != 0:
+    sys.exit("旧分发的配置里有别名，不停用也不删除")
+print(config["Enabled"], data["ETag"])
+config["Enabled"] = False
 with open(sys.argv[2], "w") as f:
-    json.dump(data["DistributionConfig"], f)
-print(data["ETag"])
-' "$dir/old-before-disable.json" "$dir/old-disabled.json")" || die "改不了旧分发的配置"
+    json.dump(config, f)
+' "$dir/old-before-delete.json" "$dir/old-disabled.json"
+}
+
+delete_distribution() {
+  local dir out enabled etag
+  dir="$(backup_dir)"
+  out="$(read_old_for_delete "$dir")" || die "旧分发没有停用"
+  read -r enabled etag <<<"$out"
+  case "$enabled" in
+    True)
       log "停用旧分发"
       aws_cli cloudfront update-distribution --id "$OLD_DIST_ID" --if-match "$etag" \
         --distribution-config "file://$dir/old-disabled.json" >/dev/null
       ;;
-    False | false) ;;
+    False) ;;
     *) die "读不出旧分发是否启用：${enabled}" ;;
   esac
   log "等停用部署完成（通常几分钟到十几分钟）"
   aws_cli cloudfront wait distribution-deployed --id "$OLD_DIST_ID" ||
     die "没等到部署完成，稍后重跑"
-  etag="$(old_config ETag)" || die "读不到旧分发的版本号"
+  out="$(read_old_for_delete "$dir")" || die "旧分发没有删除"
+  read -r enabled etag <<<"$out"
+  [ "$enabled" = False ] || die "旧分发又被启用了，没有删除"
   aws_cli cloudfront delete-distribution --id "$OLD_DIST_ID" --if-match "$etag"
 }
 
@@ -166,17 +189,20 @@ delete_oac() {
 }
 
 main() {
-  local delete=0 dir aliases
+  local delete=0 dir
   case "$# ${1:-}" in
     "0 ") ;;
     "1 --delete") delete=1 ;;
     *) die "用法：cleanup-old.sh [--delete]" ;;
   esac
+  if [ "$delete" = 1 ] && [ ! -t 0 ]; then
+    die "--delete 要在终端里运行，确认词不接受管道或重定向"
+  fi
   require_cmd aws python3
+  # 本机存的分发配置带账号号码
+  umask 077
   read_new_distribution
-  aliases="$(dist_aliases "$NEW_ID")"
-  has_domain "$aliases" || die "别名 ${DOMAIN} 不在新分发 ${NEW_ID} 上，不能删旧资源"
-  check_records
+  check_new
   check_old_distribution
   check_bucket
   show_plan
@@ -185,10 +211,11 @@ main() {
     return 0
   fi
   confirm
+  check_new
 
   # 分发删掉之后就查不到桶名了，先记下
   dir="$(backup_dir)"
-  (umask 077 && mkdir -p "$dir") || die "建不了目录 ${dir}"
+  mkdir -p "$dir" || die "建不了目录 ${dir}"
   [ -z "$BUCKET" ] || printf '%s\n' "$BUCKET" >"$dir/old-bucket"
   [ "$GONE" = 1 ] || delete_distribution
   delete_oac

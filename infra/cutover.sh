@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 把 curryxu.com 移到新分发（new）或移回旧分发（old）。两个分发都不停用。在 owner 本机运行，可重复运行。
+# 旧分发的配置平时不改；只有两个分发都没有这个别名时，old 才用 update-distribution 把它加回去。
 # 用法：cutover.sh new|old [--associate-alias]
 # --associate-alias：不试 update-domain-association，直接用备用办法（先写 TXT 记录）。
 set -euo pipefail
@@ -33,17 +34,19 @@ associate() { # 分发 ID、它的 cloudfront.net 域名
     die "associate-alias 失败。TXT 记录刚写入，CloudFront 可能还查不到：过几分钟用同样的参数重跑。一直失败且 ${DOMAIN} 打不开时，在控制台给分发 $1 加备用域名 ${DOMAIN}"
 }
 
-# 用法：move_alias 分发 ID 它的域名 现在是否有分发带着别名(yes|no)
+# 用法：move_alias 分发 ID 它的域名。调用前提：另一个分发现在带着别名
 move_alias() {
-  local id="$1" domain="$2" held="$3" err errf aliases
-  # 没有分发带着别名时谈不上“移动”，只能加上去
-  if [ "$FALLBACK" = 1 ] || [ "$held" = no ]; then
+  local id="$1" domain="$2" etag err errf aliases
+  if [ "$FALLBACK" = 1 ]; then
     associate "$id" "$domain"
   else
+    # --if-match 要的是目标分发现在的版本号
+    etag="$(aws_cli cloudfront get-distribution-config --id "$id" --query ETag --output text)" ||
+      die "读不到分发 ${id} 的版本号，别名没有动"
     log "update-domain-association：把 ${DOMAIN} 移到分发 ${id}"
     errf="$(mktemp "${TMPDIR:-/tmp}/cutover.XXXXXX")" || die "建不了临时文件"
     if aws_cli cloudfront update-domain-association --domain "$DOMAIN" \
-      --target-resource "DistributionId=${id}" >/dev/null 2>"$errf"; then
+      --target-resource "DistributionId=${id}" --if-match "$etag" >/dev/null 2>"$errf"; then
       rm -f "$errf"
     else
       err="$(cat "$errf")"
@@ -55,15 +58,52 @@ move_alias() {
         return 0
       fi
       case "$err" in
-        *[Dd]isabl*) associate "$id" "$domain" ;;
-        *) die "移别名失败：${err}
-如果原因是源分发没有停用（两个分发都不要停用），加 --associate-alias 重跑" ;;
+        *AccessDenied*) die "没有权限移别名：${err}" ;;
       esac
+      # 回退时站点正等着切回去，什么错都换备用办法试；切换时只认源分发没停用这一类
+      if [ "$id" != "$OLD_DIST_ID" ]; then
+        case "$err" in
+          *IllegalUpdate* | *[Dd]isabl*) ;;
+          *) die "移别名失败：${err}
+如果原因是源分发没有停用（两个分发都不要停用），加 --associate-alias 重跑" ;;
+        esac
+      fi
+      log "update-domain-association 失败：${err}"
+      associate "$id" "$domain"
     fi
   fi
   aliases="$(dist_aliases "$id")"
   has_domain "$aliases" ||
     die "命令返回成功，但分发 ${id} 上读不到别名 ${DOMAIN}。到控制台确认别名在哪个分发上，再重跑"
+}
+
+# 别名没有分发持有时（移别名之后的部署回滚会造成），移动类接口对这种情况没有说明，直接改旧分发的配置
+restore_old_alias() {
+  local dir etag aliases
+  require_cmd python3
+  dir="$(backup_dir)"
+  mkdir -p "$dir" || die "建不了目录 ${dir}"
+  aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$dir/old-before-restore.json" ||
+    die "读不到旧分发的配置"
+  etag="$(python3 -I -c '
+import json, sys
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+config = data["DistributionConfig"]
+items = config["Aliases"].get("Items") or []
+if sys.argv[3] not in items:
+    items.append(sys.argv[3])
+config["Aliases"] = {"Quantity": len(items), "Items": items}
+with open(sys.argv[2], "w") as f:
+    json.dump(config, f)
+print(data["ETag"])
+' "$dir/old-before-restore.json" "$dir/old-restore.json" "$DOMAIN")" || die "改不了旧分发的配置"
+  log "两个分发都没有别名 ${DOMAIN}，用 update-distribution 加回旧分发"
+  aws_cli cloudfront update-distribution --id "$OLD_DIST_ID" --if-match "$etag" \
+    --distribution-config "file://$dir/old-restore.json" >/dev/null ||
+    die "别名没有加回旧分发。如果报 CNAMEAlreadyExists，说明别的分发持有它，到控制台确认"
+  aliases="$(dist_aliases "$OLD_DIST_ID")"
+  has_domain "$aliases" || die "更新返回成功，但旧分发上读不到别名 ${DOMAIN}，到控制台确认"
 }
 
 # 第二次部署失败时 CloudFormation 回滚会把分发改回不带别名的配置，别名可能因此哪个分发都不在
@@ -84,7 +124,7 @@ attach_domain() {
 }
 
 cutover_new() {
-  local old_aliases new_aliases dir file held=no
+  local old_aliases new_aliases aliases dir file
   old_aliases="$(dist_aliases "$OLD_DIST_ID")"
   new_aliases="$(dist_aliases "$NEW_ID")"
 
@@ -102,9 +142,9 @@ cutover_new() {
 
   require_enabled "$NEW_ID"
   dir="$(backup_dir)"
-  (umask 077 && mkdir -p "$dir") || die "建不了目录 ${dir}"
+  mkdir -p "$dir" || die "建不了目录 ${dir}"
   file="$dir/old-distribution-$(date +%Y%m%d-%H%M%S).json"
-  (umask 077 && aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$file") &&
+  aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$file" &&
     [ -s "$file" ] || die "存不下旧分发的配置，什么都没改"
   log "旧分发配置已存到 ${file}"
 
@@ -112,13 +152,20 @@ cutover_new() {
   log "移别名之前先按原值部署一次"
   edge_deploy false || die "移别名之前的部署失败，别名没有动。修掉原因后重跑"
 
-  ! has_domain "$old_aliases" || held=yes
-  move_alias "$NEW_ID" "$NEW_DOMAIN" "$held"
-  attach_domain
+  if has_domain "$old_aliases"; then
+    move_alias "$NEW_ID" "$NEW_DOMAIN"
+    attach_domain
+  else
+    # 没有分发带着别名时无从移动，部署时直接加上
+    log "两个分发都没有别名 ${DOMAIN}，直接按 AttachDomain=true 部署"
+    attach_domain
+    aliases="$(dist_aliases "$NEW_ID")"
+    has_domain "$aliases" || die "部署完成，但分发 ${NEW_ID} 上读不到别名 ${DOMAIN}，到控制台确认"
+  fi
 }
 
 cutover_old() {
-  local old_aliases new_aliases a aaaa type target held=no changed=0 attach
+  local old_aliases new_aliases a aaaa type target changed=0 attach
   old_aliases="$(dist_aliases "$OLD_DIST_ID")"
   new_aliases="$(dist_aliases "$NEW_ID")"
   require_enabled "$OLD_DIST_ID"
@@ -139,9 +186,10 @@ cutover_old() {
 
   if has_domain "$old_aliases"; then
     log "别名已经在旧分发 ${OLD_DIST_ID} 上"
+  elif has_domain "$new_aliases"; then
+    move_alias "$OLD_DIST_ID" "$OLD_DOMAIN"
   else
-    ! has_domain "$new_aliases" || held=yes
-    move_alias "$OLD_DIST_ID" "$OLD_DOMAIN" "$held"
+    restore_old_alias
   fi
 
   attach="$(edge_param AttachDomain)" ||
@@ -160,6 +208,8 @@ main() {
     *) die "$USAGE" ;;
   esac
   require_cmd aws
+  # 本机存的分发配置带账号号码
+  umask 077
   # 只生成参数骨架，不发请求；CLI 太旧时要在任何写操作之前停下
   aws_cli cloudfront update-domain-association --generate-cli-skeleton input >/dev/null 2>&1 ||
     die "这个 AWS CLI 不认识 cloudfront update-domain-association，先升级 AWS CLI"
