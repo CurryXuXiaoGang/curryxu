@@ -293,9 +293,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 过期数据每天清理（协调者 2026-12-25）：每天 3 点的清理在验证码与发信时间记录之外，删掉 `expires_at` 早于当前时间（取自 `Clock`）的会话行；测试直接调用清理方法并用 `clock.advance`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/integration/session.test.ts test/integration/reset-password.test.ts`；`make check`。
 
-- [ ] 写测试并确认按预期失败
-- [ ] 实现续期、退出、查询；测试转绿
-- [ ] 实现重置密码；测试转绿
+- [x] 写测试并确认按预期失败
+- [x] 实现续期、退出、查询；测试转绿
+- [x] 实现重置密码；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 会话续期退出查询与重置密码`
 
 ### Task 9: 回源密钥、访客地址、限流、来源校验与跨域

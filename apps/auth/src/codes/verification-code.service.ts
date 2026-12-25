@@ -9,6 +9,7 @@ import { apiError } from '../http/api-exception.filter'
 import { t } from '../i18n/messages'
 import { KeyedQueue } from '../keyed-queue'
 import { logFailure } from '../logging'
+import { SessionService } from '../sessions/session.service'
 import { EmailQuotaRepository } from './email-quota.repository'
 import { VerificationCodeRepository } from './verification-code.repository'
 
@@ -27,6 +28,7 @@ export class VerificationCodeService {
     private readonly codes: VerificationCodeRepository,
     private readonly quota: EmailQuotaRepository,
     private readonly emailSender: EmailSender,
+    private readonly sessions: SessionService,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -61,6 +63,7 @@ export class VerificationCodeService {
     try {
       await this.codes.deleteCreatedBefore(before)
       await this.quota.deleteCreatedBefore(before)
+      await this.sessions.purgeExpired()
     } catch (error) {
       logFailure('purge_failed', error)
     }

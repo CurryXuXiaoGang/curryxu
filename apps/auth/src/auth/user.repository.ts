@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { DataSource, QueryFailedError } from 'typeorm'
+import { Session } from '../entities/session.entity'
 import { User } from '../entities/user.entity'
 
 const UNIQUE_VIOLATION = '23505'
@@ -38,6 +39,20 @@ export class UserRepository {
     await this.dataSource
       .getRepository(User)
       .update(id, { failedLoginCount: 0, lockedUntil: null, updatedAt: now })
+  }
+
+  // 账号行必须先改：它和建会话时的 FOR SHARE 互斥，之后的删除才能看到所有用旧密码建出的会话
+  async resetPasswordAndRevokeSessions(id: string, passwordHash: string, now: Date): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, id, {
+        passwordHash,
+        passwordUpdatedAt: now,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        updatedAt: now,
+      })
+      await manager.delete(Session, { userId: id })
+    })
   }
 
   // 返回 null 表示邮箱已被占用
