@@ -117,3 +117,87 @@ Paths are under apps/home; `sign-in/` = src/features/sign-in/. Names are shorten
 
 Scenarios without any test: none.
 Partly covered: 本机联调时的地址. The accept/reject decision and the localhost addresses are tested; no test signs in on a localhost build and lands on http://localhost:5173/tasks (design D15 planned it as a unit test).
+
+## OpenSpec Verify
+
+- 时间：2026-12-25 21:35（+08:00）
+- 检查的提交：50a799e
+- 上下文：新上下文，检查者没有参与实施；先看 specs 与代码下判断，最后才核对本文件已有的证据
+- 全量检查：以 GitHub 为准。50a799e 的 `check`、`e2e`、`security` 全部 success：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51789819237 （日志：home Vitest 476 passed，home Playwright 73 passed，web Playwright 204 passed）。上文「最终提交还没通过全量检查」已过时
+- 本机（只含 apps/home）：`vitest run` 476 passed；`tsc --noEmit`、`eslint .`、`prettier --check .` 通过；`build` 首屏 JS 109856 B / 153600 B；`pnpm audit` 无已知漏洞；`openspec validate --strict` valid
+- 与真实登录服务对比：用 add-login-service 的 HEAD 88909b9（`git archive` 到临时目录构建；那个 worktree 当时有一处未提交改动，没有用它，也没有动它），配自起的临时 PostgreSQL，让本分支的构建产物经 HTTPS 假站点直接调它；用完已停掉进程、删除容器和临时目录
+
+| 维度 | 结果 |
+|---|---|
+| Completeness | 任务 14/14；两个能力的需求都有实现 |
+| Correctness | Scenario 都有测试，其中「本机联调时的地址」只部分覆盖；对真实服务有两个接口不通（C1） |
+| Coherence | design.md 的决定已照做；有一处未登记的基线偏离（W1） |
+
+### CRITICAL（1）
+
+**C1 真实登录服务没有 `terms/agree` 和 `account/delete`**
+- 位置：调用处 `apps/home/src/features/sign-in/TermsConfirm.tsx:66`、`apps/home/src/features/account/DeleteAccountPanel.tsx:72`；假服务 `apps/home/e2e/support/fake-auth/server.ts:125`、`:148` 有这两个接口，88909b9 的 `apps/auth/src/auth/auth.controller.ts` 没有。
+- 触发（实测）：把库里账号的 `terms_version` 改旧后登录，点「同意并继续」：`POST /api/auth/terms/agree` 404，页面显示「请求格式不正确」；账号页点「确认注销」：`POST /api/auth/account/delete` 404，显示「注销失败，请稍后重试」，用户记录仍在。
+- 后果：「重新确认新版协议」「注销账号需二次确认」两条需求在现在的服务上做不到；需要重新确认协议的人只能退出。
+- 处理：本分支代码与登录接口约定一致，不需要改。两个接口在 `add-login-consent-and-deletion`（9fa86c2，规划已批准，尚无代码）。curryxu.com 上线或归档前，要在那个 change 完成后对真实服务联调这两条；若决定先归档，需协调者明确接受，并写进部署 change 的前置条件。
+
+其余接口（send-code、register、login、password/reset、refresh、logout、session、legal 三个）实测与假服务一致：路径、请求字段、返回字段、错误格式、`Accept-Language`、两个 Cookie 的 Domain / Path / HttpOnly / Secure / SameSite / Max-Age。状态码只有 refresh 不同（真 200、假 201），客户端按任意 2xx 判断，不受影响。
+
+### WARNING（1）
+
+**W1 字段错误出现时读屏收不到通知**
+- 位置：`apps/home/src/components/form/TextField.tsx:56`、`PasswordField.tsx`（错误 `span` 没有 live 属性）；`LoginForm.tsx:37-41`、`RegisterForm.tsx:84-85`、`ResetPasswordForm.tsx:41`（先 `focus()`，React 之后才把 `aria-describedby` 挂上）。
+- 触发（实测，Chromium）：注册页用已注册邮箱点「获取验证码」，输入框获得焦点时 `aria-describedby` 为空，页面 `role=alert` 数量为 0；登录页焦点在邮箱框时按回车提交 `alice@`，没有焦点事件，也没有任何带文字的 live 区域。
+- 后果：读屏用户不知道为什么没有提交，「该邮箱已注册」也听不到。违反设计基线 §7「错误出现时通知读屏」，design.md 未登记偏离。只用 DOM 与焦点事件验证，没有用真实读屏软件。
+- 建议：给两个组件的错误 `span` 加 `role="alert"`（或先 `flushSync` 再移焦点，并另加常驻 live 区域覆盖焦点不动的情况），测试断言提示在 alert 里。
+
+### SUGGESTION（5）
+
+- S1 `apps/home/e2e/`：「本机联调时的地址」只测了 `parseNext` 与环境变量，没有在本机地址构建上登录并到达 5173；可补一个组件测试，断言最终跳转值。
+- S2 `openspec/changes/add-home-site/design.md`「给部署 change 的约束」第 2 条：应写明运行时必须是 `cloudfront-js-2.0`（现在只写在函数注释里；函数用了 `const` 和模板字符串）。
+- S3 `apps/home/src/features/sign-in/jumpGuard.ts:36`：兜底按完整地址比较，对方若在 `next` 里带每次变化的参数就拦不住；可改为按来源加路径比较（需同步改规格措辞）。
+- S4 `apps/home/e2e/support/fake-auth/state.ts:23-45`：续期失效、请求错误的提示文字与真实服务不同，对齐后更能暴露问题（目前页面不显示这几条）。
+- S5 真实协议正文开头有两个 `h1`，页面显示成「用户协议 / 用户协议 / 我的秘书用户协议」；正文属于登录服务，在那边处理。
+
+### 临时改坏的 5 处（均已还原，未提交）
+
+| 改法 | 结果 |
+|---|---|
+| `lib/next-url` 来源全等改成前缀匹配 | 发现：单测 2 个失败 |
+| `LegalBody` 渲染未净化的 HTML | 发现：单测 4 个失败；e2e「正文含恶意内容」失败（先停在标题断言） |
+| `jumpGuard` 去掉 30 秒兜底 | 发现：单测 7 个失败 |
+| `entry.ts` 续期 401 也跳转 | 发现：单测 4 个失败 |
+| `LoginForm` 把密码写进 sessionStorage 和控制台 | 发现：只有 e2e 2 个失败；sign-in 单测 178 个全过 |
+
+### 安全与边缘函数
+
+- `next`：没有找到跳到三个站之外或回到本站登录类页面的办法。
+- 协议 HTML：白名单净化后才进 `dangerouslySetInnerHTML`，CSP 是第二道防线；没有找到执行脚本的办法。
+- 来回跳：每次打开页面至多自动跳一次，续期失败不跳（局限见 S3）。
+- 凭据：地址、页面可读存储、控制台中没有发现密码、验证码、令牌。
+- `edge/viewer-request.js`：对照 AWS 文档（runtime 2.0 特性、边缘函数限制、10 KB 配额），语法、体积（约 2.4 KB）、响应结构和所用响应头都在限制内；没有在 AWS 上实跑。
+
+### 合并判断
+
+先修 W1 再合并。C1 不需要改本分支代码，但它是归档与上线的前置条件。另外与 `feature/add-login-service` 试合并时 `ci.yml`、`Makefile`、`docs/baseline/arch.md` 有冲突，后合并的一方解决后要重跑全量检查。
+
+## Baseline Compliance
+
+| 基线 | 结果 |
+|---|---|
+| arch §1、§3 技术栈与目录（Vite、手写接口客户端、静态页无服务端检查、错误格式） | 偏离已在 design.md 登记并注明 owner 批准 2026-12-25 |
+| arch §2 绿灯 | 50a799e 在 GitHub 通过 |
+| arch §4 编码规范 | 通过：eslint 通过；未净化 HTML 只有 `LegalBody.tsx` 一处且内容已净化；组件不直接 `fetch` |
+| arch §5 测试分层与可追溯 | 通过（S1） |
+| arch §6 首屏 JS | 通过；Lighthouse 仓库没有，未度量 |
+| arch §7、prod BR-9 | 通过：Cookie 实测属性正确，凭据不外泄 |
+| arch §9 排除目录 | 通过 |
+| prod §1 多语言、BR-8 导出 | 偏离已注明 2026-12-25 |
+| prod BR-8 可删除 | 页面已实现；真实服务还删不了（C1） |
+| 设计基线 §2–§4 令牌与深浅色 | 通过：令牌测试与 axe |
+| 设计基线 §6 状态（协议加载失败的状态码、注销说明） | 偏离已注明 2026-12-25 |
+| 设计基线 §7「错误出现时通知读屏」 | **不符合，且没有登记偏离（W1）** |
+| 设计基线 §8、§10 小屏与字号 | 通过：320px、200% 字号下主页、登录、注册、找回密码、协议页无横向溢出（账号页只由 CI 的 320px e2e 覆盖） |
+| 设计基线 §9 文案 | 通过；英文账号页面的偏离已注明 2026-12-25；新增英文文案仍待 owner 在 G2 过目（D37） |
+
+已有证据核对：上文 8 次 GitHub 运行的提交号与 success 属实；本机 476 个单测、类型与格式检查、首屏体积复现一致。
