@@ -3,6 +3,7 @@ import { ConsoleLogger } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { ConfigError, loadDbConfig } from './config'
 import { dataSourceOptions } from './database'
+import { logFailure } from './logging'
 
 async function migrate(): Promise<void> {
   const logger = new ConsoleLogger('Migrate', { json: true })
@@ -16,10 +17,12 @@ async function migrate(): Promise<void> {
       await dataSource.destroy()
     }
   } catch (error) {
-    // 只记错误码和变量名：错误文字里可能带连接参数
-    const code = (error as { code?: unknown }).code
-    const variables = error instanceof ConfigError ? error.variables : undefined
-    logger.error({ event: 'migrate_failed', code, variables })
+    // 配置错误只记变量名；其他错误交给 logFailure，不记错误文字（可能带连接参数）
+    if (error instanceof ConfigError) {
+      logger.error({ event: 'migrate_failed', variables: error.variables })
+    } else {
+      logFailure('migrate_failed', error)
+    }
     process.exitCode = 1
   }
 }

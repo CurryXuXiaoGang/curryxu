@@ -8,6 +8,7 @@ import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
+import { logFailure } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
@@ -59,7 +60,10 @@ export class AuthService {
     try {
       return await this.issueCode(email, purpose)
     } catch (error) {
-      await this.quota.release(reservation)
+      // 退回额度失败只记日志（多算一次），不能盖掉原本的 503 / 409 / 429
+      await this.quota
+        .release(reservation)
+        .catch((releaseError: unknown) => logFailure('quota_release_failed', releaseError))
       throw error
     }
   }

@@ -59,14 +59,12 @@ export class VerificationCodeService {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeOld(): Promise<void> {
     const before = new Date(this.clock.now().getTime() - RETENTION_MS)
-    // 定时任务抛出的错误会被框架连原文一起记下
-    try {
-      await this.codes.deleteCreatedBefore(before)
-      await this.quota.deleteCreatedBefore(before)
-      await this.sessions.purgeExpired()
-    } catch (error) {
-      logFailure('purge_failed', error)
-    }
+    // 定时任务抛出的错误会被框架连原文一起记下；三项各自兜住，一项失败不跳过其余
+    const purge = (step: Promise<void>) =>
+      step.catch((error: unknown) => logFailure('purge_failed', error))
+    await purge(this.codes.deleteCreatedBefore(before))
+    await purge(this.quota.deleteCreatedBefore(before))
+    await purge(this.sessions.purgeExpired())
   }
 
   private async issueNow(

@@ -1,9 +1,12 @@
 import type { HttpException } from '@nestjs/common'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EmailQuotaRepository } from '../../src/codes/email-quota.repository'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { runWithLanguage } from '../../src/i18n/language-context'
 import { MESSAGES } from '../../src/i18n/messages'
+import { SessionService } from '../../src/sessions/session.service'
 import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
+import { captureOutput } from '../capture-output'
 import { hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
@@ -249,6 +252,24 @@ describe('purgeOld', () => {
 
     expect((await rows()).map((row) => row.email)).toEqual(['bob@example.com'])
     expect(await testApp.dataSource.query('SELECT id FROM auth_email_quota')).toHaveLength(1)
+  })
+
+  it.each(['codes', 'quota', 'sessions'])('%s 清理失败不影响另外两项', async (failing) => {
+    const steps = {
+      codes: vi.spyOn(testApp.app.get(VerificationCodeRepository), 'deleteCreatedBefore'),
+      quota: vi.spyOn(testApp.app.get(EmailQuotaRepository), 'deleteCreatedBefore'),
+      sessions: vi.spyOn(testApp.app.get(SessionService), 'purgeExpired'),
+    }
+    steps[failing as keyof typeof steps].mockRejectedValueOnce(new Error('boom'))
+    const output = captureOutput()
+    try {
+      await service.purgeOld()
+
+      for (const step of Object.values(steps)) expect(step).toHaveBeenCalledOnce()
+      expect(output.lines().filter((line) => line.includes('purge_failed'))).toHaveLength(1)
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
 

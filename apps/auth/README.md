@@ -17,11 +17,15 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 | `pnpm --dir apps/auth build`                                    | 编译到 `dist/`                                                                                                   |
 | `make auth-image-check`                                         | 检查镜像 `curryxu-auth:local`（须先构建）                                                                        |
 
+单独对本机 compose 的 PostgreSQL 跑迁移要带密码：`DB_PASSWORD=curryxu make auth-migrate`；改过 `POSTGRES_PORT` 时另带同值的 `DB_PORT`。库 `curryxu_auth` 须已存在（跑过一次 `make auth-dev` 即可）。
+
+`make auth-image-check` 之前先在仓库根目录构建镜像：`docker build -t curryxu-auth:local apps/auth`。
+
 部署环境在发布新版本前先跑一次 `node dist/migrate.js`；服务启动时不自动迁移。
 
 ## 环境变量
 
-`APP_ENV` 只有写成 `local` 才是本机；未设置或其他值一律按生产处理。只含空白的值视为未设置。启动校验不通过时拒绝启动，日志只指出变量名。
+`APP_ENV` 只有写成 `local` 才是本机；未设置或其他值一律按生产处理。只含空白的值视为未设置（`DB_PASSWORD` 除外，原样使用）。启动校验不通过时拒绝启动，日志只指出变量名。
 
 | 变量                       | 默认值             | 说明                                                                                                                                                                                            |
 | -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,6 +65,13 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 | `AUTH_COOKIE_DOMAIN`    | 空（本机 Cookie 不写 `Domain`，也不带 `Secure`）          |
 | `EMAIL_PROVIDER`        | `mock`（验证码看服务日志）                                |
 | `POSTGRES_PORT`         | `5432`；被占用时用 `POSTGRES_PORT=5433 make auth-dev`     |
+| `DB_HOST`               | `localhost`                                               |
+| `DB_PORT`               | 同 `POSTGRES_PORT`                                        |
+| `DB_NAME`               | `curryxu_auth`                                            |
+| `DB_USER`               | `curryxu`                                                 |
+| `DB_PASSWORD`           | `curryxu`                                                 |
+
+`auth-dev.sh` 只在 compose 的 PostgreSQL 容器里建库；`DB_HOST`、`DB_PORT` 指向别处时要自己先建好。
 
 启动顺序：**先启动主页**（5174），再启动秘书和博客。秘书和博客取公钥、续期都经过主页的开发服务器（约定 §14）。三个项目都要用 `localhost`，不要混用 `127.0.0.1`。
 
@@ -76,4 +87,4 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 数据保留
 
-每天 3 点清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。
+每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。

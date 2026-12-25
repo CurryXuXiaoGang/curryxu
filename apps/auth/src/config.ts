@@ -36,7 +36,7 @@ export class ConfigError extends Error {
 }
 
 const PRODUCTION_COOKIE_DOMAIN = 'curryxu.com'
-const MIN_HMAC_SECRET_LENGTH = 32
+const MIN_SECRET_LENGTH = 32
 const PEM_BLOCK = /-----BEGIN [^-]+-----[^-]+-----END [^-]+-----/g
 const PUBLIC_KEY_HEADER = '-----BEGIN PUBLIC KEY-----'
 const MIN_RSA_BITS = 2048
@@ -132,7 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
   if (production && cookieDomain !== PRODUCTION_COOKIE_DOMAIN) invalid.push('AUTH_COOKIE_DOMAIN')
 
   const hmac = required('AUTH_CODE_HMAC_SECRET', production)
-  if (hmac !== undefined && hmac.length < MIN_HMAC_SECRET_LENGTH) {
+  if (hmac !== undefined && hmac.length < MIN_SECRET_LENGTH) {
     invalid.push('AUTH_CODE_HMAC_SECRET')
   }
 
@@ -140,7 +140,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
     .split(',')
     .map((secret) => secret.trim())
     .filter(Boolean)
-  if (production && originSecrets.length === 0) invalid.push('AUTH_ORIGIN_SECRETS')
+  const tooShort = originSecrets.some((secret) => secret.length < MIN_SECRET_LENGTH)
+  if (tooShort || (production && originSecrets.length === 0)) invalid.push('AUTH_ORIGIN_SECRETS')
 
   const extraKeys = env.AUTH_EXTRA_PUBLIC_KEYS ?? ''
   // 块外还有内容说明配错了，悄悄丢掉会让轮换中的公钥消失
