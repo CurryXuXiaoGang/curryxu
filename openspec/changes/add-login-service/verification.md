@@ -211,6 +211,43 @@ b28464d 的失败：`reset-password.test.ts`「重置后旧会话失效：与旧
 - 「413 个测试通过」：本机本次 412 过 1 败（W1）。
 - 「keep-alive 短于 ALB 空闲超时已修复」：不成立（已知 1）。
 
+### 复查（`3326397..ad8579c`）
+
+记录时间：2026-12-25 22:00（本机时间）｜提交：`ad8579c`（代码 `6054d51`，文档 `7fe8f53`）｜新上下文：否（沿用首次检查的会话；仍未参与实施）｜只复查这次改动
+
+GitHub：`ad8579c` 的 check、e2e、security 全部通过，https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51795469909 。
+
+**结论：CRITICAL 0，WARNING 0，SUGGESTION 2。可以归档。**
+
+已知两项与 W1 到 W4 都已修好：keep-alive 125 秒；生产缺四个 `DB_*` 时服务与迁移命令拒绝启动；迁移用例超时 20 秒；清理调度有测试；会话续期带 `user_id`，三个例外写进 arch §3 与 design（owner 2026-12-25），其他会话操作（插入、续期、按账号删除）都带用户编号；proposal 按 arch §10 六项回答。首次 Baseline Compliance 里的 W3、W4、S3 三处不符合随之消除。S4、S5、S8、S10 也已处理。
+
+本机证据：
+
+| 检查 | 结果 |
+|---|---|
+| `vitest run` 5 个相关文件（config、session、verification-code、health、throttle） | 122 个全过（负载约 100） |
+| 临时去掉生产 `DB_*` 校验 | 5 败（四个变量各一条，加迁移命令日志一条） |
+| 临时去掉续期的 `userId` 条件 | 1 败 |
+| 临时注释 `@Cron` | 1 败 |
+| 构建 `6054d51` 的镜像并跑 `check-auth-image.sh` | ①–⑧ 通过，没有残留容器，临时镜像标签已删 |
+| `openspec validate add-login-service --strict` | 通过 |
+
+临时改动均已恢复。没有核对：实施方写的全量 422 个、改代码前 7 败、旧镜像 ⑧ 失败、SIGTERM 0.3 秒退出；proposal 里的月成本出处和镜像体积。
+
+不改或只改文档的几项，理由成立：
+
+- S1：注册用途的 409 已经能得知邮箱是否注册，重置路径没有给出新的信息。
+- S2：这次写库是记录失败次数所必需的。
+- S6：本服务没有封禁功能；做封禁时须一并删会话。
+- S7：清理按数据年龄删，几点跑不影响结果。
+
+四处说法：spec、design、README、代码在这次改动上一致，只有下面第一条的措辞例外。
+
+SUGGESTION（不挡归档）：
+
+- N1 `design.md:126`「`DB_PORT` 默认 5432，默认值只给本机用」读起来像生产不能用默认端口；实际代码在生产也取 5432（`apps/auth/src/config.ts` 的 `database`），README 与 spec 不要求设置它。建议改为「`DB_PORT` 默认 5432；其余四项的默认值只给本机用」。
+- N2 S9 只补了「额度共用」：`design.md`「需要部署 change 提供的东西」仍没写确认 SES 已脱离沙盒，第 8 项告警也没列退信与投诉（arch §8；合规表里写了由部署 change 接）。建议部署 change 开工时补上。
+
 ## Baseline Compliance
 
 核对提交 `6965914`。`docs/baseline/design.md`（界面规范）不适用：本 change 没有界面。
