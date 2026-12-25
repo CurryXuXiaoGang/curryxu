@@ -23,19 +23,21 @@ export class UserRepository {
   }
 
   // 一条语句里加一并判断，并发的失败才不会互相覆盖；到上限时锁定并把计数清零
-  async recordLoginFailure(id: string, lockUntil: Date): Promise<void> {
+  async recordLoginFailure(id: string, lockUntil: Date, now: Date): Promise<void> {
     await this.dataSource.query(
       `UPDATE users SET
          locked_until = CASE WHEN failed_login_count + 1 >= $2 THEN $3::timestamptz ELSE locked_until END,
          failed_login_count = CASE WHEN failed_login_count + 1 >= $2 THEN 0 ELSE failed_login_count + 1 END,
-         updated_at = now()
+         updated_at = $4
        WHERE id = $1`,
-      [id, MAX_FAILED_LOGINS, lockUntil],
+      [id, MAX_FAILED_LOGINS, lockUntil, now],
     )
   }
 
-  async clearLoginFailures(id: string): Promise<void> {
-    await this.dataSource.getRepository(User).update(id, { failedLoginCount: 0, lockedUntil: null })
+  async clearLoginFailures(id: string, now: Date): Promise<void> {
+    await this.dataSource
+      .getRepository(User)
+      .update(id, { failedLoginCount: 0, lockedUntil: null, updatedAt: now })
   }
 
   // 返回 null 表示邮箱已被占用
