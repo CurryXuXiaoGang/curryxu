@@ -67,3 +67,41 @@ cfn_deploy() {
     --tags Project=curryxu-com \
     "$@"
 }
+
+# 用法：require_tag 用法行 参数…：只收一个 8 位提交号
+require_tag() {
+  local usage="$1"
+  shift
+  [[ $# -eq 1 && $1 =~ ^[0-9a-f]{8}$ ]] || die "用法：$usage <8 位提交号>"
+}
+
+# docker、pnpm 自己没有总超时。macOS 默认没有 timeout 命令，本机运行时由人看着
+with_timeout() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$@"
+  else
+    shift
+    "$@"
+  fi
+}
+
+# 部署前让栈回到能更新的状态。首次创建失败的栈只能删掉重建
+prepare_stack() {
+  local status
+  status="$(stack_status "$1")"
+  case "$status" in
+    ROLLBACK_FAILED | DELETE_FAILED)
+      die "栈 $1 处于 ${status}，不能更新。先用 describe-stack-events 查清原因，再删掉该栈"
+      ;;
+    UPDATE_ROLLBACK_FAILED)
+      die "栈 $1 处于 ${status}。先查清原因，再在本机执行 aws cloudformation continue-update-rollback --stack-name $1"
+      ;;
+    REVIEW_IN_PROGRESS) ;;
+    *_IN_PROGRESS) die "栈 $1 处于 ${status}，等它结束再运行" ;;
+    ROLLBACK_COMPLETE)
+      log "删除首次创建失败的栈 $1"
+      aws_cli cloudformation delete-stack --stack-name "$1"
+      aws_cli cloudformation wait stack-delete-complete --stack-name "$1"
+      ;;
+  esac
+}

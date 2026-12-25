@@ -1,0 +1,124 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: curryxu.com 登录服务的任务定义与 ECS 服务（每次发布更新）
+
+Parameters:
+  ClusterName:
+    Type: String
+  SubnetIds:
+    Type: CommaDelimitedList
+  TaskSecurityGroupId:
+    Type: String
+  TargetGroupArn:
+    Type: String
+  RepositoryUri:
+    Type: String
+  ImageTag:
+    Type: String
+  ExecutionRoleArn:
+    Type: String
+  TaskRoleArn:
+    Type: String
+  LogGroupName:
+    Type: String
+  DbHost:
+    Type: String
+  DbSecretArn:
+    Type: String
+    Description: curryxu/db
+  AuthSecretArn:
+    Type: String
+    Description: curryxu-com/auth
+
+Resources:
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: curryxu-com-auth
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '256'
+      Memory: '512'
+      RuntimePlatform:
+        CpuArchitecture: ARM64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !Ref ExecutionRoleArn
+      TaskRoleArn: !Ref TaskRoleArn
+      ContainerDefinitions:
+        - Name: auth
+          Image: !Sub '${RepositoryUri}:${ImageTag}'
+          Essential: true
+          StopTimeout: 30
+          PortMappings:
+            - ContainerPort: 4000
+              Protocol: tcp
+          Environment:
+            - { Name: APP_ENV, Value: production }
+            - { Name: PORT, Value: '4000' }
+            - { Name: AUTH_SITE_ORIGIN, Value: 'https://curryxu.com' }
+            - { Name: AUTH_SECRETARY_ORIGIN, Value: 'https://mysecretary.curryxu.com' }
+            - { Name: AUTH_BLOG_ORIGIN, Value: 'https://blog.curryxu.com' }
+            - { Name: AUTH_COOKIE_DOMAIN, Value: curryxu.com }
+            - { Name: DB_HOST, Value: !Ref DbHost }
+            - { Name: DB_PORT, Value: '5432' }
+            - { Name: DB_NAME, Value: curryxu }
+            - { Name: EMAIL_PROVIDER, Value: ses }
+            - { Name: SES_REGION, Value: ap-southeast-1 }
+            - { Name: SES_FROM_ADDRESS, Value: no-reply@curryxu.com }
+          # 不带版本 ID：换密钥后重启服务就能读到新值
+          Secrets:
+            - { Name: DB_USER, ValueFrom: !Sub '${DbSecretArn}:username::' }
+            - { Name: DB_PASSWORD, ValueFrom: !Sub '${DbSecretArn}:password::' }
+            - { Name: AUTH_SIGNING_PRIVATE_KEY, ValueFrom: !Sub '${AuthSecretArn}:AUTH_SIGNING_PRIVATE_KEY::' }
+            - { Name: AUTH_EXTRA_PUBLIC_KEYS, ValueFrom: !Sub '${AuthSecretArn}:AUTH_EXTRA_PUBLIC_KEYS::' }
+            - { Name: AUTH_CODE_HMAC_SECRET, ValueFrom: !Sub '${AuthSecretArn}:AUTH_CODE_HMAC_SECRET::' }
+            - { Name: AUTH_ORIGIN_SECRETS, ValueFrom: !Sub '${AuthSecretArn}:AUTH_ORIGIN_SECRETS::' }
+          # 镜像里没有 curl。用 /healthz 不用 /readyz：数据库抖动不该让任务被杀
+          HealthCheck:
+            Command:
+              - CMD
+              - node
+              - -e
+              - "fetch('http://127.0.0.1:4000/healthz',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroupName
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: auth
+
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: curryxu-com-auth
+      Cluster: !Ref ClusterName
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: 1
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          # 没有 NAT，拉镜像和发信靠公网 IP；入站只有安全组放行的 ALB
+          AssignPublicIp: ENABLED
+          SecurityGroups:
+            - !Ref TaskSecurityGroupId
+          Subnets: !Ref SubnetIds
+      LoadBalancers:
+        - ContainerName: auth
+          ContainerPort: 4000
+          TargetGroupArn: !Ref TargetGroupArn
+      PropagateTags: SERVICE
+      EnableECSManagedTags: true
+
+Outputs:
+  TaskDefinitionArn:
+    Value: !Ref TaskDefinition
