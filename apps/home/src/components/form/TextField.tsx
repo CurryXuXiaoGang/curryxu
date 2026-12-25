@@ -53,7 +53,7 @@ export function TextField({
         input
       )}
       {error && (
-        <span id={errorId} className={styles.error}>
+        <span id={errorId} role="alert" className={styles.error}>
           {error}
         </span>
       )}

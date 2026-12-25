@@ -66,6 +66,17 @@ afterEach(() => {
 })
 
 describe('邮箱密码登录', () => {
+  it('输入不合格不发请求：焦点本来就在邮箱框时按回车，错误在 alert 里', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), 'alice@{Enter}')
+
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(
+      '请输入正确的邮箱地址',
+    )
+    expect(sent('login')).toEqual([])
+  })
+
   it('登录成功：邮箱去首尾空格、密码原样提交，然后跳到去向', async () => {
     const { sent } = open(WITH_NEXT, {
       session: [ANONYMOUS],

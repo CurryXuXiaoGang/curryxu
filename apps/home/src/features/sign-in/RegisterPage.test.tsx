@@ -302,6 +302,8 @@ describe('发送邮箱验证码', () => {
     const reason = await screen.findByText('该邮箱已注册')
     const field = screen.getByLabelText('邮箱').parentElement!
     expect(field).toContainElement(reason)
+    // 读屏：字段下的错误必须在 alert 里
+    expect(within(field).getByRole('alert')).toHaveTextContent('该邮箱已注册')
     expect(within(field).getByRole('link', { name: '去登录' })).toHaveAttribute(
       'href',
       `/login${NEXT}`,
