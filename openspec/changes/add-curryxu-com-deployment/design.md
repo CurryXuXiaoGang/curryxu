@@ -192,7 +192,9 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - 部署策略里 `route53:ListHostedZonesByName` 放宽为 `route53:ListHostedZones*`。
 - 没有加：`ecs:UntagResource`（不在本次同意的清单里；只有去掉任务定义或服务上的标签时才可能用到）、`billing:GetBillingViewData`。
 
-前提：用户 `curryxu` 身上没有别的能建角色的策略。`mysecretary-4-iam-roles-OPTIONAL` 不再需要，粘贴新策略时从用户 `curryxu` 身上摘掉。
+前提：用户 `curryxu` 身上没有别的能建角色的策略。
+
+`mysecretary-4-iam-roles-OPTIONAL` 不再需要，粘贴新策略时从用户 `curryxu` 身上摘掉。
 
 **与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署。改后的两份最终文件已重新用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25，`IDENTITY_POLICY`）：无错误、无警告，各有一条 `REDUNDANT_RESOURCE` 建议（S3 语句的桶 ARN 与对象 ARN 被通配符重复覆盖，保留）。
 
@@ -302,6 +304,8 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 静态桶与分发：
 
 - 桶策略给本分发的 `s3:ListBucket` 用 `StringLikeIfExists s3:prefix=site/*`，使缺失的文件返回 404 而不是 403。上线保留两项预检：带扩展名的缺失文件得 404；`curl --path-as-is` 各种路径拿不到列表。来源「协调者 2026-12-25」同意（不单独建桶）。
+- 固定名：OAC `curryxu-com-web`，函数 `curryxu-com-api-origin`、`curryxu-com-page-paths`，响应头策略 `curryxu-com-pages`、`curryxu-com-api`；HTTP/2 与 HTTP/3，开 IPv6。
+- CloudFront 证书只认 us-east-1 里状态为已签发的那一张；`edge` 栈读不出线上 `AttachDomain` 时停下。
 - 函数直接生成的 404 由函数自己带五个安全头，不依赖响应头策略（D7 的待确认项）。
 - 没有别名时也设 `ViewerCertificate`；默认行为只许 GET/HEAD；HSTS 不带 `includeSubDomains`、`preload`。
 - `edge.sh` 按 `AttachDomain=false` 部署前读分发的实际别名，有 `curryxu.com` 或读不到就停下；按 `false` 部署时强制 `ManageDnsRecords=false`（记录保留、移出栈）。
@@ -309,6 +313,9 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 发布与回滚：
 
 - `rollback-web` 经本机下载 `releases/<版本>/` 再上传（桶内复制要读写对象标签）；版本以其中有 `index.html` 为准；发布与回滚都等缓存失效完成。
+- 任务：健康检查 30 秒间隔、5 秒超时、3 次、启动宽限 60 秒，服务宽限 60 秒，停止超时 30 秒；不设 `AUTH_EMAIL_DAILY_LIMIT`（缺省 200）。发布后最多查 30 次、间隔 10 秒确认部署结果。
+- `AUTH_EXTRA_PUBLIC_KEYS` 为空串时照常注入，按 ECS agent 源码判断可行，Fargate 上未实测；首次发布时确认。
+- 回滚作业不构建镜像，回滚后也跑线上检查；预检模式仍查秘书与博客的健康。
 - 版本参数只收 8 位小写十六进制；`migrate`、`app` 栈遇 `ROLLBACK_COMPLETE` 删掉重建；迁移失败只打印任务号与日志流名（Actions 日志公开）。
 - `rollback-auth` 只检查 ECR 里有该标签，迁移失败过的版本也有标签：只回滚到发布运行成功过的版本。
 - 发布与回滚后的线上检查用工作流的 `url` 输入，切换前的首发填新分发默认域名。
@@ -319,6 +326,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 密钥：
 
 - 更换步骤的进度从密钥内容判断，不加新键；下一步先确认上一步已生效（重启服务、部署栈）后才写；长等待后重读密钥，步骤状态变了就不写。
+- `signing-leaked`、`code-hmac` 任何状态都可运行，`signing-leaked` 同时删掉暂存的新私钥；新建密钥带标签 `Project=curryxu-com`。
 - `signing 3` 要求换任务完成满 930 秒；重启后核对主部署是新的且 `COMPLETED`（断路器回滚后服务也是「稳定」的）。
 
 切换、DNS 与清理：
@@ -327,6 +335,8 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。
 - `update-domain-association` 带 `--if-match <目标分发 ETag>`；移完读回确认别名在目标上；目标分发未启用时拒绝。
 - `cleanup-old.sh --delete` 只在终端里接受确认词；确认后和每次写之前复查别名、记录与旧分发配置；旧桶开过版本控制时拒绝（本机删不掉对象版本）。
+- `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方时切换和改 DNS 都拒绝；`dns.sh import` 只执行恰好两条记录导入的变更集。
+- `cleanup-old.sh` 检查整个托管区（忽略 TXT），旧分发的源站、OAC 或桶名前缀不符即拒绝；删分发前把桶名记到本机，中断后可续跑。
 - 旧分发配置等本机备份放 `~/.curryxu-com-backup`（`CURRYXU_BACKUP_DIR` 可改），含账号号码，不进仓库。
 
 ## 上线当天清单

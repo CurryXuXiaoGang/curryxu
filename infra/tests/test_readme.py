@@ -1,5 +1,6 @@
 """infra/README.md 手册：owner 照着粘贴、照着敲，所以内嵌的策略和脚本名必须与仓库一致。"""
 
+import fnmatch
 import json
 import os
 import re
@@ -40,6 +41,16 @@ def statements(document, effect):
     return [s for s in document["Statement"] if s["Effect"] == effect]
 
 
+def grants_iam_write(pattern):
+    """动作写法（可带通配）是否够得着任何 iam:Create*、Put*、Attach*。"""
+    service, colon, name = pattern.lower().partition(":")
+    if not fnmatch.fnmatchcase("iam", service):
+        return False
+    head = re.split(r"[*?]", name)[0]
+    wild = head != name or not colon
+    return any(head.startswith(verb) or (wild and verb.startswith(head)) for verb in ("create", "put", "attach"))
+
+
 class ReadmeTest(unittest.TestCase):
     def test_sections(self):
         headings = re.findall(r"^## (.+)$", read(README), re.M)
@@ -61,16 +72,16 @@ class ReadmeTest(unittest.TestCase):
         deploy = policy("curryxu-com-deploy")
         seen = set()
         for statement in statements(deploy, "Allow"):
-            actions = set(as_list(statement["Action"]))
-            # 通配写法会绕过下面按名字的检查
-            self.assertFalse({a for a in actions if a in ("*", "iam:*")})
-            writes = {a for a in actions if a.startswith("iam:") and a in ROLE_WRITES}
+            self.assertNotIn("NotAction", statement)
+            writes = {a for a in as_list(statement["Action"]) if grants_iam_write(a) or a in ROLE_WRITES}
             if not writes:
                 continue
+            # 通配或清单之外的写动作一律不许，哪怕带了条件
+            self.assertLessEqual(writes, ROLE_WRITES)
             seen |= writes
             self.assertLessEqual(set(as_list(statement["Resource"])), ROLES)
             self.assertEqual(
-                statement["Condition"],
+                statement.get("Condition"),
                 {
                     "ArnEquals": {
                         "iam:PermissionsBoundary": "arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"
