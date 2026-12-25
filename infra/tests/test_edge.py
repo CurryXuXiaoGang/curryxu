@@ -1,0 +1,237 @@
+"""curryxu-com-edge 模板的断言。"""
+
+import fnmatch
+import re
+import unittest
+
+import cfn
+
+# CloudFront 托管策略的固定 ID（开发者指南 using-managed-cache-policies / -origin-request-policies）
+CACHING_DISABLED = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+CACHING_OPTIMIZED = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+ALL_VIEWER = "216adef6-5c7f-47e4-b989-5492eafa07d3"
+
+# add-home-site design「给部署 change 的约束」第 4 条
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+)
+HSTS = {"AccessControlMaxAgeSec": 31536000, "IncludeSubdomains": False, "Preload": False, "Override": True}
+
+
+class EdgeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.template = cfn.load("edge.yaml")
+        cls.resources = cls.template["Resources"]
+
+    def one(self, kind):
+        found = {k: v["Properties"] for k, v in self.resources.items() if v["Type"] == kind}
+        self.assertEqual(len(found), 1, f"{kind}: {list(found)}")
+        return next(iter(found.items()))
+
+    def config(self):
+        return self.one("AWS::CloudFront::Distribution")[1]["DistributionConfig"]
+
+    def origin(self, behavior):
+        found = [o for o in self.config()["Origins"] if o["Id"] == behavior["TargetOriginId"]]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def api_behavior(self):
+        behaviors = self.config()["CacheBehaviors"]
+        self.assertEqual([b["PathPattern"] for b in behaviors], ["/api/*"])
+        return behaviors[0]
+
+    def headers_policy(self, behavior):
+        name = behavior["ResponseHeadersPolicyId"]["Ref"]
+        self.assertEqual(self.resources[name]["Type"], "AWS::CloudFront::ResponseHeadersPolicy")
+        return self.resources[name]["Properties"]["ResponseHeadersPolicyConfig"]
+
+
+class InterfaceTest(EdgeTest):
+    def test_parameters_and_outputs(self):
+        self.assertEqual(
+            set(self.template["Parameters"]),
+            {"AlbDnsName", "AuthSecretArn", "AuthSecretVersionId", "CertificateArn", "AttachDomain"},
+        )
+        self.assertEqual(self.template["Parameters"]["AttachDomain"]["AllowedValues"], ["true", "false"])
+        self.assertEqual(
+            set(self.template["Outputs"]), {"DistributionId", "DistributionDomainName", "WebBucketName"}
+        )
+
+
+class BucketTest(EdgeTest):
+    def statements(self):
+        name, _ = self.one("AWS::S3::Bucket")
+        _, policy = self.one("AWS::S3::BucketPolicy")
+        self.assertEqual(policy["Bucket"], {"Ref": name})
+        return {s["Action"]: s for s in policy["PolicyDocument"]["Statement"]}
+
+    def from_this_distribution(self):
+        name, _ = self.one("AWS::CloudFront::Distribution")
+        return {
+            "AWS:SourceArn": {
+                "Fn::Sub": "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${" + name + "}"
+            }
+        }
+
+    def test_private_bucket(self):
+        _, bucket = self.one("AWS::S3::Bucket")
+        self.assertEqual(
+            bucket["BucketName"], {"Fn::Sub": "curryxu-com-web-${AWS::AccountId}-${AWS::Region}"}
+        )
+        self.assertEqual(
+            bucket["PublicAccessBlockConfiguration"],
+            {
+                "BlockPublicAcls": True,
+                "BlockPublicPolicy": True,
+                "IgnorePublicAcls": True,
+                "RestrictPublicBuckets": True,
+            },
+        )
+
+    def test_policy_only_two_grants_to_cloudfront_of_this_distribution(self):
+        statements = self.statements()
+        self.assertEqual(sorted(statements), ["s3:GetObject", "s3:ListBucket"])
+        for statement in statements.values():
+            self.assertEqual(statement["Effect"], "Allow")
+            self.assertEqual(statement["Principal"], {"Service": "cloudfront.amazonaws.com"})
+            self.assertEqual(statement["Condition"]["StringEquals"], self.from_this_distribution())
+
+    def test_read_only_site_prefix_releases_unreadable(self):
+        name, _ = self.one("AWS::S3::Bucket")
+        statement = self.statements()["s3:GetObject"]
+        self.assertEqual(statement["Resource"], {"Fn::Sub": "${" + name + ".Arn}/site/*"})
+        pattern = statement["Resource"]["Fn::Sub"].split("/", 1)[1]
+        self.assertFalse(fnmatch.fnmatchcase("releases/abcd1234/index.html", pattern))
+
+    def test_list_limited_to_site_prefix_without_breaking_404(self):
+        name, _ = self.one("AWS::S3::Bucket")
+        statement = self.statements()["s3:ListBucket"]
+        self.assertEqual(statement["Resource"], {"Fn::GetAtt": [name, "Arn"]})
+        self.assertEqual(sorted(statement["Condition"]), ["StringEquals", "StringLikeIfExists"])
+        # 缺文件的 GetObject 不带 prefix 参数：不带 IfExists 的条件会让 404 变回 403
+        self.assertEqual(statement["Condition"]["StringLikeIfExists"], {"s3:prefix": "site/*"})
+
+    def test_viewer_cannot_turn_a_request_into_a_bucket_listing(self):
+        # 桶策略拦不住不带 prefix 的列举，靠分发只能发出对象请求
+        behavior = self.config()["DefaultCacheBehavior"]
+        self.assertEqual(self.origin(behavior)["OriginPath"], "/site")
+        self.assertEqual(behavior["AllowedMethods"], ["GET", "HEAD"])
+        self.assertEqual(behavior["CachePolicyId"], CACHING_OPTIMIZED)
+        self.assertNotIn("OriginRequestPolicyId", behavior)
+        self.assertNotIn("ForwardedValues", behavior)
+        web = behavior["TargetOriginId"]
+        self.assertNotIn(web, [b["TargetOriginId"] for b in self.config()["CacheBehaviors"]])
+
+
+class DistributionTest(EdgeTest):
+    def test_static_origin_is_bucket_through_oac(self):
+        bucket, _ = self.one("AWS::S3::Bucket")
+        oac, properties = self.one("AWS::CloudFront::OriginAccessControl")
+        config = properties["OriginAccessControlConfig"]
+        self.assertEqual(
+            (config["OriginAccessControlOriginType"], config["SigningBehavior"], config["SigningProtocol"]),
+            ("s3", "always", "sigv4"),
+        )
+        origin = self.origin(self.config()["DefaultCacheBehavior"])
+        self.assertEqual(origin["DomainName"], {"Fn::GetAtt": [bucket, "RegionalDomainName"]})
+        self.assertEqual(origin["OriginAccessControlId"], {"Fn::GetAtt": [oac, "Id"]})
+        self.assertEqual(origin["S3OriginConfig"], {"OriginAccessIdentity": ""})
+
+    def test_https_redirect_and_tls(self):
+        config = self.config()
+        self.assertEqual(config["DefaultCacheBehavior"]["ViewerProtocolPolicy"], "redirect-to-https")
+        self.assertEqual(self.api_behavior()["ViewerProtocolPolicy"], "redirect-to-https")
+        self.assertEqual(
+            config["ViewerCertificate"],
+            {
+                "AcmCertificateArn": {"Ref": "CertificateArn"},
+                "SslSupportMethod": "sni-only",
+                "MinimumProtocolVersion": "TLSv1.2_2021",
+            },
+        )
+
+    def test_no_error_pages_and_no_default_root_object(self):
+        # 错误页会盖掉 /api 的 403、404；默认根对象会让改写函数看到 /index.html
+        self.assertNotIn("CustomErrorResponses", self.config())
+        self.assertNotIn("DefaultRootObject", self.config())
+
+    def test_alias_only_when_attach_domain(self):
+        self.assertEqual(
+            self.config()["Aliases"], {"Fn::If": ["HasDomain", ["curryxu.com"], {"Ref": "AWS::NoValue"}]}
+        )
+        self.assertEqual(
+            self.template["Conditions"]["HasDomain"],
+            {"Fn::Equals": [{"Ref": "AttachDomain"}, "true"]},
+        )
+
+    def test_api_origin_https_only_with_origin_secret(self):
+        origin = self.origin(self.api_behavior())
+        self.assertEqual(origin["DomainName"], {"Ref": "AlbDnsName"})
+        self.assertEqual(origin["CustomOriginConfig"]["OriginProtocolPolicy"], "https-only")
+        self.assertEqual(origin["CustomOriginConfig"]["OriginSSLProtocols"], ["TLSv1.2"])
+        self.assertEqual(
+            origin["OriginCustomHeaders"],
+            [
+                {
+                    "HeaderName": "X-Origin-Verify",
+                    "HeaderValue": {
+                        "Fn::Sub": "{{resolve:secretsmanager:${AuthSecretArn}:SecretString:"
+                        "ORIGIN_SEND::${AuthSecretVersionId}}}"
+                    },
+                }
+            ],
+        )
+
+    def test_api_behavior_uncached_forwards_everything(self):
+        behavior = self.api_behavior()
+        self.assertEqual(behavior["CachePolicyId"], CACHING_DISABLED)
+        self.assertEqual(behavior["OriginRequestPolicyId"], ALL_VIEWER)
+        self.assertEqual(
+            sorted(behavior["AllowedMethods"]),
+            ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"],
+        )
+
+    def test_api_function_rewrites_origin_host(self):
+        name, function = self.one("AWS::CloudFront::Function")
+        self.assertEqual(function["FunctionConfig"]["Runtime"], "cloudfront-js-2.0")
+        self.assertTrue(function["AutoPublish"])
+        code = function["FunctionCode"]
+        self.assertIn("cf.updateRequestOrigin(", code)
+        self.assertIn("hostHeader: 'curryxu.com'", code)
+        # viewer-request 里 Host 只读，赋值会 502
+        self.assertIsNone(re.search(r"headers(\.host|\['host'\])\s*=", code))
+        self.assertEqual(
+            self.api_behavior()["FunctionAssociations"],
+            [
+                {
+                    "EventType": "viewer-request",
+                    "FunctionARN": {"Fn::GetAtt": [name, "FunctionMetadata.FunctionARN"]},
+                }
+            ],
+        )
+
+    def test_api_response_headers_only_hsts(self):
+        config = self.headers_policy(self.api_behavior())
+        self.assertEqual(set(config), {"Name", "SecurityHeadersConfig"})
+        self.assertEqual(config["SecurityHeadersConfig"], {"StrictTransportSecurity": HSTS})
+
+    def test_page_response_headers(self):
+        config = self.headers_policy(self.config()["DefaultCacheBehavior"])
+        self.assertEqual(set(config), {"Name", "SecurityHeadersConfig"})
+        self.assertEqual(
+            config["SecurityHeadersConfig"],
+            {
+                "ContentSecurityPolicy": {"ContentSecurityPolicy": CSP, "Override": True},
+                "StrictTransportSecurity": HSTS,
+                "ContentTypeOptions": {"Override": True},
+                "FrameOptions": {"FrameOption": "DENY", "Override": True},
+                "ReferrerPolicy": {"ReferrerPolicy": "strict-origin-when-cross-origin", "Override": True},
+            },
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
