@@ -1,4 +1,5 @@
 import type { HttpException } from '@nestjs/common'
+import { SchedulerRegistry } from '@nestjs/schedule'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmailQuotaRepository } from '../../src/codes/email-quota.repository'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
@@ -252,6 +253,18 @@ describe('purgeOld', () => {
 
     expect((await rows()).map((row) => row.email)).toEqual(['bob@example.com'])
     expect(await testApp.dataSource.query('SELECT id FROM auth_email_quota')).toHaveLength(1)
+  })
+
+  // 只看调度器里实际注册的任务：直接调 purgeOld() 发现不了 @Cron 被去掉
+  it('调度器里注册了每天 3 点的清理任务', async () => {
+    const jobs = [...testApp.app.get(SchedulerRegistry).getCronJobs().values()]
+    expect(jobs.map((job) => job.cronTime.source)).toEqual(['0 03 * * *'])
+
+    await service.issue(EMAIL, 'register')
+    at(25 * 3600)
+    await jobs[0].fireOnTick()
+
+    await expect.poll(rows).toHaveLength(0)
   })
 
   it.each(['codes', 'quota', 'sessions'])('%s 清理失败不影响另外两项', async (failing) => {

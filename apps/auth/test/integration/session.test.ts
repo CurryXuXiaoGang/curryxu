@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
+import { SessionRepository } from '../../src/sessions/session.repository'
 import { SessionService } from '../../src/sessions/session.service'
 import { hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
@@ -119,6 +120,24 @@ describe('会话续期', () => {
       expect((res.body as { refreshToken: string }).refreshToken).toBe(token)
       expect(res.headers['set-cookie']).toBeUndefined()
     }
+  })
+
+  it('续期只改本人的会话：用户编号对不上时不动', async () => {
+    const owner = await insertUser()
+    const other = await insertUser({ email: 'bob@example.com' })
+    await newToken()
+    const [{ id }] = await testApp.dataSource.query<{ id: string }[]>(
+      'SELECT id FROM auth_sessions',
+    )
+    const before = await expiries()
+    const now = testApp.clock.now()
+    const later = new Date(now.getTime() + 31 * DAY_MS)
+    const sessions = testApp.app.get(SessionRepository)
+
+    expect(await sessions.extend({ id, userId: other }, later, now)).toBe(false)
+    expect(await expiries()).toEqual(before)
+    expect(await sessions.extend({ id, userId: owner }, later, now)).toBe(true)
+    expect(await expiries()).toEqual([later.getTime()])
   })
 
   it('续期延长有效期', async () => {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 检查登录服务镜像：以非 root 运行、带 RDS 根证书与协议原文、不含 .env、私钥与源码
+# 检查登录服务镜像：以非 root 运行、带 RDS 根证书与协议原文、不含 .env、私钥与源码，
+# 用生产配置能启动、缺数据库配置时拒绝启动
 #
 # Usage: scripts/check-auth-image.sh [IMAGE]    （默认 curryxu-auth:local，须先构建好）
 
@@ -53,6 +54,67 @@ if docker run --rm --network none --entrypoint sh "$IMAGE" -c \
   pass "⑥协议原文"
 else
   fail "⑥协议原文" "$CONTENT 下四份 HTML 不全"
+fi
+
+# 以下两项按生产配置启动镜像。数据库地址是假的（连不上不影响 /healthz），
+# 密钥现场生成、只放在环境变量里，不落盘；docker 参数只写变量名，值不进进程列表
+export APP_ENV=production
+export AUTH_SITE_ORIGIN=https://curryxu.com
+export AUTH_SECRETARY_ORIGIN=https://mysecretary.curryxu.com
+export AUTH_BLOG_ORIGIN=https://blog.curryxu.com
+export AUTH_COOKIE_DOMAIN=curryxu.com
+export SES_REGION=ap-southeast-1 SES_FROM_ADDRESS=no-reply@curryxu.com
+export DB_HOST=db.invalid DB_NAME=curryxu DB_USER=curryxu_app
+DB_PASSWORD="$(openssl rand -hex 16)"
+AUTH_CODE_HMAC_SECRET="$(openssl rand -hex 32)"
+AUTH_ORIGIN_SECRETS="$(openssl rand -hex 32)"
+AUTH_SIGNING_PRIVATE_KEY="$(openssl genrsa 2048 2>/dev/null)"
+export DB_PASSWORD AUTH_CODE_HMAC_SECRET AUTH_ORIGIN_SECRETS AUTH_SIGNING_PRIVATE_KEY
+
+ENV_NAMES="APP_ENV AUTH_SITE_ORIGIN AUTH_SECRETARY_ORIGIN AUTH_BLOG_ORIGIN AUTH_COOKIE_DOMAIN
+  SES_REGION SES_FROM_ADDRESS DB_NAME DB_USER DB_PASSWORD
+  AUTH_CODE_HMAC_SECRET AUTH_ORIGIN_SECRETS AUTH_SIGNING_PRIVATE_KEY"
+
+CONTAINER="curryxu-auth-check-$$"
+remove_container() { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; }
+trap remove_container EXIT
+
+# start_container [额外的变量名…]
+start_container() {
+  local name args=()
+  for name in $ENV_NAMES "$@"; do args+=(-e "$name"); done
+  remove_container
+  docker run -d --name "$CONTAINER" --network none "${args[@]}" "$IMAGE" >/dev/null
+}
+
+running() { [ "$(docker inspect --format '{{.State.Running}}' "$CONTAINER")" = "true" ]; }
+
+HEALTHZ="fetch('http://127.0.0.1:4000/healthz').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
+start_container DB_HOST
+healthy=0
+for _ in $(seq 1 30); do
+  if docker exec "$CONTAINER" node -e "$HEALTHZ" 2>/dev/null; then healthy=1; break; fi
+  running || break
+  sleep 1
+done
+if [ "$healthy" = 1 ]; then
+  pass "⑦生产配置启动"
+else
+  fail "⑦生产配置启动" "/healthz 没有返回 200：$(docker logs "$CONTAINER" 2>&1 | tail -3 | tr '\n' ' ')"
+fi
+
+start_container
+for _ in $(seq 1 30); do
+  running || break
+  sleep 1
+done
+if running; then
+  fail "⑧缺 DB_HOST 拒绝启动" "30 秒后进程仍在运行"
+elif [ "$(docker inspect --format '{{.State.ExitCode}}' "$CONTAINER")" != 0 ] &&
+  docker logs "$CONTAINER" 2>&1 | grep 'config_invalid' | grep -q 'DB_HOST'; then
+  pass "⑧缺 DB_HOST 拒绝启动"
+else
+  fail "⑧缺 DB_HOST 拒绝启动" "退出了，但不是因为缺 DB_HOST"
 fi
 
 exit "$FAIL"

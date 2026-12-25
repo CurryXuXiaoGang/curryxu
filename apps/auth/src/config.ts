@@ -96,13 +96,20 @@ function origin(env: NodeJS.ProcessEnv, name: string, invalid: string[]): string
 }
 
 function database(env: NodeJS.ProcessEnv, invalid: string[]): AuthConfig['db'] {
+  const production = appEnvOf(env) === 'production'
+  // 默认值只给本机用：生产漏配时要拒绝启动，而不是连到 localhost
+  const required = (name: string, value: string | undefined, localDefault: string): string => {
+    if (production && !value) invalid.push(name)
+    return value || localDefault
+  }
   return {
-    host: optional(env, 'DB_HOST') ?? 'localhost',
+    host: required('DB_HOST', optional(env, 'DB_HOST'), 'localhost'),
     port: integer(env, 'DB_PORT', 5432, { min: 1, max: 65535 }, invalid),
-    name: optional(env, 'DB_NAME') ?? 'curryxu_auth',
-    user: optional(env, 'DB_USER') ?? 'curryxu',
-    password: env.DB_PASSWORD ?? '',
-    ssl: appEnvOf(env) === 'production',
+    name: required('DB_NAME', optional(env, 'DB_NAME'), 'curryxu_auth'),
+    user: required('DB_USER', optional(env, 'DB_USER'), 'curryxu'),
+    // 密码原样使用，不按空白处理
+    password: required('DB_PASSWORD', env.DB_PASSWORD, ''),
+    ssl: production,
   }
 }
 
