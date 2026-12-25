@@ -9,6 +9,7 @@ import { useI18n } from '../../lib/i18n'
 import { parseNext, withNext } from '../../lib/next-url'
 import { LoginForm } from './LoginForm'
 import styles from './sign-in.module.css'
+import { TermsConfirm } from './TermsConfirm'
 import { useEntry } from './useEntry'
 
 export function LoginPage() {
@@ -52,9 +53,11 @@ export function LoginPage() {
       )
     case 'terms':
       return (
-        <div className={styles.page}>
-          <h1 className={styles.title}>{t.termsUpdated}</h1>
-        </div>
+        <TermsConfirm
+          api={api}
+          destination={destination}
+          onSignedOut={() => setEntry({ kind: 'form' })}
+        />
       )
     case 'signed-in':
       return (
