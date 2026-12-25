@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# 把 curryxu.com 移到新分发（new）或移回旧分发（old）。两个分发都不停用。在 owner 本机运行，可重复运行。
+# 用法：cutover.sh new|old [--associate-alias]
+# --associate-alias：不试 update-domain-association，直接用备用办法（先写 TXT 记录）。
+set -euo pipefail
+# shellcheck source=lib/common.sh
+. "$(dirname "$0")/lib/common.sh"
+# shellcheck source=lib/cf.sh
+. "$(dirname "$0")/lib/cf.sh"
+
+INFRA_DIR="$(cd "$(dirname "$0")" && pwd)"
+USAGE="用法：cutover.sh new|old [--associate-alias]"
+FALLBACK=0
+
+edge_deploy() {
+  bash "$INFRA_DIR/edge.sh" --attach-domain "$1"
+}
+
+require_enabled() {
+  local enabled
+  enabled="$(aws_cli cloudfront get-distribution-config --id "$1" \
+    --query 'DistributionConfig.Enabled' --output text)" || die "读不到分发 $1，什么都没改"
+  case "$enabled" in
+    True | true) ;;
+    *) die "分发 $1 没有启用（${enabled}），不能把域名移过去" ;;
+  esac
+}
+
+associate() { # 分发 ID、它的 cloudfront.net 域名
+  log "写 TXT 记录 _.${DOMAIN}，再用 associate-alias 移别名"
+  change_records "{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"_.${DOMAIN}.\",\"Type\":\"TXT\",\"TTL\":60,\"ResourceRecords\":[{\"Value\":\"\\\"$2\\\"\"}]}}"
+  aws_cli cloudfront associate-alias --target-distribution-id "$1" --alias "$DOMAIN" ||
+    die "associate-alias 失败。TXT 记录刚写入，CloudFront 可能还查不到：过几分钟用同样的参数重跑。一直失败且 ${DOMAIN} 打不开时，在控制台给分发 $1 加备用域名 ${DOMAIN}"
+}
+
+# 用法：move_alias 分发 ID 它的域名 现在是否有分发带着别名(yes|no)
+move_alias() {
+  local id="$1" domain="$2" held="$3" err errf aliases
+  # 没有分发带着别名时谈不上“移动”，只能加上去
+  if [ "$FALLBACK" = 1 ] || [ "$held" = no ]; then
+    associate "$id" "$domain"
+  else
+    log "update-domain-association：把 ${DOMAIN} 移到分发 ${id}"
+    errf="$(mktemp "${TMPDIR:-/tmp}/cutover.XXXXXX")" || die "建不了临时文件"
+    if aws_cli cloudfront update-domain-association --domain "$DOMAIN" \
+      --target-resource "DistributionId=${id}" >/dev/null 2>"$errf"; then
+      rm -f "$errf"
+    else
+      err="$(cat "$errf")"
+      rm -f "$errf"
+      # 超时之类的错误下请求可能已经生效
+      aliases="$(dist_aliases "$id")"
+      if has_domain "$aliases"; then
+        log "命令报错，但别名已经在分发 ${id} 上：${err}"
+        return 0
+      fi
+      case "$err" in
+        *[Dd]isabl*) associate "$id" "$domain" ;;
+        *) die "移别名失败：${err}
+如果原因是源分发没有停用（两个分发都不要停用），加 --associate-alias 重跑" ;;
+      esac
+    fi
+  fi
+  aliases="$(dist_aliases "$id")"
+  has_domain "$aliases" ||
+    die "命令返回成功，但分发 ${id} 上读不到别名 ${DOMAIN}。到控制台确认别名在哪个分发上，再重跑"
+}
+
+# 第二次部署失败时 CloudFormation 回滚会把分发改回不带别名的配置，别名可能因此哪个分发都不在
+attach_domain() {
+  local aliases
+  if edge_deploy true; then
+    log "切换完成：${DOMAIN} 在分发 ${NEW_ID} 上。根域名记录没有改"
+    return 0
+  fi
+  printf '[错误] 别名移动之后的部署失败。\n' >&2
+  if ! aliases="$(dist_aliases "$NEW_ID")"; then
+    die "现在读不到别名在哪里。先打开 https://${DOMAIN}：打不开就马上运行 infra/cutover.sh old；正常就在栈 ${EDGE_STACK} 不再是 *_IN_PROGRESS 后重跑 infra/cutover.sh new"
+  fi
+  if has_domain "$aliases"; then
+    die "别名仍在新分发上，站点由新分发提供。栈参数 AttachDomain 还没跟上：查 describe-stack-events 修掉原因，等栈不再是 *_IN_PROGRESS，重跑 infra/cutover.sh new；要回退运行 infra/cutover.sh old"
+  fi
+  die "别名不在新分发上了（回滚摘掉了它），${DOMAIN} 现在可能打不开。马上运行 infra/cutover.sh old 切回旧站；查清原因之前不要再切换"
+}
+
+cutover_new() {
+  local old_aliases new_aliases dir file held=no
+  old_aliases="$(dist_aliases "$OLD_DIST_ID")"
+  new_aliases="$(dist_aliases "$NEW_ID")"
+
+  if has_domain "$new_aliases"; then
+    local attach
+    attach="$(edge_param AttachDomain)" || die "读不到栈 ${EDGE_STACK} 的参数"
+    if [ "$attach" = true ]; then
+      log "别名已经在新分发 ${NEW_ID} 上，栈也一致，没有要做的"
+      return 0
+    fi
+    log "别名已经在新分发上，只补栈参数"
+    attach_domain
+    return 0
+  fi
+
+  require_enabled "$NEW_ID"
+  dir="$(backup_dir)"
+  (umask 077 && mkdir -p "$dir") || die "建不了目录 ${dir}"
+  file="$dir/old-distribution-$(date +%Y%m%d-%H%M%S).json"
+  (umask 077 && aws_cli cloudfront get-distribution-config --id "$OLD_DIST_ID" --output json >"$file") &&
+    [ -s "$file" ] || die "存不下旧分发的配置，什么都没改"
+  log "旧分发配置已存到 ${file}"
+
+  # 先把模板等其他改动部署掉：移别名之后那次部署只改 AttachDomain，失败回滚的机会最小
+  log "移别名之前先按原值部署一次"
+  edge_deploy false || die "移别名之前的部署失败，别名没有动。修掉原因后重跑"
+
+  ! has_domain "$old_aliases" || held=yes
+  move_alias "$NEW_ID" "$NEW_DOMAIN" "$held"
+  attach_domain
+}
+
+cutover_old() {
+  local old_aliases new_aliases a aaaa type target held=no changed=0 attach
+  old_aliases="$(dist_aliases "$OLD_DIST_ID")"
+  new_aliases="$(dist_aliases "$NEW_ID")"
+  require_enabled "$OLD_DIST_ID"
+  a="$(root_target A)"
+  aaaa="$(root_target AAAA)"
+  for type in A AAAA; do
+    if [ "$type" = A ]; then target="$a"; else target="$aaaa"; fi
+    case "$target" in
+      "$OLD_DOMAIN") ;;
+      "$NEW_DOMAIN") changed=1 ;;
+      *) die "${DOMAIN} 的 ${type} 记录指向 ${target}，既不是旧分发也不是新分发，什么都没改" ;;
+    esac
+  done
+  # 先改回 DNS，再移别名
+  if [ "$changed" = 1 ]; then
+    point_roots "$OLD_DOMAIN"
+  fi
+
+  if has_domain "$old_aliases"; then
+    log "别名已经在旧分发 ${OLD_DIST_ID} 上"
+  else
+    ! has_domain "$new_aliases" || held=yes
+    move_alias "$OLD_DIST_ID" "$OLD_DOMAIN" "$held"
+  fi
+
+  attach="$(edge_param AttachDomain)" ||
+    die "别名已经在旧分发上，站点已经切回；读不到栈 ${EDGE_STACK} 的参数，稍后重跑 infra/cutover.sh old"
+  if [ "$attach" != false ]; then
+    edge_deploy false ||
+      die "别名已经在旧分发上，站点已经切回；只是栈参数没跟上。查清原因后重跑 infra/cutover.sh old"
+  fi
+  log "回退完成：${DOMAIN} 在旧分发上"
+}
+
+main() {
+  case "$# ${1:-} ${2:-}" in
+    "1 new " | "1 old ") ;;
+    "2 new --associate-alias" | "2 old --associate-alias") FALLBACK=1 ;;
+    *) die "$USAGE" ;;
+  esac
+  require_cmd aws
+  # 只生成参数骨架，不发请求；CLI 太旧时要在任何写操作之前停下
+  aws_cli cloudfront update-domain-association --generate-cli-skeleton input >/dev/null 2>&1 ||
+    die "这个 AWS CLI 不认识 cloudfront update-domain-association，先升级 AWS CLI"
+  read_new_distribution
+  "cutover_$1"
+}
+
+main "$@"
