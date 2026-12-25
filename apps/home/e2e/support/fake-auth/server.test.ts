@@ -143,6 +143,25 @@ describe('凭据不外泄：会话 Cookie（约定 §6）', () => {
     expect(refreshed.body).toEqual({ success: true })
   })
 
+  it('续期与请求错误：状态码和提示文字与真实登录服务一样', async () => {
+    fake.seedUser({ email: 'carol@example.com', password: 'abc12345', nickname: 'C' })
+    const signedIn = await call('auth/login', { email: 'carol@example.com', password: 'abc12345' })
+    expect((await call('auth/refresh', undefined, { cookie: sessionOf(signedIn) })).status).toBe(
+      200,
+    )
+
+    fake.setTermsVersion('2099-01-01')
+    const terms = await call('auth/refresh', undefined, { cookie: sessionOf(signedIn) })
+    expect(terms.body.message).toBe('refresh token 已过期，请重新登录')
+
+    const invalid = await call('auth/email/send-code', {
+      email: 'carol@example.com',
+      purpose: 'other',
+    })
+    expect(invalid.status).toBe(400)
+    expect(invalid.body.message).toBe('请求格式不正确')
+  })
+
   it('凭据不外泄：续期只重发 cx_access', async () => {
     const cookie = await signedIn()
     const { cookies } = await call('auth/refresh', undefined, { cookie })
@@ -282,6 +301,8 @@ describe('已登录时不再要求输密码：会话（约定 §5）', () => {
   it('登录不来回跳：会话失效时续期 401 并清掉两个 Cookie', async () => {
     const refused = await call('auth/refresh', undefined, { cookie: 'cx_refresh=nope' })
     expect(refused.status).toBe(401)
+    // 文字与真实登录服务一样
+    expect(refused.body.message).toBe('refresh token 已过期，请重新登录')
     expect(refused.cookies).toEqual(CLEARED)
   })
 })
