@@ -219,6 +219,31 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 - 假服务续期改为 200、提示改为与真实服务一致，与 D40 和 88909b9 的代码一致；注册仍是 201，一致。
 - S1、S2 已修好；S3 不修的理由（两个对方站的 `next` 不带变化参数）本仓库无法核实，接受；D37 的 owner 确认以实现会话记录为准。
 
+### 复查（只看 cb007c4..1d8970f）
+
+- 时间：2026-12-25（+08:00）
+- 复查的提交：1d8970f；检查者与前两次是同一个会话
+- 全量检查：1d8970f 在 GitHub 上 `check`、`e2e`、`security` 全部 success：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51797607610 （web Playwright 204 passed，home Playwright 73 passed）。下文「复查意见处理」之前写的「尚未运行」以本条为准
+- 本机只跑了相关文件：`vitest run src/features/sign-in src/features/legal src/components e2e/support/fake-auth` 16 个文件、323 passed；`pnpm build` 首屏 JS 109922 B；`openspec validate add-home-site --strict` 通过
+- **结果：未解决的 CRITICAL 0、WARNING 0、SUGGESTION 0**（另有 C1：已接受，转为上线前提）
+- **能否归档：能**
+
+#### C1（已接受，转为上线前提，不计入未解决的 CRITICAL）
+
+真实登录服务还没有 `terms/agree`、`account/delete`。协调者 2026-12-25 说明：owner 知道这两个接口还没做，同意先归档并合并；部署会话已记下联调这一步，写手册时写进上线前提和上线步骤。本次在部署 change 现有文件里还搜不到这一步（手册未写），上线前请以手册为准核对。
+
+#### 上次的意见
+
+| 条目 | 结论 | 证据 |
+|---|---|---|
+| W1 重复的字段错误不通知 | 已解决 | Chromium 实测（MutationObserver）：登录、注册、找回密码连续按回车，每次都插入新的 `role="alert"` 节点；连点两次「获取验证码」（格式错误、邮箱已注册）同样。在出错的框或别的框里打字，没有新节点。去掉 `TextField` 的 `key` 有 5 个单测失败，去掉 `PasswordField` 的有 3 个失败。没有用真实读屏软件 |
+| W2 `PasswordField` 的 alert 没有测试 | 已解决 | 删掉 `role="alert"`：5 failed / 196 passed，已还原 |
+| S6 可能删掉不是开头的标题 | 已解决，未发现新问题 | 换回旧的查找方式有 4 个单测失败；登录服务的四份真实正文仍各只删掉开头的标题；开头有注释、外层有 `div`、完整 HTML 文档时照样删掉；开头是 `<br>` 时保留 |
+| S7 D39 与实际不符、规格没提去重 | 已解决 | D39 与代码一致，规格「协议页面安全展示」已补一句，严格校验通过 |
+| S8 两条提示与真实服务不同 | 已解决 | 两条与 `apps/auth` 的 `messages.ts` 一致；没有测试依赖旧文字 |
+
+临时改动均已还原。下面「Baseline Compliance」表里 §7、§9、BR-8 三行已按本次结果更新。
+
 ## Baseline Compliance
 
 | 基线 | 结果 |
@@ -231,12 +256,12 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 | arch §7、prod BR-9 | 通过：Cookie 实测属性正确，凭据不外泄 |
 | arch §9 排除目录 | 通过 |
 | prod §1 多语言、BR-8 导出 | 偏离已注明 2026-12-25 |
-| prod BR-8 可删除 | 页面已实现；真实服务还删不了（C1） |
+| prod BR-8 可删除 | 页面已实现；真实服务还删不了（C1，已接受，转为上线前提） |
 | 设计基线 §2–§4 令牌与深浅色 | 通过：令牌测试与 axe |
 | 设计基线 §6 状态（协议加载失败的状态码、注销说明） | 偏离已注明 2026-12-25 |
-| 设计基线 §7「错误出现时通知读屏」 | **不符合，且没有登记偏离（W1）** |
+| 设计基线 §7「错误出现时通知读屏」 | 通过：1d8970f 上首次与重复提交都插入 alert 节点（W1 已解决） |
 | 设计基线 §8、§10 小屏与字号 | 通过：320px、200% 字号下主页、登录、注册、找回密码、协议页无横向溢出（账号页只由 CI 的 320px e2e 覆盖） |
-| 设计基线 §9 文案 | 通过；英文账号页面的偏离已注明 2026-12-25；新增英文文案仍待 owner 在 G2 过目（D37） |
+| 设计基线 §9 文案 | 通过；英文账号页面的偏离已注明 2026-12-25；新增文案 owner 2026-12-25 已同意（D37） |
 
 已有证据核对：上文 8 次 GitHub 运行的提交号与 success 属实；本机 476 个单测、类型与格式检查、首屏体积复现一致。
 
