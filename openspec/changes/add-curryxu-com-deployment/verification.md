@@ -290,3 +290,23 @@ CRITICAL 2，WARNING 6，SUGGESTION 8。**现在不可合并，也不可上线�
 - 脚本测试比修复前少，是因为记录导入的用例随功能删除。
 - 改坏试验（临时副本，已删除）：把日志的 `event` 改名、去掉第二个迁移的登记、让 `config.ts` 多读一个变量，对应的三个测试分别变红。`AUTH_EXTRA_PUBLIC_KEYS` 给一个非空白的无效值时，镜像拒绝启动。
 - 镜像检查用的是本机已有的 `curryxu-auth:local`，构建于合并 `add-login-consent-and-deletion` 之前；合并后的镜像由 GitHub 上的 `make check` 重新构建检查，还没有结果。
+
+### Q1–Q7 线上现状（实施会话，2026-12-26，只读命令；身份 `user/curryxu`，账号号码打码）
+
+| 项 | 查到的 | 与脚本假设 |
+|---|---|---|
+| Q1 共用监听器 | 443：优先级 100（`host-header` = `blog.curryxu.com` → `curryxu-blog-web-tg`）和默认规则（→ `mysecretary-tg`），110、111 空着，挂 2 张证书；80：只有跳转。两个目标组各 1 个 `healthy` 目标 | 一致 |
+| Q2 用户 `curryxu` 的策略 | 托管策略 8 个：`IAMUserChangePassword`、`ListCurryPersonalBucket`、`curryxu-blog-deploy`、`mysecretary-1-release`、`mysecretary-2-ops-debug`、`mysecretary-3a-base-stack`、`mysecretary-3b-app-ops-stacks`、`mysecretary-4-iam-roles-OPTIONAL`；内联 1 个 `deny-bedrock`（只有拒绝）。`mysecretary-4-iam-roles-OPTIONAL` **尚未摘** | 托管策略正文本身份读不到（无 `iam:GetPolicy`），**其余策略里有没有别的 `iam:*` 写权限查不到** |
+| Q3 告警 | 共 8 个（博客 4、秘书 4），**没有数据库存储、连接数告警**；主题 `mysecretary-alerts` 的邮件订阅已确认 | 按清单在本站加两个告警 |
+| Q4 根域名记录 | `curryxu.com` 的 A、AAAA 都是指向 `d1swogufpdr3am.cloudfront.net` 的别名记录 | 一致 |
+| Q5 旧分发与旧桶 | 本身份没有 `cloudfront:GetDistribution`、`ListDistributions`、`s3:GetBucketVersioning`，**分发是否启用、别名、旧桶是否开过版本控制都查不到**。账号里有 `curryxu-com-site-*` 桶；分发默认域名直接访问返回 200 | 贴上部署策略后按手册再查；`cleanup-old.sh` 对版本控制和别名都先查后删 |
+| Q6 OIDC 提供商 | `token.actions.githubusercontent.com` 存在，audience 含 `sts.amazonaws.com` | 一致 |
+| Q7 成本分配标签 | `Project` 为 `Active` | 一致 |
+
+另查到：共用库 `mysecretary-db`，`db.t4g.micro`，20 GB，未开存储自动扩容，PostgreSQL 16.16。账号里还没有任何 `curryxu-com-*` 栈。
+
+修复提交 `cf7dcc2` 的复审（实施会话派出的独立评审，2026-12-26）：Critical 0、Important 0、Minor 3，未再改代码。
+
+- `base.sh` 部署后要求健康目标数不少于部署前：部署前后别站正在滚动更新时可能误报失败（重跑即可）；部署后只看到第一次合格读数，之后才变坏的看不到。
+- 旧版 `secrets.sh` 若已经建过密钥，里面的空串不会被 `init` 改成空格。本实施从未对真实账号运行过脚本，账号里也还没有 `curryxu-com-*` 栈；密钥是否存在本身份读不到。
+- 手册「权限」节没有直接写 D16 里关于别站规则与域名记录的那段提醒（协调者说会在粘贴前告知 owner）。
