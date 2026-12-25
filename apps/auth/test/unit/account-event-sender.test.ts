@@ -85,7 +85,7 @@ describe('注销通知不丢失', () => {
 
     const result = await sender.send(url, 'the-token')
 
-    expect(result).toEqual({ ok: false, errorName: 'TypeError' })
+    expect(result).toEqual({ ok: false, errorName: 'ECONNREFUSED' })
   })
 
   it('注销通知不丢失：重定向和超时算失败，默认超时 5 秒', () => {

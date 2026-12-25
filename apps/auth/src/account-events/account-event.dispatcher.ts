@@ -84,8 +84,9 @@ export class AccountEventDispatcher implements OnApplicationBootstrap, OnModuleD
       const attempts = event.attempts + 1
       const now = this.clock.now()
       const nextAttemptAt = new Date(now.getTime() + retryDelaySeconds(attempts) * 1000)
-      await this.events.markFailed(event, attempts, nextAttemptAt, now)
+      // 先记日志：写库一直失败时，这行是唯一能看出事件卡住的地方
       logStuck({ ...event, attempts }, result, now)
+      await this.events.markFailed(event, attempts, nextAttemptAt, now)
     } catch (error) {
       logFailure('account_event_scan_failed', error)
     }

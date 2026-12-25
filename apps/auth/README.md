@@ -103,17 +103,17 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 事件创建超过 1 小时后，每次发送失败都向 stdout 写一行 JSON 错误日志，字段如下：
 
-| 字段         | 含义                                   |
-| ------------ | -------------------------------------- |
-| `level`      | 固定 `error`                           |
-| `timestamp`  | 本次失败的时间（ISO 8601）             |
-| `event`      | 固定 `account_event_stuck`             |
-| `eventId`    | 事件编号                               |
-| `target`     | 事件的接收方                           |
-| `attempts`   | 已失败的次数（含本次）                 |
-| `ageSeconds` | 事件创建至今的秒数                     |
-| `httpStatus` | 对方返回非 2xx 时的状态码              |
-| `errorName`  | 没拿到响应时的错误名（与上一项二选一） |
+| 字段         | 含义                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `level`      | 固定 `error`                                                                                         |
+| `timestamp`  | 本次失败的时间（ISO 8601）                                                                           |
+| `event`      | 固定 `account_event_stuck`                                                                           |
+| `eventId`    | 事件编号                                                                                             |
+| `target`     | 事件的接收方                                                                                         |
+| `attempts`   | 已失败的次数（含本次）                                                                               |
+| `ageSeconds` | 事件创建至今的秒数                                                                                   |
+| `httpStatus` | 对方返回非 2xx 时的状态码                                                                            |
+| `errorName`  | 没拿到响应时的错误码（如 `ECONNREFUSED`），没有错误码时为错误名（如 `TimeoutError`）；与上一项二选一 |
 
 按日志里的 `eventId` 排查：
 

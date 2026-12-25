@@ -255,14 +255,17 @@ describe('注销通知不丢失', () => {
     try {
       await deleteAccount(first)
       expect(first.events.sent).toHaveLength(1)
+      const original = claims(first.events.sent[0].token).jti
       await first.close()
 
-      restarted = await startTestApp({ database: first.database })
-      restarted.events.result = { ok: true }
+      const events = new FakeEventSender()
+      events.result = { ok: true }
+      restarted = await startTestApp({ database: first.database, events })
       // 新应用的时钟从真实时间起，31 秒足够越过 30 秒的退避
       await scanAfter(31_000, restarted)
 
-      expect(restarted.events.sent).toHaveLength(1)
+      expect(events.sent.map(({ token }) => claims(token).jti)).toEqual([original])
+      expect(await restarted.dataSource.query('SELECT 1 FROM account_events')).toEqual([])
     } finally {
       await restarted?.close()
     }
@@ -311,6 +314,7 @@ describe('通知送达后删除记录', () => {
       for (const text of rows) {
         const row = JSON.parse(text) as { id: unknown; user_id?: unknown }
         expect(text, table).not.toContain(EMAIL)
+        expect(text, table).not.toContain(NICKNAME)
         expect(String(row.user_id), table).not.toBe(userId)
         if (table === 'users') expect(String(row.id)).not.toBe(userId)
       }
@@ -365,6 +369,31 @@ describe('通知长期失败可见', () => {
     expect(Object.values(found[0]).map(String)).not.toContain(userId)
     for (const secret of [...testApp.events.sent.map(({ token }) => token), EMAIL, NICKNAME]) {
       expect(output.text()).not.toContain(secret)
+    }
+  })
+
+  it('超过 1 小时：记失败写库出错也照样报', async () => {
+    await deleteAccount()
+    // 只在改 attempts 时失败，领取事件的那次更新不受影响
+    await testApp.dataSource.query(`
+      CREATE FUNCTION fail_mark() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$
+    `)
+    try {
+      await testApp.dataSource.query(`
+        CREATE TRIGGER fail_mark BEFORE UPDATE ON account_events
+        FOR EACH ROW WHEN (OLD.attempts IS DISTINCT FROM NEW.attempts)
+        EXECUTE FUNCTION fail_mark()
+      `)
+      const output = captureOutput()
+
+      await scanAfter(3601_000)
+
+      expect(output.text()).toContain('account_event_scan_failed')
+      expect(stuckLines(output.lines())).toMatchObject([{ attempts: 2, httpStatus: 404 }])
+    } finally {
+      vi.restoreAllMocks()
+      await testApp.dataSource.query('DROP FUNCTION fail_mark() CASCADE')
     }
   })
 

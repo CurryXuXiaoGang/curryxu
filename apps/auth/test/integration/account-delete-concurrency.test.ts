@@ -233,6 +233,7 @@ describe('注销与并发操作', () => {
     )
 
     expect(results.map((res) => res.status)).toEqual([200, 200])
+    expect(await count('users')).toBe(0)
   })
 
   it('注销与并发操作：同时确认协议', async () => {

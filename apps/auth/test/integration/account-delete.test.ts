@@ -31,7 +31,10 @@ beforeEach(async () => {
   await testApp.dataSource.query('TRUNCATE account_events')
   testApp.email.reset()
 })
-afterEach(releaseHolds)
+afterEach(() => {
+  releaseHolds()
+  vi.restoreAllMocks()
+})
 
 async function insertUser({ email = EMAIL, terms = TERMS } = {}): Promise<string> {
   const rows = await testApp.dataSource.query<{ id: string }[]>(
@@ -151,9 +154,7 @@ describe('注销账号', () => {
     await insertRegisterCode(EMAIL)
     await sendCode('reset_password', OTHER)
     // 这里断言注销事务写下的原样，不能让随后的发送改掉它
-    const claim = vi
-      .spyOn(testApp.app.get(AccountEventRepository), 'claimDue')
-      .mockResolvedValue([])
+    vi.spyOn(testApp.app.get(AccountEventRepository), 'claimDue').mockResolvedValue([])
 
     await deleteApp(token).expect(200)
 
@@ -177,7 +178,6 @@ describe('注销账号', () => {
         updated_at: now,
       },
     ])
-    claim.mockRestore()
   })
 
   it('注销账号：删除中途失败', async () => {

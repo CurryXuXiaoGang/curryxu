@@ -46,6 +46,18 @@ describe('App 确认新版协议：令牌校验', () => {
     expect(await service.verify(forge({ exp: seconds - 29 }))).toEqual({ userId: '7' })
   })
 
+  it('App 确认新版协议：令牌校验，附加公钥对应私钥签的令牌仍通过（换钥期间）', async () => {
+    const rotating = { ...config, extraPublicKeys: [other.publicKey] }
+    const rotated = new AccessTokenService(new JwtService(), loadKeys(rotating), rotating, {
+      now: () => now,
+    })
+    const kid = loadKeys({ ...config, signingPrivateKey: other.privateKey }).signing.kid
+    const token = forge({}, { kid }, (input) =>
+      sign('RSA-SHA256', Buffer.from(input), other.privateKey).toString('base64url'),
+    )
+    expect(await rotated.verify(token)).toEqual({ userId: '7' })
+  })
+
   const [header, , signature] = forge().split('.')
 
   it.each([
