@@ -55,35 +55,74 @@ check_priorities() {
       *" $arn "*) ;;
       *) die "优先级 ${priority} 被别的规则占用：${arn}。先查清是谁加的，没有做任何改动。" ;;
     esac
-  done <<<"$rules"
+  done < <(printf '%s\n' "$rules")
 }
 
+# 删整个栈是唯一能让 CloudFormation 重建规则的办法：模板没变时重跑是空变更集
+recreate_hint() {
+  printf '%s' "aws cloudformation delete-stack --stack-name ${STACK}，等删完再运行 infra/base.sh（curryxu-com-app 已部署时先按手册的拆除顺序删它）"
+}
+
+# 参数是部署前本站已有的规则；空表示首次部署
 rollback_hint() {
-  local arn
-  log "本站栈已部署但监听器与部署前不符。回退：删掉本站的两条规则"
-  for arn in $(own_rules deployed); do
-    log "  aws elbv2 delete-rule --rule-arn ${arn}"
-  done
+  if [ -z "$1" ]; then
+    log "首次部署，回退请删整个栈（不要手工删规则）：$(recreate_hint)"
+  else
+    # 站点可能在用：删掉 111 会让 curryxu.com 落到默认动作（秘书）
+    log "不要删本站的规则或栈。请先查清差异：aws elbv2 describe-rules --listener-arn $2"
+    log "以及 aws cloudformation describe-stack-events --stack-name ${STACK}"
+  fi
 }
 
-fail_compare() {
-  rollback_hint
-  die "$1"
+# 部署失败也要比对：回滚不一定把监听器还原干净。返回第一处不符
+compare_listener() {
+  local line
+  [ "$actions_before" = "$actions_after" ] || { echo "监听器默认动作变了"; return; }
+  [ "$(others "$rules_before")" = "$(others "$rules_after")" ] || { echo "本站以外的监听器规则变了"; return; }
+  while IFS= read -r line; do
+    printf '%s\n' "$certs_after" | grep -qxF -- "$line" || { echo "监听器原有的证书少了：${line}"; return; }
+  done < <(printf '%s\n' "$certs_before")
 }
 
+has_priority() {
+  printf '%s\n' "$1" | grep -q "^$2${TAB}"
+}
+
+# 两个密钥只在内存里比较；经管道交给 python，不用会落临时文件的 here-string
+alt_differs() {
+  local secret out
+  secret="$(aws_cli secretsmanager get-secret-value --secret-id curryxu-com/auth --version-id "$1" \
+    --query SecretString --output text)" || die "读不到密钥 curryxu-com/auth"
+  out="$(printf '%s' "$secret" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+send, alt = d["ORIGIN_SEND"], d["ORIGIN_ALT"]
+assert send and alt
+print("true" if send != alt else "false")
+' 2>/dev/null)" || die "密钥 curryxu-com/auth 里读不出 ORIGIN_SEND、ORIGIN_ALT"
+  printf '%s\n' "$out"
+}
+
+# 参数是尝试次数
 check_health() {
-  local url code failed=""
+  local url code try failed=""
   for url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url")" || code="连不上"
-    log "${url} ${code}"
+    try=1
+    while :; do
+      code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url")" || code="连不上"
+      log "${url} ${code}"
+      [ "$code" != 200 ] && [ "$try" -lt "$1" ] || break
+      try=$((try + 1))
+      sleep "${BASE_HEALTH_RETRY_DELAY:-10}"
+    done
     [ "$code" = 200 ] || failed="${failed} ${url}（${code}）"
   done
-  [ -z "$failed" ] || die "部署后健康检查不是 200：${failed}"
+  [ -z "$failed" ] || die "健康检查不是 200：${failed}"
 }
 
 main() {
   [ $# -eq 0 ] || die "不接受参数"
-  require_cmd aws curl
+  require_cmd aws curl python3
 
   local listener alb_sg db_sg db_host db_secret ses_arn topic cluster email
   listener="$(stack_output "$SHARED_STACK" HttpsListenerArn)"
@@ -111,6 +150,9 @@ main() {
     "" | None) die "密钥 curryxu-com/auth 没有当前版本" ;;
   esac
 
+  local origin_alt_differs
+  origin_alt_differs="$(alt_differs "$auth_version")"
+
   local alb_arn alb_line vpc subnets
   alb_arn="$(aws_cli elbv2 describe-listeners --listener-arns "$listener" \
     --query 'Listeners[0].LoadBalancerArn' --output text)"
@@ -120,6 +162,18 @@ main() {
 
   local status owned
   status="$(stack_status "$STACK")"
+  case "$status" in
+    ROLLBACK_FAILED | DELETE_FAILED)
+      die "栈 ${STACK} 处于 ${status}，不能更新。先用 describe-stack-events 查清原因，再删掉该栈"
+      ;;
+    UPDATE_ROLLBACK_FAILED)
+      die "栈 ${STACK} 处于 ${status}。先查清原因，再执行 aws cloudformation continue-update-rollback --stack-name ${STACK}"
+      ;;
+    REVIEW_IN_PROGRESS) status=NONE ;;
+    *_IN_PROGRESS) die "栈 ${STACK} 处于 ${status}，等它结束再运行" ;;
+  esac
+  # 任何改动之前：秘书和博客本来就不健康时，部署后分不清是谁弄坏的
+  check_health 1
   if [ "$status" = ROLLBACK_COMPLETE ]; then
     # 首次创建失败的栈不能更新，只能删掉重建
     log "删除首次创建失败的栈 ${STACK}"
@@ -134,8 +188,16 @@ main() {
   rules_before="$(listener_rules "$listener")"
   certs_before="$(listener_certs "$listener")"
   check_priorities "$rules_before" "$owned"
+  local line
+  if [ "$status" != NONE ]; then
+    for line in 110 111; do
+      has_priority "$rules_before" "$line" ||
+        die "栈 ${STACK} 还在，但优先级 ${line} 的规则不见了，直接重跑不会重建。恢复：$(recreate_hint)"
+    done
+  fi
 
   log "部署栈 ${STACK}"
+  local deploy_rc=0
   cfn_deploy "$STACK" "$INFRA_DIR/cfn/base.yaml" \
     "DomainName=curryxu.com" \
     "VpcId=${vpc}" \
@@ -152,28 +214,38 @@ main() {
     "SesIdentityArn=${ses_arn}" \
     "AlertTopicArn=${topic}" \
     "MonthlyBudgetUsd=20" \
-    "BudgetEmail=${email}"
+    "BudgetEmail=${email}" \
+    "OriginAltDiffers=${origin_alt_differs}" || deploy_rc=$?
 
-  local actions_after rules_after certs_after line added
+  local actions_after rules_after certs_after diff added
   actions_after="$(default_actions "$listener")"
   rules_after="$(listener_rules "$listener")"
   certs_after="$(listener_certs "$listener")"
 
-  [ "$actions_before" = "$actions_after" ] || fail_compare "监听器默认动作变了"
-  [ "$(others "$rules_before")" = "$(others "$rules_after")" ] || fail_compare "本站以外的监听器规则变了"
-  for line in 110 111; do
-    printf '%s\n' "$rules_after" | grep -q "^${line}${TAB}" || fail_compare "部署后没有优先级 ${line} 的规则"
-  done
-  while IFS= read -r line; do
-    printf '%s\n' "$certs_after" | grep -qxF -- "$line" || fail_compare "监听器原有的证书少了：${line}"
-  done <<<"$certs_before"
+  diff="$(compare_listener)"
+  if [ "$deploy_rc" -ne 0 ]; then
+    # 重跑时本站原有的两条规则也算「原有项」
+    if [ -z "$diff" ] && [ -n "$owned" ]; then
+      for line in 110 111; do
+        has_priority "$rules_after" "$line" || diff="本站原有的优先级 ${line} 规则不见了"
+      done
+    fi
+    [ -z "$diff" ] || { rollback_hint "$owned" "$listener"; die "部署失败（退出码 ${deploy_rc}），而且${diff}"; }
+    die "部署失败（退出码 ${deploy_rc}），监听器原有项未变。原因见 describe-stack-events"
+  fi
   # 首次部署多 1 张本站证书，重跑不变
   added=1
   [ -z "$owned" ] || added=0
-  [ "$(line_count "$certs_after")" -eq $(($(line_count "$certs_before") + added)) ] ||
-    fail_compare "监听器证书数量不对：应当只多 ${added} 张"
+  if [ -z "$diff" ]; then
+    if ! has_priority "$rules_after" 110 || ! has_priority "$rules_after" 111; then
+      diff="部署后缺少优先级 110 或 111 的规则"
+    elif [ "$(line_count "$certs_after")" -ne $(($(line_count "$certs_before") + added)) ]; then
+      diff="监听器证书数量不对：应当只多 ${added} 张"
+    fi
+  fi
+  [ -z "$diff" ] || { rollback_hint "$owned" "$listener"; die "$diff"; }
 
-  check_health
+  check_health 3
   log "栈 ${STACK} 部署完成，监听器原有项未变"
 }
 

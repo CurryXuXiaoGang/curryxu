@@ -13,6 +13,14 @@ _R111="111${_T}${_RULE}/r111${_T}[host]${_T}[403]"
 _CERTS=$'arn:cert/secretary\tTrue\narn:cert/blog\tFalse'
 _CERTS_AFTER="$_CERTS"$'\narn:cert/curryxu\tFalse'
 
+_SEND=origin-value-aaaa1111
+_OTHER=origin-value-bbbb2222
+
+_base_secret() {
+  set_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth --version-id version-1' \
+    "{\"ORIGIN_SEND\":\"$1\",\"ORIGIN_ALT\":\"$2\",\"AUTH_CODE_HMAC_SECRET\":\"hmac-cccc3333\"}"
+}
+
 _base_output() {
   set_resp "aws cloudformation describe-stacks --stack-name mysecretary-base*OutputKey==*'$1'*" "$2"
 }
@@ -20,9 +28,11 @@ _base_output() {
 # 首次部署且一切正常；各用例覆盖其中一项
 base_fixture() {
   fixture base _base_responses
+  export BASE_HEALTH_RETRY_DELAY=0
 }
 
 _base_responses() {
+  _base_secret "$_SEND" "$_SEND"
   _base_output HttpsListenerArn "$_LISTENER"
   _base_output AlbSecurityGroupId sg-alb
   _base_output DbSecurityGroupId sg-db
@@ -89,7 +99,7 @@ for _p in DomainName=curryxu.com VpcId=vpc-1 SubnetIds=subnet-a,subnet-b "Listen
   DbHost=db.example.internal DbSecurityGroupId=sg-db DbSecretArn=arn:secret:curryxu/db-x \
   AuthSecretArn=arn:secret:curryxu-com/auth-x AuthSecretVersionId=version-1 \
   SesIdentityArn=arn:ses:identity/curryxu.com AlertTopicArn=arn:sns:alerts \
-  MonthlyBudgetUsd=20 BudgetEmail=owner@example.com; do
+  MonthlyBudgetUsd=20 BudgetEmail=owner@example.com OriginAltDiffers=false; do
   assert_contains "$_deploy_line " " $_p "
 done
 assert_contains "$_deploy_line" '--template-file '
@@ -131,7 +141,9 @@ _base_after_case() {
   run_cmd bash "$BASE_SH"
   assert_exit "$RC" 1
   assert_called 'aws cloudformation deploy'
-  assert_contains "$OUT" 'delete-rule'
+  # 手删规则后重跑是空变更集、不会重建，所以首次部署只建议删整个栈
+  assert_contains "$OUT" 'delete-stack --stack-name curryxu-com-base'
+  assert_output_lacks "$OUT" 'delete-rule'
   assert_output_lacks "$OUT" 'secret-value-9f9f'
   end_case
 }
@@ -187,10 +199,142 @@ assert_exit "$RC" 0
 assert_line_order 'delete-stack' 'wait stack-delete-complete' 'aws cloudformation deploy'
 end_case
 
-begin_case "部署失败时脚本非零"
+for _pair in "$_SEND false" "$_OTHER true"; do
+  begin_case "更换回源密钥：ALT 是否不同=${_pair#* }，按固定版本比对且值不外泄"
+  base_fixture
+  _base_secret "$_SEND" "${_pair% *}"
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 0
+  assert_called '--version-id version-1'
+  assert_called "OriginAltDiffers=${_pair#* }"
+  for _v in "$_SEND" "$_OTHER" hmac-cccc3333; do
+    assert_output_lacks "$OUT" "$_v"
+    assert_not_called "$_v"
+  done
+  [ -z "$(ls -A "$TMPDIR")" ] || _fail "留下了临时文件"
+  end_case
+done
+
+for _bad in '{"ORIGIN_SEND":"origin-value-aaaa1111"}' 'not-json-origin-value-aaaa1111'; do
+  begin_case "密钥内容不对时不部署也不打印：${_bad%%-*}"
+  base_fixture
+  set_resp 'aws secretsmanager get-secret-value' "$_bad"
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 1
+  assert_contains "$OUT" 'ORIGIN_SEND'
+  assert_output_lacks "$OUT" "$_SEND"
+  assert_not_called 'aws cloudformation deploy'
+  end_case
+done
+
+begin_case "不影响秘书与博客：重跑时监听器不符，不建议删规则或删栈"
+base_rerun_fixture
+add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-forward/elsewhere}"$'\n'"$_R110"$'\n'"$_R111"
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" 'describe-rules'
+assert_output_lacks "$OUT" 'delete-rule'
+assert_output_lacks "$OUT" 'delete-stack'
+end_case
+
+for _case in "110 $_R111" "111 $_R110"; do
+  begin_case "栈还在但优先级 ${_case%% *} 的规则没了：部署前停下并说明怎么恢复"
+  base_rerun_fixture
+  set_resp 'aws elbv2 describe-rules' "$_BLOG"$'\n'"${_case#* }"
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "${_case%% *}"
+  assert_contains "$OUT" 'delete-stack --stack-name curryxu-com-base'
+  assert_not_called 'aws cloudformation deploy'
+  assert_not_called 'aws cloudformation delete-stack'
+  end_case
+done
+
+for _url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
+  begin_case "不影响秘书与博客：改动之前 $_url 不是 200 就停"
+  base_fixture
+  set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-base' ROLLBACK_COMPLETE
+  set_resp "curl *$_url" 503
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_url"
+  assert_not_called 'aws cloudformation deploy'
+  assert_not_called 'delete-stack'
+  end_case
+done
+
+begin_case "不影响秘书与博客 / 首次部署后：健康检查短暂失败后恢复算成功"
+base_fixture
+set_resp 'curl *https://blog.curryxu.com/healthz' 200
+add_resp 'curl *https://blog.curryxu.com/healthz' 503
+add_resp 'curl *https://blog.curryxu.com/healthz' 200
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 0
+end_case
+
+begin_case "不影响秘书与博客 / 首次部署后：健康检查一直失败时重试有上限"
+base_fixture
+set_resp 'curl *https://blog.curryxu.com/healthz' 200
+add_resp 'curl *https://blog.curryxu.com/healthz' 503
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+# 部署前 1 次，部署后 3 次
+[ "$(grep -c 'https://blog.curryxu.com/healthz' "$FAKE_LOG")" -eq 4 ] || _fail "次数不对"
+end_case
+
+begin_case "部署失败时仍比对监听器：原有项没变"
 base_fixture
 set_resp 'aws cloudformation deploy' 'boom' 255
+set_resp 'aws elbv2 describe-rules' "$_BLOG"
+set_resp 'aws elbv2 describe-listener-certificates' "$_CERTS"
 run_cmd bash "$BASE_SH"
-[ "$RC" -ne 0 ] || _fail "部署失败却返回 0"
-assert_not_called 'curl '
+assert_exit "$RC" 1
+assert_line_order 'aws cloudformation deploy' 'aws elbv2 describe-rules' 'aws elbv2 describe-listener-certificates'
+assert_contains "$OUT" '部署失败'
+assert_contains "$OUT" '原有项未变'
+end_case
+
+begin_case "部署失败时仍比对监听器：发现原有项变了"
+base_fixture
+set_resp 'aws cloudformation deploy' 'boom' 255
+set_resp 'aws elbv2 describe-rules' "$_BLOG"
+add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-forward/elsewhere}"
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" '部署失败'
+assert_contains "$OUT" '规则变了'
+end_case
+
+for _state in ROLLBACK_FAILED DELETE_FAILED UPDATE_ROLLBACK_FAILED UPDATE_IN_PROGRESS; do
+  begin_case "栈状态 $_state 时说明原因并停下"
+  base_fixture
+  set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-base' "$_state"
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_state"
+  assert_not_called 'aws cloudformation deploy'
+  assert_not_called 'delete-stack'
+  end_case
+done
+
+for _key in HttpsListenerArn AlertTopicArn ClusterName; do
+  begin_case "秘书栈缺输出 $_key 时指出名字并停下"
+  base_fixture
+  _base_output "$_key" None
+  run_cmd bash "$BASE_SH"
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "栈 mysecretary-base 没有输出 $_key"
+  assert_not_called 'aws cloudformation deploy'
+  end_case
+done
+
+begin_case "部署失败时仍比对监听器：重跑时本站规则丢了也要报出来"
+base_rerun_fixture
+set_resp 'aws cloudformation deploy' 'boom' 255
+add_resp 'aws elbv2 describe-rules' "$_BLOG"$'\n'"$_R110"
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" '111'
+assert_output_lacks "$OUT" '原有项未变'
+assert_output_lacks "$OUT" 'delete-stack'
 end_case
