@@ -223,6 +223,53 @@ CRITICAL 2，WARNING 6，SUGGESTION 8。**现在不可合并，也不可上线�
 - Q6 账号里 `token.actions.githubusercontent.com` OIDC 提供商是否存在、audience 含 `sts.amazonaws.com`。
 - Q7 成本分配标签 `Project` 是否已激活（预算按它统计）。
 
+### 复查（修复后）
+
+- 时间：2026-12-26 01:48（+0800）
+- 范围：`git diff eb2df31 8a864ec`（`eb2df31` 是合入 `origin/main` 的合并提交）。只复查这次改动，沿用上一轮 verify 的会话，不是新上下文。
+- 没有运行任何 AWS 命令。
+- 全量检查：`8a864ec` 在 GitHub 上 `check`、`e2e`、`security` 全部通过，含 `infra-check`：<https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51823012551>。本会话用 `gh` 只读核对过；`git fetch` 后本分支不落后 `origin/main`。
+
+**结论：CRITICAL 0，WARNING 0，SUGGESTION 3。可以归档、合并；可以按手册上线。** 本节之后的提交只改本文件。上线前仍要先做手册里的前置项（贴两份策略、摘掉 `mysecretary-4-iam-roles-OPTIONAL`、升级 AWS CLI）；权限是否够用、移域名、告警是否会响，只能在线上确认。
+
+| 原编号 | 复查结果 |
+|---|---|
+| C1 | 已解决。发布秘书一节已删；剩下的一句所列顺序与秘书 PR 122、约定 §13 一致 |
+| C2 | 已解决。见上面的 GitHub 结果 |
+| W1 | 已解决。已合入 `origin/main`，合并后的组合通过了全量检查 |
+| W2 | 已解决。脚本和手册命令里没有再从本机访问 `*.curryxu.com` 的地方 |
+| W3、S4 | 已解决。记录导入整个删除，`dns.sh` 只剩 `point-new` |
+| W4 | 已解决。联调记录核对过：归档的 `add-login-consent-and-deletion/verification.md`，提交 `2b473f7` |
+| W5 | 已解决。加了两项数据库告警，实例标识取 `DbHost` 第一段；design 的偏离说明已改 |
+| W6 | 已解决（手册步骤）。实际会不会响要上线后按第三次授权确认。等待时间与 `retry-delay.ts` 对得上：首条日志约在注销后 64 分钟 |
+| S2、S3、S5、S6、S7 | 已解决 |
+
+剩下的 SUGGESTION（不阻塞）：
+
+- S1（保留）：部署策略仍能改共用负载均衡上别站的规则和整个托管区的记录；design D16 已写明，owner 粘贴前要看到。
+- S8（部分）：D19 两处偏离 D3 现在记为协调者同意，还没有 owner 批准；`logs:Describe*` 的放宽同样只有协调者同意。
+- N1 `infra/base.sh:117-141,219-221`：部署前基线取「当时的健康实例数」。秘书或博客正在滚动发布时基线可能是 2，之后回到 1，会误报「健康实例不够」。重跑安全（栈已建好，空变更集，重新取基线），手册也写了重跑。可把要求改为不超过服务的期望任务数。反过来，部署后第一次读到达标就通过，稍后才变坏的看不到，靠手机打开两个健康地址补上。
+
+**其他复查点**
+
+- 目标组识别：取默认动作与 110、111 以外规则的全部 `targetgroup` ARN，含按权重转发；一个都认不出、或任一查询失败，在任何写操作之前停下。删除首次创建失败的栈已挪到这些检查之后。
+- 删掉记录导入后：`edge.sh`、`dns.sh`、`cutover.sh`、拆除顺序和手册里没有指向已删功能的步骤；根域名记录从不在栈里，删 `edge` 栈后要人工处理，手册已写。
+- 四次授权按「只有这台电脑和一部手机」走读：脚本与手册命令只用 AWS 接口、`*.cloudfront.net`、S3 和 GitHub；看页面、收邮件用手机流量。部署策略覆盖手册新增的 `filter-log-events`、`describe-metric-filters`、`describe-alarms`。没有找到做不到的步骤（走读，未实跑；前提是这台电脑能打开 AWS 控制台和 GitHub）。
+- 合入登录第二步：没有新环境变量，新迁移由同一个迁移任务执行，页面路由没有变化，注销通知从任务公网出站。没有发现部署侧遗漏。
+
+**改坏试验**（临时目录副本，工作树未动，未删除：`curryxu-mut2-*`；对照组原样通过：断言 102 个跳过 1，`base` 脚本测试 43 个通过）
+
+| # | 改坏 | 结果 |
+|---|---|---|
+| n1 | 健康检查漏掉默认动作的目标组 | 红，3 个用例 |
+| n2 | 部署后只要求 1 个健康实例 | 红 |
+| n3 | 部署后不查健康 | 红，5 个用例 |
+| n4 | 数据库实例标识传成整个端点 | 红 |
+| n5 | 存储告警不发通知 | 红 |
+| n6 | 工作流 `url` 又给默认值 | 红 |
+
+**Baseline Compliance 更新**：arch §2 绿灯现在符合（上面的 GitHub 结果）；arch §8 数据库告警不再偏离，仍偏离的是静态页 5xx 告警（design 已写明）。其余同下表。
+
 ## Baseline Compliance
 
 对照 `docs/baseline/arch.md`；本 change 不改界面，`docs/baseline/design.md` 不适用。
