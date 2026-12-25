@@ -30,6 +30,13 @@ jobs:
         run: pnpm --dir apps/web install --frozen-lockfile
       - name: 安装登录服务依赖
         run: pnpm --dir apps/auth install --frozen-lockfile
+      # 共用的机器从 ECR Public 匿名下载常超限额；Docker Hub 上是同一个镜像
+      - name: 预先下载 Node 基础镜像
+        run: |
+          for tag in 26-slim 26-bookworm-slim; do
+            docker pull --quiet "node:${tag}"
+            docker tag "node:${tag}" "public.ecr.aws/docker/library/node:${tag}"
+          done
       - name: make check
         run: make check
 
