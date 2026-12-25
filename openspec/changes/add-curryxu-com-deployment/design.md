@@ -244,6 +244,8 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 | 上游接口变了、注册全挂（昵称） | 手机验收走一遍真实注册 |
 | 提示出现在屏幕外 | 手机验收：不勾协议点按钮，看得到提示 |
 
+**D18 发布作业先从 Docker Hub 预拉 Node 基础镜像** —— GitHub 的机器匿名拉 ECR Public 常超限额。`make check` 之前拉 `node:26-slim`、`node:26-bookworm-slim` 并打上 `public.ecr.aws/docker/library/node:` 的同名标签，做法照 `add-login-service` 的 `ci.yml`「预先下载 Node 基础镜像」；后面 `release-auth.sh` 的 `docker build` 也用这份。工作流测试断言清单覆盖 `apps/*/Dockerfile` 里的 `FROM` —— 协调者 2026-12-25。
+
 ## 上线当天清单
 
 前提：三个代码 change 已合并（含 `add-login-consent-and-deletion`）。脚本要动线上的动作合成四次问 owner，每次问的时候逐条列出动作。
