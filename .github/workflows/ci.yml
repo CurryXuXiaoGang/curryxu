@@ -28,6 +28,8 @@ jobs:
         working-directory: apps/api
       - name: 安装前端依赖
         run: pnpm --dir apps/web install --frozen-lockfile
+      - name: 安装主页依赖
+        run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装登录服务依赖
         run: pnpm --dir apps/auth install --frozen-lockfile
       # 共用的机器从 ECR Public 匿名下载常超限额；Docker Hub 上是同一个镜像
@@ -56,6 +58,8 @@ jobs:
         working-directory: apps/api
       - name: 安装前端依赖
         run: pnpm --dir apps/web install --frozen-lockfile
+      - name: 安装主页依赖
+        run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装 Playwright Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - name: make e2e
@@ -65,7 +69,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: apps/web/playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/home/playwright-report
 
   security:
     runs-on: ubuntu-latest
@@ -85,6 +91,8 @@ jobs:
         working-directory: apps/api
       - name: 安装前端依赖
         run: pnpm --dir apps/web install --frozen-lockfile
+      - name: 安装主页依赖
+        run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装登录服务依赖
         run: pnpm --dir apps/auth install --frozen-lockfile
       - name: pip-audit（后端依赖漏洞扫描）
@@ -94,6 +102,8 @@ jobs:
         working-directory: apps/api
       - name: pnpm audit（前端依赖漏洞扫描）
         run: pnpm --dir apps/web audit --audit-level=high
+      - name: pnpm audit（主页依赖漏洞扫描）
+        run: pnpm --dir apps/home audit --audit-level=high
       - name: pnpm audit（登录服务依赖漏洞扫描）
         run: pnpm --dir apps/auth audit --audit-level=high
       - name: 下载并校验 gitleaks v8.30.1
