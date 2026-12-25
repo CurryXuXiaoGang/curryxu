@@ -24,7 +24,7 @@
 
 ## 5. 文档
 
-- [ ] 5.1 在 `apps/auth/README.md` 写通知的重试、卡住日志字段和按 `eventId` 排查的查询；把 `docs/contracts/login.md` §3 `account/delete` 行的「成功时返回」改为「`success`。网页会清掉两个 Cookie」（来源：协调者 2026-12-25）（Req: 通知长期失败可见、注销账号；Verify: 评审 diff，约定只改这一处、arch.md 无改动，GitHub 上的 `make check` 通过）
+- [x] 5.1 在 `apps/auth/README.md` 写通知的重试、卡住日志字段和按 `eventId` 排查的查询；把 `docs/contracts/login.md` §3 `account/delete` 行的「成功时返回」改为「`success`。网页会清掉两个 Cookie」（来源：协调者 2026-12-25）（Req: 通知长期失败可见、注销账号；Verify: 评审 diff，约定只改这一处、arch.md 无改动，GitHub 上的 `make check` 通过）
 
 ## Workflow follow-up
 
