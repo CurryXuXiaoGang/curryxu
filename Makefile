@@ -47,11 +47,13 @@ check: _toolchain api-contract lint typecheck test build auth-image-check deploy
 test: _toolchain
 	cd apps/api && uv run pytest
 	pnpm --dir apps/web exec vitest run
+	pnpm --dir apps/home exec vitest run
 	pnpm --dir apps/auth exec vitest run
 
 typecheck: _toolchain
 	cd apps/api && uv run mypy .
 	pnpm --dir apps/web exec tsc --noEmit
+	pnpm --dir apps/home exec tsc --noEmit
 	pnpm --dir apps/auth exec tsc --noEmit
 
 lint: _toolchain
@@ -59,10 +61,13 @@ lint: _toolchain
 	cd apps/api && uv run ruff format --check .
 	pnpm --dir apps/web exec eslint .
 	pnpm --dir apps/web exec prettier --check .
+	pnpm --dir apps/home exec eslint .
+	pnpm --dir apps/home exec prettier --check .
 	pnpm --dir apps/auth lint
 
 build: _toolchain
 	pnpm --dir apps/web build
+	pnpm --dir apps/home build
 	pnpm --dir apps/auth build
 	docker build -t curryxu-api:local apps/api
 	docker build -t curryxu-web:local apps/web
@@ -99,7 +104,8 @@ api-contract: _toolchain
 	scripts/check-api-contract.sh
 
 # Why: e2e is kept separate from check (D5): it needs a running compose stack
-# and is expensive; CI runs it in a dedicated job. E2E_ARGS is passed through
+# and is expensive; CI runs it in a dedicated job. E2E_APP=web|home picks one app
+# (default: both; E2E_ARGS alone: web only). E2E_ARGS is passed through
 # word-split intentionally so callers can supply paths, --grep, etc.
 e2e: _toolchain
-	E2E_ARGS="$(E2E_ARGS)" scripts/e2e.sh
+	E2E_APP="$(E2E_APP)" E2E_ARGS="$(E2E_ARGS)" scripts/e2e.sh
