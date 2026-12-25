@@ -1,6 +1,6 @@
 import { createApp } from './app.setup'
 import { ConfigError, loadConfig, type AuthConfig } from './config'
-import { logger } from './logging'
+import { logFailure, logger } from './logging'
 
 function readConfig(): AuthConfig {
   try {
@@ -19,4 +19,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(config.port)
 }
 
-void bootstrap()
+bootstrap().catch((error: unknown) => {
+  logFailure('bootstrap_failed', error)
+  process.exit(1)
+})

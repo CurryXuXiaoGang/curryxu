@@ -1,12 +1,15 @@
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { ConfigError, loadConfig, loadDbConfig } from '../../src/config'
 import { createDatabase } from '../integration/harness'
+import { rsaPems } from '../keys-fixture'
 
-const PRIVATE_KEY = `test-signing-key-${randomBytes(24).toString('hex')}`
+const keyPair = rsaPems()
+const PRIVATE_KEY = keyPair.privateKey
 const HMAC_SECRET = randomBytes(32).toString('hex')
 const ORIGIN_SECRET = randomBytes(16).toString('hex')
 
@@ -145,12 +148,32 @@ describe('启动时校验密钥与配置', () => {
   })
 
   it('附加公钥按 PEM 块拆分', () => {
-    const block = (body: string) => `-----BEGIN PUBLIC KEY-----\n${body}\n-----END PUBLIC KEY-----`
+    const blocks = [keyPair.publicKey.trim(), rsaPems().publicKey.trim()]
     const config = loadConfig({
       ...production,
-      AUTH_EXTRA_PUBLIC_KEYS: `${block('AAAA')}\n${block('BBBB')}\n`,
+      AUTH_EXTRA_PUBLIC_KEYS: `${blocks[0]}\n${blocks[1]}\n`,
     })
-    expect(config.extraPublicKeys).toEqual([block('AAAA'), block('BBBB')])
+    expect(config.extraPublicKeys).toEqual(blocks)
+  })
+
+  it('附加公钥里放了私钥时拒绝启动，错误不含内容', () => {
+    const leaked = rsaPems().privateKey
+    const { message, variables } = failure({
+      ...production,
+      AUTH_EXTRA_PUBLIC_KEYS: `${keyPair.publicKey}${leaked}`,
+    })
+    expect(variables).toEqual(['AUTH_EXTRA_PUBLIC_KEYS'])
+    expect(message).not.toContain('PRIVATE')
+    expect(message).not.toContain(leaked.split('\n')[1])
+  })
+
+  it('签名私钥格式不对时拒绝启动，错误不含内容', () => {
+    const { message, variables } = failure({
+      ...production,
+      AUTH_SIGNING_PRIVATE_KEY: 'not-a-private-key',
+    })
+    expect(variables).toEqual(['AUTH_SIGNING_PRIVATE_KEY'])
+    expect(message).not.toContain('not-a-private-key')
   })
 
   it('附加公钥含 PEM 块以外的内容时拒绝启动', () => {
@@ -203,6 +226,7 @@ describe('启动时校验密钥与配置', () => {
         [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.build.json', '--outDir', outDir],
         { cwd: root },
       )
+      cpSync(join(root, 'src/legal/content'), join(outDir, 'legal/content'), { recursive: true })
       result = spawnSync(process.execPath, [join(outDir, 'main.js')], {
         env: { ...production, AUTH_SIGNING_PRIVATE_KEY: undefined, PORT: '0' },
         encoding: 'utf8',
@@ -221,6 +245,35 @@ describe('启动时校验密钥与配置', () => {
       expect(output).not.toContain(HMAC_SECRET)
       expect(output).not.toContain(ORIGIN_SECRET)
     })
+
+    it('监听失败时记结构化日志并以 1 退出', async () => {
+      const blocker = createServer()
+      await new Promise<void>((done) => blocker.listen(0, done))
+      const { host, port, user, password } = inject('postgres')
+      try {
+        const failed = spawnSync(process.execPath, [join(outDir, 'main.js')], {
+          env: {
+            ...local,
+            PORT: String((blocker.address() as AddressInfo).port),
+            DB_HOST: host,
+            DB_PORT: String(port),
+            DB_USER: user,
+            DB_PASSWORD: password,
+            DB_NAME: await createDatabase(),
+          },
+          encoding: 'utf8',
+          timeout: 30_000,
+        })
+        expect(failed.signal).toBeNull()
+        expect(failed.status).toBe(1)
+        expect(failed.stderr).toContain('bootstrap_failed')
+        for (const line of failed.stderr.split('\n').filter(Boolean)) {
+          expect(() => JSON.parse(line) as unknown).not.toThrow()
+        }
+      } finally {
+        blocker.close()
+      }
+    }, 40_000)
 
     function migrate(env: NodeJS.ProcessEnv): SpawnSyncReturns<string> {
       return spawnSync(process.execPath, [join(outDir, 'migrate.js')], {

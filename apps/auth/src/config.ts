@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createPrivateKey, createPublicKey, type KeyObject, randomBytes } from 'node:crypto'
 
 export const AUTH_CONFIG = Symbol('AUTH_CONFIG')
 
@@ -38,6 +38,29 @@ export class ConfigError extends Error {
 const PRODUCTION_COOKIE_DOMAIN = 'curryxu.com'
 const MIN_HMAC_SECRET_LENGTH = 32
 const PEM_BLOCK = /-----BEGIN [^-]+-----[^-]+-----END [^-]+-----/g
+const PUBLIC_KEY_HEADER = '-----BEGIN PUBLIC KEY-----'
+const MIN_RSA_BITS = 2048
+
+// 解析错误一律吞掉：原始错误不能带着密钥内容往外走
+function rsaKey(parse: () => KeyObject): KeyObject | undefined {
+  try {
+    const key = parse()
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0
+    return key.asymmetricKeyType === 'rsa' && bits >= MIN_RSA_BITS ? key : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function parseSigningKey(pem: string): KeyObject | undefined {
+  return rsaKey(() => createPrivateKey(pem))
+}
+
+// createPublicKey 也接受私钥（从中推出公钥），所以要先看标签，免得私钥被放进公钥配置
+export function parsePublicKey(pem: string): KeyObject | undefined {
+  if (!pem.startsWith(PUBLIC_KEY_HEADER)) return undefined
+  return rsaKey(() => createPublicKey(pem))
+}
 
 // 只有明确写 local 才放松检查，漏配或写错都按生产处理
 function appEnvOf(env: NodeJS.ProcessEnv): AuthConfig['appEnv'] {
@@ -121,7 +144,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
 
   const extraKeys = env.AUTH_EXTRA_PUBLIC_KEYS ?? ''
   // 块外还有内容说明配错了，悄悄丢掉会让轮换中的公钥消失
-  if (extraKeys.replace(PEM_BLOCK, '').trim()) invalid.push('AUTH_EXTRA_PUBLIC_KEYS')
+  const extraPublicKeys = extraKeys.match(PEM_BLOCK) ?? []
+  if (extraKeys.replace(PEM_BLOCK, '').trim() || !extraPublicKeys.every(parsePublicKey)) {
+    invalid.push('AUTH_EXTRA_PUBLIC_KEYS')
+  }
+
+  const signingPrivateKey = required('AUTH_SIGNING_PRIVATE_KEY', production)
+  if (signingPrivateKey !== undefined && !parseSigningKey(signingPrivateKey)) {
+    invalid.push('AUTH_SIGNING_PRIVATE_KEY')
+  }
 
   const config: AuthConfig = {
     appEnv,
@@ -141,8 +172,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
       { min: 1, max: Number.MAX_SAFE_INTEGER },
       invalid,
     ),
-    signingPrivateKey: required('AUTH_SIGNING_PRIVATE_KEY', production),
-    extraPublicKeys: extraKeys.match(PEM_BLOCK) ?? [],
+    signingPrivateKey,
+    extraPublicKeys,
     codeHmacSecret: hmac ?? randomBytes(32).toString('hex'),
     originSecrets,
   }
