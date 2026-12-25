@@ -1,25 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Delayed } from '../../components/Delayed'
 import { createAuthApi, type AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { LegalBody } from './LegalBody'
 import styles from './legal.module.css'
 
 type Loaded = Awaited<ReturnType<AuthApi['legalDocument']>>
-
-/** 设计基线 §6：请求超过 1 秒才显示骨架屏 */
-function Skeleton({ label }: { label: string }) {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), 1000)
-    return () => clearTimeout(timer)
-  }, [])
-  if (!shown) return null
-  return (
-    <div role="status" className={styles.skeleton}>
-      <span className={styles.srOnly}>{label}</span>
-    </div>
-  )
-}
 
 export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   const { lang, t } = useI18n()
@@ -47,7 +33,11 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
     <article className={styles.page}>
       <h1 className={styles.title}>{kind === 'terms' ? t.termsTitle : t.privacyTitle}</h1>
       {result === null ? (
-        <Skeleton label={t.legalLoading} />
+        <Delayed>
+          <div role="status" className={styles.skeleton}>
+            <span className={styles.srOnly}>{t.legalLoading}</span>
+          </div>
+        </Delayed>
       ) : result.ok ? (
         <>
           <p className={styles.version}>

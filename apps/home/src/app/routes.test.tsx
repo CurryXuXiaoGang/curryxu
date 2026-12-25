@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from './routes'
@@ -39,5 +39,23 @@ describe('页面语言跟随浏览器', () => {
     open('/')
     expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('zh-CN')
+  })
+})
+
+describe('协议页面安全展示', () => {
+  it('从用户协议换到隐私政策时，不留着上一份正文', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    const body = JSON.stringify({ version: '1', html: '<p>协议甲</p>', language: 'zh' })
+    vi.stubGlobal('fetch', (url: string) =>
+      url === '/api/legal/terms' ? Promise.resolve(new Response(body)) : new Promise(() => {}),
+    )
+    const router = createMemoryRouter(routes, { initialEntries: ['/legal/terms'] })
+    render(<RouterProvider router={router} />)
+    await screen.findByText('协议甲')
+
+    await act(() => router.navigate('/legal/privacy'))
+
+    expect(await screen.findByRole('heading', { level: 1, name: '隐私政策' })).toBeInTheDocument()
+    expect(screen.queryByText('协议甲')).toBeNull()
   })
 })

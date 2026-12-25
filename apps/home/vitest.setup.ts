@@ -23,3 +23,9 @@ configure({
     return result
   },
 })
+
+// jsdom 没有排版，缺这两个接口；有的测试文件在 node 环境里跑
+if (typeof window !== 'undefined') {
+  Element.prototype.scrollIntoView ??= () => {}
+  window.matchMedia ??= ((media: string) => ({ matches: false, media })) as typeof matchMedia
+}

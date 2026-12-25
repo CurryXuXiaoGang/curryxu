@@ -232,4 +232,8 @@ describe('协议页面安全展示 / 正文含恶意内容', () => {
     const doc = new DOMParser().parseFromString(result, 'text/html')
     expect(doc.querySelector('img, table, div')).toBeNull()
   })
+
+  it('框架集文档没有正文：返回空字符串，不抛异常', () => {
+    expect(sanitizeLegalHtml('<frameset><frame src="https://a.example/"></frameset>')).toBe('')
+  })
 })
