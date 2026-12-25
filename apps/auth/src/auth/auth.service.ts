@@ -119,6 +119,14 @@ export class AuthService {
     return { status, user: { id, email, nickname } }
   }
 
+  // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
+  async agreeTermsBySession(token: string | undefined, version: unknown): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    if (version !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    return this.users.agreeTerms(found.user.id, LEGAL_VERSION, this.clock.now())
+  }
+
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     const email = normalizeEmail(dto.email)
     assertValidPassword(dto.newPassword)
