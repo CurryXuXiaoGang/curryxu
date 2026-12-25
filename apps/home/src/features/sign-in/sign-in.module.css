@@ -1,0 +1,153 @@
+.page {
+  /* 表单栏的宽度，用 rem 才会随字号放大 */
+  --form-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--form-width);
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding-block: var(--space-8);
+  }
+}
+
+.title {
+  margin: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: var(--space-8) var(--space-8) var(--space-4);
+  }
+}
+
+/* 独立的文字入口：手机上按 44px 以上的高度设计 */
+.entry {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  min-height: var(--space-12);
+}
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.checking {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+/* ─── 协议确认 ─── */
+
+.confirm {
+  gap: var(--space-4);
+  padding-block-end: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .confirm {
+    padding-block-end: var(--space-8);
+  }
+}
+
+.lead {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.documents {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--border);
+  list-style: none;
+}
+
+.documents li {
+  border-block-end: 1px solid var(--border);
+}
+
+.document {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--space-12);
+}
+
+/* 行尾箭头用边框画：字符在有些手机上会变成表情 */
+.document::after {
+  content: '';
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline-end: var(--space-1);
+  border-block-start: 2px solid currentcolor;
+  border-inline-end: 2px solid currentcolor;
+  transform: rotate(45deg);
+}
+
+/* ─── 注册 ─── */
+
+/* 邮箱框下错误提示里的链接：上下内边距补足触摸高度，不撑开行 */
+.inlineEntry {
+  margin-inline-start: var(--space-2);
+  padding-block: var(--space-3);
+}
+
+/* 协议、提示、提交按钮放在一组，滚动时一起露出来 */
+.submitGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  scroll-margin-block: var(--space-3);
+}
+
+.agreement {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-radius: var(--radius-sm);
+  scroll-margin-block: var(--space-3);
+  cursor: pointer;
+}
+
+/* 用 outline 画错误框，出现时不挤动文字 */
+.agreement:has([aria-invalid='true']) {
+  outline: 1px solid var(--danger);
+  outline-offset: var(--space-2);
+}
+
+/* 协议名整个换行，不从中间断开 */
+.agreement a {
+  display: inline-block;
+}
+
+.checkbox {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
