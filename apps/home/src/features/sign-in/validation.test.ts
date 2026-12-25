@@ -6,6 +6,7 @@ import {
   validateNickname,
   validatePassword,
   validateRegister,
+  validateReset,
 } from './validation'
 
 describe('邮箱密码登录 / 输入校验', () => {
@@ -109,5 +110,24 @@ describe('邮箱验证码注册 / 输入校验', () => {
     ['小艾\u2028', null],
   ])('validateNickname(%j) → %s', (raw, expected) => {
     expect(validateNickname(raw)).toBe(expected)
+  })
+})
+
+describe('用验证码重置密码 / 输入校验', () => {
+  const VALID = { email: 'alice@example.com', code: '　123456 ', newPassword: 'abc12345' }
+
+  it.each([
+    [{}, null],
+    [
+      { email: 'alice@', code: '1', newPassword: '' },
+      { field: 'email', message: 'emailInvalid' },
+    ],
+    [
+      { code: '123 456', newPassword: '' },
+      { field: 'code', message: 'codeInvalid' },
+    ],
+    [{ newPassword: 'abc1234' }, { field: 'password', message: 'passwordTooShort' }],
+  ])('validateReset(%j)：按邮箱、验证码、密码顺序报第一个问题', (input, expected) => {
+    expect(validateReset({ ...VALID, ...input })).toEqual(expected)
   })
 })

@@ -53,3 +53,16 @@ export function validateRegister(input: {
   if (password) return { field: 'password', message: password }
   return null
 }
+
+/** 返回第一个问题；顺序是邮箱、验证码、新密码 */
+export function validateReset(input: {
+  email: string
+  code: string
+  newPassword: string
+}): { field: 'email' | 'code' | 'password'; message: MessageKey } | null {
+  if (!isValidEmail(input.email)) return { field: 'email', message: 'emailInvalid' }
+  if (!/^\d{6}$/.test(normalizeCode(input.code))) return { field: 'code', message: 'codeInvalid' }
+  const password = validatePassword(input.newPassword)
+  if (password) return { field: 'password', message: password }
+  return null
+}
