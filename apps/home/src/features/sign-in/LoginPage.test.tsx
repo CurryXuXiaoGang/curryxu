@@ -364,3 +364,32 @@ describe('页面语言跟随浏览器', () => {
     )
   })
 })
+
+describe('失败提示在操作处可见 / 登录页字段错误再次通知读屏', () => {
+  const alertOf = (text: string) => screen.getAllByRole('alert').find((a) => a.textContent === text)
+
+  it.each([
+    ['邮箱', 'alice@', '请输入正确的邮箱地址'],
+    ['密码', '', '请输入密码'],
+  ])('焦点在%s框连续按两次回车：第二次的 alert 是新节点', async (label, value, text) => {
+    open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), value || 'alice@example.com')
+    await userEvent.type(screen.getByLabelText(label), '{Enter}')
+    const first = alertOf(text)
+    expect(first).toBeDefined()
+
+    await userEvent.keyboard('{Enter}')
+    expect(alertOf(text)).toBeDefined()
+    expect(alertOf(text)).not.toBe(first)
+  })
+
+  it('在别的框里打字：已有的 alert 还是原来的节点', async () => {
+    open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), '{Enter}')
+    const first = alertOf('请输入密码')
+    expect(first).toBeDefined()
+
+    await userEvent.type(screen.getByLabelText('邮箱'), 'alice')
+    expect(alertOf('请输入密码')).toBe(first)
+  })
+})

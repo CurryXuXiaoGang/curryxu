@@ -8,6 +8,7 @@ export function TextField({
   value,
   onChange,
   error,
+  errorKey,
   autoComplete,
   inputMode,
   action,
@@ -19,6 +20,8 @@ export function TextField({
   value: string
   onChange(value: string): void
   error?: ReactNode
+  /** 每次提交都换值：同样的错误再次出现也换成新节点，读屏才会再念 */
+  errorKey?: number
   autoComplete?: string
   inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
   /** 与输入框同一行的按钮 */
@@ -53,7 +56,7 @@ export function TextField({
         input
       )}
       {error && (
-        <span id={errorId} role="alert" className={styles.error}>
+        <span key={errorKey} id={errorId} role="alert" className={styles.error}>
           {error}
         </span>
       )}

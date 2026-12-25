@@ -22,6 +22,8 @@ export function LoginForm({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<ReturnType<typeof validateLogin>>({})
+  // 提交次数，给字段错误换节点用
+  const [submits, setSubmits] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
   const [failures, setFailures] = useState(0)
   const [pending, setPending] = useState(false)
@@ -35,6 +37,7 @@ export function LoginForm({
     if (busy.current) return
     const invalid = validateLogin({ email, password })
     setErrors(invalid)
+    setSubmits((n) => n + 1)
     setFailure(null)
     const first = invalid.email ? 'email' : invalid.password ? 'password' : null
     if (first) {
@@ -71,6 +74,7 @@ export function LoginForm({
           setErrors({ ...errors, email: undefined })
         }}
         error={errors.email && t[errors.email]}
+        errorKey={submits}
       />
       <PasswordField
         id="password"
@@ -82,6 +86,7 @@ export function LoginForm({
           setErrors({ ...errors, password: undefined })
         }}
         error={errors.password && t[errors.password]}
+        errorKey={submits}
       />
       <div ref={actions} className={form.actions}>
         {failure && <FormAlert tone="danger">{failure}</FormAlert>}

@@ -15,7 +15,7 @@ import { useTermsVersion } from './useTermsVersion'
 import { isValidEmail, normalizeCode, validateRegister } from './validation'
 
 type Field = 'email' | 'code' | 'nickname' | 'password'
-type FieldError = { field: Field; text: string; registered?: true }
+type FieldError = { field: Field; text: string; registered?: true; seq: number }
 /** 按钮旁的提示；unagreed、termsChanged 勾选协议后消失 */
 type Notice = { kind: 'unagreed' | 'termsChanged' | 'failure'; text: string }
 /** seq 每次都不同：同样的提示再次出现也要换成新节点，读屏才会再念 */
@@ -80,8 +80,9 @@ export function RegisterForm({
     checkbox.current?.focus({ preventScroll: true })
   }
 
-  function failField(error: FieldError) {
-    setFieldError(error)
+  function failField(error: Omit<FieldError, 'seq'>) {
+    noticeSeq.current += 1
+    setFieldError({ ...error, seq: noticeSeq.current })
     formElement.current?.querySelector<HTMLInputElement>(`[name=${error.field}]`)?.focus()
   }
 
@@ -195,11 +196,13 @@ export function RegisterForm({
             errorOf('email')
           )
         }
+        errorKey={fieldError?.seq}
       />
       <div ref={codeGroup} className={form.actions}>
         <CodeField
           {...bind('code')}
           error={errorOf('code')}
+          errorKey={fieldError?.seq}
           sending={sender.sending}
           secondsLeft={sender.secondsLeft}
           disabled={submitting}
@@ -219,12 +222,14 @@ export function RegisterForm({
         label={t.nickname}
         autoComplete="nickname"
         error={errorOf('nickname')}
+        errorKey={fieldError?.seq}
       />
       <PasswordField
         {...bind('password')}
         label={t.password}
         autoComplete="new-password"
         error={errorOf('password')}
+        errorKey={fieldError?.seq}
       />
       <div ref={submitGroup} className={styles.submitGroup}>
         <label ref={agreement} className={styles.agreement}>

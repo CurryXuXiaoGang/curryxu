@@ -49,5 +49,6 @@ describe('邮箱密码登录 / 显示密码', () => {
     const input = show('请输入密码')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription('请输入密码')
+    expect(screen.getByRole('alert')).toHaveTextContent('请输入密码')
   })
 })
