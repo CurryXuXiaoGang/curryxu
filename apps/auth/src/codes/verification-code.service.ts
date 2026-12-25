@@ -7,6 +7,7 @@ import { EmailSender } from '../email/email-sender'
 import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { t } from '../i18n/messages'
+import { KeyedQueue } from '../keyed-queue'
 import { logFailure } from '../logging'
 import { EmailQuotaRepository } from './email-quota.repository'
 import { VerificationCodeRepository } from './verification-code.repository'
@@ -20,8 +21,7 @@ const RETENTION_MS = 24 * HOUR_MS
 
 @Injectable()
 export class VerificationCodeService {
-  // 每个邮箱和用途的最后一个在办请求
-  private readonly pending = new Map<string, Promise<unknown>>()
+  private readonly queue = new KeyedQueue()
 
   constructor(
     private readonly codes: VerificationCodeRepository,
@@ -38,8 +38,8 @@ export class VerificationCodeService {
     purpose: VerificationPurpose,
     { deliver = true }: { deliver?: boolean } = {},
   ): Promise<{ resendAfterSeconds: number }> {
-    // 冷却和次数是先查后写，并发请求不排队就会一起通过；单任务部署，进程内排队即可
-    return this.serialize(`${purpose}:${email}`, () => this.issueNow(email, purpose, deliver))
+    // 冷却和次数是先查后写，并发请求不排队就会一起通过
+    return this.queue.run(`${purpose}:${email}`, () => this.issueNow(email, purpose, deliver))
   }
 
   // 校验并消耗验证码；任何失败都抛同一条提示，不区分原因
@@ -121,19 +121,6 @@ export class VerificationCodeService {
       logFailure('email_send_failed', error)
       throw apiError(503, 'auth.mailFailed')
     }
-  }
-
-  private serialize<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const result = (this.pending.get(key) ?? Promise.resolve()).then(task)
-    const settled = result.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.pending.set(key, settled)
-    void settled.then(() => {
-      if (this.pending.get(key) === settled) this.pending.delete(key)
-    })
-    return result
   }
 
   private hash(email: string, purpose: VerificationPurpose, code: string): string {

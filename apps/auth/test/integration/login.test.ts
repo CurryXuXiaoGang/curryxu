@@ -173,6 +173,55 @@ describe('邮箱密码登录', () => {
 })
 
 describe('连续输错密码后锁定', () => {
+  it('失败时不区分原因：账号先锁定后封禁，仍是统一的 401', async () => {
+    await insertUser(testApp, { status: 3 })
+    await testApp.dataSource.query('UPDATE users SET locked_until = $1', [
+      new Date(testApp.clock.now().getTime() + 15 * MINUTE_MS),
+    ])
+
+    const res = await login().expect(401)
+
+    expect(res.body).toEqual(LOGIN_FAILED)
+  })
+
+  it('第 5 次后锁定：20 个并发错误密码只核对 5 次', async () => {
+    await insertUser()
+
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        login(i % 2 ? EMAIL.toUpperCase() : EMAIL, WRONG_PASSWORD),
+      ),
+    )
+
+    const statuses = responses.map((res) => res.status).sort()
+    expect(statuses).toEqual([...Array<number>(5).fill(401), ...Array<number>(15).fill(429)])
+  })
+
+  it('4 次不锁，锁定期满可再登录：并发的正确登录全部成功', async () => {
+    await insertUser()
+    await failLogins(4)
+
+    const responses = await Promise.all(Array.from({ length: 8 }, () => loginApp()))
+
+    expect(responses.map((res) => res.status)).toEqual(Array<number>(8).fill(200))
+    expect(await sessionCount()).toBe(8)
+  })
+
+  it('连续输错密码后锁定：计数与清零的更新时间取自注入的时钟', async () => {
+    await insertUser()
+    const updatedAt = async () =>
+      (await testApp.dataSource.query<{ updated_at: Date }[]>('SELECT updated_at FROM users'))[0]
+        .updated_at
+
+    testApp.clock.advance(60 * MINUTE_MS)
+    await failLogins(1)
+    expect(await updatedAt()).toEqual(testApp.clock.now())
+
+    testApp.clock.advance(60 * MINUTE_MS)
+    await login().expect(200)
+    expect(await updatedAt()).toEqual(testApp.clock.now())
+  })
+
   it('第 5 次后锁定', async () => {
     await insertUser()
     await failLogins(5)

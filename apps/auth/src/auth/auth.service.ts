@@ -5,6 +5,7 @@ import { VerificationCodeService } from '../codes/verification-code.service'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
 import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
+import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
 import type { LoginDto, RegisterDto } from './dto'
@@ -17,8 +18,12 @@ import { UserRepository } from './user.repository'
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
 const LOCK_MS = 15 * 60 * 1000
 
+type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
+
 @Injectable()
 export class AuthService {
+  private readonly logins = new KeyedQueue()
+
   constructor(
     private readonly users: UserRepository,
     private readonly codes: VerificationCodeService,
@@ -73,28 +78,35 @@ export class AuthService {
     return tokens
   }
 
-  async login(dto: LoginDto): Promise<{ tokens: SessionTokens; termsCurrent: boolean }> {
+  login(dto: LoginDto): Promise<LoginResult> {
     const email = this.tryNormalizeEmail(dto.email)
+    if (!email) return this.loginNow(null, dto.password)
+    // 锁定状态要在耗时的密码核对之前读，同一邮箱不排队，并发请求就全都能试密码
+    return this.logins.run(email, () => this.loginNow(email, dto.password))
+  }
+
+  private async loginNow(email: string | null, password: string): Promise<LoginResult> {
     const user = email ? await this.users.findByEmail(email) : null
     const now = this.clock.now().getTime()
 
-    if (user?.lockedUntil && user.lockedUntil.getTime() > now) {
+    // 封禁账号不提示锁定：它和账号不存在、密码错误必须是同一个 401
+    if (user?.status === 1 && user.lockedUntil && user.lockedUntil.getTime() > now) {
       const seconds = Math.ceil((user.lockedUntil.getTime() - now) / 1000)
       throw apiError(429, 'auth.locked', { minutes: Math.ceil(seconds / 60) }, seconds)
     }
 
     if (!user || user.status !== 1) {
-      await burnPasswordCheck(dto.password)
+      await burnPasswordCheck(password)
       throw apiError(401, 'auth.loginFailed')
     }
 
-    if (!(await verifyPassword(dto.password, user.passwordHash))) {
-      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS))
+    if (!(await verifyPassword(password, user.passwordHash))) {
+      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS), new Date(now))
       throw apiError(401, 'auth.loginFailed')
     }
 
     if (user.failedLoginCount > 0 || user.lockedUntil) {
-      await this.users.clearLoginFailures(user.id)
+      await this.users.clearLoginFailures(user.id, this.clock.now())
     }
     const tokens = await this.sessions.create(user)
     if (!tokens) throw apiError(401, 'auth.loginFailed')
