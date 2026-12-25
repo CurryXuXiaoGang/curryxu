@@ -123,7 +123,7 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - `EMAIL_PROVIDER` 默认 `ses`，只接受 `ses`、`mock`；用 `ses` 时（本机也一样）必须有 `SES_REGION`、`SES_FROM_ADDRESS`。
 - 生产要求 `AUTH_COOKIE_DOMAIN` 恰为 `curryxu.com`；三个站点地址必须等于 `new URL(v).origin`。
 - `AUTH_CODE_HMAC_SECRET` 在本机给了但不足 32 字符也拒绝；没给时生成 32 字节随机值。
-- `PORT`、`DB_PORT`、`AUTH_EMAIL_DAILY_LIMIT` 写错即拒绝。生产缺 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 任一即拒绝启动（迁移命令相同，日志只写变量名）；`DB_PORT` 默认 5432，默认值只给本机用（来源：协调者 2026-12-25）。
+- `PORT`、`DB_PORT`、`AUTH_EMAIL_DAILY_LIMIT` 写错即拒绝。生产缺 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 任一即拒绝启动（迁移命令相同，日志只写变量名）；`DB_PORT` 在生产和本机都默认 5432；`DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 的默认值只给本机用（来源：协调者 2026-12-25）。
 - 签名私钥接受任何未加密的 RSA 私钥 PEM（PKCS#8 或 PKCS#1，至少 2048 位），加密的拒绝；本机配了但无效同样拒绝，只有没配才生成临时密钥。
 - 额外公钥只接受 `BEGIN PUBLIC KEY`、RSA 至少 2048 位，PEM 块之外有其他文字即拒绝；格式在读配置和加载密钥时各验一次；JWKS 里重复的 `kid` 只发布一次。
 - `auth_email_quota` 不给 `created_at` 建索引（表很小）；约束与索引名在实体里写明，测试保证实体与迁移没有差异。
@@ -133,7 +133,7 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - 只有本服务自己抛出的业务错误原样带提示；其他 5xx（含框架的 503）一律 500「服务暂时不可用」。全局 `ValidationPipe` 丢弃未知字段，类型错返回 400。
 - 日志里的异常只留类型、字符串错误码和堆栈帧，不留错误文字；框架自己记录的 `Error` 记为 `framework_error`；定时清理和发信失败分别记 `purge_failed`、`email_send_failed`。
 - 协议 HTML 启动时读进内存，缺文件则启动失败。
-- `/readyz` 直接设 503，不经异常过滤器；探针由控制器直接查仓库。服务进程的数据库查询超时 5 秒（连接超时同样 5 秒），迁移命令不设查询超时。
+- `/readyz` 直接设 503，不经异常过滤器；探针由控制器经 service 查数据库。服务进程的数据库查询超时 5 秒（连接超时同样 5 秒），迁移命令不设查询超时。
 - 移植测试时，删掉随功能一起去掉的「用户记录语言」用例。
 
 **D23 验证码与发信** —— 来源：Agent 自定 —— 依据：arch.md §7。
