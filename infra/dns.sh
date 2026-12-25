@@ -74,7 +74,7 @@ import_records() {
     params+=("ParameterKey=${key},UsePreviousValue=true")
   done
   params+=("ParameterKey=ManageDnsRecords,ParameterValue=true")
-  log "注意：RecordSet 的导入标识符未验证。应当先在一条临时记录上试过导入；没试过就按 Ctrl-C，让记录留在栈外"
+  log "注意：RecordSet 的导入标识符未验证。应当先在一条临时记录上试过导入；没试过的话下面的导入可能失败；失败时记录不动、仍在栈外，站点不受影响"
   name="dns-import-$(date +%s)"
   # 导入不允许同时改别的资源；本地模板和线上不一致时这里会被拒绝，先跑一次 edge.sh
   aws_cli cloudformation create-change-set --stack-name "$EDGE_STACK" --change-set-name "$name" \
