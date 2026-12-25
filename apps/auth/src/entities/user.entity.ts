@@ -1,0 +1,54 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  Unique,
+  UpdateDateColumn,
+} from 'typeorm'
+
+@Entity('users')
+@Unique('users_email_key', ['email'])
+export class User {
+  @PrimaryGeneratedColumn('identity', {
+    type: 'bigint',
+    generatedIdentity: 'BY DEFAULT',
+    primaryKeyConstraintName: 'users_pkey',
+  })
+  id!: string
+
+  // 规范化（trim + 小写）后的邮箱
+  @Column({ type: 'varchar', length: 254 })
+  email!: string
+
+  @Column({ name: 'password_hash', type: 'varchar', length: 255 })
+  passwordHash!: string
+
+  @Column({ name: 'password_updated_at', type: 'timestamptz', nullable: true })
+  passwordUpdatedAt!: Date | null
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  nickname!: string | null
+
+  // 1 = 正常，3 = 已封禁；注销时整行删除
+  @Column({ type: 'smallint', default: 1 })
+  status!: number
+
+  @Column({ name: 'failed_login_count', type: 'smallint', default: 0 })
+  failedLoginCount!: number
+
+  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
+  lockedUntil!: Date | null
+
+  @Column({ name: 'terms_version', type: 'varchar', length: 20, nullable: true })
+  termsVersion!: string | null
+
+  @Column({ name: 'terms_agreed_at', type: 'timestamptz', nullable: true })
+  termsAgreedAt!: Date | null
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date
+}
