@@ -1,0 +1,166 @@
+/* 阅读栏（设计基线 §4） */
+.page {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.title {
+  margin-bottom: var(--space-2);
+}
+
+.version {
+  margin: 0 0 var(--space-6);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+.body {
+  padding: var(--space-5) var(--space-4);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--fg-reading);
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  /* 没有断点的长地址不能撑出页面 */
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .body {
+    padding: var(--space-8);
+  }
+}
+
+.body > :first-child {
+  margin-top: 0;
+}
+
+.body > :last-child {
+  margin-bottom: 0;
+}
+
+.body h2,
+.body h3 {
+  margin: var(--space-8) 0 var(--space-3);
+  color: var(--fg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.body h2 {
+  font-size: var(--text-xl);
+}
+
+.body h3 {
+  font-size: var(--text-lg);
+}
+
+.body p,
+.body ul,
+.body ol {
+  margin: 0 0 var(--space-4);
+}
+
+.body ul,
+.body ol {
+  padding-inline-start: var(--space-6);
+}
+
+/* sanitize.ts 给每张表格包的滚动容器 */
+.body [data-table-scroll] {
+  overflow-x: auto;
+  margin-bottom: var(--space-4);
+}
+
+.body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+/* 列太多时保持可读的列宽，让容器滚动，而不是把字挤成一列 */
+.body th,
+.body td {
+  min-width: calc(var(--space-12) * 2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.body th {
+  background-color: var(--surface-warm);
+  color: var(--fg);
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--danger-soft);
+  border-radius: var(--radius-md);
+  color: var(--danger-text);
+}
+
+/* 图标用样式画：状态不能只靠颜色；生成内容的替代文字留空，不让读屏念出来 */
+.alert::before {
+  content: '!' / '';
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 2px solid var(--danger-text);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.retry {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-8);
+  background-color: transparent;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.retry:hover {
+  background-color: var(--surface-warm);
+}
+
+.skeleton {
+  height: calc(var(--space-12) * 4);
+  margin-top: var(--space-4);
+  background-color: var(--surface-warm);
+  border-radius: var(--radius-md);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
