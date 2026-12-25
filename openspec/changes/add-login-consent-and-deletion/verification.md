@@ -71,5 +71,5 @@
 
 ### 待办与注意
 
-- `origin/main` 在实施期间又合入了 `add-home-site`（`5b4e817`，含基线修订），本分支没有合；试算合并没有冲突。verify 前需要决定是否合入并核对基线。
+- 之后按协调者要求合入了 `origin/main`（`5b4e817`，含 `add-home-site`），合并提交 `44a5c4e`，无冲突。基线的变化都来自已归档的 `add-home-site`，不影响本 change 的设计，`x-baseline-rev` 更新为 `82cad19`。合并后本机重跑：`apps/auth` 34 个文件、528 个测试通过，typecheck、lint、`validate --strict`、`check.sh`（14 项）通过。上面的基线自检是合并前对照 `e4c680b` 做的。GitHub 全量检查还没有结果。
 - 约定 §3 的改动要通知 mysecretary 和 blog。
