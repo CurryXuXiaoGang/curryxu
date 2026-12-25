@@ -9,7 +9,7 @@
 - 仓库现有 `apps/web`（Next.js）与 `apps/api`（FastAPI，无业务接口）。本 change 不改它们。
 - 「我的秘书」`backend/src/{auth,email,legal,i18n}`（NestJS 12 + TypeORM，`origin/main` `b7684e3`）的验证码、注册、登录、重置、限流、发信、多语言已在线上使用，是移植来源。它的令牌是 HS256、刷新令牌是 JWT、协议存数据库、表结构在测试里自动同步，这四处不照搬。
 - 共用设施：RDS PostgreSQL 16.16、ALB、ECS 集群、SES。链路为 CloudFront → ALB → Fargate 任务。
-- `make check` 同时被 `ci.yml` 和 `deploy.yml`（博客发布）调用。本 PR 合并前，curryxu 的 deploy 会先停用，博客改由 blog 仓库发布。
+- `make check` 同时被 `ci.yml` 和 `deploy.yml`（博客发布）调用。curryxu 原来的 deploy 工作流已于 2026-12-25 停用，博客改由 blog 仓库发布。
 
 ### 新增依赖
 
@@ -94,7 +94,7 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 
 **D15 已封禁账号的状态沿用 `status <> 1` 判断；「需同意协议」按请求类型判断，不给会话记客户端类型** —— 理由：网页令牌在 Cookie 里、App 令牌在请求体里，请求类型已经足够 —— 来源：Agent 自定。
 
-**D16 只在 `ci.yml` 增加安装 `apps/auth` 依赖的步骤，不改 `deploy.yml`** —— 备选：两个工作流都加 —— 理由：本 PR 合并前 curryxu 的 deploy 会先停用，博客改由 blog 仓库发布 —— 来源：人确认（评审意见，2026-12-25）。
+**D16 只在 `ci.yml` 增加安装 `apps/auth` 依赖的步骤，不改 `deploy.yml`** —— 备选：两个工作流都加 —— 理由：curryxu 原来的 deploy 工作流已于 2026-12-25 停用，博客改由 blog 仓库发布 —— 来源：人确认（评审意见，2026-12-25）。
 
 **D17 全站发信上限用数据库计数** —— 备选：内存计数（重启清零）；数验证码表（第 2 个 change 注销账号会删验证码行，计数会变小） —— 做法：`auth_email_quota` 只记受理时间，不存邮箱。发信前在一个事务里取事务级建议锁、数过去 24 小时的行、未到 `AUTH_EMAIL_DAILY_LIMIT`（默认 200，须为正整数）才插入一行，所以并发也不会超；发信失败删掉这一行；进程中途退出则多计一次。检查排在查账号之前。未注册邮箱的重置请求不发邮件但同样计数，否则能靠剩余额度的变化猜出邮箱是否注册，代价是实际发出的邮件可能少于上限。过期行随验证码的每日清理删除 —— 来源：上限、默认值、503 与结果一致为人确认（约定 §11）；做法为 Agent 自定 —— 依据：prod.md BR-11。
 
@@ -109,6 +109,66 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - `ci.yml` 另对 `apps/auth` 跑 `pnpm audit`（arch.md §5、§7）。
 
 **D19 过期数据每天清理** —— 每天 3 点删掉创建超过 24 小时的验证码记录和发信时间记录，以及 `expires_at` 早于当前时间的会话行；隐私政策要写明这些数据保存多久，所以列为 `auth-service` 的需求 —— 来源：协调者 2026-12-25。
+
+**D20 工程与镜像的实现取舍** —— 来源：Agent 自定 —— 依据：arch.md §4、§5、§9。
+- `apps/auth` 是 CommonJS 包（`module: nodenext`），移植代码保留无扩展名导入；Vitest 配置因此用 `.mts`。
+- 版本取 `typescript ~6.0.3`、`vitest ^4`、`eslint ^9`（与 `apps/web` 一致），Prettier 配置照抄 `apps/web`；pnpm 不运行 `cpu-features`、`protobufjs`、`ssh2` 的安装脚本。
+- 每次测试运行起一个 `postgres:16.16` 容器（全局 setup），每个应用实例用一个新库；只跑单测也需要 Docker。起进程的测试先编译到 `node_modules/.test-build-*`，不依赖事先 `build`。
+- 镜像里的 RDS 根证书用 `ADD --chown=node:node`（本机的旧版构建器不支持 `--chmod`）。
+- 测试挂载用的钩子：`createApp` 可覆盖时钟、发信器和额外模块（`AppModule.forRoot` 的参数），线上不带任何测试路由。
+
+**D21 启动配置与密钥的校验细节** —— 来源：Agent 自定 —— 依据：arch.md §4、§7。
+- 只有 `APP_ENV=local` 算本机；只含空白的值视为未设置。
+- `EMAIL_PROVIDER` 默认 `ses`，只接受 `ses`、`mock`；用 `ses` 时（本机也一样）必须有 `SES_REGION`、`SES_FROM_ADDRESS`。
+- 生产要求 `AUTH_COOKIE_DOMAIN` 恰为 `curryxu.com`；三个站点地址必须等于 `new URL(v).origin`。
+- `AUTH_CODE_HMAC_SECRET` 在本机给了但不足 32 字符也拒绝；没给时生成 32 字节随机值。
+- `PORT`、`DB_PORT`、`AUTH_EMAIL_DAILY_LIMIT` 写错即拒绝；`DB_*` 生产不强制。
+- 签名私钥接受任何未加密的 RSA 私钥 PEM（PKCS#8 或 PKCS#1，至少 2048 位），加密的拒绝；本机配了但无效同样拒绝，只有没配才生成临时密钥。
+- 额外公钥只接受 `BEGIN PUBLIC KEY`、RSA 至少 2048 位，PEM 块之外有其他文字即拒绝；格式在读配置和加载密钥时各验一次；JWKS 里重复的 `kid` 只发布一次。
+- `auth_email_quota` 不给 `created_at` 建索引（表很小）；约束与索引名在实体里写明，测试保证实体与迁移没有差异。
+
+**D22 错误、日志与健康检查** —— 来源：Agent 自定 —— 依据：arch.md §4、§8。
+- 语言与 `Cache-Control: no-store` 加在所有路径（含探针），挂在请求体解析之前。
+- 只有本服务自己抛出的业务错误原样带提示；其他 5xx（含框架的 503）一律 500「服务暂时不可用」。全局 `ValidationPipe` 丢弃未知字段，类型错返回 400。
+- 日志里的异常只留类型、字符串错误码和堆栈帧，不留错误文字；框架自己记录的 `Error` 记为 `framework_error`；定时清理和发信失败分别记 `purge_failed`、`email_send_failed`。
+- 协议 HTML 启动时读进内存，缺文件则启动失败。
+- `/readyz` 直接设 503，不经异常过滤器；探针由控制器直接查仓库。服务进程的数据库查询超时 5 秒（连接超时同样 5 秒），迁移命令不设查询超时。
+- 移植测试时，删掉随功能一起去掉的「用户记录语言」用例。
+
+**D23 验证码与发信** —— 来源：Agent 自定 —— 依据：arch.md §7。
+- `send-code` 成功返回 200。
+- 全站额度用事务级建议锁，锁键为常量 `4000001`。
+- 发信器可由测试替换，替换时不创建真实的 SES 客户端。
+
+**D24 注册、登录与锁定** —— 来源：Agent 自定 —— 依据：arch.md §7。
+- 同一邮箱的登录在进程内逐个处理：锁定状态在耗时的密码核对之前读取，不排队时并发请求能绕过锁定。依赖单任务部署（同 D8）。
+- 已封禁账号即使处于锁定中也返回 401（与账号不存在一致），不返回 429：specs 优先于移植来源的判断顺序。
+- 失败上限 5 次写在 `user.repository.ts`，锁定 15 分钟写在 service；`users` 的 `created_at`、`updated_at` 一律取服务的时钟。
+- 注册成功返回 201，登录返回 200（与来源一致）；刚注册或刚核对过密码却建不出会话时返回 401。
+- 请求体长度上限：邮箱 320、密码 256、验证码 16；昵称与协议版本只查类型。
+- 昵称规则只移植 `parseProfileName`；密码规则不合格抛本服务的业务错误，保住提示文案。
+- Cookie 用 Express 的 `res.cookie`（因此同时带 `Expires`）；读 Cookie 自己解析，不加依赖。
+
+**D25 会话、清理与重置密码** —— 来源：Agent 自定 —— 依据：arch.md §7。
+- 过期数据由原有的那一个定时任务清理，不另设 cron。
+- `GET /api/auth/session` 带 `X-Client: app` 时不读也不清 Cookie，返回 `anonymous`。
+- 续期、退出的请求体不走 DTO：`refreshToken` 缺失或类型不对按没带处理（续期 401，退出成功），不返回 400。
+- 续期时再次要求 `expires_at` 晚于当前时间；`expires_at` 等于当前时间视为过期，清理只删早于当前时间的。
+- 网页续期找不到会话时清两个 Cookie，即使请求没带。
+- 重置密码不进登录排队：建会话时对账号行 `FOR SHARE`，重置时先改账号行再删会话，已经够用。
+- 实施计划里「并发竞态循环 10 次」的测试改为两种固定的交错顺序：重复同一顺序不增加证明力，靠时间碰运气的测试会偶发失败。
+
+**D26 来源校验与限流** —— 来源：Agent 自定 —— 依据：arch.md §7。
+- 限流窗口用组件自带的内存存储和真实时间；第 11 次起封 60 秒，期间的请求不延长；保留默认的 `X-RateLimit-*`、`Retry-After` 响应头。
+- 来源校验覆盖所有写路径，回源密钥覆盖除两个探针外的所有路径。
+- 只对允许的「接口 + 来源」组合返回跨域头与 204 预检，其他预检落到 404。
+- 在限流之前就被拒的请求（403、请求体解析失败或过大）不占额度。
+
+**D27 CI 预先从 Docker Hub 下载 Node 基础镜像** —— `ci.yml` 的 `check` 作业在 `make check` 之前拉取 Docker Hub 的同名镜像并打成 `public.ecr.aws` 的标签：共用的机器从 ECR Public 匿名下载常超限额。Dockerfile 不变 —— 来源：协调者 2026-12-25。
+
+**D28 本机启动脚本与基线措辞** —— 来源：Agent 自定 —— 依据：arch.md §2。
+- `auth-dev.sh` 在脚本里建库（不存在才建）、调 `make auth-migrate`，最后 `exec node dist/main.js`，不做热更新；Ctrl-C 只退出服务。
+- arch.md 里 `apps/web` 仍调用「我的秘书」账号服务的现状照实保留，前端条款留给后续 change。
 
 ### 需要部署 change 提供的东西
 
@@ -189,7 +249,7 @@ owner 于 2026-12-25 批准了本设计列出的每一处偏离基线（下表�
 - [第 2 个 change 之前，旧版协议账号的网页登录停在 `terms_required`] → 两个 change 都完成才部署；迁入账号版本号一致。
 - [协议原文仍写「我的秘书」] → 任务要求原样放入；上线前换共用版并升版本号。
 - [有人故意用完当天 200 封，别人 24 小时内收不到验证码] → 按地址和邮箱的限制抬高成本；上限可配置。
-- [deploy 停用期结束后若重新启用 curryxu 的 `deploy.yml`，它的 `make check` 会因缺 `apps/auth` 依赖而失败] → 重新启用前先补安装步骤。
+- [curryxu 的 `deploy.yml` 已于 2026-12-25 停用；若重新启用，它的 `make check` 会因缺 `apps/auth` 依赖而失败] → 不重新启用；确需启用时先补安装步骤。
 - [内存限流在重启后清零] → 验证码次数与锁定计数在数据库里，不受影响。
 - [移植代码在 `strict` 下需要改类型] → 行为由移植来的测试守住。
 
