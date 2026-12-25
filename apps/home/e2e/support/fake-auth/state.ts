@@ -18,9 +18,9 @@ const IP_WINDOW = MINUTE
 const IP_LIMIT = 10
 const DEFAULT_TERMS_VERSION = '2026-12-25'
 
-// 文案与「我的秘书」现在的一样；前三条秘书没有对应的双语文案，是这里定的
+// 文案与登录服务（沿用「我的秘书」）一样；来源不允许、版本过期、按地址限流三条是这里定的
 const MESSAGES = {
-  badRequest: { zh: '请求内容不正确', en: 'Invalid request' },
+  badRequest: { zh: '请求格式不正确', en: 'Invalid request' },
   forbiddenOrigin: { zh: '不允许的来源', en: 'Origin not allowed' },
   termsOutdated: {
     zh: '协议版本已更新，请重新阅读',
@@ -38,7 +38,12 @@ const MESSAGES = {
     en: 'Too many failed attempts. Your account is temporarily locked. Try again in {n} minutes.',
   },
   sessionExpired: {
-    zh: '登录已过期，请重新登录',
+    zh: 'refresh token 已过期，请重新登录',
+    en: 'Your session has expired. Please log in again.',
+  },
+  // 续期时需要重新确认协议：真实服务给同一句话，但只清 cx_access
+  refreshNeedsTerms: {
+    zh: 'refresh token 已过期，请重新登录',
     en: 'Your session has expired. Please log in again.',
   },
   codeInvalid: {
@@ -340,7 +345,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
 
     refresh(token: string | undefined) {
       const session = requireSession(token)
-      if (statusOf(session.user) === 'terms_required') throw new ApiError(401, 'termsOutdated')
+      if (statusOf(session.user) === 'terms_required') throw new ApiError(401, 'refreshNeedsTerms')
       session.expiresAt = now() + SESSION_TTL
     },
 

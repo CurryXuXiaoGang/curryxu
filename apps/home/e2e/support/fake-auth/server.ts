@@ -134,7 +134,7 @@ export function createFakeAuth(o: {
       cors: true,
       run: ({ state, token }) => {
         state.refresh(token)
-        return { status: 201, body: { success: true }, cookies: [newAccess()] }
+        return success([newAccess()])
       },
     },
     'auth/logout': {
@@ -179,7 +179,7 @@ export function createFakeAuth(o: {
     // 会话失效时两个 Cookie 都清；没同意新协议时会话还在，只清 cx_access；密码错误都不清
     let cookies: string[] | undefined
     if (error.key === 'sessionExpired') cookies = cleared
-    else if (status === 401 && error.key === 'termsOutdated') cookies = [clearedAccess]
+    else if (error.key === 'refreshNeedsTerms') cookies = [clearedAccess]
     return {
       status,
       body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds },
