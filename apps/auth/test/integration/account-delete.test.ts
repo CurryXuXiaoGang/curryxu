@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { AccountDeletionRepository } from '../../src/auth/account-deletion.repository'
 import { hashPassword } from '../../src/auth/password.util'
 import { hold, releaseHolds } from './gate'
@@ -149,6 +150,10 @@ describe('注销账号', () => {
     await sendCode('reset_password')
     await insertRegisterCode(EMAIL)
     await sendCode('reset_password', OTHER)
+    // 这里断言注销事务写下的原样，不能让随后的发送改掉它
+    const claim = vi
+      .spyOn(testApp.app.get(AccountEventRepository), 'claimDue')
+      .mockResolvedValue([])
 
     await deleteApp(token).expect(200)
 
@@ -172,6 +177,7 @@ describe('注销账号', () => {
         updated_at: now,
       },
     ])
+    claim.mockRestore()
   })
 
   it('注销账号：删除中途失败', async () => {

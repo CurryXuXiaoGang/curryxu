@@ -12,6 +12,7 @@ import type { AuthConfig } from '../../src/config'
 import { dataSourceOptions } from '../../src/database'
 import { rsaPems } from '../keys-fixture'
 import { FakeEmailSender } from './fake-email-sender'
+import { FakeEventSender } from './fake-event-sender'
 
 export class TestClock implements Clock {
   private time = Date.now()
@@ -34,6 +35,8 @@ export interface TestAppOptions {
   extraModules?: Type[]
   /** 沿用已有的库，用于模拟服务重启 */
   database?: string
+  /** 事先设好结果的假事件发送器，用于观察启动时就发生的发送 */
+  events?: FakeEventSender
 }
 
 export interface TestApp {
@@ -44,6 +47,7 @@ export interface TestApp {
   dataSource: DataSource
   database: string
   email: FakeEmailSender
+  events: FakeEventSender
   close(): Promise<void>
 }
 
@@ -130,11 +134,14 @@ async function waitForDatabase(dataSource: DataSource): Promise<void> {
 export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> {
   const clock = new TestClock()
   const email = new FakeEmailSender()
+  // 一律换假的：测试不能请求到本机可能在跑的真秘书服务
+  const events = opts.events ?? new FakeEventSender()
   const database = opts.database ?? (await createDatabase())
   const config = { ...testConfig(database, opts.db), ...opts.config }
   const app = await createApp(config, {
     clock,
     emailSender: email,
+    eventSender: events,
     extraModules: opts.extraModules,
   })
   // 真正监听端口：supertest 对没监听的 server 会按请求起停，并发请求会互相打断
@@ -148,6 +155,7 @@ export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> 
     dataSource,
     database,
     email,
+    events,
     close: () => app.close(),
   }
 }
