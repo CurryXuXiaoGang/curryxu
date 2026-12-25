@@ -51,7 +51,7 @@ export class AuthController {
     return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
   }
 
-  // 续期和退出的请求体不走 DTO：类型不对的令牌和没带一样处理，退出对无效令牌也要返回成功
+  // 续期、退出和注销的请求体不走 DTO：类型不对的令牌和没带一样处理，退出对无效令牌也要返回成功
   @Post('refresh')
   @HttpCode(200)
   async refresh(
@@ -83,6 +83,19 @@ export class AuthController {
   ) {
     await this.auth.logout(this.refreshTokenOf(req, bodyToken))
     if (!isApp(req)) clearSessionCookies(res, this.config)
+    return { success: true }
+  }
+
+  @Post('account/delete')
+  @HttpCode(200)
+  async deleteAccount(
+    @Body('refreshToken') bodyToken: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const deleted = await this.auth.deleteAccount(this.refreshTokenOf(req, bodyToken))
+    if (!isApp(req)) clearSessionCookies(res, this.config)
+    if (!deleted) throw apiError(401, 'auth.refreshExpired')
     return { success: true }
   }
 
