@@ -4,8 +4,8 @@
 
 ## 1. 目录与门禁
 
-- [ ] 1.1 修订 arch.md（目录 `infra/`、发布方式、命令表、CDN 与成本说明）和 prod.md 能力地图（Req: 只有 owner 手动从 main 能发布；Verify: `git diff docs/` 与 design 的 Baseline Compliance 逐条一致）
-- [ ] 1.2 建立 `infra/` 公共函数、假 AWS 测试框架和 `make infra-check` 并接入 `make check`（Req: 不影响秘书与博客；Verify: `make check` 通过，`deploy/` 无改动）
+- [x] 1.1 修订 arch.md（目录 `infra/`、发布方式、命令表、CDN 与成本说明）和 prod.md 能力地图（Req: 只有 owner 手动从 main 能发布；Verify: `git diff docs/` 与 design 的 Baseline Compliance 逐条一致）
+- [x] 1.2 建立 `infra/` 公共函数、假 AWS 测试框架和 `make infra-check` 并接入 `make check`（Req: 不影响秘书与博客；Verify: `make check` 通过，`deploy/` 无改动）
 
 ## 2. 基础设施
 
