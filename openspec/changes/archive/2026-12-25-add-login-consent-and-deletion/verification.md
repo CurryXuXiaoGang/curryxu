@@ -197,3 +197,7 @@
 | `openspec validate add-login-consent-and-deletion --strict`、`.sdd/scripts/check.sh` | valid；14 项通过 |
 
 本次没有跑全量测试；GitHub 全量检查要等推送后。
+
+## Human Acceptance
+
+- G2（2026-12-25）：owner 同意归档并合并，原话是「可以，你来合并」（经协调者转达）。OpenSpec Verify 的两条 WARNING 都已处理，见「处理结果验证」。
