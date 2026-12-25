@@ -1,18 +1,25 @@
 import 'reflect-metadata'
-import { ConsoleLogger } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { AppModule } from './app.module'
 import { systemClock, type Clock } from './clock'
 import type { AuthConfig } from './config'
+import { ApiExceptionFilter } from './http/api-exception.filter'
+import { noStoreMiddleware } from './http/no-store.middleware'
+import { languageMiddleware } from './i18n/language-context'
+import { logger } from './logging'
 
 // main.ts 和集成测试共用，保证测试跑的就是线上的 HTTP 配置
 export async function createApp(
   config: AuthConfig,
-  overrides: { clock?: Clock } = {},
+  overrides: { clock?: Clock; extraModules?: Parameters<typeof AppModule.forRoot>[2] } = {},
 ): Promise<NestExpressApplication> {
-  return NestFactory.create<NestExpressApplication>(
-    AppModule.forRoot(config, overrides.clock ?? systemClock),
-    { logger: new ConsoleLogger({ json: true }), abortOnError: false },
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.forRoot(config, overrides.clock ?? systemClock, overrides.extraModules),
+    { logger, abortOnError: false },
   )
+  // 在 init 之前挂上，才能排在请求体解析前面，让解析失败的应答也带语言和缓存头
+  app.use(languageMiddleware, noStoreMiddleware)
+  app.useGlobalFilters(new ApiExceptionFilter())
+  return app
 }

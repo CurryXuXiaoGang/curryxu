@@ -7,3 +7,4 @@ pnpm-lock.yaml
 .sdd
 .claude
 .agents
+src/legal/content

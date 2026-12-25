@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Server } from 'node:http'
+import type { Type } from '@nestjs/common'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Client } from 'pg'
 import supertest from 'supertest'
@@ -25,6 +26,8 @@ export class TestClock implements Clock {
 export interface TestAppOptions {
   /** 覆盖连库参数；用于模拟数据库不可达，此时不等连接建立 */
   db?: Partial<AuthConfig['db']>
+  /** 只给测试挂的模块，比如专门抛错的控制器 */
+  extraModules?: Type[]
 }
 
 export interface TestApp {
@@ -92,7 +95,10 @@ async function waitForDatabase(dataSource: DataSource): Promise<void> {
 
 export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> {
   const clock = new TestClock()
-  const app = await createApp(testConfig(await createDatabase(), opts.db), { clock })
+  const app = await createApp(testConfig(await createDatabase(), opts.db), {
+    clock,
+    extraModules: opts.extraModules,
+  })
   await app.init()
   const dataSource = app.get(DataSource)
   if (!opts.db) await waitForDatabase(dataSource)
