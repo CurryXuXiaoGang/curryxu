@@ -135,8 +135,13 @@ export function RegisterForm({
     onChange(value: string) {
       setValues((current) => ({ ...current, [field]: value }))
       setFieldError((error) => (error?.field === field ? null : error))
-      // 「已发送」说的是改之前的邮箱
-      if (field === 'email') setCodeSent(false)
+      if (field === 'email') {
+        // 「已发送」和发送失败说的都是改之前的邮箱
+        setCodeSent(false)
+        setNotices((current) =>
+          current.code?.kind === 'failure' ? { ...current, code: null } : current,
+        )
+      }
     },
   })
   const errorOf = (field: Field) => (fieldError?.field === field ? fieldError.text : undefined)

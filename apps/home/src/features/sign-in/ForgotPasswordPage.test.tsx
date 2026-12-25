@@ -216,6 +216,29 @@ describe('发送邮箱验证码 / 发送成功后倒计时', () => {
   })
 })
 
+describe('失败提示在操作处可见 / 找回密码页', () => {
+  it('发验证码失败后改邮箱：提示消失', async () => {
+    open({ 'auth/email/send-code': [error(503, '邮件发送失败，请稍后重试')] })
+    fill()
+    await userEvent.click(codeButton())
+    await screen.findByRole('alert')
+    type('验证码', '654321')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    type('邮箱', 'bob@example.com')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('重新发验证码：提交按钮旁的失败提示留着', async () => {
+    open({ 'auth/password/reset': [error(400, '验证码错误或已过期')] })
+    fill()
+    await userEvent.click(submitButton())
+    await screen.findByRole('alert')
+    await userEvent.click(codeButton())
+    await screen.findByRole('status')
+    expect(screen.getByRole('alert')).toHaveTextContent('验证码错误或已过期')
+  })
+})
+
 describe('用验证码重置密码', () => {
   it.each([
     ['带同一个 next', NEXT, `/login?reset=1&next=${encodeURIComponent(BLOG)}`],
