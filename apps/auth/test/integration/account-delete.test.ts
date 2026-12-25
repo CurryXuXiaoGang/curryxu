@@ -205,6 +205,29 @@ describe('注销账号', () => {
       await testApp.dataSource.query('DROP FUNCTION fail_account_event() CASCADE')
     }
   })
+
+  // 插事件本身失败挡不住「事件写在事务外」的错误，要让事务在提交时才失败
+  it('注销通知不丢失：提交时失败，账号还在、不记通知', async () => {
+    await insertUser()
+    const token = await newToken()
+    await testApp.dataSource.query(`
+      CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$
+    `)
+    try {
+      await testApp.dataSource.query(`
+        CREATE CONSTRAINT TRIGGER fail_commit AFTER DELETE ON users
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_commit()
+      `)
+
+      await deleteApp(token).expect(500)
+
+      expect(await count('users')).toBe(1)
+      expect(await count('account_events')).toBe(0)
+    } finally {
+      await testApp.dataSource.query('DROP FUNCTION fail_commit() CASCADE')
+    }
+  })
 })
 
 describe('注销需要有效会话', () => {

@@ -94,13 +94,13 @@
 
 #### WARNING
 
-- **W1 注销与在途发码并发时，库里会留下该邮箱**。位置：`apps/auth/src/codes/verification-code.service.ts:80-82`（先发信、后落库），对照 specs `spec.md:160`“登录库里 MUST NOT 再有该用户编号、邮箱或昵称”。触发：对已注册邮箱请求 `reset_password` 验证码，发信未返回时注销。实测（落库用触发器拖 1.5 秒）：注销 200、发码 200、通知送达后 `auth_verification_codes` 仍有 1 行该邮箱。后果：邮箱多留不满 48 小时，之后由每日清理删除。design.md:109 记了这个例外，但标的是 Agent 自定，规格没有改，也没有 owner 批准记录。建议：二选一。请 owner 批准并用 `/openspec-update-change` 把例外写进规格；或者在落库时发现“发码时账号存在、现在已不在”就不写（与账号行 `FOR SHARE` 放在同一事务）。处理结论：待定。
-- **W2 “删账号与记通知要么都发生要么都不发生”只测了一半**。位置：`apps/auth/test/integration/account-delete.test.ts:183`（只注入“插事件失败”）；实现 `apps/auth/src/auth/account-deletion.repository.ts:34`。触发：把 `manager.insert(AccountEvent` 改成事务外的 `this.dataSource.manager.insert`，account-delete、并发、account-events 三个文件 40 条测试全部通过。后果：将来这样改坏，提交失败时会给一个仍然存在的账号发注销通知，秘书随即清掉该用户数据。当前代码是对的。建议：加一条“提交时失败”的用例（`users` 上的 `DEFERRABLE INITIALLY DEFERRED` 删除触发器抛错，断言 500、账号仍在、`account_events` 为空）；本次用临时用例确认过，原代码通过、改坏后失败。处理结论：待定。
+- **W1 注销与在途发码并发时，库里会留下该邮箱**。位置：`apps/auth/src/codes/verification-code.service.ts:80-82`（先发信、后落库），对照 specs `spec.md:160`“登录库里 MUST NOT 再有该用户编号、邮箱或昵称”。触发：对已注册邮箱请求 `reset_password` 验证码，发信未返回时注销。实测（落库用触发器拖 1.5 秒）：注销 200、发码 200、通知送达后 `auth_verification_codes` 仍有 1 行该邮箱。后果：邮箱多留不满 48 小时，之后由每日清理删除。design.md:109 记了这个例外，但标的是 Agent 自定，规格没有改，也没有 owner 批准记录。建议：二选一。请 owner 批准并用 `/openspec-update-change` 把例外写进规格；或者在落库时发现“发码时账号存在、现在已不在”就不写（与账号行 `FOR SHARE` 放在同一事务）。处理结论：不改代码，改规格（协调者 2026-12-25）。`spec.md`「通知送达后删除记录」写明例外并补场景「注销时有在途的发码请求」；测试在 `account-events.test.ts`，用 `gate.ts` 把发码拦在落库前。design.md 风险项同步改，例外已批准（owner 2026-12-25）。
+- **W2 “删账号与记通知要么都发生要么都不发生”只测了一半**。位置：`apps/auth/test/integration/account-delete.test.ts:183`（只注入“插事件失败”）；实现 `apps/auth/src/auth/account-deletion.repository.ts:34`。触发：把 `manager.insert(AccountEvent` 改成事务外的 `this.dataSource.manager.insert`，account-delete、并发、account-events 三个文件 40 条测试全部通过。后果：将来这样改坏，提交失败时会给一个仍然存在的账号发注销通知，秘书随即清掉该用户数据。当前代码是对的。建议：加一条“提交时失败”的用例（`users` 上的 `DEFERRABLE INITIALLY DEFERRED` 删除触发器抛错，断言 500、账号仍在、`account_events` 为空）；本次用临时用例确认过，原代码通过、改坏后失败。处理结论：已修。`account-delete.test.ts` 增加「注销通知不丢失：提交时失败，账号还在、不记通知」。
 
 #### SUGGESTION
 
-- S1 `apps/home/src/features/account/DeleteAccountPanel.tsx:73-85`：注销已执行但响应丢失时，页面提示“注销失败”，再点得 401 后跳到登录页，看不到“账号已注销”。可考虑在这条路径上改提示。符合 design D10，不丢数据。
-- S2 `docs/baseline/arch.md` §3 的登录服务目录清单没有新增的 `account-events/`，下次修订基线时补上。
+- S1 `apps/home/src/features/account/DeleteAccountPanel.tsx:73-85`：注销已执行但响应丢失时，页面提示“注销失败”，再点得 401 后跳到登录页，看不到“账号已注销”。可考虑在这条路径上改提示。符合 design D10，不丢数据。处理结论：不改。只有注销已执行、响应却丢了才会出现，不丢数据，符合 D10。
+- S2 `docs/baseline/arch.md` §3 的登录服务目录清单没有新增的 `account-events/`，下次修订基线时补上。处理结论：已修，清单加上 `account-events/`；design.md D15 同步改。
 
 #### 改坏代码验证（改完即还原，未提交）
 
@@ -183,3 +183,17 @@
 | docs/baseline/design.md | 本 change 无界面 | 不适用 |
 
 没有发现未经批准也未注明的基线偏离。
+
+### 处理结果验证（2026-12-25，在上一节结论提交 `8c9330e` 之上，原会话，不是新上下文）
+
+只改了测试、规格、design.md、arch.md 和本文件，没有改实现代码。
+
+| 检查 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth exec vitest run test/integration/account-delete.test.ts test/integration/account-events.test.ts` | 2 个文件、31 个测试通过 |
+| 同上，把事件插入临时移到事务外 | 只有「提交时失败」那条失败（30 通过、1 失败），已还原 |
+| 同上，临时去掉每日清理里删验证码的一步 | 只有「在途的发码请求」那条失败（30 通过、1 失败），已还原 |
+| `pnpm --dir apps/auth exec tsc --noEmit`、`pnpm --dir apps/auth lint` | 通过 |
+| `openspec validate add-login-consent-and-deletion --strict`、`.sdd/scripts/check.sh` | valid；14 项通过 |
+
+本次没有跑全量测试；GitHub 全量检查要等推送后。

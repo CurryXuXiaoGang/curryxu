@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AccountEventDispatcher } from '../../src/account-events/account-event.dispatcher'
 import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { hashPassword } from '../../src/auth/password.util'
+import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
+import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { captureOutput } from '../capture-output'
 import { FakeEventSender } from './fake-event-sender'
 import { hold, releaseHolds } from './gate'
@@ -333,6 +335,44 @@ describe('通知送达后删除记录', () => {
     const all = Object.values(texts).flat().join('\n')
     expect(all).not.toContain(EMAIL)
     expect(all).not.toContain(NICKNAME)
+  })
+
+  it('通知送达后删除记录：注销时有在途的发码请求', async () => {
+    testApp.events.result = { ok: true }
+    const userId = await insertUser()
+    const token = await newToken()
+    // 拦在落库之前：邮件已经发出，验证码记录还没写
+    const held = hold(testApp.app.get(VerificationCodeRepository), 'replace')
+    // supertest 的请求到 then 时才发出
+    const sending = Promise.resolve(
+      testApp.http
+        .post('/api/auth/email/send-code')
+        .send({ email: EMAIL, purpose: 'reset_password' })
+        .then((res) => res),
+    )
+    await held.reached
+
+    await deleteRequest(token).expect(200)
+    await dispatcher.scan()
+    held.release()
+    expect((await sending).status).toBe(200)
+
+    const texts = await tableTexts()
+    expect(texts.account_events).toEqual([])
+    expect(texts.users).toEqual([])
+    expect(texts.auth_sessions).toEqual([])
+    expect(texts.auth_verification_codes).toHaveLength(1)
+    const all = Object.values(texts).flat()
+    expect(all.filter((row) => row.includes(EMAIL))).toEqual(texts.auth_verification_codes)
+    expect(all.join('\n')).not.toContain(NICKNAME)
+    expect(
+      all.map((row) => String((JSON.parse(row) as { user_id?: unknown }).user_id)),
+    ).not.toContain(userId)
+
+    testApp.clock.advance(DAY_MS + 1000)
+    await testApp.app.get(VerificationCodeService).purgeOld()
+
+    expect((await tableTexts()).auth_verification_codes).toEqual([])
   })
 })
 
