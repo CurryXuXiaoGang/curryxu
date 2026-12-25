@@ -38,6 +38,8 @@ done
 
 if [ -z "$match" ]; then
   printf '[假命令] 没有匹配的响应：%s\n' "$line" >&2
+  # 脚本可能吞掉 99，另记一份让用例结束时查
+  printf '%s\n' "$line" >>"$(dirname "$FAKE_LOG")/unmatched"
   exit 99
 fi
 
@@ -47,6 +49,7 @@ call=$((call + 1))
 printf '%s' "$call" >"${match}calls"
 while [ ! -f "${match}${call}" ]; do call=$((call - 1)); done
 
+[ ! -f "${match}stderr" ] || cat "${match}stderr" >&2
 rc="$(cat "${match}${call}.rc")"
 if [ "$rc" -eq 0 ]; then
   cat "${match}${call}"

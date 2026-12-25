@@ -11,6 +11,7 @@ in_common stack_output curryxu-com-base RepositoryUri
 assert_exit "$RC" 0
 assert_contains "$OUT" 'repo.example/curryxu-com-auth'
 assert_called "OutputKey=='RepositoryUri'"
+assert_called '--cli-connect-timeout 10 --cli-read-timeout 60'
 end_case
 
 begin_case "stack_output 缺少该键时失败"
@@ -34,6 +35,15 @@ set_resp 'aws cloudformation describe-stacks' 'UPDATE_COMPLETE'
 in_common stack_status x
 assert_exit "$RC" 0
 assert_contains "$OUT" 'UPDATE_COMPLETE'
+assert_called '--cli-connect-timeout 10 --cli-read-timeout 60'
+end_case
+
+begin_case "stack_status 不把 stderr 的告警混进状态"
+set_resp 'aws cloudformation describe-stacks' 'CREATE_COMPLETE'
+set_stderr 'aws cloudformation describe-stacks' 'DeprecationWarning: noisy'
+run_cmd bash -c '. "$0"; printf "<%s>" "$(stack_status x)"' "$INFRA_DIR/lib/common.sh"
+assert_contains "$OUT" '<CREATE_COMPLETE>'
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "留下了临时文件"
 end_case
 
 begin_case "stack_status 其他错误时失败而不是当成不存在"
@@ -53,6 +63,7 @@ assert_called '--parameter-overrides A=1 B=2'
 assert_called '--no-fail-on-empty-changeset'
 assert_called '--tags Project=curryxu-com'
 assert_called '--capabilities CAPABILITY_NAMED_IAM'
+assert_called '--cli-connect-timeout 10 --cli-read-timeout 60'
 end_case
 
 begin_case "cfn_deploy 没有参数时不带 --parameter-overrides"

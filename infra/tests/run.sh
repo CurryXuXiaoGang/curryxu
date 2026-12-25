@@ -10,8 +10,15 @@ TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 trap 'harness_on_exit' EXIT
 
 for test_file in "$TESTS_DIR"/*_test.sh; do
+  _CASE_NAME="${test_file##*/}"
+  # source 遇到语法错误只返回非零，之后的用例悄悄消失
+  if ! "$BASH" -n "$test_file"; then
+    _fail "语法错误"
+    continue
+  fi
   # shellcheck disable=SC1090
   . "$test_file"
+  close_open_case
 done
 
 harness_summary

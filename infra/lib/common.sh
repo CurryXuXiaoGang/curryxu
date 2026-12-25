@@ -17,24 +17,33 @@ require_cmd() {
   done
 }
 
+# 所有脚本调 AWS 都经它，超时只在这里定
+aws_cli() {
+  aws "$@" --cli-connect-timeout 10 --cli-read-timeout 60
+}
+
 # 打印栈状态；栈不存在时打印 NONE
 stack_status() {
-  local out rc=0
-  out="$(aws cloudformation describe-stacks --stack-name "$1" \
-    --query 'Stacks[0].StackStatus' --output text 2>&1)" || rc=$?
+  local out err errf rc=0
+  errf="$(mktemp "${TMPDIR:-/tmp}/stack-status.XXXXXX")" || die "建不了临时文件"
+  # stderr 单独收：CLI 成功时也可能打告警，混进来会让状态判断失配
+  out="$(aws_cli cloudformation describe-stacks --stack-name "$1" \
+    --query 'Stacks[0].StackStatus' --output text 2>"$errf")" || rc=$?
+  err="$(cat "$errf")"
+  rm -f "$errf"
   if [ "$rc" -eq 0 ]; then
     printf '%s\n' "$out"
     return 0
   fi
-  case "$out" in
+  case "$err" in
     *"does not exist"*) echo NONE ;;
-    *) die "查询栈 $1 失败：$out" ;;
+    *) die "查询栈 $1 失败：$err" ;;
   esac
 }
 
 stack_output() {
   local out
-  out="$(aws cloudformation describe-stacks --stack-name "$1" \
+  out="$(aws_cli cloudformation describe-stacks --stack-name "$1" \
     --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]" --output text)" ||
     die "查询栈 $1 失败"
   # 缺键时 CLI 打印 None 且退出 0，不拦住会被当成参数值传下去
@@ -50,7 +59,7 @@ cfn_deploy() {
   local stack="$1" template="$2"
   shift 2
   [ $# -eq 0 ] || set -- --parameter-overrides "$@"
-  aws cloudformation deploy \
+  aws_cli cloudformation deploy \
     --stack-name "$stack" \
     --template-file "$template" \
     --capabilities CAPABILITY_NAMED_IAM \

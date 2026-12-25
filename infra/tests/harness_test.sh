@@ -16,6 +16,7 @@ for c in aws curl docker pnpm gh git; do
   run_cmd "$c" something
   assert_exit "$RC" 99
   assert_called "$c something"
+  expect_unmatched "$c something"
 done
 end_case
 
@@ -52,24 +53,106 @@ assert_not_called 'topsecret'
 [ "$(cat "$CASE_DIR"/files/1-in.json)" = topsecret ] || _fail "file:// 内容未保存"
 end_case
 
-begin_case "断言在不满足时会判失败"
-# 子进程里跑一个必败用例，计数不影响外层
-for probe in \
+# 把框架复制一份，跑给定内容的测试文件；结果看整套的退出码（即 harness_summary）
+probe() {
+  local d="$CASE_DIR/probe/tests"
+  rm -rf "$CASE_DIR/probe"
+  mkdir -p "$d"
+  cp -R "$TESTS_DIR/run.sh" "$TESTS_DIR/harness.sh" "$TESTS_DIR/fakes" "$d/"
+  # 先放一个通过的用例，免得「一个都没过」掩盖漏判
+  printf 'begin_case ok\nend_case\n%s\n' "$1" >"$d/p_test.sh"
+  run_cmd bash "$d/run.sh"
+}
+
+probe_fails() {
+  probe "$1"
+  [ "$RC" -ne 0 ] || _fail "假绿：$1"
+}
+
+probe_passes() {
+  probe "$1"
+  [ "$RC" -eq 0 ] || _fail "不该失败：$1；输出：$OUT"
+}
+
+begin_case "断言在不满足时整套失败"
+probe_passes 'begin_case p; assert_exit 0 0; end_case'
+for code in \
   'assert_exit 1 0' \
   'assert_contains abc x' \
   'assert_output_lacks abc b' \
   'assert_called nothing' \
-  'run_cmd aws x; assert_not_called "aws x"' \
-  'run_cmd aws a; run_cmd aws b; assert_line_order "aws b" "aws a"'; do
-  inner="$({ begin_case probe; eval "$probe"; end_case; } 2>&1)"
-  case "$inner" in
-    *"失败 probe"*) ;;
-    *) _fail "没有判失败：$probe" ;;
-  esac
+  'run_cmd git x; expect_unmatched "git x"; assert_not_called "git x"' \
+  'run_cmd true; assert_line_order nothing'; do
+  probe_fails "begin_case p; $code; end_case"
 done
 end_case
 
+begin_case "没有 end_case 的用例算失败"
+probe_fails $'begin_case a; assert_exit 1 0\nbegin_case b; end_case'
+probe_fails 'begin_case a; assert_exit 1 0'
+probe_fails 'begin_case a'
+probe_fails $'begin_case a\nreturn 0\nend_case'
+probe_fails 'end_case'
+end_case
+
+begin_case "子进程与管道里的断言失败不丢"
+probe_fails 'begin_case p; (assert_exit 1 0); end_case'
+probe_fails 'begin_case p; echo x | assert_contains abc z; end_case'
+probe_fails 'begin_case p; v="$(assert_called nothing)"; end_case'
+probe_fails 'assert_exit 1 0'
+end_case
+
+begin_case "拼错的断言或助手让用例失败，被测脚本的 127 不算"
+probe_fails 'begin_case p; asert_called x; end_case'
+probe_fails 'begin_case p; (asert_called x); end_case'
+probe_fails 'begin_case p; (asert_called x; true); end_case'
+probe_fails 'begin_case p; v="$(asert_called x; true)"; end_case'
+probe_fails 'begin_case p; if asert_called x; then :; fi; end_case'
+probe_fails 'begin_case p; asert_called x || true; end_case'
+probe_fails '(asert_called x; true)'
+probe_fails $'h() { no_such_helper; true; }\nbegin_case p; h; end_case'
+probe_fails 'begin_case p; /dev/null; true; end_case'
+probe_fails 'no_such_helper'
+probe_passes 'begin_case p; run_cmd no-such-cmd; assert_exit "$RC" 127; run_cmd bash -c "no-such-cmd; true"; assert_exit "$RC" 0; end_case'
+end_case
+
+begin_case "测试文件语法错误让整套失败"
+probe_fails 'if then'
+probe_fails $'begin_case p; end_case\nfoo() {'
+end_case
+
+begin_case "空模式或缺参数的断言判失败"
+for code in \
+  'assert_contains abc ""' 'assert_contains abc' 'assert_contains' \
+  'assert_output_lacks abc ""' 'assert_output_lacks abc' 'assert_output_lacks' \
+  'assert_called ""' 'assert_called' \
+  'assert_not_called ""' 'assert_not_called' \
+  'run_cmd true; assert_line_order' 'assert_line_order ""' \
+  'assert_exit' 'assert_exit 0'; do
+  probe_fails "begin_case p; $code; end_case"
+done
+end_case
+
+begin_case "未匹配的假调用让用例失败，除非用例声明在预期内"
+probe_fails 'begin_case p; run_cmd aws s3 ls; end_case'
+probe_fails 'begin_case p; run_cmd aws s3 ls; expect_unmatched "aws ec2"; end_case'
+probe_fails 'begin_case p; expect_unmatched "aws s3 ls"; end_case'
+probe_passes 'begin_case p; run_cmd aws s3 ls; expect_unmatched "aws s3 ls"; end_case'
+end_case
+
+begin_case "本机的 GitHub 配置和分服务端点不传给被测脚本"
+saved_gh="$GH_CONFIG_DIR"
+export AWS_ENDPOINT_URL_STS=http://example.invalid GH_ENTERPRISE_TOKEN=x GH_CONFIG_DIR=/nonexistent/real
+probe_passes 'begin_case p
+[ -z "${AWS_ENDPOINT_URL_STS:-}${GH_ENTERPRISE_TOKEN:-}" ] || _fail leaked
+[ "$GH_CONFIG_DIR" != /nonexistent/real ] && [ -z "$(ls -A "$GH_CONFIG_DIR" 2>/dev/null)" ] || _fail gh
+end_case'
+unset AWS_ENDPOINT_URL_STS GH_ENTERPRISE_TOKEN
+export GH_CONFIG_DIR="$saved_gh"
+end_case
+
 begin_case "assert_line_order 允许同一调用重复出现"
+set_resp 'aws' ''
 run_cmd aws a
 run_cmd aws b
 run_cmd aws a
