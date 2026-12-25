@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { HomePage } from '../features/home'
-import { LoginPage } from '../features/sign-in'
+import { LoginPage, RegisterPage } from '../features/sign-in'
 import { LocalizedShell } from './LocalizedShell'
 import { Shell } from './Shell'
 
@@ -19,7 +19,7 @@ const legal = (kind: 'terms' | 'privacy') => (
 // 账号与协议页面，语言跟随浏览器
 const localized: { path: string; element: ReactNode }[] = [
   { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <h1>注册</h1> },
+  { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <h1>重置密码</h1> },
   { path: '/account', element: <h1>账号</h1> },
   { path: '/legal/terms', element: legal('terms') },

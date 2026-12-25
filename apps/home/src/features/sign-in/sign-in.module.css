@@ -105,3 +105,49 @@
   border-inline-end: 2px solid currentcolor;
   transform: rotate(45deg);
 }
+
+/* ─── 注册 ─── */
+
+/* 邮箱框下错误提示里的链接：上下内边距补足触摸高度，不撑开行 */
+.inlineEntry {
+  margin-inline-start: var(--space-2);
+  padding-block: var(--space-3);
+}
+
+/* 协议、提示、提交按钮放在一组，滚动时一起露出来 */
+.submitGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  scroll-margin-block: var(--space-3);
+}
+
+.agreement {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-radius: var(--radius-sm);
+  scroll-margin-block: var(--space-3);
+  cursor: pointer;
+}
+
+/* 用 outline 画错误框，出现时不挤动文字 */
+.agreement:has([aria-invalid='true']) {
+  outline: 1px solid var(--danger);
+  outline-offset: var(--space-2);
+}
+
+/* 协议名整个换行，不从中间断开 */
+.agreement a {
+  display: inline-block;
+}
+
+.checkbox {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

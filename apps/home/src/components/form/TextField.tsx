@@ -1,3 +1,4 @@
+import type { HTMLAttributes, ReactNode } from 'react'
 import styles from './form.module.css'
 
 export function TextField({
@@ -8,6 +9,8 @@ export function TextField({
   onChange,
   error,
   autoComplete,
+  inputMode,
+  action,
 }: {
   /** 同时用作 name，提交时按它找到出错的框 */
   id: string
@@ -15,26 +18,40 @@ export function TextField({
   type?: 'text' | 'email'
   value: string
   onChange(value: string): void
-  error?: string
+  error?: ReactNode
   autoComplete?: string
+  inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
+  /** 与输入框同一行的按钮 */
+  action?: ReactNode
 }) {
   const errorId = `${id}-error`
+  const input = (
+    <input
+      id={id}
+      name={id}
+      type={type}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={styles.input}
+      autoComplete={autoComplete}
+      inputMode={inputMode}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
+    />
+  )
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.label}>
         {label}
       </label>
-      <input
-        id={id}
-        name={id}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={styles.input}
-        autoComplete={autoComplete}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-      />
+      {action ? (
+        <div className={styles.inputRow}>
+          {input}
+          {action}
+        </div>
+      ) : (
+        input
+      )}
       {error && (
         <span id={errorId} className={styles.error}>
           {error}

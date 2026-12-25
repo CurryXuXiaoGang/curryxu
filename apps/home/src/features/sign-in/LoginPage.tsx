@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { Delayed } from '../../components/Delayed'
 import { FormAlert } from '../../components/form/FormAlert'
-import form from '../../components/form/form.module.css'
 import { createAuthApi } from '../../lib/auth-api'
 import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
 import { parseNext, withNext } from '../../lib/next-url'
+import { EntryStatus } from './EntryStatus'
 import { LoginForm } from './LoginForm'
 import styles from './sign-in.module.css'
 import { TermsConfirm } from './TermsConfirm'
@@ -59,36 +58,7 @@ export function LoginPage() {
           onSignedOut={() => setEntry({ kind: 'form' })}
         />
       )
-    case 'signed-in':
-      return (
-        <div className={styles.page}>
-          <h1 className={styles.title}>{t.signedIn}</h1>
-          <a href={entry.href} className={form.primaryButton}>
-            {t.continueOn}
-          </a>
-        </div>
-      )
-    case 'unavailable':
-      return (
-        <div className={styles.page}>
-          <h1 className={styles.title}>{t.signIn}</h1>
-          <FormAlert tone="danger">{t.serviceUnavailable}</FormAlert>
-          <button type="button" className={form.secondaryButton} onClick={restart}>
-            {t.retry}
-          </button>
-        </div>
-      )
     default:
-      // 还在查，或者正在跳走
-      return (
-        <div className={styles.page}>
-          <h1 className={styles.title}>{t.signIn}</h1>
-          <Delayed>
-            <p role="status" className={styles.checking}>
-              {t.checkingSignIn}
-            </p>
-          </Delayed>
-        </div>
-      )
+      return <EntryStatus entry={entry} title={t.signIn} onRetry={restart} />
   }
 }
