@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { HomePage } from '../features/home'
+import { LoginPage } from '../features/sign-in'
 import { LocalizedShell } from './LocalizedShell'
 import { Shell } from './Shell'
 
@@ -10,13 +11,14 @@ const LegalPage = lazy(() =>
 
 const legal = (kind: 'terms' | 'privacy') => (
   <Suspense>
-    <LegalPage kind={kind} />
+    {/* key：换一份协议时重新加载，不留着上一份正文 */}
+    <LegalPage key={kind} kind={kind} />
   </Suspense>
 )
 
 // 账号与协议页面，语言跟随浏览器
 const localized: { path: string; element: ReactNode }[] = [
-  { path: '/login', element: <h1>登录</h1> },
+  { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <h1>注册</h1> },
   { path: '/forgot-password', element: <h1>重置密码</h1> },
   { path: '/account', element: <h1>账号</h1> },
