@@ -4,7 +4,7 @@
 
 ## Context
 
-动机见 proposal.md，行为见 specs，接口约定见 `docs/contracts/login.md`（下称「约定」）。本 change 在 `add-login-service` 合并并归档后实施，沿用它的工程、分层、表、密钥、来源校验和错误格式（模块接口见它归档目录里的 `plan.md`）。写本设计时它还在实施中，下面引用的接口以合并后的代码为准。
+动机见 proposal.md，行为见 specs，接口约定见 `docs/contracts/login.md`（下称「约定」）。本 change 在 `add-login-service` 合并并归档后实施，沿用它的工程、分层、表、密钥、来源校验和错误格式。写实施计划时已对照它分支上的代码（提交 `3a70f3b`）核对过；它那边正在做最终评审，仍以归档合并后的代码为准。
 
 它的 design D10 已定注销通知用数据库发件箱，owner 已批准（2026-12-25）。本设计补齐细节，有一处改动（D5）。
 
@@ -18,9 +18,9 @@
 
 **D1 通知用数据库发件箱，删账号与记事件在同一事务；失败 30 秒起翻倍退避，不放弃** —— 备选：SQS 加死信队列；请求里同步调用 —— 理由见 `add-login-service` D10 —— 来源：人确认（owner 2026-12-25）—— 依据：**偏离基线：arch.md §3 任务经 SQS、§3 与 §6 重试至多 3 次进死信队列、prod.md BR-12**（已批准）。
 
-**D2 三个接口放进现有模块，访问令牌用现有公钥集合直接验签** —— 备选：引入 `passport` —— 理由：只有 `legal/agree` 一处要校验。只接受 RS256，按头里的 `kid` 选公钥，查 `iss`、`aud=curryxu`、`exp`（容差 30 秒）；通知令牌因 `aud` 不同被拒 —— 来源：Agent 自定 —— 依据：arch.md §3 分层。
+**D2 三个接口放进现有模块，访问令牌用现有公钥集合直接验签** —— 备选：引入 `passport` —— 理由：只有 `legal/agree` 一处要校验。只接受 RS256，按头里的 `kid` 选公钥，查 `iss`、`aud=curryxu`、`exp`（容差 30 秒）；通知令牌因 `aud` 不同被拒。现有公钥集合只有 JWK，校验时由对应 JWK 还原公钥，放在现有的访问令牌服务里；另要求 `sub`、`exp` 存在。`legal/agree` 的控制器放在现有 `auth` 模块 —— 来源：Agent 自定 —— 依据：arch.md §3 分层。
 
-**D3 `account_events` 表：`id uuid`（即 `jti`）、`user_id bigint`（建索引，不建外键）、`type`、`target`、`attempts`、`next_attempt_at`（建索引）、`created_at`、`updated_at`，用一个新迁移建** —— 备选：自增 `id` —— 理由：秘书按 `jti` 认重复，库重建后自增号会重来；外键会随账号一起删掉事件 —— 来源：列由 D10 定（人确认），类型与索引为 Agent 自定 —— 依据：arch.md §3。
+**D3 `account_events` 表：`id uuid`（即 `jti`）、`user_id bigint`（建索引，不建外键）、`type`、`target`、`attempts`、`next_attempt_at`（建索引）、`created_at`、`updated_at`，用一个新迁移建；`type`、`target` 为 `varchar(32)`，`attempts` 为 `integer`（不放弃重试，不用 `smallint`），`target` 现在固定为 `mysecretary`（`aud` 为 `mysecretary-events`）** —— 备选：自增 `id` —— 理由：秘书按 `jti` 认重复，库重建后自增号会重来；外键会随账号一起删掉事件 —— 来源：列由 D10 定（人确认），类型与索引为 Agent 自定 —— 依据：arch.md §3。
 
 **D4 注销事务：先锁账号行，在锁内重查会话，再删** —— 备选：可串行化隔离级别加重试 —— 理由：和重置密码一样按「账号行 → 会话行」的顺序加锁，不会互相死锁。步骤：按令牌摘要找会话 → `SELECT users FOR UPDATE` → 重查会话仍在且未过期、账号状态正常 → 删该邮箱的验证码 → 删账号（会话级联删除）→ 插事件 → 提交。任一步不满足返回 401，出错整体回滚 —— 来源：Agent 自定。
 
@@ -40,13 +40,13 @@
 
 送达前这行一直留着（切换前注销的会留到秘书接口上线），里面只有用户编号，是完成删除所必需的。数据库备份最长再留 7 天。隐私政策要补一句说明「用户编号保留到通知送达，送达后立即删除」，owner 已同意（2026-12-25），由 `update-shared-agreement` 改。
 
-**D6 发送方式** —— 备选：持有行锁期间发请求 —— 理由：不在事务里等网络。每 10 秒扫一次到期行，启动时立即扫一次；领取时用 `FOR UPDATE SKIP LOCKED` 把 `next_attempt_at` 推后 60 秒再提交，然后发送。注销事务提交后立即触发一次，不让接口等发送结果。超时 5 秒；**不跟随重定向**（跟随后落到一个返回 200 的页面就会把通知丢掉）；不读响应体；只有 2xx 算成功。发送器可替换，测试用假实现记录请求 —— 来源：领取方式与超时为 D10（人确认），其余 Agent 自定 —— 依据：arch.md §4。
+**D6 发送方式** —— 备选：持有行锁期间发请求 —— 理由：不在事务里等网络。每 10 秒扫一次到期行，启动时立即扫一次；领取时用 `FOR UPDATE SKIP LOCKED` 把 `next_attempt_at` 推后 60 秒再提交，然后发送。注销事务提交后立即触发一次，不让接口等发送结果。超时 5 秒；**不跟随重定向**（跟随后落到一个返回 200 的页面就会把通知丢掉）；不读响应体；只有 2xx 算成功。发送器可替换，测试用假实现记录请求。进程内的扫描逐次排队、不重叠，一次最多领取 20 条并同时发送。现有服务在后台连数据库（启动时连不上不退出），所以启动时的那次扫描等连上后立即执行 —— 来源：领取方式与超时为 D10（人确认），其余 Agent 自定 —— 依据：arch.md §4。
 
 **D7 第 n 次失败后等 min(30 × 2^(n−1), 3000) 秒** —— 备选：上限取 3600 秒 —— 理由：D14 按 1 小时窗口统计，间隔等于 1 小时再加扫描和超时，会出现空窗口，告警反复恢复又触发；50 分钟仍在「最长 1 小时」内 —— 来源：Agent 自定。秘书接口上线后，积压的通知最迟 50 分钟内补送到。
 
 **D8 卡住日志是单行 JSON，字段在顶层** —— 备选：直接把对象交给现有日志器（Nest JSON 日志会嵌在 `message` 下，`{ $.event = "account_event_stuck" }` 匹配不到）—— 字段：`level`、`timestamp`、`event`、`eventId`、`target`、`attempts`、`ageSeconds`、`httpStatus` 或 `errorName`。条件：发送失败且距记下超过 3600 秒。不记用户编号：协议草稿只写了秘书的服务日志带用户编号，要查是谁可凭 `eventId` 查表。测试按顶层字段解析标准输出 —— 来源：可见性要求为 D10（人确认），字段为 Agent 自定 —— 依据：部署 change D14、arch.md §4。
 
-**D9 错误提示复用现有文案**：网页确认协议与注销的 401 用 `auth.refreshExpired`；`legal/agree` 的 401 用秘书的 `auth.tokenInvalid`；版本不对用 `terms.required`（400）。先认证后校验版本 —— 来源：Agent 自定 —— 依据：约定 §11。
+**D9 错误提示复用现有文案**：网页确认协议与注销的 401 用 `auth.refreshExpired`；`legal/agree` 的 401 用秘书的 `auth.tokenInvalid`（`apps/auth` 里还没有这一条，按秘书的原文补上：「token 无效或已过期」/「Invalid or expired token」）；版本不对用 `terms.required`（400）。先认证后校验版本 —— 来源：Agent 自定 —— 依据：约定 §11。
 
 **D10 重复注销和失效会话返回 401，不像退出那样算成功** —— 理由：注销不可撤销，不能在没删任何东西时回报成功；主页把 401 当「会话已失效」处理（add-home-site D21）—— 来源：Agent 自定。
 
@@ -101,7 +101,7 @@
 ## Test Strategy
 
 - **单元**（`apps/auth/test/unit/`）：退避间隔、事件令牌声明、访问令牌校验（签名、过期、受众）、卡住日志的字段与不含项、发送器对 302、超时、非 2xx 的判定（本机假服务器）。
-- **集成**（`apps/auth/test/integration/`，testcontainers `postgres:16.16`，可控时钟，假发送器）：`specs/` 每个 Scenario 至少一个，测试名含 Requirement 与 Scenario 名；并发场景循环多次执行；事务回滚用注入的数据库错误；迁移测试查表结构。
+- **集成**（`apps/auth/test/integration/`，testcontainers `postgres:16.16`，可控时钟，假发送器）：`specs/` 每个 Scenario 至少一个，测试名含 Requirement 与 Scenario 名；并发场景的交错顺序由测试控制（数据库锁，或现有 `test/integration/gate.ts` 的拦截点），每种顺序执行一次，不靠时间错开、不靠循环碰运气；事务回滚用注入的数据库错误；迁移测试查表结构。
 - 没有界面，不加 e2e。与秘书的联调在切换窗口前按约定 §14 进行。
 
 ## Open Questions
