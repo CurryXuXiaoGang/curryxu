@@ -137,8 +137,23 @@ describe('启动时校验密钥与配置', () => {
   })
 
   it('回源密钥按逗号分隔，去掉首尾空白与空项', () => {
-    const config = loadConfig({ ...production, AUTH_ORIGIN_SECRETS: ' a , ,b ' })
-    expect(config.originSecrets).toEqual(['a', 'b'])
+    const [a, b] = ['a'.repeat(32), 'b'.repeat(32)]
+    const config = loadConfig({ ...production, AUTH_ORIGIN_SECRETS: ` ${a} , ,${b} ` })
+    expect(config.originSecrets).toEqual([a, b])
+  })
+
+  it.each([
+    ['production', production],
+    ['local', local],
+  ])('回源密钥过短：%s 环境有一个值不足 32 字符就拒绝启动，错误不含值', (_, env) => {
+    const short = randomBytes(16).toString('hex').slice(0, 31)
+    const { message, variables } = failure({
+      ...env,
+      AUTH_ORIGIN_SECRETS: `${ORIGIN_SECRET}, ${short} `,
+    })
+    expect(variables).toEqual(['AUTH_ORIGIN_SECRETS'])
+    expect(message).not.toContain(short)
+    expect(message).not.toContain(ORIGIN_SECRET)
   })
 
   it('生产环境回源密钥没有一个有效值时拒绝启动', () => {
@@ -308,6 +323,9 @@ describe('启动时校验密钥与配置', () => {
       expect(failed.status).toBe(1)
       const output = failed.stdout + failed.stderr
       expect(output).toContain('migrate_failed')
+      expect(output).toMatch(/"errorType":"\w*Error"/)
+      expect(output).toContain('"code":"ECONNREFUSED"')
+      expect(output).not.toContain('connect ECONNREFUSED')
       expect(output).not.toContain(password)
     })
   })

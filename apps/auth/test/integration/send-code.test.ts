@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
+import { EmailQuotaRepository } from '../../src/codes/email-quota.repository'
 import { arrivalsOf, hold, releaseHolds, waitForLockWaiters } from './gate'
 import { captureOutput } from '../capture-output'
 import { startTestApp, type TestApp } from './harness'
@@ -304,5 +305,34 @@ describe('日志不含敏感信息', () => {
     const code = providerMessage.match(/\d{6}/)?.[0]
     expect(code).toBeDefined()
     expect(output.text()).not.toContain(code)
+  })
+})
+
+describe('全站发信总量上限：退回额度失败', () => {
+  it.each([
+    [
+      '发信失败仍是 503',
+      503,
+      () => vi.spyOn(testApp.email, 'send').mockRejectedValueOnce(new Error('rejected')),
+    ],
+    ['邮箱已注册仍是 409', 409, () => addUser(testApp, EMAIL)],
+    [
+      '发送太频繁仍是 429',
+      429,
+      async () => {
+        await sendCode(testApp).expect(200)
+      },
+    ],
+  ])('%s', async (_, status, arrange) => {
+    await arrange()
+    vi.spyOn(testApp.app.get(EmailQuotaRepository), 'release').mockRejectedValueOnce(
+      new Error(`delete failed for ${EMAIL}`),
+    )
+    const output = captureOutput()
+
+    await sendCode(testApp).expect(status)
+
+    expect(output.text()).toContain('quota_release_failed')
+    expect(output.text()).not.toContain(EMAIL)
   })
 })

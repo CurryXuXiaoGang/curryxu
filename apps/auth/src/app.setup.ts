@@ -43,5 +43,10 @@ export async function createApp(
   )
   app.useGlobalFilters(new ApiExceptionFilter())
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }))
+  // 须大于 ALB 的空闲超时（60 秒）：Node 默认 5 秒就关空闲连接，ALB 复用到它时回 502。
+  // headersTimeout 要再大一点，否则复用的连接仍可能被它先掐掉
+  const server = app.getHttpServer()
+  server.keepAliveTimeout = 65_000
+  server.headersTimeout = 66_000
   return app
 }

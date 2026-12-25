@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Injectable, Logger, Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
+import { Injectable, Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { DataSource, type DataSourceOptions } from 'typeorm'
 import { AUTH_CONFIG, type AuthConfig } from './config'
@@ -9,6 +9,7 @@ import { EmailQuota } from './entities/email-quota.entity'
 import { Session } from './entities/session.entity'
 import { User } from './entities/user.entity'
 import { VerificationCode } from './entities/verification-code.entity'
+import { logFailure } from './logging'
 import { Init1766620800000 } from './migrations/1766620800000-init'
 
 const RETRY_MS = 5_000
@@ -36,7 +37,6 @@ export function dataSourceOptions(db: AuthConfig['db']): DataSourceOptions {
 // 启动时数据库连不上不能让进程退出（/healthz 要照常），所以连接放到后台重试
 @Injectable()
 class DatabaseConnector implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(DatabaseConnector.name)
   private attempt: Promise<void> = Promise.resolve()
   private timer?: NodeJS.Timeout
   private stopped = false
@@ -58,9 +58,8 @@ class DatabaseConnector implements OnModuleInit, OnModuleDestroy {
     try {
       await this.dataSource.initialize()
     } catch (error) {
-      // 只记错误码：错误文字里可能带连接参数
-      const code = (error as { code?: unknown }).code
-      this.logger.warn({ event: 'database_connect_failed', code })
+      // logFailure 不记错误文字：里面可能带连接参数
+      logFailure('database_connect_failed', error)
       if (!this.stopped) {
         this.timer = setTimeout(() => (this.attempt = this.connect()), RETRY_MS)
       }

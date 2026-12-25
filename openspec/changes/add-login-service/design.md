@@ -171,11 +171,19 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - `auth-dev.sh` 在脚本里建库（不存在才建）、调 `make auth-migrate`，最后 `exec node dist/main.js`，不做热更新；Ctrl-C 只退出服务。
 - arch.md 里 `apps/web` 仍调用「我的秘书」账号服务的现状照实保留，前端条款留给后续 change。
 
+**D29 终审后的修补** —— 来源：Agent 自定 —— 依据：arch.md §4、§7、§8。
+- 服务端 `keepAliveTimeout` 65 秒、`headersTimeout` 66 秒，大于 ALB 的 60 秒空闲超时；设在 `createApp`（`main.ts` 与集成测试共用，监听之前生效），不写成配置项。
+- 回源密钥长度下限与验证码摘要密钥共用常量 32，本机给了过短的值同样拒绝启动。
+- 发码失败后退回额度再失败时，记 `quota_release_failed`，仍返回原本的错误；这一行额度多计一次。
+- 定时清理的三项各自兜错，一项失败不跳过其余。
+- 连库重试与迁移失败的日志改用 `logFailure`（错误类型、错误码、堆栈帧，不含错误文字）；连库重试日志级别因此由 `warn` 变为 `error`。迁移遇到配置错误仍只记变量名。
+- `.dockerignore` 的排除项匹配各级目录；`test` 只排除根目录那一个。
+
 ### 需要部署 change 提供的东西
 
 1. RDS：库 `curryxu`、账号 `curryxu_app`（**库的所有者须设成 `curryxu_app`**，约定 §12）、密钥 `curryxu/db`；安全组放行任务到 RDS。
 2. 环境变量：`APP_ENV=production`、`PORT`、`AUTH_SITE_ORIGIN=https://curryxu.com`、`AUTH_SECRETARY_ORIGIN=https://mysecretary.curryxu.com`、`AUTH_BLOG_ORIGIN=https://blog.curryxu.com`、`AUTH_COOKIE_DOMAIN=curryxu.com`、`DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`、`EMAIL_PROVIDER=ses`、`SES_REGION`、`SES_FROM_ADDRESS`、`AUTH_EMAIL_DAILY_LIMIT`（可不设，默认 200）；密钥注入 `AUTH_SIGNING_PRIVATE_KEY`、`AUTH_EXTRA_PUBLIC_KEYS`、`AUTH_CODE_HMAC_SECRET`（至少 32 字符）、`AUTH_ORIGIN_SECRETS`。RDS 根证书已打进镜像。
-3. ECS：ARM64 Fargate，期望 1 个任务；健康检查 `/healthz`；任务安全组只放行 ALB；发布前跑一次 `node dist/migrate.js`。
+3. ECS：ARM64 Fargate，期望 1 个任务；健康检查 `/healthz`；任务安全组只放行 ALB；发布前跑一次 `node dist/migrate.js`。服务的 keep-alive（65 秒）必须大于 ALB 的空闲超时（默认 60 秒）：调大 ALB 空闲超时时要同时调大服务端，否则会间歇出现 502。
 4. CloudFront：`/api/*` 经 HTTPS 回源共用 ALB，**不缓存**，转发全部请求头（含 `Host` 和 `Authorization`）、Cookie 和查询参数，允许全部方法；回源时带保密请求头 `X-Origin-Verify`；HSTS。
 5. ALB：只把 Host 为 `curryxu.com` **且带正确保密头**的请求转给登录服务；Host 为 `curryxu.com` 但不带的返回 403（另设一条固定响应规则），**不能落到默认规则**，默认规则指向秘书。`X-Forwarded-For` 保持默认的追加模式。
 6. 证书：ALB 需要 ap-southeast-1 的 `curryxu.com` 证书；现有的那张在 us-east-1，只能给 CloudFront 用。
