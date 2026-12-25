@@ -103,7 +103,7 @@ export class AuthService {
     if (!found) return { status: 'invalid' }
     // 网页没同意新版协议时不续命
     if (checkTerms && found.user.termsVersion !== LEGAL_VERSION) return { status: 'terms_required' }
-    if (!(await this.sessions.extend(found.session.id))) return { status: 'invalid' }
+    if (!(await this.sessions.extend(found.session))) return { status: 'invalid' }
     return { status: 'active', accessToken: await this.sessions.signAccessToken(found.user) }
   }
 

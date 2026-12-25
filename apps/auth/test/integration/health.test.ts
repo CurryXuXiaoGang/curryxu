@@ -41,10 +41,10 @@ describe('健康检查', () => {
       await testApp.http.get('/readyz').expect(200)
     })
 
-    // ALB 空闲超时 60 秒：服务端先关空闲连接的话，ALB 复用它时就回 502
-    it('空闲连接保持得比 ALB 的 60 秒空闲超时久', () => {
+    // 共用 ALB 的空闲超时是 120 秒：服务端先关空闲连接的话，ALB 复用它时就回 502
+    it('空闲连接保持得比 ALB 的 120 秒空闲超时久', () => {
       const server = testApp.app.getHttpServer() as HttpServer
-      expect(server.keepAliveTimeout).toBe(65_000)
+      expect(server.keepAliveTimeout).toBe(125_000)
       expect(server.headersTimeout).toBeGreaterThan(server.keepAliveTimeout)
     })
   })

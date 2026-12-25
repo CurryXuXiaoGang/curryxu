@@ -51,9 +51,9 @@ export class SessionService {
     return { session, user }
   }
 
-  extend(sessionId: string): Promise<boolean> {
+  extend(session: Session): Promise<boolean> {
     const now = this.clock.now()
-    return this.sessions.extend(sessionId, this.expiryFrom(now), now)
+    return this.sessions.extend(session, this.expiryFrom(now), now)
   }
 
   revoke(token: string): Promise<void> {

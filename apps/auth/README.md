@@ -17,9 +17,11 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 | `pnpm --dir apps/auth build`                                    | 编译到 `dist/`                                                                                                   |
 | `make auth-image-check`                                         | 检查镜像 `curryxu-auth:local`（须先构建）                                                                        |
 
-单独对本机 compose 的 PostgreSQL 跑迁移要带密码：`DB_PASSWORD=curryxu make auth-migrate`；改过 `POSTGRES_PORT` 时另带同值的 `DB_PORT`。库 `curryxu_auth` 须已存在（跑过一次 `make auth-dev` 即可）。
+单独对本机 compose 的 PostgreSQL 跑迁移要带密码：`APP_ENV=local DB_PASSWORD=curryxu make auth-migrate`；改过 `POSTGRES_PORT` 时另带同值的 `DB_PORT`。库 `curryxu_auth` 须已存在（跑过一次 `make auth-dev` 即可）。
 
-`make auth-image-check` 之前先在仓库根目录构建镜像：`docker build -t curryxu-auth:local apps/auth`。
+`make auth-image-check` 之前先在仓库根目录构建镜像：`docker build -t curryxu-auth:local apps/auth`。它除了查镜像里的文件，还用生产配置（假的数据库地址、现场生成的密钥）启动容器，确认 `/healthz` 返回 200、去掉 `DB_HOST` 时拒绝启动，容器用完即删。
+
+服务端 `keepAliveTimeout` 是 125 秒（`headersTimeout` 126 秒），须大于 ALB 的空闲超时（共用 ALB 为 120 秒）。
 
 部署环境在发布新版本前先跑一次 `node dist/migrate.js`；服务启动时不自动迁移。
 
@@ -27,27 +29,27 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 `APP_ENV` 只有写成 `local` 才是本机；未设置或其他值一律按生产处理。只含空白的值视为未设置（`DB_PASSWORD` 除外，原样使用）。启动校验不通过时拒绝启动，日志只指出变量名。
 
-| 变量                       | 默认值             | 说明                                                                                                                                                                                            |
-| -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                  | 按生产处理         | `local` 时放宽检查：允许假发信、`http` 地址、缺省密钥                                                                                                                                           |
-| `PORT`                     | `4000`             | 监听端口                                                                                                                                                                                        |
-| `AUTH_SITE_ORIGIN`         | 必填               | 登录服务自己对外的地址（即主页的地址），也是令牌的 `iss`                                                                                                                                        |
-| `AUTH_SECRETARY_ORIGIN`    | 必填               | 秘书网页的地址                                                                                                                                                                                  |
-| `AUTH_BLOG_ORIGIN`         | 必填               | 博客的地址                                                                                                                                                                                      |
-| `AUTH_COOKIE_DOMAIN`       | 空                 | `cx_access` 的 `Domain`；生产必须是 `curryxu.com`                                                                                                                                               |
-| `DB_HOST`                  | `localhost`        | 数据库地址                                                                                                                                                                                      |
-| `DB_PORT`                  | `5432`             | 数据库端口                                                                                                                                                                                      |
-| `DB_NAME`                  | `curryxu_auth`     | 生产为 `curryxu`，须显式设置                                                                                                                                                                    |
-| `DB_USER`                  | `curryxu`          | 生产为 `curryxu_app`，须显式设置                                                                                                                                                                |
-| `DB_PASSWORD`              | 空                 | 生产环境连库用 TLS，并用镜像内的 RDS 根证书校验                                                                                                                                                 |
-| `EMAIL_PROVIDER`           | `ses`              | `ses` 或 `mock`。**本机没有 SES 时必须设 `mock`**（邮件内容打印到日志）；生产拒绝 `mock`                                                                                                        |
-| `SES_REGION`               | 无                 | 用 `ses` 时必填（本机也一样）                                                                                                                                                                   |
-| `SES_FROM_ADDRESS`         | 无                 | 用 `ses` 时必填                                                                                                                                                                                 |
-| `AUTH_EMAIL_DAILY_LIMIT`   | `200`              | 全站每 24 小时最多受理的验证码邮件数，正整数                                                                                                                                                    |
-| `AUTH_SIGNING_PRIVATE_KEY` | 本机启动时临时生成 | RSA（至少 2048 位）私钥 PEM，不加密；生产必填。临时密钥重启即换，访问令牌随之失效                                                                                                               |
-| `AUTH_EXTRA_PUBLIC_KEYS`   | 空                 | 零个或多个 `BEGIN PUBLIC KEY` 公钥 PEM，只用于发布和校验（换密钥用）                                                                                                                            |
-| `AUTH_CODE_HMAC_SECRET`    | 本机启动时随机生成 | 验证码摘要密钥，至少 32 个字符；生产必填                                                                                                                                                        |
-| `AUTH_ORIGIN_SECRETS`      | 空                 | 回源密钥，可配多个，**英文逗号分隔**，每个值去掉首尾空白，忽略空项；**每个值至少 32 个字符**；生产环境一个有效值都没有时拒绝启动。配置后除 `/healthz`、`/readyz` 外的请求须带 `X-Origin-Verify` |
+| 变量                       | 默认值                 | 说明                                                                                                                                                                                            |
+| -------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                  | 按生产处理             | `local` 时放宽检查：允许假发信、`http` 地址、缺省密钥                                                                                                                                           |
+| `PORT`                     | `4000`                 | 监听端口                                                                                                                                                                                        |
+| `AUTH_SITE_ORIGIN`         | 必填                   | 登录服务自己对外的地址（即主页的地址），也是令牌的 `iss`                                                                                                                                        |
+| `AUTH_SECRETARY_ORIGIN`    | 必填                   | 秘书网页的地址                                                                                                                                                                                  |
+| `AUTH_BLOG_ORIGIN`         | 必填                   | 博客的地址                                                                                                                                                                                      |
+| `AUTH_COOKIE_DOMAIN`       | 空                     | `cx_access` 的 `Domain`；生产必须是 `curryxu.com`                                                                                                                                               |
+| `DB_HOST`                  | `localhost`（本机）    | 生产必填。数据库地址                                                                                                                                                                            |
+| `DB_PORT`                  | `5432`                 | 数据库端口                                                                                                                                                                                      |
+| `DB_NAME`                  | `curryxu_auth`（本机） | 生产必填，值为 `curryxu`                                                                                                                                                                        |
+| `DB_USER`                  | `curryxu`（本机）      | 生产必填，值为 `curryxu_app`                                                                                                                                                                    |
+| `DB_PASSWORD`              | 空（本机）             | 生产必填。生产环境连库用 TLS，并用镜像内的 RDS 根证书校验                                                                                                                                       |
+| `EMAIL_PROVIDER`           | `ses`                  | `ses` 或 `mock`。**本机没有 SES 时必须设 `mock`**（邮件内容打印到日志）；生产拒绝 `mock`                                                                                                        |
+| `SES_REGION`               | 无                     | 用 `ses` 时必填（本机也一样）                                                                                                                                                                   |
+| `SES_FROM_ADDRESS`         | 无                     | 用 `ses` 时必填                                                                                                                                                                                 |
+| `AUTH_EMAIL_DAILY_LIMIT`   | `200`                  | 全站每 24 小时最多受理的验证码邮件数，正整数                                                                                                                                                    |
+| `AUTH_SIGNING_PRIVATE_KEY` | 本机启动时临时生成     | RSA（至少 2048 位）私钥 PEM，不加密；生产必填。临时密钥重启即换，访问令牌随之失效                                                                                                               |
+| `AUTH_EXTRA_PUBLIC_KEYS`   | 空                     | 零个或多个 `BEGIN PUBLIC KEY` 公钥 PEM，只用于发布和校验（换密钥用）                                                                                                                            |
+| `AUTH_CODE_HMAC_SECRET`    | 本机启动时随机生成     | 验证码摘要密钥，至少 32 个字符；生产必填                                                                                                                                                        |
+| `AUTH_ORIGIN_SECRETS`      | 空                     | 回源密钥，可配多个，**英文逗号分隔**，每个值去掉首尾空白，忽略空项；**每个值至少 32 个字符**；生产环境一个有效值都没有时拒绝启动。配置后除 `/healthz`、`/readyz` 外的请求须带 `X-Origin-Verify` |
 
 生产环境的三个地址必须是 `https`；三个地址都只写协议、域名和端口（不带路径和结尾斜杠）。密钥不进仓库和镜像。
 

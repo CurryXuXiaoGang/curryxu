@@ -32,9 +32,13 @@ export class SessionRepository {
   }
 
   // 返回 false：会话已被删除或刚好到期
-  async extend(id: string, expiresAt: Date, now: Date): Promise<boolean> {
+  async extend(
+    { id, userId }: Pick<Session, 'id' | 'userId'>,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<boolean> {
     const result = await this.repo().update(
-      { id, expiresAt: MoreThan(now) },
+      { id, userId, expiresAt: MoreThan(now) },
       { expiresAt, updatedAt: now },
     )
     return !!result.affected

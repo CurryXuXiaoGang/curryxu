@@ -7,6 +7,7 @@ import { DatabaseModule } from './database'
 import type { EmailSender } from './email/email-sender'
 import { EmailModule } from './email/email.module'
 import { HealthController } from './health.controller'
+import { HealthService } from './health.service'
 import { LegalModule } from './legal/legal.module'
 import { TokensModule } from './tokens/tokens.module'
 
@@ -46,6 +47,7 @@ export class AppModule {
         ...extraModules,
       ],
       controllers: [HealthController],
+      providers: [HealthService],
     }
   }
 }

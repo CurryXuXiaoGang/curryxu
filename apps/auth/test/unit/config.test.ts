@@ -25,6 +25,10 @@ const production: NodeJS.ProcessEnv = {
   AUTH_SIGNING_PRIVATE_KEY: PRIVATE_KEY,
   AUTH_CODE_HMAC_SECRET: HMAC_SECRET,
   AUTH_ORIGIN_SECRETS: ORIGIN_SECRET,
+  DB_HOST: 'db.internal',
+  DB_NAME: 'curryxu',
+  DB_USER: 'curryxu_app',
+  DB_PASSWORD: randomBytes(16).toString('hex'),
 }
 
 const local: NodeJS.ProcessEnv = {
@@ -55,11 +59,11 @@ describe('启动时校验密钥与配置', () => {
       blogOrigin: 'https://blog.curryxu.com',
       cookieDomain: 'curryxu.com',
       db: {
-        host: 'localhost',
+        host: 'db.internal',
         port: 5432,
-        name: 'curryxu_auth',
-        user: 'curryxu',
-        password: '',
+        name: 'curryxu',
+        user: 'curryxu_app',
+        password: production.DB_PASSWORD,
         ssl: true,
       },
       emailProvider: 'ses',
@@ -86,6 +90,28 @@ describe('启动时校验密钥与配置', () => {
   ])('缺私钥拒绝启动：生产环境缺 %s', (name) => {
     expect(failure({ ...production, [name]: undefined }).message).toContain(name)
     expect(failure({ ...production, [name]: '' }).message).toContain(name)
+  })
+
+  it.each(['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'])(
+    '生产缺数据库配置拒绝启动：%s（服务与迁移命令）',
+    (name) => {
+      for (const value of [undefined, '']) {
+        const env = { ...production, [name]: value }
+        expect(failure(env).variables).toEqual([name])
+        expect(() => loadDbConfig(env)).toThrow(name)
+      }
+    },
+  )
+
+  it('本机缺数据库配置时用默认值', () => {
+    expect(loadConfig(local).db).toEqual({
+      host: 'localhost',
+      port: 5432,
+      name: 'curryxu_auth',
+      user: 'curryxu',
+      password: '',
+      ssl: false,
+    })
   })
 
   it.each([
@@ -314,7 +340,17 @@ describe('启动时校验密钥与配置', () => {
       const second = migrate(env)
       expect(second.status).toBe(0)
       expect(second.stdout).not.toContain('Init1766620800000')
-    })
+    }, 20_000)
+
+    it('生产缺数据库配置拒绝启动：迁移命令日志只写变量名', () => {
+      const password = randomBytes(16).toString('hex')
+      const failed = migrate({ DB_PASSWORD: password })
+      expect(failed.status).toBe(1)
+      const output = failed.stdout + failed.stderr
+      for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER']) expect(output).toContain(name)
+      expect(output).not.toContain('DB_PASSWORD')
+      expect(output).not.toContain(password)
+    }, 20_000)
 
     it('迁移失败时退出码为 1，日志不含密码', () => {
       const password = randomBytes(16).toString('hex')
@@ -327,6 +363,6 @@ describe('启动时校验密钥与配置', () => {
       expect(output).toContain('"code":"ECONNREFUSED"')
       expect(output).not.toContain('connect ECONNREFUSED')
       expect(output).not.toContain(password)
-    })
+    }, 20_000)
   })
 })

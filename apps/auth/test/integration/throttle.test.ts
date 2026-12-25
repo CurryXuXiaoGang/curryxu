@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
 import { forwardedFor, startTestApp, type TestApp } from './harness'
 
@@ -74,6 +74,25 @@ describe('按访客地址限流', () => {
     expect((en.body as { message: string }).message).toBe(
       'Too many requests. Please try again later.',
     )
+  })
+
+  // 限流组件只读 Date.now()，所以只接管 Date，真实的定时器和网络照常
+  it('限流 60 秒后恢复', async () => {
+    const visitor = forwardedFor(newVisitor())
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const start = Date.now()
+      await exhaust(() => visitor)
+      expectTooMany(await post('/api/auth/login', visitor))
+
+      vi.setSystemTime(start + 59_000)
+      expectTooMany(await post('/api/auth/login', visitor))
+
+      vi.setSystemTime(start + 61_000)
+      await post('/api/auth/login', visitor).expect(400)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each(LIMITED_PATHS)('四个接口共用额度：超额后 %s 返回 429', async (path) => {
