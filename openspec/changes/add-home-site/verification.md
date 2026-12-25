@@ -201,3 +201,29 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 | 设计基线 §9 文案 | 通过；英文账号页面的偏离已注明 2026-12-25；新增英文文案仍待 owner 在 G2 过目（D37） |
 
 已有证据核对：上文 8 次 GitHub 运行的提交号与 success 属实；本机 476 个单测、类型与格式检查、首屏体积复现一致。
+
+## 检查意见处理
+
+2026-12-25，实现会话。上面检查者的结论保持原样，复查由检查的会话来做。
+
+| 条目 | 处理 |
+|---|---|
+| C1 真实服务缺 `terms/agree`、`account/delete` | 本分支不改。协调者 2026-12-25 明确接受先归档、先合并（合并不会上线）。两个接口由 `add-login-consent-and-deletion` 实现，上线前要对真实登录服务联调这两条；协调者会写进部署 change 的上线前提。 |
+| W1 读屏听不到字段错误 | 已修（48b6081）：两个输入框组件的错误文字加 `role="alert"`。 |
+| S1 本机联调时的地址 | 已修（154451c）：组件测试断言登录后的跳转值。只补测试，写出来即通过。 |
+| S2 边缘函数运行时版本 | 已修（c773ab9）：design.md 写明必须是 `cloudfront-js-2.0`。 |
+| S3 来回跳兜底按完整地址比较 | 不修：秘书和博客跳过来时，`next` 里不带每次变化的参数。 |
+| S4 假服务与真实服务不一致 | 已修（787158e）：续期返回 200，续期失效和请求错误的提示文字一致。 |
+| S5 协议页标题重复 | 已修（df01624）：原建议在登录服务处理，但秘书 App 直接用正文、需要自带标题，所以改在本页面去重。 |
+| D37 新增文案 | owner 2026-12-25 看过截图和中英文对照，全部同意（c773ab9）。 |
+
+本次改动的验证（本机，只跑 apps/home）：
+
+- 改代码前 `pnpm exec vitest run`（登录、注册、协议页、假服务）：8 failed / 134 passed，失败的正是 W1、标题去重、S4 的新断言。
+- 改后 `pnpm exec vitest run`：30 个文件、485 个测试通过。
+- `pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check`：通过。
+- `pnpm run build`：首屏 JS 109856 B（gzip），上限 153600 B。
+- `pnpm exec playwright test`：73 passed；之后标题选择器扩到任意级别，重跑 `legal`、`acceptance`：15 passed。
+- GitHub 全量检查：本次提交**尚未运行**，等协调者推送。
+- 本会话里 `superpowers:*` 技能调用报 Unknown skill，先写失败测试再改代码是手工照做的。
+
