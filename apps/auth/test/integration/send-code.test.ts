@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
-import { hold, releaseHolds, waitForLockWaiters } from './gate'
+import { arrivalsOf, hold, releaseHolds, waitForLockWaiters } from './gate'
 import { captureOutput } from '../capture-output'
 import { startTestApp, type TestApp } from './harness'
 
@@ -151,14 +151,13 @@ describe('验证码的有效期与发送次数限制', () => {
   it('60 秒内重复发送：两个并发请求只发一封', async () => {
     // 第一个请求停在落库之前，等第二个也进了发码流程：不排队的话它查不到记录，会再发一封
     const write = hold(testApp.app.get(VerificationCodeRepository), 'replace')
-    const entered = vi.spyOn(testApp.app.get(VerificationCodeService), 'issue')
+    const entered = arrivalsOf(testApp.app.get(VerificationCodeService), 'issue', 2)
 
     const pending = Promise.all([sendCode(testApp), sendCode(testApp)])
     await write.reached
-    await vi.waitFor(() => expect(entered).toHaveBeenCalledTimes(2))
+    await entered
     write.release()
     const responses = await pending
-    entered.mockRestore()
 
     expect(responses.map((res) => res.status).sort()).toEqual([200, 429])
     expect(testApp.email.sent).toHaveLength(1)
