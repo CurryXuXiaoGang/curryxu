@@ -1,0 +1,79 @@
+# 登录服务（apps/auth）
+
+curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口约定见 [docs/contracts/login.md](../../docs/contracts/login.md)，技术约束见 [docs/baseline/arch.md](../../docs/baseline/arch.md)。
+
+## 命令
+
+以下命令在仓库根目录运行。首次先装依赖：`pnpm --dir apps/auth install`。
+
+| 命令                                                            | 作用                                                                                                             |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `make auth-dev`                                                 | 本机启动：起 compose 的 postgres，库 `curryxu_auth` 不存在则创建，迁移，启动服务（端口 4000）。Ctrl-C 只退出服务 |
+| `make auth-migrate`                                             | 编译并执行数据库迁移（`node dist/migrate.js`），连接参数取 `DB_*`                                                |
+| `pnpm --dir apps/auth lint`                                     | ESLint 与 Prettier 检查                                                                                          |
+| `pnpm --dir apps/auth typecheck`                                | `tsc --noEmit`                                                                                                   |
+| `pnpm --dir apps/auth test`                                     | 全部测试；需要 Docker（只跑单测时也会起 `postgres:16.16` 容器）                                                  |
+| `pnpm --dir apps/auth exec vitest run test/unit/config.test.ts` | 单个测试文件（路径相对 `apps/auth`）                                                                             |
+| `pnpm --dir apps/auth build`                                    | 编译到 `dist/`                                                                                                   |
+| `make auth-image-check`                                         | 检查镜像 `curryxu-auth:local`（须先构建）                                                                        |
+
+部署环境在发布新版本前先跑一次 `node dist/migrate.js`；服务启动时不自动迁移。
+
+## 环境变量
+
+`APP_ENV` 只有写成 `local` 才是本机；未设置或其他值一律按生产处理。只含空白的值视为未设置。启动校验不通过时拒绝启动，日志只指出变量名。
+
+| 变量                       | 默认值             | 说明                                                                                                                                                                                            |
+| -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                  | 按生产处理         | `local` 时放宽检查：允许假发信、`http` 地址、缺省密钥                                                                                                                                           |
+| `PORT`                     | `4000`             | 监听端口                                                                                                                                                                                        |
+| `AUTH_SITE_ORIGIN`         | 必填               | 登录服务自己对外的地址（即主页的地址），也是令牌的 `iss`                                                                                                                                        |
+| `AUTH_SECRETARY_ORIGIN`    | 必填               | 秘书网页的地址                                                                                                                                                                                  |
+| `AUTH_BLOG_ORIGIN`         | 必填               | 博客的地址                                                                                                                                                                                      |
+| `AUTH_COOKIE_DOMAIN`       | 空                 | `cx_access` 的 `Domain`；生产必须是 `curryxu.com`                                                                                                                                               |
+| `DB_HOST`                  | `localhost`        | 数据库地址                                                                                                                                                                                      |
+| `DB_PORT`                  | `5432`             | 数据库端口                                                                                                                                                                                      |
+| `DB_NAME`                  | `curryxu_auth`     | 生产为 `curryxu`，须显式设置                                                                                                                                                                    |
+| `DB_USER`                  | `curryxu`          | 生产为 `curryxu_app`，须显式设置                                                                                                                                                                |
+| `DB_PASSWORD`              | 空                 | 生产环境连库用 TLS，并用镜像内的 RDS 根证书校验                                                                                                                                                 |
+| `EMAIL_PROVIDER`           | `ses`              | `ses` 或 `mock`。**本机没有 SES 时必须设 `mock`**（邮件内容打印到日志）；生产拒绝 `mock`                                                                                                        |
+| `SES_REGION`               | 无                 | 用 `ses` 时必填（本机也一样）                                                                                                                                                                   |
+| `SES_FROM_ADDRESS`         | 无                 | 用 `ses` 时必填                                                                                                                                                                                 |
+| `AUTH_EMAIL_DAILY_LIMIT`   | `200`              | 全站每 24 小时最多受理的验证码邮件数，正整数                                                                                                                                                    |
+| `AUTH_SIGNING_PRIVATE_KEY` | 本机启动时临时生成 | RSA（至少 2048 位）私钥 PEM，不加密；生产必填。临时密钥重启即换，访问令牌随之失效                                                                                                               |
+| `AUTH_EXTRA_PUBLIC_KEYS`   | 空                 | 零个或多个 `BEGIN PUBLIC KEY` 公钥 PEM，只用于发布和校验（换密钥用）                                                                                                                            |
+| `AUTH_CODE_HMAC_SECRET`    | 本机启动时随机生成 | 验证码摘要密钥，至少 32 个字符；生产必填                                                                                                                                                        |
+| `AUTH_ORIGIN_SECRETS`      | 空                 | 回源密钥，可配多个，**英文逗号分隔**，每个值去掉首尾空白，忽略空项；**每个值至少 32 个字符**；生产环境一个有效值都没有时拒绝启动。配置后除 `/healthz`、`/readyz` 外的请求须带 `X-Origin-Verify` |
+
+生产环境的三个地址必须是 `https`；三个地址都只写协议、域名和端口（不带路径和结尾斜杠）。密钥不进仓库和镜像。
+
+## 本机联调
+
+`make auth-dev` 的默认配置如下，环境变量可覆盖：
+
+| 项                      | 默认值                                                    |
+| ----------------------- | --------------------------------------------------------- |
+| `APP_ENV`               | `local`                                                   |
+| `PORT`                  | `4000`                                                    |
+| `AUTH_SITE_ORIGIN`      | `http://localhost:5174`（主页和登录页，`/api` 转给 4000） |
+| `AUTH_SECRETARY_ORIGIN` | `http://localhost:5173`                                   |
+| `AUTH_BLOG_ORIGIN`      | `http://localhost:3001`                                   |
+| `AUTH_COOKIE_DOMAIN`    | 空（本机 Cookie 不写 `Domain`，也不带 `Secure`）          |
+| `EMAIL_PROVIDER`        | `mock`（验证码看服务日志）                                |
+| `POSTGRES_PORT`         | `5432`；被占用时用 `POSTGRES_PORT=5433 make auth-dev`     |
+
+启动顺序：**先启动主页**（5174），再启动秘书和博客。秘书和博客取公钥、续期都经过主页的开发服务器（约定 §14）。三个项目都要用 `localhost`，不要混用 `127.0.0.1`。
+
+## 更换签名密钥
+
+分三次部署：
+
+1. 把新公钥加进 `AUTH_EXTRA_PUBLIC_KEYS`，仍用旧私钥签名。
+2. `AUTH_SIGNING_PRIVATE_KEY` 换成新私钥，旧公钥挪到 `AUTH_EXTRA_PUBLIC_KEYS`。
+3. 至少 15 分钟 30 秒后删掉旧公钥。
+
+私钥泄露时直接换掉、不保留旧公钥：现有访问令牌立刻失效，刷新令牌不受影响。
+
+## 数据保留
+
+每天 3 点清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。

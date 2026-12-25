@@ -347,8 +347,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `openspec validate add-login-service --strict`、`.sdd/scripts/check.sh`、`make check` 通过。
   - `git diff --name-only main -- apps/web apps/api deploy .github/workflows/deploy.yml` 输出为空。
 
-- [ ] 写 `auth-dev.sh` 与 README，跑一遍本机启动
-- [ ] 修订 arch.md，核对约定
+- [x] 写 `auth-dev.sh` 与 README，跑一遍本机启动
+- [x] 修订 arch.md，核对约定
 - [ ] 全部 Verify 通过后提交 `docs(auth): 登录服务说明与架构基线修订`
 
 ## Coverage: tasks.md → Plan Task

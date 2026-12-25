@@ -30,7 +30,7 @@
 
 ## 6. 文档
 
-- [ ] 6.1 核对 `docs/contracts/login.md` 与实现一致，修订 arch.md 的后端、数据库、账号条款，写含本机联调配置与启动顺序的 `apps/auth/README.md`（Req: 账号表接收迁入的账号；Verify: 评审 diff，前端条款无改动，`openspec validate --strict` 通过）
+- [x] 6.1 核对 `docs/contracts/login.md` 与实现一致，修订 arch.md 的后端、数据库、账号条款，写含本机联调配置与启动顺序的 `apps/auth/README.md`（Req: 账号表接收迁入的账号；Verify: 评审 diff，前端条款无改动，`openspec validate --strict` 通过）
 
 ## Workflow follow-up
 
