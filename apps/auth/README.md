@@ -90,3 +90,35 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 ## 数据保留
 
 每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。
+
+## 注销通知
+
+账号注销后，登录服务把 `account_events` 表里的待发事件发到秘书的 `AUTH_SECRETARY_ORIGIN` + `/api/internal/account-events`。
+
+- 每 10 秒扫描一次到期事件；服务启动（数据库连上后）和注销成功后立即扫描一次。
+- 单次发送超时 5 秒，只有 2xx 算送达，不跟随重定向。
+- 送达即删除该事件。失败则过 30 秒再试，间隔逐次翻倍，最长 3000 秒，不放弃。
+
+### 卡住日志
+
+事件创建超过 1 小时后，每次发送失败都向 stdout 写一行 JSON 错误日志，字段如下：
+
+| 字段         | 含义                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `level`      | 固定 `error`                                                                                         |
+| `timestamp`  | 本次失败的时间（ISO 8601）                                                                           |
+| `event`      | 固定 `account_event_stuck`                                                                           |
+| `eventId`    | 事件编号                                                                                             |
+| `target`     | 事件的接收方                                                                                         |
+| `attempts`   | 已失败的次数（含本次）                                                                               |
+| `ageSeconds` | 事件创建至今的秒数                                                                                   |
+| `httpStatus` | 对方返回非 2xx 时的状态码                                                                            |
+| `errorName`  | 没拿到响应时的错误码（如 `ECONNREFUSED`），没有错误码时为错误名（如 `TimeoutError`）；与上一项二选一 |
+
+按日志里的 `eventId` 排查：
+
+```sql
+SELECT id, user_id, attempts, next_attempt_at, created_at FROM account_events WHERE id = '事件编号';
+```
+
+查不到记录说明事件已经送达。

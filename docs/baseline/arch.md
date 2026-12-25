@@ -128,7 +128,7 @@ tools/<tool>/  每个工具一个模块
   - `repositories` 是**唯一**发 SQL 的地方。
 - **API 与 worker**：同一个镜像，启动命令不同。视频处理等重计算可以用独立的镜像（含 ffmpeg）和更大的规格，但仍是同一份代码库。
 
-**登录服务**（`apps/auth/src/`）：按能力分模块（`auth/`、`codes/`、`sessions/`、`tokens/`、`legal/`、`email/`），HTTP 横切逻辑在 `http/`，实体在 `entities/`，迁移在 `migrations/`。
+**登录服务**（`apps/auth/src/`）：按能力分模块（`auth/`、`codes/`、`sessions/`、`tokens/`、`legal/`、`email/`、`account-events/`），HTTP 横切逻辑在 `http/`，实体在 `entities/`，迁移在 `migrations/`。
 - 分层 `controllers → services → repositories`；手写 SQL 只出现在 `*.repository.ts`，service 可以直接用 ORM 的实体仓库做简单读写。
 - 不与 `apps/api`、`apps/web` 互相导入；其他服务只通过 `docs/contracts/login.md` 的接口和公钥与它交互。
 
