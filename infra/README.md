@@ -28,7 +28,7 @@ aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
 
 两个托管策略目前账号里都不存在。**边界策略要先建好**：没有它，`base`、`ci` 两栈建角色对任何身份（包括管理员）都会失败。
 
-以下是仓库当前版本，**已经和 owner 当初批准的版本不同**；贴之前看一眼 design.md D16 的对照表。与 `infra/iam/` 逐字一致由测试保证。
+以下是仓库当前版本，**和 owner 当初批准的版本不同**，不同之处已批准（owner 2026-12-26）；贴之前看一眼 design.md D16 的对照表。与 `infra/iam/` 逐字一致由测试保证。
 
 1. 【管理员】控制台 IAM → 策略 → 创建策略 → JSON，清空后粘贴第一段，名称 `curryxu-com-boundary`。**不要附加给任何人**。
 2. 同样粘贴第二段，名称 `curryxu-com-deploy`。

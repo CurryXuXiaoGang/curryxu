@@ -130,7 +130,7 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 1. 前置检查：新分发预检通过（owner 贴上 Actions 结果）、AWS CLI 支持 `update-domain-association`、旧分发配置存一份到本机。
 2. `cloudfront update-domain-association --domain curryxu.com --target-resource DistributionId=<新>`；因旧分发没停用被拒绝时，加 TXT 记录后用 `associate-alias`（D3）。随后以 `AttachDomain=true` 更新 `edge` 栈，使栈与实际一致。根域名记录不动，回退用同样的办法把目标换回旧 ID（并以 `false` 更新栈）。
 3. 线上检查与手机验收通过后，把根域名 A、AAAA `UPSERT` 到新分发。
-4. 这两条记录**永远留在 CloudFormation 之外**，不导入 `edge` 栈。原来打算用资源导入收进去，放弃的理由：没有验证过（`get-template-summary` 列出的标识符含 `SetIdentifier`，这两条记录没有，实际是否接受未知），也不需要（记录只在切换和回退时由脚本改，留在栈外不影响站点）。栈不能直接新建（记录已存在），先删后建会中断。导入脚本、资源清单和 `ManageDnsRecords`、`HostedZoneId` 两个栈参数随之删除 —— 协调者 2026-12-26。
+4. 这两条记录**永远留在 CloudFormation 之外**，不导入 `edge` 栈。原来打算用资源导入收进去，放弃的理由：没有验证过（`get-template-summary` 列出的标识符含 `SetIdentifier`，这两条记录没有，实际是否接受未知），也不需要（记录只在切换和回退时由脚本改，留在栈外不影响站点）。栈不能直接新建（记录已存在），先删后建会中断。导入脚本、资源清单和 `ManageDnsRecords`、`HostedZoneId` 两个栈参数随之删除。已批准（owner 2026-12-26）。
 
 **D13 旧资源删除** —— 切换 7 天后、owner 同意后。脚本先检查：根域名 A、AAAA 不指向 `d1swogufpdr3am.cloudfront.net`；旧分发没有别名；旧分发近 7 天请求数（CloudFront 指标）已列给 owner 看。另由 owner 确认：秘书和 App 里没有 `curryxu.com/download` 链接、APK 能从 GitHub Releases 拿到。删除：停用并删旧分发 → 删 OAC `E2QFRK1Y1B6801` → 清空并删 `curryxu-com-site-*`。**保留** us-east-1 证书和它的验证 CNAME（新分发与 ALB 证书都靠它）。旧站源码仓库保留；秘书的 APK 桶不动。脚本默认只检查，带 `--delete` 才删 —— 7 天与做法为 Agent 自定。
 
@@ -146,7 +146,7 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 | `curryxu-com-ses-bounce` | `AWS/SES Reputation.BounceRate` ≥ 0.05 |
 | `curryxu-com-ses-complaint` | `AWS/SES Reputation.ComplaintRate` ≥ 0.001 |
 
-两项数据库告警看的是共用实例 `mysecretary-db`，秘书没有这类告警，由本站加（协调者 2026-12-26；阈值为 Agent 自定）。依据：秘书模板是 `db.t4g.micro`、20 GB gp3、没有自动扩容，2026-12-26 只读核对线上一致。存储取 20%（最近 14 天剩余约 18.3 GB）。连接数上限用默认参数组 `LEAST(DBInstanceClassMemory/9531392, 5000)`，1 GiB 最多 112，系统占用内存使实际值更低（没有连库查），所以取 60；最近 14 天最高 4。换实例规格或磁盘大小时要重算这两个数。缺数据按 `missing` 处理：不误报，标识传错时停在 `INSUFFICIENT_DATA` 看得出来。实例标识取 `DbHost` 的第一段，不用给秘书的栈加输出。
+两项数据库告警看的是共用实例 `mysecretary-db`，秘书没有这类告警，由本站加（已批准（owner 2026-12-26）；阈值为 Agent 自定）。依据：秘书模板是 `db.t4g.micro`、20 GB gp3、没有自动扩容，2026-12-26 只读核对线上一致。存储取 20%（最近 14 天剩余约 18.3 GB）。连接数上限用默认参数组 `LEAST(DBInstanceClassMemory/9531392, 5000)`，1 GiB 最多 112，系统占用内存使实际值更低（没有连库查），所以取 60；最近 14 天最高 4。换实例规格或磁盘大小时要重算这两个数。缺数据按 `missing` 处理：不误报，标识传错时停在 `INSUFFICIENT_DATA` 看得出来。实例标识取 `DbHost` 的第一段，不用给秘书的栈加输出。
 
 SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudFront 的错误不设告警（指标在 us-east-1，要另建主题和订阅），靠发布后检查。首次部署 `base` 到服务起来之间，第一项会报一次。
 
@@ -174,9 +174,9 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 两个名称必须一字不差，策略里按名称引用。两份的文件放 `infra/iam/`，手册内嵌同样内容，测试比对这两处；首次部署遇到 `AccessDenied` 就按报错的动作名补文件与手册（归档后的本节不再改）（写计划时补，Agent 自定）；边界策略只能由 owner 改。两份已用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25）：无错误、无警告，各有一条「S3 资源 ARN 冗余」的建议（保留，读起来更清楚）。它只查语法与动作名，权限够不够仍要首次部署时验证。
 
-部署策略的三处修改（协调者 2026-12-25 同意，已列给 owner）：`acm:RequestCertificate` 不支持资源级授权，限在 `certificate/*` 上匹配不到，改为单独一条 `Resource: "*"`、用 `acm:DomainNames` 限定 `curryxu.com`；`cloudfront:CreateDistribution` 移到已有的 `Resource: "*"` 语句（按不支持资源级授权处理）；加 `budgets:TagResource`、`UntagResource`、`ListTagsForResource`，因为部署带栈标签，预算可能要打标签。上面的 Access Analyzer 检查早于这些修改（改后的复查结果见下面对照表前的说明）。
+部署策略的三处修改（已批准（owner 2026-12-26））：`acm:RequestCertificate` 不支持资源级授权，限在 `certificate/*` 上匹配不到，改为单独一条 `Resource: "*"`、用 `acm:DomainNames` 限定 `curryxu.com`；`cloudfront:CreateDistribution` 移到已有的 `Resource: "*"` 语句（按不支持资源级授权处理）；加 `budgets:TagResource`、`UntagResource`、`ListTagsForResource`，因为部署带栈标签，预算可能要打标签。上面的 Access Analyzer 检查早于这些修改（改后的复查结果见下面对照表前的说明）。
 
-部署策略再补本站自有资源的缺口（协调者 2026-12-25 同意，已列给 owner）：核对 CloudFormation 处理器权限时发现，只改部署策略，不改边界。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出；都没有实际试部署。
+部署策略再补本站自有资源的缺口（已批准（owner 2026-12-26））：核对 CloudFormation 处理器权限时发现，只改部署策略，不改边界。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出；都没有实际试部署。
 
 - `cloudfront:TagResource`、`UntagResource` 扩到 `function/curryxu-com-*`（确认）；原有的 `cloudfront:ListTagsForResource` 已被 `cloudfront:List*` 覆盖，删去。
 - `s3:TagResource`、`UntagResource`、`ListTagsForResource`（`s3:*Tag*Resource`）：建带标签的桶需要 `s3:TagResource`（确认；处理器在 `CreateBucket` 里带标签是按 schema 推断）。
@@ -186,7 +186,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - `cloudwatch:UntagResource`（确认，只在栈标签变化时需要）；`ec2:DeleteTags`（同上），限制同 `acm:RemoveTagsFromCertificate`。
 - 这两个动作限定标签键，是因为本机身份能给别站的安全组和证书打上 `Project=curryxu-com`（原有的 `ec2:CreateTags`、`acm:AddTagsToCertificate`），只看资源标签的话就能接着删掉它们的其他标签。现在模板不给安全组和证书打标签，它们只带栈标签 `Project`，够用；以后要给这两类资源加别的标签（如 `Name`），须先在本策略里放开该键，否则删它（含更新失败的回滚）会被拒绝，栈可能停在 `UPDATE_ROLLBACK_FAILED`。
 
-边界策略与 CI 角色补 CloudFormation 处理器需要的权限（协调者 2026-12-25 同意；**不是 owner 批准**，贴策略前请 owner 看下面的对照表）。CI 角色写同样的权限，资源用本站的确切 ARN：
+边界策略与 CI 角色补 CloudFormation 处理器需要的权限（已批准（owner 2026-12-26）；贴策略前请 owner 看下面的对照表）。CI 角色写同样的权限，资源用本站的确切 ARN：
 
 - `ecs:ListServiceDeployments` 限本站服务；`ecs:DescribeServiceDeployments` 限本站服务与它的 `service-deployment` ARN（服务授权清单里前者只认 `service` 资源）。
 - `ecs:StopServiceDeployment` 加本站服务的 `service-deployment` ARN。
@@ -194,12 +194,12 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - `iam:GetRole` 限 `curryxu-com-execution`、`curryxu-com-task`。
 - `cloudformation:TagResource` 限 `curryxu-com-app`、`curryxu-com-migrate` 两个栈。
 - 部署策略里 `route53:ListHostedZonesByName` 曾放宽为 `route53:ListHostedZones*`，只为记录导入；导入已放弃（D12），2026-12-26 改回原样。
-- 部署策略里 `logs:DescribeLogGroups` 放宽为 `logs:Describe*`（协调者 2026-12-26 要求）：日志组处理器 schema 另列出 `DescribeIndexPolicies`、`DescribeResourcePolicies`，都不支持资源级授权。
+- 部署策略里 `logs:DescribeLogGroups` 放宽为 `logs:Describe*`（已批准（owner 2026-12-26））：日志组处理器 schema 另列出 `DescribeIndexPolicies`、`DescribeResourcePolicies`，都不支持资源级授权。
 - 没有加：`ecs:UntagResource`（不在本次同意的清单里；只有去掉任务定义或服务上的标签时才可能用到）、`billing:GetBillingViewData`。
 
 前提：用户 `curryxu` 身上没有别的能建角色的策略。
 
-**这台电脑的身份能碰到别站的东西**（verify S1，本次不收窄；owner 粘贴策略前要知道）：
+**这台电脑的身份能碰到别站的东西**（verify S1，本次不收窄，已批准（owner 2026-12-26）；owner 粘贴策略前要知道）：
 
 - `elasticloadbalancing:ModifyRule`、`DeleteRule`、`SetRulePriorities`、`*Tags` 覆盖共用负载均衡 `mysecretary-alb` 的全部监听器规则，能改或删秘书、博客的规则。
 - `route53:ChangeResourceRecordSets` 覆盖整个 `curryxu.com` 托管区，能改全部 DNS 记录，含 `mysecretary`、`blog` 和邮件相关记录。
@@ -345,8 +345,8 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 切换、DNS 与清理：
 
-- **偏离 D3**：两个分发都没有别名时（第二次部署失败回滚会造成），`cutover.sh old` 用 `update-distribution` 把别名加回旧分发（正常路径仍不改旧分发的配置）；`cutover.sh new` 不移别名，先按 `AttachDomain=false` 再按 `true` 部署 `edge`。协调者 2026-12-26 同意，会列给 owner。
-- **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。协调者 2026-12-26 同意，会列给 owner。
+- **偏离 D3**：两个分发都没有别名时（第二次部署失败回滚会造成），`cutover.sh old` 用 `update-distribution` 把别名加回旧分发（正常路径仍不改旧分发的配置）；`cutover.sh new` 不移别名，先按 `AttachDomain=false` 再按 `true` 部署 `edge`。已批准（owner 2026-12-26）。
+- **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。已批准（owner 2026-12-26）。
 - `update-domain-association` 带 `--if-match <目标分发 ETag>`；移完读回确认别名在目标上；目标分发未启用时拒绝。
 - `cleanup-old.sh --delete` 只在终端里接受确认词；确认后和每次写之前复查别名、记录与旧分发配置；旧桶开过版本控制时拒绝（本机删不掉对象版本）。
 - `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方或读不到时，`cutover.sh`（`new` 与 `old`）和改 DNS 都在任何写操作之前拒绝。
