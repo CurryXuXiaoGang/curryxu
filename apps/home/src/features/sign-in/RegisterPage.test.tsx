@@ -1,0 +1,373 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nProvider } from '../../lib/i18n'
+import { navigate } from '../../lib/navigate'
+import { RegisterPage } from '.'
+
+const SECRETARY = 'https://mysecretary.curryxu.com/tasks?id=7'
+const NEXT = `?next=${encodeURIComponent(SECRETARY)}`
+const user = { id: '10001', email: 'alice@example.com', nickname: '小艾' }
+const HINT = '请先勾选同意《用户协议》和《隐私政策》'
+
+type Reply = { status: number; body: unknown } | 'pending'
+const ok = (body: unknown = { success: true }): Reply => ({ status: 200, body })
+const error = (status: number, message: string, retryAfterSeconds?: number): Reply => ({
+  status,
+  body: { statusCode: status, message, retryAfterSeconds },
+})
+const version = (v: string) => ok({ termsVersion: v, privacyVersion: v })
+const BROKEN: Reply = { status: 500, body: {} }
+
+/** 每个接口按顺序回复，用完后重复最后一个 */
+function open(replies: Record<string, Reply[]> = {}, { language = 'zh-CN', search = NEXT } = {}) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
+  const all: Record<string, Reply[]> = {
+    'auth/session': [ok({ status: 'anonymous' })],
+    'legal/version': [version('2026-12-25')],
+    'auth/email/send-code': [ok({ resendAfterSeconds: 60 })],
+    'auth/register': [ok({ status: 'active' })],
+    ...replies,
+  }
+  const fetch = vi.fn<typeof globalThis.fetch>((url) => {
+    const queue = all[String(url).replace('/api/', '')] ?? []
+    const reply = queue.length > 1 ? queue.shift() : queue[0]
+    if (reply === undefined) return Promise.reject(new Error(`没有准备 ${String(url)} 的回复`))
+    if (reply === 'pending') return new Promise(() => {})
+    return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(
+    <MemoryRouter initialEntries={[`/register${search}`]}>
+      <I18nProvider>
+        <RegisterPage />
+      </I18nProvider>
+    </MemoryRouter>,
+  )
+  return {
+    /** 发给某个接口的请求体 */
+    sent: (op: string) =>
+      fetch.mock.calls
+        .filter(([url]) => url === `/api/${op}`)
+        .map(([, init]) => (init?.body ? JSON.parse(String(init.body)) : null)),
+  }
+}
+
+/** 等表单出现、版本也取回来了 */
+async function ready() {
+  await screen.findByLabelText('邮箱')
+  await act(() => new Promise((resolve) => setTimeout(resolve)))
+}
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const checkbox = () => screen.getByRole('checkbox')
+const codeButton = () => screen.getByRole('button', { name: '获取验证码' })
+const submitButton = () => screen.getByRole('button', { name: '注册并登录' })
+
+async function fill({ agree = true, nickname = ' 小艾 ', password = 'abc12345' } = {}) {
+  await ready()
+  type('邮箱', 'alice@example.com')
+  type('验证码', '　123456 ')
+  type('昵称', nickname)
+  type('密码', password)
+  if (agree) await userEvent.click(checkbox())
+}
+function expectInputsKept() {
+  expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
+  expect(screen.getByLabelText('验证码')).toHaveValue('　123456 ')
+  expect(screen.getByLabelText('昵称')).toHaveValue(' 小艾 ')
+  expect(screen.getByLabelText('密码')).toHaveValue('abc12345')
+}
+
+let replace: ReturnType<typeof vi.spyOn>
+let scrollIntoView: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  sessionStorage.clear()
+  replace = vi.spyOn(navigate, 'replace').mockImplementation(() => {})
+  scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('邮箱验证码注册', () => {
+  it('注册成功：昵称与验证码去掉首尾空白，带打开页面时的协议版本，跳到去向', async () => {
+    const { sent } = open()
+    await fill()
+    await userEvent.click(submitButton())
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('auth/register')).toEqual([
+      {
+        email: 'alice@example.com',
+        code: '123456',
+        password: 'abc12345',
+        nickname: '小艾',
+        termsVersion: '2026-12-25',
+      },
+    ])
+    expect(sent('legal/version')).toHaveLength(1)
+  })
+
+  it('昵称与密码都不合格：只提示昵称，焦点在昵称框，不发请求', async () => {
+    const { sent } = open()
+    await fill({ nickname: '', password: 'abc' })
+    await userEvent.click(submitButton())
+    expect(screen.getByLabelText('昵称')).toHaveAccessibleDescription('请输入昵称')
+    expect(screen.getByLabelText('昵称')).toHaveFocus()
+    expect(screen.getByLabelText('密码')).not.toHaveAttribute('aria-invalid')
+    expect(sent('auth/register')).toEqual([])
+
+    await userEvent.type(screen.getByLabelText('昵称'), '艾')
+    expect(screen.getByLabelText('昵称')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('连点只发一次：注册，进行中也不能再发验证码', async () => {
+    const { sent } = open({ 'auth/register': ['pending'] })
+    await fill()
+    await userEvent.dblClick(submitButton())
+    await userEvent.click(codeButton())
+    expect(sent('auth/register')).toHaveLength(1)
+    expect(sent('auth/email/send-code')).toEqual([])
+    expect(screen.getByRole('button', { name: '正在注册…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('失败提示紧挨注册按钮并滚动到可见处，保留输入，可以再试', async () => {
+    const { sent } = open({
+      'auth/register': [error(400, '验证码错误或已过期'), ok({ status: 'active' })],
+    })
+    await fill()
+    await userEvent.click(submitButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('验证码错误或已过期')
+    expect(alert.nextElementSibling).toBe(submitButton())
+    expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(alert)
+    // 版本没变，勾选保留
+    expect(checkbox()).toBeChecked()
+    expectInputsKept()
+
+    await userEvent.click(submitButton())
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    expect(sent('auth/register')).toHaveLength(2)
+  })
+
+  it('协议版本已过期：取消勾选、按钮旁提示、保留输入；重新勾选后提交新版本', async () => {
+    const { sent } = open({
+      'legal/version': [version('2026-12-25'), version('2026-12-26')],
+      'auth/register': [error(400, '协议版本已更新'), ok({ status: 'active' })],
+    })
+    await fill()
+    await userEvent.click(submitButton())
+    const notice = await screen.findByRole('status')
+    expect(notice).toHaveTextContent('协议已更新，请阅读后再确认')
+    expect(notice.nextElementSibling).toBe(submitButton())
+    expect(checkbox()).not.toBeChecked()
+    expectInputsKept()
+
+    await userEvent.click(checkbox())
+    expect(screen.queryByText('协议已更新，请阅读后再确认')).toBeNull()
+    await userEvent.click(submitButton())
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    expect(sent('auth/register').map((body) => body.termsVersion)).toEqual([
+      '2026-12-25',
+      '2026-12-26',
+    ])
+  })
+
+  it('协议版本没取到：提示并重新取，不发注册请求；取到后可以注册', async () => {
+    const { sent } = open({ 'legal/version': [BROKEN, version('2026-12-25')] })
+    await fill()
+    await userEvent.click(submitButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
+    expect(sent('auth/register')).toEqual([])
+    expect(sent('legal/version')).toHaveLength(2)
+    await userEvent.click(submitButton())
+    await waitFor(() => expect(sent('auth/register')).toHaveLength(1))
+  })
+})
+
+describe('注册须同意协议', () => {
+  it.each([
+    ['获取验证码', codeButton],
+    ['注册并登录', submitButton],
+  ])('未勾选时点「%s」：提示在按钮旁，勾选框出错并获焦，不发请求', async (_, button) => {
+    const { sent } = open()
+    await fill({ agree: false })
+    expect(button()).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(button())
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(HINT)
+    // 获取验证码的提示在按钮下方，注册的提示在按钮上方
+    const position = button().compareDocumentPosition(alert)
+    expect(position).toBe(
+      button === codeButton ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING,
+    )
+    expect(checkbox()).toHaveAttribute('aria-invalid', 'true')
+    expect(checkbox()).toHaveAccessibleDescription(HINT)
+    expect(checkbox()).toHaveFocus()
+    expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(checkbox())
+    expect(sent('auth/email/send-code')).toEqual([])
+    expect(sent('auth/register')).toEqual([])
+
+    await userEvent.click(checkbox())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(checkbox()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('协议链接在新标签页打开', async () => {
+    open()
+    await ready()
+    for (const [name, href] of [
+      ['《用户协议》', '/legal/terms'],
+      ['《隐私政策》', '/legal/privacy'],
+    ]) {
+      const link = screen.getByRole('link', { name })
+      expect(link).toHaveAttribute('href', href)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener')
+    }
+    expect(checkbox()).toHaveAccessibleName('我已阅读并同意《用户协议》和《隐私政策》')
+  })
+})
+
+describe('发送邮箱验证码', () => {
+  it('发送成功：提示去查收，60 秒内再点不发请求，按钮仍可聚焦', async () => {
+    const { sent } = open()
+    await fill()
+    await userEvent.click(codeButton())
+    const button = await screen.findByRole('button', { name: '60 秒后重发' })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '验证码已发送，请查收邮件（可能在垃圾邮件里）',
+    )
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveFocus()
+    await userEvent.click(button)
+    expect(sent('auth/email/send-code')).toEqual([
+      { email: 'alice@example.com', purpose: 'register' },
+    ])
+  })
+
+  it('连点只发一次：获取验证码', async () => {
+    const { sent } = open({ 'auth/email/send-code': ['pending'] })
+    await fill()
+    await userEvent.dblClick(codeButton())
+    expect(sent('auth/email/send-code')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '发送中…' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('邮箱不合格：提示在邮箱框下，不发请求', async () => {
+    const { sent } = open()
+    await fill()
+    type('邮箱', 'alice@')
+    await userEvent.click(codeButton())
+    expect(screen.getByLabelText('邮箱')).toHaveAccessibleDescription('请输入正确的邮箱地址')
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+    expect(sent('auth/email/send-code')).toEqual([])
+  })
+
+  it.each([
+    ['60 秒以内：显示提示并倒计时', 42, '42 秒后重发'],
+    ['超过 60 秒：只显示提示', 1800, '获取验证码'],
+  ])('429 要求等待%s', async (_, seconds, label) => {
+    open({ 'auth/email/send-code': [error(429, '发送太频繁', seconds)] })
+    await fill()
+    await userEvent.click(codeButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('发送太频繁')
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+  })
+
+  it('注册页邮箱已注册：邮箱框下显示原因和保留 next 的「去登录」，不倒计时', async () => {
+    open({ 'auth/email/send-code': [error(409, '该邮箱已注册')] })
+    await fill()
+    await userEvent.click(codeButton())
+    const reason = await screen.findByText('该邮箱已注册')
+    const field = screen.getByLabelText('邮箱').parentElement!
+    expect(field).toContainElement(reason)
+    expect(within(field).getByRole('link', { name: '去登录' })).toHaveAttribute(
+      'href',
+      `/login${NEXT}`,
+    )
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+    expect(codeButton()).not.toHaveAttribute('aria-disabled')
+
+    type('邮箱', 'bob@example.com')
+    expect(screen.queryByText('该邮箱已注册')).toBeNull()
+  })
+
+  it('全站发信达到上限：按钮旁显示接口的提示，不倒计时', async () => {
+    open({ 'auth/email/send-code': [error(503, '邮件发送失败，请稍后重试')] })
+    await fill()
+    await userEvent.click(codeButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('邮件发送失败，请稍后重试')
+    expect(codeButton().compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(alert.compareDocumentPosition(screen.getByLabelText('昵称'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(alert)
+  })
+})
+
+describe('已登录时不再要求输密码 / 注册页', () => {
+  it('已登录：续期后跳到去向，不显示表单', async () => {
+    const { sent } = open({
+      'auth/session': [ok({ status: 'active', user })],
+      'auth/refresh': [ok()],
+    })
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('auth/refresh')).toHaveLength(1)
+    expect(screen.queryByLabelText('邮箱')).toBeNull()
+  })
+
+  it('需要重新确认协议：转到登录页并保留 next', async () => {
+    open({ 'auth/session': [ok({ status: 'terms_required', user })] })
+    await waitFor(() => expect(replace.mock.calls).toEqual([[`/login${NEXT}`]]))
+    expect(screen.queryByLabelText('邮箱')).toBeNull()
+  })
+
+  it('续期遇到服务端错误：提示并可重试，不跳', async () => {
+    open({
+      'auth/session': [ok({ status: 'active', user })],
+      'auth/refresh': [BROKEN, ok()],
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('注册')
+    expect(replace).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+})
+
+describe('登录后的去向 / 注册页', () => {
+  it.each([
+    ['合法的 next 保留', NEXT, `/login${NEXT}`],
+    ['不合法的 next 丢掉', '?next=https%3A%2F%2Fevil.example%2F', '/login'],
+  ])('去登录链接：%s', async (_, search, href) => {
+    open({}, { search })
+    await ready()
+    expect(screen.getByRole('link', { name: '去登录' })).toHaveAttribute('href', href)
+  })
+})
+
+describe('页面语言跟随浏览器 / 注册页', () => {
+  it('英文浏览器：界面是英文', async () => {
+    open({}, { language: 'en-US' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Send code' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Please agree to the Terms of Service and Privacy Policy first.',
+    )
+    expect(checkbox()).toHaveAccessibleName(
+      'I have read and agree to the Terms of Service and Privacy Policy',
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sign up')
+    await userEvent.click(checkbox())
+    await userEvent.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }))
+    expect(await screen.findByRole('button', { name: 'Resend in 60s' })).toBeInTheDocument()
+  })
+})

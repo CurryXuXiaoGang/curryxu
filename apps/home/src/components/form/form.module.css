@@ -75,6 +75,21 @@
   color: var(--accent-text);
 }
 
+/* 输入框与按钮同一行；字号放大后放不下就换行 */
+.inputRow {
+  /* 输入框至少留出 6 位验证码的宽度；用 rem 才会随字号放大 */
+  --input-min: 8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.inputRow .input {
+  flex: 1 1 var(--input-min);
+  width: auto;
+  min-width: 0;
+}
+
 /* ─── 提示条 ─── */
 
 .alert {
@@ -177,4 +192,20 @@
   border-color: transparent;
   color: var(--muted);
   cursor: default;
+}
+
+/* 「获取验证码」。宽度固定，倒计时换字时输入框不跳动 */
+.codeButton {
+  --code-button-width: 8rem;
+  flex: none;
+  width: auto;
+  min-width: var(--code-button-width);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 倒计时要能看清：浅灰底上的 muted 对比度不够 */
+.codeButton[aria-disabled='true'] {
+  background-color: transparent;
+  border-color: var(--border);
 }
