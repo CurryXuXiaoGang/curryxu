@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# infra/*.sh 共用的函数，只供 source。兼容 bash 3.2。
+
+export AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1 AWS_PAGER=""
+
+# 写到 stderr：调用方常用 $(...) 取函数的返回值
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
+die() {
+  printf '[错误] %s\n' "$*" >&2
+  exit 1
+}
+
+require_cmd() {
+  local c
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || die "找不到命令：$c"
+  done
+}
+
+# 打印栈状态；栈不存在时打印 NONE
+stack_status() {
+  local out rc=0
+  out="$(aws cloudformation describe-stacks --stack-name "$1" \
+    --query 'Stacks[0].StackStatus' --output text 2>&1)" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  case "$out" in
+    *"does not exist"*) echo NONE ;;
+    *) die "查询栈 $1 失败：$out" ;;
+  esac
+}
+
+stack_output() {
+  local out
+  out="$(aws cloudformation describe-stacks --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]" --output text)" ||
+    die "查询栈 $1 失败"
+  # 缺键时 CLI 打印 None 且退出 0，不拦住会被当成参数值传下去
+  case "$out" in
+    "" | None) die "栈 $1 没有输出 $2" ;;
+  esac
+  printf '%s\n' "$out"
+}
+
+# 用法：cfn_deploy 栈名 模板文件 [Key=Value...]
+# 参数要传全：cloudformation deploy 对没传的参数沿用旧值，改模板默认值不生效。
+cfn_deploy() {
+  local stack="$1" template="$2"
+  shift 2
+  [ $# -eq 0 ] || set -- --parameter-overrides "$@"
+  aws cloudformation deploy \
+    --stack-name "$stack" \
+    --template-file "$template" \
+    --capabilities CAPABILITY_NAMED_IAM \
+    --no-fail-on-empty-changeset \
+    --tags Project=curryxu-com \
+    "$@"
+}

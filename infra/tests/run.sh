@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 脚本测试套件：假命令，不访问真实 AWS。用法：bash infra/tests/run.sh
+set -uo pipefail
+
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=harness.sh
+. "$TESTS_DIR/harness.sh"
+
+# 测试文件中途 exit 时不能被当成通过
+trap 'harness_on_exit' EXIT
+
+for test_file in "$TESTS_DIR"/*_test.sh; do
+  # shellcheck disable=SC1090
+  . "$test_file"
+done
+
+harness_summary
