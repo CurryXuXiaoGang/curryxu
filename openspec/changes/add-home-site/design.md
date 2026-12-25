@@ -74,6 +74,8 @@
 - **D36** 账号页：确认说明打开时隐藏「注销账号」入口；退出与注销成功用 `replace`，两者互斥，注销进行中「取消」无效；从后退缓存恢复时重新查询；各页 `document.title` 为「页面名 - curryxu」。
 - **D37** design.md 文案表之外新增的中英文文案见 `apps/home/src/lib/i18n/{zh,en}.ts`，需 owner 在 G2 过目。
 
+- **D38** 路由出错时显示本页语言的提示和「重试」（整页刷新），`/` 上固定中文；直接访问 `/index.html` 返回 404；切换视图后只在焦点已丢到 `body` 时移到新的 `h1`，首次打开和后退缓存恢复不移；协议页表格区域名为「表格 N / Table N」；确认页收到 401 直接回登录表单，不另加提示。
+
 ### 登录跳转的完整流程
 
 **`next` 校验**（`lib/next-url`，纯函数，输入是 `next` 和三个站地址，返回规范化地址或空）：
@@ -134,6 +136,7 @@
 1. 一个 CloudFront 分发：默认行为 → 私有 S3（OAC）；`/api/*` → 共用 ALB 上的登录服务，**与静态页同源**。
 2. **路径改写用 viewer-request 的 CloudFront Function**（源码 `apps/home/edge/viewer-request.js`，只挂默认行为）：六个页面路径（含尾斜杠形式）和 `/` 改写到 `/index.html`；带扩展名的静态文件原样放行；其余直接返回状态码 404 的小 HTML（引用 `/404.css`）。
 3. **禁止配置 CloudFront 自定义错误页**：它对整个分发生效，会把 `/api` 的 403、404 换成网页。新增页面路由时必须同步改这个函数（有测试比对路由表）。
+   **不要设置 `DefaultRootObject`**：`/` 由函数改写；若默认根对象先于函数生效，函数会看到 `/index.html` 并返回 404（先后顺序未在文档中确认），部署后要冒烟检查 `/`。
 4. 默认行为的安全响应头（取值在 `apps/home/edge/headers.json`）：
    - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'`
    - `Strict-Transport-Security: max-age=31536000`
