@@ -673,3 +673,22 @@ describe('失败提示在操作处可见：测试用的故障与记录', () => {
     expect((await get('auth/login')).status).toBe(404)
   })
 })
+
+describe('提示文字与真实登录服务一样', () => {
+  it.each([
+    ['zh-CN', '没有权限', '请先阅读并同意最新版用户协议'],
+    ['en-US', 'Not allowed', 'Please read and agree to the latest Terms of Service.'],
+  ])('%s：来源不允许、协议版本过期', async (language, forbidden, outdated) => {
+    const lang = language
+    const refused = await call('auth/login', {}, { origin: null, lang })
+    expect(refused.body.message).toBe(forbidden)
+
+    const stale = await call(
+      'auth/register',
+      { email: 'dan@example.com', password: 'abc12345', nickname: 'D', termsVersion: '2000-01-01' },
+      { lang },
+    )
+    expect(stale.status).toBe(400)
+    expect(stale.body.message).toBe(outdated)
+  })
+})
