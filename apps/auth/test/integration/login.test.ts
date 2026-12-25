@@ -6,7 +6,7 @@ import { UserRepository } from '../../src/auth/user.repository'
 import { SessionService } from '../../src/sessions/session.service'
 import type { Jwk } from '../../src/tokens/keys'
 import { captureOutput } from '../capture-output'
-import { hold, releaseHolds } from './gate'
+import { arrivalsOf, hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -194,17 +194,16 @@ describe('连续输错密码后锁定', () => {
 
     // 20 个请求全部进来之前不让任何一个读账号：不排队的话它们都会读到未锁定
     const read = hold(testApp.app.get(UserRepository), 'findByEmail')
-    const entered = vi.spyOn(testApp.app.get(AuthService), 'login')
+    const entered = arrivalsOf(testApp.app.get(AuthService), 'login', 20)
 
     const pending = Promise.all(
       Array.from({ length: 20 }, (_, i) =>
         login(i % 2 ? EMAIL.toUpperCase() : EMAIL, WRONG_PASSWORD),
       ),
     )
-    await vi.waitFor(() => expect(entered).toHaveBeenCalledTimes(20))
+    await entered
     read.release()
     const responses = await pending
-    entered.mockRestore()
 
     const statuses = responses.map((res) => res.status).sort()
     expect(statuses).toEqual([...Array<number>(5).fill(401), ...Array<number>(15).fill(429)])

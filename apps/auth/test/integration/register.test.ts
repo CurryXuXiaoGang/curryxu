@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
 import { User } from '../../src/entities/user.entity'
 import { SessionService } from '../../src/sessions/session.service'
-import { hold, releaseHolds } from './gate'
+import { hold, releaseHolds, waitForLockWaiters } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -405,13 +405,7 @@ describe('用验证码重置密码', () => {
       await change.startTransaction()
       await change.query(`UPDATE users SET password_hash = 'changed'`)
       const created = testApp.app.get(SessionService).create(user)
-      await vi.waitFor(async () => {
-        const waiting = await testApp.dataSource.query<unknown[]>(
-          `SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-        )
-        expect(waiting).toHaveLength(1)
-      })
+      await waitForLockWaiters(testApp.dataSource, 1)
       await change.commitTransaction()
 
       await expect(created).resolves.toBeNull()
