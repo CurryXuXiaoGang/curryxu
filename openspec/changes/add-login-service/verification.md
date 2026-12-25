@@ -246,7 +246,7 @@ GitHub：`ad8579c` 的 check、e2e、security 全部通过，https://github.com/
 SUGGESTION（不挡归档）：
 
 - N1 `design.md:126`「`DB_PORT` 默认 5432，默认值只给本机用」读起来像生产不能用默认端口；实际代码在生产也取 5432（`apps/auth/src/config.ts` 的 `database`），README 与 spec 不要求设置它。建议改为「`DB_PORT` 默认 5432；其余四项的默认值只给本机用」。
-- N2 S9 只补了「额度共用」：`design.md`「需要部署 change 提供的东西」仍没写确认 SES 已脱离沙盒，第 8 项告警也没列退信与投诉（arch §8；合规表里写了由部署 change 接）。建议部署 change 开工时补上。
+- N2 S9 只补了「额度共用」：`design.md`「需要部署 change 提供的东西」仍没写确认 SES 已脱离沙盒，第 8 项告警也没列退信与投诉（arch §8；合规表里写了由部署 change 接）。建议部署 change 开工时补上。部署 change 已覆盖（协调者 2026-12-25：部署方案写明 SES 有生产权限，并有退信率、投诉率两个告警）。
 
 ## Baseline Compliance
 
