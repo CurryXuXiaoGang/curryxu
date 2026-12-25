@@ -51,7 +51,7 @@ class ParametersTest(BaseTest):
                 "DomainName", "VpcId", "SubnetIds", "ListenerArn", "AlbSecurityGroupId",
                 "AlbFullName", "ClusterName", "DbHost", "DbSecurityGroupId", "DbSecretArn",
                 "AuthSecretArn", "AuthSecretVersionId", "SesIdentityArn", "AlertTopicArn",
-                "MonthlyBudgetUsd", "BudgetEmail",
+                "MonthlyBudgetUsd", "BudgetEmail", "OriginAltDiffers",
             },
         )
         self.assertEqual(self.template["Parameters"]["DomainName"]["Default"], "curryxu.com")
@@ -102,13 +102,35 @@ class ListenerRuleTest(BaseTest):
                     "Field": "http-header",
                     "HttpHeaderConfig": {
                         "HttpHeaderName": "X-Origin-Verify",
-                        "Values": [self.secret_ref("ORIGIN_SEND"), self.secret_ref("ORIGIN_ALT")],
+                        "Values": [
+                            self.secret_ref("ORIGIN_SEND"),
+                            {"Fn::If": ["HasAltOrigin", self.secret_ref("ORIGIN_ALT"), {"Ref": "AWS::NoValue"}]},
+                        ],
                     },
                 },
             ],
         )
         target_group, _ = self.one("AWS::ElasticLoadBalancingV2::TargetGroup")
         self.assertEqual(rule["Actions"], [{"Type": "forward", "TargetGroupArn": {"Ref": target_group}}])
+
+    def test_rotate_origin_secret_alt_value_only_when_it_differs(self):
+        parameter = self.template["Parameters"]["OriginAltDiffers"]
+        self.assertEqual(parameter["AllowedValues"], ["true", "false"])
+        # 没有默认值：漏传时部署要失败，而不是悄悄只认一个值
+        self.assertNotIn("Default", parameter)
+        self.assertEqual(
+            self.template["Conditions"]["HasAltOrigin"],
+            {"Fn::Equals": [{"Ref": "OriginAltDiffers"}, "true"]},
+        )
+        values = self.rules()[110]["Conditions"][1]["HttpHeaderConfig"]["Values"]
+        for differs, keys in (("true", ["ORIGIN_SEND", "ORIGIN_ALT"]), ("false", ["ORIGIN_SEND"])):
+            resolved = []
+            for value in values:
+                if "Fn::If" in value:
+                    value = value["Fn::If"][1 if differs == "true" else 2]
+                if value != {"Ref": "AWS::NoValue"}:
+                    resolved.append(value)
+            self.assertEqual(resolved, [self.secret_ref(k) for k in keys], differs)
 
     def test_bypass_cdn_111_is_host_only_fixed_403(self):
         rule = self.rules()[111]

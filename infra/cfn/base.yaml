@@ -45,6 +45,14 @@ Parameters:
   BudgetEmail:
     Type: String
     NoEcho: true
+  OriginAltDiffers:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Description: 密钥里 ORIGIN_ALT 是否不同于 ORIGIN_SEND（脚本比对后传入）
+
+Conditions:
+  # 请求头的取值列表不允许重复项，而两个密钥平时相同
+  HasAltOrigin: !Equals [!Ref OriginAltDiffers, 'true']
 
 Resources:
   Repository:
@@ -128,7 +136,10 @@ Resources:
             HttpHeaderName: X-Origin-Verify
             Values:
               - !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_SEND::${AuthSecretVersionId}}}'
-              - !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_ALT::${AuthSecretVersionId}}}'
+              - !If
+                - HasAltOrigin
+                - !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_ALT::${AuthSecretVersionId}}}'
+                - !Ref AWS::NoValue
       Actions:
         - Type: forward
           TargetGroupArn: !Ref TargetGroup
@@ -318,7 +329,8 @@ Resources:
       AlarmActions:
         - !Ref AlertTopicArn
 
-  # 邮件直发而不走告警主题：主题的访问策略没有放行 budgets.amazonaws.com
+  # 邮件直发：发 SNS 要求主题的访问策略放行 budgets.amazonaws.com，秘书模板没有给告警主题配访问策略
+  # （线上实际策略本机无权读取，未核实）
   Budget:
     Type: AWS::Budgets::Budget
     Properties:
