@@ -181,6 +181,44 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 
 先修 W1 再合并。C1 不需要改本分支代码，但它是归档与上线的前置条件。另外与 `feature/add-login-service` 试合并时 `ci.yml`、`Makefile`、`docs/baseline/arch.md` 有冲突，后合并的一方解决后要重跑全量检查。
 
+### 复查（只看 f22a50e..189d661）
+
+- 时间：2026-12-25 22:02（+08:00）
+- 复查的提交：189d661；检查者与上次是同一个会话
+- 全量检查：189d661 在 GitHub 上 `check`、`e2e`、`security` 全部 success：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51795616075 （home Vitest 485 passed，home Playwright 73 passed，web Playwright 204 passed）。上一节「本次提交尚未运行」已过时
+- 本机只跑了相关文件：`vitest run src/features/sign-in src/features/legal e2e/support/fake-auth src/components` 308 passed；改坏 `PasswordField` 后 `playwright test sign-in register reset-password acceptance` 40 passed（见 W2）
+- **结果：CRITICAL 1（协调者已接受）、WARNING 2、SUGGESTION 3**
+- **能否归档：C1 不挡归档。建议先修 W1、W2 再归档**，两处改动都很小
+
+#### CRITICAL（1，已接受）
+
+- **C1** 真实登录服务仍没有 `terms/agree`、`account/delete`。协调者已接受先归档、先合并。部署 change 的现有文件里（`tasks.md` 开头、`design.md`「上线当天清单」）写的前提是 `add-login-consent-and-deletion` 已合并；**没有找到对这两个接口联调的步骤**。清单里「验收时注销测试账号」会碰到 `account/delete`，但那时域名已切换；`terms/agree` 没有任何步骤会走到。请确认联调这一条确实写进去了。
+
+#### WARNING（2）
+
+- **W1（原 W1 只修好一部分）同样的字段错误再次出现时读屏没有通知**
+  - 已修好：错误第一次出现时有带文字的 `role="alert"`（登录、注册、找回密码三个表单实测都有）。
+  - 仍不行：焦点留在出错的框里再按一次回车，页面没有任何 DOM 变化，也没有焦点事件（Chromium 实测 MutationObserver 记录为空，三个表单相同）。用按钮再次提交时，靠焦点回到输入框读出说明。
+  - 原因：`TextField.tsx`、`PasswordField.tsx` 的错误节点原样保留。同一项目的 `FormAlert` 用递增的 `key` 换新节点来解决这个问题。
+  - 建议：给错误节点一个按提交次数变化的 `key`；测试连续提交两次，断言第二次的 alert 是新节点。
+- **W2 `PasswordField` 的 `role="alert"` 没有任何测试守着**
+  - 触发：删掉 `PasswordField.tsx:50` 的 `role="alert"`，sign-in 与 components 单测 192 个全过，登录、注册、找回密码、验收四个 e2e 文件 40 个全过。
+  - 对照：只删 `TextField.tsx` 的会让 2 个单测失败。
+  - 建议：在密码为空或不合规时断言提示在 alert 里。
+
+#### SUGGESTION（3）
+
+- S6 标题去重可能删掉不是开头的标题（`sanitize.ts:39-40`）：前面有段落、第一个标题恰好等于页面标题时会删掉章节标题；该标题在表格单元格里时删后留下空 `th`。现在四份真实正文不受影响（各只删掉开头那一个）。可以只删正文的第一个元素。
+- S7 D39 写「任意级别」与实际不符：净化后只剩 `h2`、`h3`，`h4`–`h6` 已经变成纯文字，选择器里这三项不起作用。规格「协议页面安全展示」也没有提到标题去重；归档会把规格同步到主规格，建议归档前补一句。
+- S8 `e2e/support/fake-auth/state.ts:21` 的注释说版本过期、来源不允许两条「是这里定的」：真实服务有自己的文字（「请先阅读并同意最新版用户协议」「没有权限」），假服务仍不同。版本没变却返回 400 时页面会直接显示接口的文字。
+
+#### 其余核对
+
+- 标题去重：空正文、没有标题、空标题、标题带加粗、只是加粗段落、文字只是部分相同，都没有误删；删掉去重代码时 4 个单测失败。
+- 新增的 `role="alert"` 只在提交或发验证码后出现，输入时会清掉，没有发现边打字边打断读屏的情况；没有用真实读屏软件。
+- 假服务续期改为 200、提示改为与真实服务一致，与 D40 和 88909b9 的代码一致；注册仍是 201，一致。
+- S1、S2 已修好；S3 不修的理由（两个对方站的 `next` 不带变化参数）本仓库无法核实，接受；D37 的 owner 确认以实现会话记录为准。
+
 ## Baseline Compliance
 
 | 基线 | 结果 |
