@@ -1,8 +1,10 @@
 import type { HttpException } from '@nestjs/common'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { runWithLanguage } from '../../src/i18n/language-context'
 import { MESSAGES } from '../../src/i18n/messages'
+import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
+import { hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -51,6 +53,8 @@ const statusAndBody = async (promise: Promise<unknown>) => {
 }
 
 const wrongFor = (code: string) => (code === '000000' ? '111111' : '000000')
+
+afterEach(releaseHolds)
 
 describe('issue', () => {
   it('emails a 6-digit code, stores only its hash, and returns no code', async () => {
@@ -212,9 +216,15 @@ describe('verify', () => {
     await service.issue(EMAIL, 'register')
     const code = testApp.email.lastCode()
 
-    await Promise.allSettled(
+    // 20 个请求都读到还没尝试过的验证码之后才放行占用次数
+    const claim = hold(testApp.app.get(VerificationCodeRepository), 'claimAttempt', 20)
+
+    const pending = Promise.allSettled(
       Array.from({ length: 20 }, () => service.verify(EMAIL, 'register', wrongFor(code))),
     )
+    await claim.reached
+    claim.release()
+    await pending
 
     const [row] = await rows()
     expect(row.attempts).toBe(5)

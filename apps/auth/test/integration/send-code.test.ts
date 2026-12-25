@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
+import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
+import { hold, releaseHolds, waitForLockWaiters } from './gate'
 import { captureOutput } from '../capture-output'
 import { startTestApp, type TestApp } from './harness'
 
@@ -48,6 +50,8 @@ beforeEach(async () => {
   await reset(testApp)
 })
 afterEach(() => vi.restoreAllMocks())
+
+afterEach(releaseHolds)
 
 describe('发送邮箱验证码', () => {
   it('注册验证码发到规范化后的邮箱', async () => {
@@ -145,7 +149,16 @@ describe('验证码的有效期与发送次数限制', () => {
   })
 
   it('60 秒内重复发送：两个并发请求只发一封', async () => {
-    const responses = await Promise.all([sendCode(testApp), sendCode(testApp)])
+    // 第一个请求停在落库之前，等第二个也进了发码流程：不排队的话它查不到记录，会再发一封
+    const write = hold(testApp.app.get(VerificationCodeRepository), 'replace')
+    const entered = vi.spyOn(testApp.app.get(VerificationCodeService), 'issue')
+
+    const pending = Promise.all([sendCode(testApp), sendCode(testApp)])
+    await write.reached
+    await vi.waitFor(() => expect(entered).toHaveBeenCalledTimes(2))
+    write.release()
+    const responses = await pending
+    entered.mockRestore()
 
     expect(responses.map((res) => res.status).sort()).toEqual([200, 429])
     expect(testApp.email.sent).toHaveLength(1)
@@ -230,9 +243,19 @@ describe('全站发信总量上限', () => {
     })
 
     it('超出上限：并发请求也不会超', async () => {
-      const responses = await Promise.all(
-        [1, 2, 3, 4, 5].map((i) => sendCode(limited, `u${i}@example.com`)),
-      )
+      // 挡住额度表的写入直到 5 个请求都停在库里：数行数和插入若不互斥，它们都会数到 0
+      const blocker = limited.dataSource.createQueryRunner()
+      await blocker.startTransaction()
+      let pending
+      try {
+        await blocker.query('LOCK TABLE auth_email_quota IN EXCLUSIVE MODE')
+        pending = Promise.all([1, 2, 3, 4, 5].map((i) => sendCode(limited, `u${i}@example.com`)))
+        await waitForLockWaiters(limited.dataSource, 5)
+      } finally {
+        await blocker.commitTransaction()
+        await blocker.release()
+      }
+      const responses = await pending
 
       expect(responses.map((res) => res.status).sort()).toEqual([200, 200, 503, 503, 503])
       expect(limited.email.sent).toHaveLength(2)
