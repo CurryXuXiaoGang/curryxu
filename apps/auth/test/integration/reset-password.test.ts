@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
+import { UserRepository } from '../../src/auth/user.repository'
+import { SessionRepository } from '../../src/sessions/session.repository'
+import { hold, releaseHolds, waitForLockWaiters } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -21,6 +24,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await clear()
 })
+afterEach(releaseHolds)
 
 async function clear(): Promise<void> {
   await testApp.dataSource.query(
@@ -34,6 +38,26 @@ async function insertUser(): Promise<void> {
     `INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, '2026-12-23')`,
     [EMAIL, passwordHash],
   )
+}
+
+// supertest 的请求到 then 时才发出；要让它在后台跑就得先调一次
+function start<T>(request: PromiseLike<T>): Promise<T> {
+  return Promise.resolve(request.then((res) => res))
+}
+
+async function sessionCount(): Promise<number> {
+  const rows = await testApp.dataSource.query<unknown[]>('SELECT 1 FROM auth_sessions')
+  return rows.length
+}
+
+// 拦在重置写库之前：此时验证码已核对、新密码摘要已算好
+function holdResetWrite() {
+  return hold(testApp.app.get(UserRepository), 'resetPasswordAndRevokeSessions')
+}
+
+// 拦在建会话之前：此时旧密码已核对通过
+function holdSessionInsert() {
+  return hold(testApp.app.get(SessionRepository), 'insertIfUnchanged')
 }
 
 async function sendCode(purpose = 'reset_password', email = EMAIL): Promise<string> {
@@ -148,10 +172,11 @@ describe('用验证码重置密码', () => {
     await reset(code).expect(200)
   })
 
-  // 并发用例靠时机，这条固定住最坏的交错：旧密码会话已插入但未提交时重置开始
+  // 交错的最坏情况：旧密码会话已插入但未提交时重置开始写库
   it('重置后旧会话失效：重置等未提交的旧密码会话落库后一并删掉', async () => {
     await insertUser()
     const code = await sendCode()
+    const write = holdResetWrite()
     const login = testApp.dataSource.createQueryRunner()
     await login.startTransaction()
     try {
@@ -159,15 +184,10 @@ describe('用验证码重置密码', () => {
         `INSERT INTO auth_sessions (user_id, token_hash, expires_at)
          SELECT id, repeat('0', 64), now() + interval '1 day' FROM users FOR SHARE`,
       )
-      // supertest 的请求到 then 时才发出
-      const pending = reset(code).then((res) => res)
-      await vi.waitFor(async () => {
-        const waiting = await testApp.dataSource.query<unknown[]>(
-          `SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-        )
-        expect(waiting).toHaveLength(1)
-      })
+      const pending = start(reset(code))
+      await write.reached
+      write.release()
+      await waitForLockWaiters(testApp.dataSource, 1)
       await login.commitTransaction()
 
       expect((await pending).status).toBe(200)
@@ -175,36 +195,69 @@ describe('用验证码重置密码', () => {
       if (login.isTransactionActive) await login.rollbackTransaction()
       await login.release()
     }
-    const rows = await testApp.dataSource.query<unknown[]>('SELECT 1 FROM auth_sessions')
-    expect(rows).toHaveLength(0)
+    expect(await sessionCount()).toBe(0)
   })
 
-  // 旧密码登录发起的时刻逐轮错开，覆盖核对密码与插入会话的前后两侧
-  it('重置后旧会话失效：与旧密码登录并发', async () => {
-    let survivors = 0
-    let issued = 0
-    for (let round = 0; round < 10; round++) {
-      await clear()
-      await insertUser()
-      const code = await sendCode()
+  it('重置后旧会话失效：与旧密码登录并发，登录先建出会话', async () => {
+    await insertUser()
+    const code = await sendCode()
+    const write = holdResetWrite()
+    const pending = start(reset(code))
+    await write.reached
 
-      const logins = Array.from({ length: 4 }, (_, i) =>
-        new Promise((resolve) => setTimeout(resolve, round * 8 + i * 12)).then(() => loginApp()),
-      )
-      const [done, ...attempts] = await Promise.all([reset(code), ...logins])
+    // 重置已在进行中，旧密码这时仍能登录
+    const attempt = await loginApp().expect(200)
+    expect(await sessionCount()).toBe(1)
+    write.release()
 
-      expect(done.status).toBe(200)
-      for (const attempt of attempts) {
-        // 429 不会出现：账号没有失败记录
-        expect([200, 401]).toContain(attempt.status)
-        if (attempt.status !== 200) continue
-        issued++
-        if ((await refreshApp(tokenOf(attempt))).status !== 401) survivors++
-      }
+    expect((await pending).status).toBe(200)
+    await refreshApp(tokenOf(attempt)).expect(401)
+    expect(await sessionCount()).toBe(0)
+  })
+
+  it('重置后旧会话失效：与旧密码登录并发，重置先提交', async () => {
+    await insertUser()
+    const code = await sendCode()
+    const insert = holdSessionInsert()
+    const attempt = start(loginApp())
+    await insert.reached
+
+    await reset(code).expect(200)
+    insert.release()
+
+    expect((await attempt).status).toBe(401)
+    expect(await sessionCount()).toBe(0)
+  })
+
+  it('重置后旧会话失效：与旧密码登录并发，重置改了账号行但还没提交', async () => {
+    await insertUser()
+    await loginApp().expect(200)
+    const code = await sendCode()
+    const write = holdResetWrite()
+    const insert = holdSessionInsert()
+    const blocker = testApp.dataSource.createQueryRunner()
+    await blocker.startTransaction()
+    try {
+      // 占住已有的会话行：重置改完账号行后停在删除会话这一步，事务不提交
+      await blocker.query('SELECT 1 FROM auth_sessions FOR UPDATE')
+      const attempt = start(loginApp())
+      await insert.reached
+      const pending = start(reset(code))
+      await write.reached
+      write.release()
+      await waitForLockWaiters(testApp.dataSource, 1)
+      insert.release()
+      // 建会话必须等在账号行上
+      await waitForLockWaiters(testApp.dataSource, 2)
+      await blocker.commitTransaction()
+
+      expect((await pending).status).toBe(200)
+      expect((await attempt).status).toBe(401)
+    } finally {
+      if (blocker.isTransactionActive) await blocker.rollbackTransaction()
+      await blocker.release()
     }
-    expect(survivors).toBe(0)
-    // 一个会话都没建成就说明没有真正交错
-    expect(issued).toBeGreaterThan(0)
+    expect(await sessionCount()).toBe(0)
   })
 
   it.each([

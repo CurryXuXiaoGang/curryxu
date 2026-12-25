@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { SessionService } from '../../src/sessions/session.service'
+import { hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -29,6 +30,8 @@ beforeEach(async () => {
   )
   testApp.email.reset()
 })
+
+afterEach(releaseHolds)
 
 async function insertUser({ email = EMAIL, terms = TERMS } = {}): Promise<string> {
   const rows = await testApp.dataSource.query<{ id: string }[]>(
@@ -102,7 +105,13 @@ describe('会话续期', () => {
     await insertUser()
     const token = await newToken()
 
-    const responses = await Promise.all([refreshApp(token), refreshApp(token)])
+    // 两个请求都读到会话之后才放行续期
+    const extend = hold(testApp.app.get(SessionService), 'extend', 2)
+
+    const pending = Promise.all([refreshApp(token), refreshApp(token)])
+    await extend.reached
+    extend.release()
+    const responses = await pending
 
     for (const res of responses) {
       expect(res.status).toBe(200)

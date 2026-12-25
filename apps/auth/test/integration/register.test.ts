@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
 import { User } from '../../src/entities/user.entity'
 import { SessionService } from '../../src/sessions/session.service'
+import { hold, releaseHolds } from './gate'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -86,6 +88,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await reset(testApp)
 })
+afterEach(releaseHolds)
 
 describe('邮箱验证码注册', () => {
   it('App 注册成功', async () => {
@@ -125,10 +128,16 @@ describe('邮箱验证码注册', () => {
   it('同一验证码并发提交', async () => {
     const code = await sendCode(testApp)
 
-    const responses = await Promise.all([
+    // 两个请求都读到未消耗的验证码并比对通过之后才放行消耗
+    const consume = hold(testApp.app.get(VerificationCodeRepository), 'consume', 2)
+
+    const pending = Promise.all([
       registerApp(testApp, body(code)),
       registerApp(testApp, body(code)),
     ])
+    await consume.reached
+    consume.release()
+    const responses = await pending
 
     expect(responses.map((res) => res.status).sort()).toEqual([201, 400])
     expect(await users(testApp)).toHaveLength(1)
