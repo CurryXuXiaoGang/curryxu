@@ -146,7 +146,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [x] 写测试并确认按预期失败
 - [x] 实现错误、语言、日志；测试转绿
 - [x] 放入协议并实现接口；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 统一错误与多语言、协议查询接口`
+- [x] `make check` 通过后提交 `feat(auth): 统一错误与多语言、协议查询接口`
 
 ### Task 4: 签名密钥、访问令牌与公钥接口
 
@@ -168,7 +168,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - [x] 写测试并确认按预期失败
 - [x] 实现密钥与签发；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 访问令牌与公钥接口`
+- [x] `make check` 通过后提交 `feat(auth): 访问令牌与公钥接口`
 
 ### Task 5: 发信、验证码、发送接口与全站上限
 
@@ -206,7 +206,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [x] 移植与编写测试，确认按预期失败
 - [x] 实现发信与验证码服务；测试转绿
 - [x] 实现发送接口与全站上限；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 邮箱验证码与全站发信上限`
+- [x] `make check` 通过后提交 `feat(auth): 邮箱验证码与全站发信上限`
 
 ### Task 6: 注册与两种客户端的令牌、Cookie
 
@@ -239,7 +239,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - [x] 移植与编写测试，确认按预期失败
 - [x] 实现密码、会话、Cookie 与注册；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 邮箱验证码注册与会话下发`
+- [x] `make check` 通过后提交 `feat(auth): 邮箱验证码注册与会话下发`
 
 ### Task 7: 登录与锁定
 
@@ -266,7 +266,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - [x] 移植与编写测试，确认按预期失败
 - [x] 实现登录与锁定；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 邮箱密码登录与锁定`
+- [x] `make check` 通过后提交 `feat(auth): 邮箱密码登录与锁定`
 
 ### Task 8: 续期、退出、会话查询与重置密码
 
@@ -296,7 +296,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [x] 写测试并确认按预期失败
 - [x] 实现续期、退出、查询；测试转绿
 - [x] 实现重置密码；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 会话续期退出查询与重置密码`
+- [x] `make check` 通过后提交 `feat(auth): 会话续期退出查询与重置密码`
 
 ### Task 9: 回源密钥、访客地址、限流、来源校验与跨域
 
@@ -325,7 +325,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [x] 写测试并确认按预期失败
 - [x] 实现来源校验与跨域；测试转绿
 - [x] 实现回源密钥、访客地址、限流；全部测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 来源校验、回源密钥与限流`
+- [x] `make check` 通过后提交 `feat(auth): 来源校验、回源密钥与限流`
 
 ### Task 10: 文档、本机联调与基线修订
 
@@ -349,7 +349,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - [x] 写 `auth-dev.sh` 与 README，跑一遍本机启动
 - [x] 修订 arch.md，核对约定
-- [ ] 全部 Verify 通过后提交 `docs(auth): 登录服务说明与架构基线修订`
+- [x] 全部 Verify 通过后提交 `docs(auth): 登录服务说明与架构基线修订`
 
 ## Coverage: tasks.md → Plan Task
 
