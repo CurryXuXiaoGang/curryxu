@@ -38,7 +38,8 @@ export interface TestAppOptions {
 
 export interface TestApp {
   app: NestExpressApplication
-  http: ReturnType<typeof supertest>
+  /** 默认像经过 CloudFront 的同站网页请求；个别用例用 set 覆盖、unset 去掉 */
+  http: Pick<ReturnType<typeof supertest>, 'get' | 'post' | 'options'>
   clock: TestClock
   dataSource: DataSource
   database: string
@@ -90,7 +91,31 @@ function testConfig(name: string, db: Partial<AuthConfig['db']> = {}): AuthConfi
     signingPrivateKey: rsaPems().privateKey,
     extraPublicKeys: [],
     codeHmacSecret: randomBytes(32).toString('hex'),
-    originSecrets: [],
+    originSecrets: [randomBytes(32).toString('hex')],
+  }
+}
+
+// 倒数第二项是访客地址。每个请求换一个，无关限流的并发用例才不会互相占额度
+let visitors = 0
+
+export function forwardedFor(visitor?: string): string {
+  visitors += 1
+  return `${visitor ?? `10.${(visitors >> 16) & 255}.${(visitors >> 8) & 255}.${visitors & 255}`}, 130.176.0.1`
+}
+
+function client(server: Server, config: AuthConfig): TestApp['http'] {
+  const agent = supertest(server)
+  const request = (method: keyof TestApp['http'], url: string) => {
+    const req = agent[method](url)
+      .set('Origin', config.siteOrigin)
+      .set('X-Forwarded-For', forwardedFor())
+    const [secret] = config.originSecrets
+    return secret === undefined ? req : req.set('X-Origin-Verify', secret)
+  }
+  return {
+    get: (url: string) => request('get', url),
+    post: (url: string) => request('post', url),
+    options: (url: string) => request('options', url),
   }
 }
 
@@ -118,7 +143,7 @@ export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> 
   if (!opts.db) await waitForDatabase(dataSource)
   return {
     app,
-    http: supertest(app.getHttpServer() as Server),
+    http: client(app.getHttpServer() as Server, config),
     clock,
     dataSource,
     database,

@@ -7,7 +7,10 @@ import { systemClock, type Clock } from './clock'
 import type { AuthConfig } from './config'
 import type { EmailSender } from './email/email-sender'
 import { ApiExceptionFilter } from './http/api-exception.filter'
+import { corsMiddleware } from './http/cors.middleware'
 import { noStoreMiddleware } from './http/no-store.middleware'
+import { originSecretMiddleware } from './http/origin-secret.middleware'
+import { originMiddleware } from './http/origin.middleware'
 import { languageMiddleware } from './i18n/language-context'
 import { logger } from './logging'
 
@@ -29,8 +32,15 @@ export async function createApp(
     ),
     { logger, abortOnError: false },
   )
-  // 在 init 之前挂上，才能排在请求体解析前面，让解析失败的应答也带语言和缓存头
-  app.use(languageMiddleware, noStoreMiddleware)
+  // 在 init 之前挂上，才能排在请求体解析前面，让解析失败的应答也带语言和缓存头。
+  // 顺序有讲究：拒绝应答要带语言和缓存头，预检要先过回源密钥，来源不对的请求到不了限流计数
+  app.use(
+    languageMiddleware,
+    noStoreMiddleware,
+    originSecretMiddleware(config.originSecrets),
+    corsMiddleware(config),
+    originMiddleware(config),
+  )
   app.useGlobalFilters(new ApiExceptionFilter())
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }))
   return app

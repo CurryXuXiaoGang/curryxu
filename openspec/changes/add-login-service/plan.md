@@ -322,9 +322,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 限流：`@nestjs/throttler`，`ttl 60000`、`limit 10`，发码、注册、登录、重置共用一个键（照 `auth.throttle.ts`，去掉服务密钥通道）；超限用 `apiError(429,'rate.tooMany',…)`。续期、退出、查询、公钥、协议不挂守卫。
 - Verify: `pnpm --dir apps/auth exec vitest run`（全部，含之前的用例）；`make check`。
 
-- [ ] 写测试并确认按预期失败
-- [ ] 实现来源校验与跨域；测试转绿
-- [ ] 实现回源密钥、访客地址、限流；全部测试转绿
+- [x] 写测试并确认按预期失败
+- [x] 实现来源校验与跨域；测试转绿
+- [x] 实现回源密钥、访客地址、限流；全部测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 来源校验、回源密钥与限流`
 
 ### Task 10: 文档、本机联调与基线修订
