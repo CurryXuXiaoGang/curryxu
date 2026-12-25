@@ -24,6 +24,14 @@ export const zh = {
   signedIn: '已登录',
   continueOn: '继续前往',
   termsUpdated: '用户协议已更新',
+  termsUpdatedHint: '请阅读并同意新版《用户协议》和《隐私政策》后继续。',
+  agreeAndContinue: '同意并继续',
+  agreeing: '正在提交…',
+  termsChanged: '协议已更新，请阅读后再确认',
+  signOut: '退出登录',
+  signingOut: '正在退出…',
+  signOutFailed: '退出失败，请稍后重试',
+  manageAccount: '管理账号',
 }
 
 export type MessageKey = keyof typeof zh

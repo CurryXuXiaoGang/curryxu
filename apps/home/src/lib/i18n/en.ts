@@ -26,4 +26,13 @@ export const en: Messages = {
   signedIn: 'You are signed in',
   continueOn: 'Continue',
   termsUpdated: 'Terms updated',
+  termsUpdatedHint:
+    'Please read and agree to the updated Terms of Service and Privacy Policy to continue.',
+  agreeAndContinue: 'Agree and continue',
+  agreeing: 'Submitting…',
+  termsChanged: 'The terms have been updated. Please read them and confirm again.',
+  signOut: 'Sign out',
+  signingOut: 'Signing out…',
+  signOutFailed: 'Could not sign out. Please try again.',
+  manageAccount: 'Manage account',
 }
