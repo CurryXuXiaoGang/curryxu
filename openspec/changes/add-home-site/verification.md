@@ -7,6 +7,7 @@
 | commit | 运行 | 结果 |
 |---|---|---|
 | 2bccb8e（Task 1–3） | https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51773020964 | `check`、`e2e`、`security` 均 success（`gh run view` 读取） |
+| 7321e95（到 Task 4） | https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51776010371 | success |
 
 - `check` 第一次失败是拉取 Node 基础镜像遇到下载限额（协调者告知，重跑由协调者发起），重跑后通过。
 - 本机此前在 9fbbaf2 上的 `make check` 未通过：`apps/web` 中 3 个用例超时（718 通过，机器负载 60–175），以上面的 GitHub 结果补上。
