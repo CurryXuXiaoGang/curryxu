@@ -221,7 +221,7 @@
 - **THEN** 每个键只有 `kty`、`n`、`e`、`kid`、`use`、`alg`
 
 ### Requirement: 启动时校验密钥与配置
-生产环境缺少签名私钥、验证码摘要密钥、回源密钥、发信配置或任一站点地址，或者任一地址不是 `https`、Cookie 域不是 `curryxu.com` 时，系统 MUST 拒绝启动并指出是哪一项。错误信息 MUST NOT 含密钥内容。仓库与镜像 MUST NOT 含私钥。未指明运行环境时按生产处理。
+生产环境缺少签名私钥、验证码摘要密钥、回源密钥、发信配置或任一站点地址，或者任一地址不是 `https`、Cookie 域不是 `curryxu.com` 时，系统 MUST 拒绝启动并指出是哪一项。`AUTH_ORIGIN_SECRETS` 的每个有效值 MUST 至少 32 个字符，否则系统 MUST 拒绝启动并指出是这一项。错误信息 MUST NOT 含密钥内容。仓库与镜像 MUST NOT 含私钥。未指明运行环境时按生产处理。
 
 #### Scenario: 缺私钥拒绝启动
 - **GIVEN** 运行环境为生产且未配置签名私钥
@@ -232,6 +232,11 @@
 - **GIVEN** 运行环境为生产，博客地址为 `http://blog.curryxu.com`，或 Cookie 域为 `example.com`
 - **WHEN** 启动服务
 - **THEN** 进程以非零状态退出，日志指出不合格的配置项
+
+#### Scenario: 回源密钥过短
+- **GIVEN** 运行环境为生产，`AUTH_ORIGIN_SECRETS` 里有一个值不足 32 个字符
+- **WHEN** 启动服务
+- **THEN** 进程以非零状态退出，日志指出 `AUTH_ORIGIN_SECRETS`，不含该值
 
 #### Scenario: 本地环境自动生成临时密钥
 - **GIVEN** 运行环境为本地且未配置签名私钥
