@@ -1,0 +1,329 @@
+# shellcheck shell=bash
+# 由 run.sh source。base.sh、edge.sh 用只记一行日志的假脚本顶替。
+
+_SEC_SH="$INFRA_DIR/secrets.sh"
+_SEC="$_RUN_DIR/secrets"
+mkdir "$_SEC"
+for _n in base edge; do
+  printf 'echo %s.sh >>"$FAKE_LOG"\nexit "${FAKE_%s_RC:-0}"\n' "$_n" "$_n" >"$_SEC/$_n.sh"
+done
+
+# 旧、新两把真私钥，和各个步骤状态下的密钥 JSON；整个文件只建一次
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$_SEC/old.pem" 2>/dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$_SEC/next.pem" 2>/dev/null
+openssl pkey -in "$_SEC/old.pem" -pubout -out "$_SEC/old.pub"
+openssl pkey -in "$_SEC/next.pem" -pubout -out "$_SEC/next.pub"
+python3 -I - "$_SEC" <<'PY'
+import datetime, json, sys
+d = sys.argv[1]
+read = lambda n: open(d + "/" + n).read().strip()
+old, new = "1" * 64, "2" * 64
+base = {"AUTH_SIGNING_PRIVATE_KEY": read("old.pem"), "AUTH_EXTRA_PUBLIC_KEYS": "",
+        "AUTH_CODE_HMAC_SECRET": "3" * 64, "AUTH_ORIGIN_SECRETS": old,
+        "ORIGIN_SEND": old, "ORIGIN_ALT": old}
+states = {
+    "idle": {},
+    "added": {"ORIGIN_ALT": new, "AUTH_ORIGIN_SECRETS": old + "," + new},
+    "swapped": {"ORIGIN_SEND": new, "AUTH_ORIGIN_SECRETS": old + "," + new},
+    "prepared": {"AUTH_EXTRA_PUBLIC_KEYS": read("next.pub"), "AUTH_NEXT_PRIVATE_KEY": read("next.pem")},
+    "switched": {"AUTH_SIGNING_PRIVATE_KEY": read("next.pem"), "AUTH_EXTRA_PUBLIC_KEYS": read("old.pub")},
+}
+for name, change in states.items():
+    json.dump(dict(base, **change), open(f"{d}/{name}.json", "w"))
+# 「不够 930 秒」的时间留足余量：整个文件在慢机器上要跑几分钟
+now = datetime.datetime.now(datetime.timezone.utc)
+for name, ago in (("t2000", 2000), ("t1500", 1500), ("t1000", 1000), ("t600", 600)):
+    open(f"{d}/{name}", "w").write((now - datetime.timedelta(seconds=ago)).isoformat())
+PY
+
+# 参数：状态名
+_sec_state() {
+  _slurp "$_SEC/$1.json"
+  set_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth' "$_DATA"
+}
+
+# 服务当前部署：发起时间、最后更新时间（文件名）
+_sec_deployment() {
+  local created updated
+  _slurp "$_SEC/$1"
+  created="$_DATA"
+  _slurp "$_SEC/$2"
+  updated="$_DATA"
+  set_resp 'aws ecs describe-services*rolloutState*' "ecs-svc/2	COMPLETED	$created	$updated"
+}
+
+_sec_version_date() {
+  _slurp "$_SEC/$1"
+  set_resp 'aws secretsmanager list-secret-version-ids --secret-id curryxu-com/auth' "$_DATA"
+}
+
+_sec_responses() {
+  set_resp 'aws secretsmanager put-secret-value --secret-id curryxu-com/auth' '{}'
+  set_resp 'aws ecs describe-services*serviceName*' curryxu-com-auth
+  set_resp 'aws ecs update-service --cluster mysecretary --service curryxu-com-auth --force-new-deployment' ecs-svc/2
+  set_resp 'aws ecs wait services-stable --cluster mysecretary --services curryxu-com-auth' ''
+  _sec_deployment t600 t600
+  set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-edge*DistributionId*' E123EDGE
+  set_resp 'aws cloudfront wait distribution-deployed --id E123EDGE' ''
+}
+
+_sec_begin() {
+  begin_case "$1"
+  fixture secrets _sec_responses
+  [ -z "${2:-}" ] || _sec_state "$2"
+}
+
+_sec_run() {
+  run_cmd env BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" "$@"
+}
+
+# 参数：python 表达式。d 是最后一次上传的 JSON，r(名) 读夹具文件
+_sec_uploaded() {
+  local f last=""
+  for f in "$FAKE_FILES"/*-next.json; do
+    [ ! -f "$f" ] || last="$f"
+  done
+  if [ -z "$last" ]; then
+    _fail "没有上传密钥"
+    return 0
+  fi
+  python3 -I -c '
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+r = lambda n: open(sys.argv[2] + "/" + n).read().strip()
+hex64 = lambda v: re.fullmatch("[0-9a-f]{64}", v) is not None
+old, new = "1" * 64, "2" * 64
+sys.exit(0 if eval(sys.argv[3]) else 1)
+' "$last" "$_SEC" "$1" || _fail "上传的 JSON 不满足：$1"
+}
+
+# 上传的任何值都不能出现在输出和调用日志里
+_sec_no_leak() {
+  local f value
+  _slurp "$FAKE_LOG"
+  local seen="$OUT$_DATA"
+  assert_output_lacks "$seen" 'PRIVATE KEY'
+  for f in "$FAKE_FILES"/*-next.json; do
+    [ -f "$f" ] || continue
+    while IFS= read -r value; do
+      assert_output_lacks "$seen" "$value"
+    done < <(python3 -I -c '
+import json, sys
+for v in json.load(open(sys.argv[1])).values():
+    for line in v.replace(",", "\n").splitlines():
+        if line and not line.startswith("-----"):
+            print(line)
+' "$f")
+  done
+}
+
+_PUT='aws secretsmanager put-secret-value'
+_RESTART='aws ecs update-service'
+_STABLE='aws ecs wait services-stable'
+_DEPLOYED='aws cloudfront wait distribution-deployed'
+
+# ---------------------------------------------------------------- init
+
+_sec_begin "密钥可更换且不外泄 / 首次生成"
+set_resp 'aws secretsmanager describe-secret --secret-id curryxu-com/auth' \
+  'An error occurred (ResourceNotFoundException)' 254
+add_resp 'aws secretsmanager describe-secret --secret-id curryxu-com/auth' arn:secret:curryxu-com/auth-x
+set_resp 'aws secretsmanager create-secret --name curryxu-com/auth' '{}'
+_sec_run init
+assert_exit "$RC" 0
+assert_called '--secret-string file://'
+assert_called '--tags Key=Project,Value=curryxu-com'
+_sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT"])'
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == "" and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"]'
+_sec_no_leak
+_sec_run init
+assert_exit "$RC" 0
+_sec_no_leak
+_sec_count=0
+while IFS= read -r _line; do
+  case "$_line" in *'create-secret'*) _sec_count=$((_sec_count + 1)) ;; esac
+done <"$FAKE_LOG"
+[ "$_sec_count" -eq 1 ] || _fail "create-secret 调了 $_sec_count 次"
+assert_not_called "$_PUT"
+end_case
+
+_sec_begin "init：查密钥因其他原因失败时不创建"
+set_resp 'aws secretsmanager describe-secret --secret-id curryxu-com/auth' 'An error occurred (AccessDeniedException)' 254
+_sec_run init
+assert_exit "$RC" 1
+assert_contains "$OUT" AccessDeniedException
+assert_not_called 'create-secret'
+end_case
+
+_sec_begin "上传失败时不留临时文件" idle
+set_resp "$_PUT --secret-id curryxu-com/auth" 'An error occurred (InternalServiceError)' 1
+_sec_run code-hmac
+assert_exit "$RC" 1
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+assert_not_called "$_RESTART"
+_sec_no_leak
+end_case
+
+# ---------------------------------------------------------------- 回源密钥
+
+_sec_begin "密钥可更换且不外泄 / 更换回源密钥 ①" idle
+_sec_run origin 1
+assert_exit "$RC" 0
+_sec_uploaded 'd["ORIGIN_SEND"] == old and hex64(d["ORIGIN_ALT"]) and d["ORIGIN_ALT"] != old and d["AUTH_ORIGIN_SECRETS"] == old + "," + d["ORIGIN_ALT"]'
+_sec_uploaded 'd["AUTH_CODE_HMAC_SECRET"] == "3" * 64 and d["AUTH_SIGNING_PRIVATE_KEY"] == r("old.pem")'
+assert_line_order "$_PUT" "$_RESTART" "$_STABLE" base.sh
+assert_not_called edge.sh
+_sec_no_leak
+end_case
+
+_sec_begin "密钥可更换且不外泄 / 更换回源密钥 ②：先确认 ① 生效，再对调" added
+_sec_run origin 2
+assert_exit "$RC" 0
+_sec_uploaded 'd["ORIGIN_SEND"] == new and d["ORIGIN_ALT"] == old and d["AUTH_ORIGIN_SECRETS"] == old + "," + new'
+assert_line_order "$_RESTART" base.sh "$_PUT" edge.sh "$_DEPLOYED"
+_sec_no_leak
+end_case
+
+_sec_begin "更换回源密钥 ②：① 没生效时不对调" added
+export FAKE_base_RC=1
+_sec_run origin 2
+unset FAKE_base_RC
+assert_exit "$RC" 1
+assert_not_called "$_PUT"
+assert_not_called edge.sh
+end_case
+
+_sec_begin "更换回源密钥 ②：edge.sh 失败后重跑只部署、不写" swapped
+_sec_run origin 2
+assert_exit "$RC" 0
+assert_line_order edge.sh "$_DEPLOYED"
+assert_not_called "$_PUT"
+end_case
+
+_sec_begin "密钥可更换且不外泄 / 更换回源密钥 ③" swapped
+_sec_run origin 3
+assert_exit "$RC" 0
+_sec_uploaded 'd["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] == new'
+assert_line_order edge.sh "$_DEPLOYED" "$_PUT" base.sh "$_RESTART" "$_STABLE"
+_sec_no_leak
+end_case
+
+_sec_begin "更换回源密钥 ③：分发没部署完时保留旧值" swapped
+export FAKE_edge_RC=1
+_sec_run origin 3
+unset FAKE_edge_RC
+assert_exit "$RC" 1
+assert_not_called "$_PUT"
+end_case
+
+_sec_begin "更换回源密钥 ③：写入后失败可重跑，只应用、不写" idle
+_sec_run origin 3
+assert_exit "$RC" 0
+assert_line_order base.sh "$_RESTART"
+assert_not_called "$_PUT"
+end_case
+
+# ---------------------------------------------------------------- 签名密钥
+
+_sec_begin "签名密钥 ①：新公钥进 EXTRA，新私钥暂存" idle
+_sec_run signing 1
+assert_exit "$RC" 0
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"] == r("old.pem") and d["AUTH_EXTRA_PUBLIC_KEYS"].startswith("-----BEGIN PUBLIC KEY-----") and d["AUTH_NEXT_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_NEXT_PRIVATE_KEY"] != r("old.pem")'
+# 公钥与暂存私钥是一对
+python3 -I -c '
+import json, sys
+print(json.load(open(sys.argv[1]))["AUTH_NEXT_PRIVATE_KEY"])' "$FAKE_FILES"/*-next.json >"$CASE_DIR/n.pem"
+_sec_uploaded "d['AUTH_EXTRA_PUBLIC_KEYS'] == __import__('subprocess').check_output(['openssl','pkey','-in','$CASE_DIR/n.pem','-pubout']).decode().strip()"
+assert_line_order "$_PUT" "$_RESTART" "$_STABLE"
+_sec_no_leak
+end_case
+
+_sec_begin "签名密钥 ②：私钥换新，旧公钥留在 EXTRA" prepared
+_sec_run signing 2
+assert_exit "$RC" 0
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem") and d["AUTH_EXTRA_PUBLIC_KEYS"] == r("old.pub") and "AUTH_NEXT_PRIVATE_KEY" not in d'
+assert_line_order "$_RESTART" "$_STABLE" "$_PUT" "$_RESTART" "$_STABLE"
+_sec_no_leak
+end_case
+
+_sec_begin "签名密钥 ②：写入后重启失败可重跑，只重启" switched
+_sec_run signing 2
+assert_exit "$RC" 0
+assert_called "$_RESTART"
+assert_not_called "$_PUT"
+end_case
+
+_sec_begin "签名密钥 ③：够 930 秒后删旧公钥" switched
+_sec_version_date t2000
+_sec_deployment t1500 t1000
+_sec_run signing 3
+assert_exit "$RC" 0
+_sec_uploaded 'd["AUTH_EXTRA_PUBLIC_KEYS"] == "" and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem")'
+assert_line_order "$_PUT" "$_RESTART"
+end_case
+
+# 版本时间、部署发起时间、部署更新时间、提示
+for _row in "t600 t600 t600 930" "t2000 t1500 t600 930" "t1500 t2000 t2000 signing 2"; do
+  read -r _v _c _u _msg <<<"$_row"
+  _sec_begin "签名密钥 ③ 拒绝：版本 $_v 部署 $_c/$_u" switched
+  _sec_version_date "$_v"
+  _sec_deployment "$_c" "$_u"
+  _sec_run signing 3
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_msg"
+  assert_not_called "$_PUT"
+  assert_not_called "$_RESTART"
+  end_case
+done
+
+_sec_begin "signing-leaked：直接换，不留旧公钥" prepared
+_sec_run signing-leaked
+assert_exit "$RC" 0
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"] not in (r("old.pem"), r("next.pem")) and d["AUTH_EXTRA_PUBLIC_KEYS"] == "" and "AUTH_NEXT_PRIVATE_KEY" not in d'
+assert_line_order "$_PUT" "$_RESTART"
+_sec_no_leak
+end_case
+
+_sec_begin "code-hmac：只换验证码密钥" idle
+_sec_run code-hmac
+assert_exit "$RC" 0
+_sec_uploaded 'hex64(d["AUTH_CODE_HMAC_SECRET"]) and d["AUTH_CODE_HMAC_SECRET"] != "3" * 64 and d["ORIGIN_SEND"] == old and d["AUTH_SIGNING_PRIVATE_KEY"] == r("old.pem")'
+assert_line_order "$_PUT" "$_RESTART"
+_sec_no_leak
+end_case
+
+# ---------------------------------------------------------------- 顺序与服务
+
+for _row in "idle origin 2" "added origin 1" "swapped origin 1" "added origin 3" \
+  "idle signing 2" "prepared signing 1" "switched signing 1" "prepared signing 3"; do
+  read -r _state _cmd _step <<<"$_row"
+  _sec_begin "步骤顺序不对时拒绝且不写：$_state 时做 $_cmd $_step" "$_state"
+  _sec_run "$_cmd" "$_step"
+  assert_exit "$RC" 1
+  assert_not_called "$_PUT"
+  assert_not_called "$_RESTART"
+  assert_not_called base.sh
+  assert_not_called edge.sh
+  end_case
+done
+
+_sec_begin "服务还不存在时跳过重启" idle
+set_resp 'aws ecs describe-services*serviceName*' None
+_sec_run origin 1
+assert_exit "$RC" 0
+assert_called base.sh
+assert_not_called "$_RESTART"
+end_case
+
+_sec_begin "重启被断路器回滚时非零" idle
+set_resp 'aws ecs describe-services*rolloutState*' "ecs-svc/1	COMPLETED	x	x"
+_sec_run origin 1
+assert_exit "$RC" 1
+assert_not_called base.sh
+end_case
+
+_sec_begin "参数不对时不调 AWS"
+_sec_run origin 4
+assert_exit "$RC" 1
+assert_not_called aws
+end_case
