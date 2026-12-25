@@ -45,7 +45,7 @@ _assert_nothing_deleted() {
   assert_not_called 'delete-object'
 }
 
-begin_case "发布静态页的顺序与缓存头"
+begin_case "静态发布不使旧页面失效 / 发布前打开的页面、发布后打开：发布静态页的顺序与缓存头"
 web_fixture
 export VITE_HOME_ORIGIN=http://a.test
 run_cmd bash "$RELEASE_WEB" "$_TAG"

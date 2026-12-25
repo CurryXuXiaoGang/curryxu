@@ -293,7 +293,7 @@ assert_called "$_UDA"
 assert_not_called 'change-resource-record-sets'
 end_case
 
-begin_case "old：根域名还指旧分发时只移别名并把栈改回 false"
+begin_case "切换可验证可回退 / 切回：old：根域名还指旧分发时只移别名并把栈改回 false"
 _cut_before_old
 run_cmd bash "$CUTOVER" old
 assert_exit "$RC" 0
@@ -303,7 +303,7 @@ assert_not_called 'update-distribution'
 assert_not_called 'AttachDomain=true'
 end_case
 
-begin_case "old：根域名已指新分发时先改回 DNS"
+begin_case "切换可验证可回退 / 切回：old：根域名已指新分发时先改回 DNS"
 _cut_before_old
 _cut_records "$_NEW_DOMAIN"
 run_cmd bash "$CUTOVER" old

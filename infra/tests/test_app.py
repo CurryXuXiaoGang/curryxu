@@ -139,6 +139,7 @@ class AppTest(TemplateTest):
         self.assertIn("AbortSignal.timeout(", health["Command"][3])
 
     def test_service(self):
+        """登录服务发布失败保留旧版本 / 新版本起不来"""
         service = self.one("AWS::ECS::Service")
         self.assertEqual(service["ServiceName"], "curryxu-com-auth")
         self.assertEqual(service["Cluster"], {"Ref": "ClusterName"})

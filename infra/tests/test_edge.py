@@ -96,6 +96,7 @@ class BucketTest(EdgeTest):
         }
 
     def test_private_bucket(self):
+        """静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶"""
         _, bucket = self.one("AWS::S3::Bucket")
         self.assertEqual(
             bucket["BucketName"], {"Fn::Sub": "curryxu-com-web-${AWS::AccountId}-${AWS::Region}"}
@@ -111,6 +112,7 @@ class BucketTest(EdgeTest):
         )
 
     def test_policy_only_two_grants_to_cloudfront_of_this_distribution(self):
+        """静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶"""
         statements = self.statements()
         self.assertEqual(sorted(statements), ["s3:GetObject", "s3:ListBucket"])
         for statement in statements.values():
@@ -126,6 +128,7 @@ class BucketTest(EdgeTest):
         self.assertFalse(fnmatch.fnmatchcase("releases/abcd1234/index.html", pattern))
 
     def test_list_limited_to_site_prefix_without_breaking_404(self):
+        """静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶"""
         name, _ = self.one("AWS::S3::Bucket")
         statement = self.statements()["s3:ListBucket"]
         self.assertEqual(statement["Resource"], {"Fn::GetAtt": [name, "Arn"]})
@@ -160,6 +163,7 @@ class DistributionTest(EdgeTest):
         self.assertEqual(origin["S3OriginConfig"], {"OriginAccessIdentity": ""})
 
     def test_https_redirect_and_tls(self):
+        """静态页面经 HTTPS 提供 / TLS 版本；明文、不存在的地址与直接读桶"""
         config = self.config()
         self.assertEqual(config["DefaultCacheBehavior"]["ViewerProtocolPolicy"], "redirect-to-https")
         self.assertEqual(self.api_behavior()["ViewerProtocolPolicy"], "redirect-to-https")
@@ -173,11 +177,13 @@ class DistributionTest(EdgeTest):
         )
 
     def test_no_error_pages_and_no_default_root_object(self):
+        """静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶"""
         # 错误页会盖掉 /api 的 403、404；默认根对象会让改写函数看到 /index.html
         self.assertNotIn("CustomErrorResponses", self.config())
         self.assertNotIn("DefaultRootObject", self.config())
 
     def test_alias_only_when_attach_domain(self):
+        """切换可验证可回退 / 切换前预检"""
         self.assertEqual(
             self.config()["Aliases"], {"Fn::If": ["HasDomain", ["curryxu.com"], {"Ref": "AWS::NoValue"}]}
         )
@@ -187,6 +193,7 @@ class DistributionTest(EdgeTest):
         )
 
     def test_api_origin_https_only_with_origin_secret(self):
+        """静态页面经 HTTPS 提供 / TLS 版本"""
         origin = self.origin(self.api_behavior())
         self.assertEqual(origin["DomainName"], {"Ref": "AlbDnsName"})
         self.assertEqual(origin["CustomOriginConfig"]["OriginProtocolPolicy"], "https-only")
@@ -205,6 +212,7 @@ class DistributionTest(EdgeTest):
         )
 
     def test_api_behavior_uncached_forwards_everything(self):
+        """接口与页面同源且只经 CDN / 经 CDN 访问接口"""
         behavior = self.api_behavior()
         self.assertEqual(behavior["CachePolicyId"], CACHING_DISABLED)
         self.assertEqual(behavior["OriginRequestPolicyId"], ALL_VIEWER)
@@ -214,6 +222,7 @@ class DistributionTest(EdgeTest):
         )
 
     def test_api_function_rewrites_origin_host(self):
+        """接口与页面同源且只经 CDN / 经 CDN 访问接口"""
         _, function = self.function_of(self.api_behavior())
         self.assertEqual(function["FunctionConfig"]["Runtime"], "cloudfront-js-2.0")
         self.assertTrue(function["AutoPublish"])
@@ -229,6 +238,7 @@ class DistributionTest(EdgeTest):
         self.assertEqual(config["SecurityHeadersConfig"], {"StrictTransportSecurity": HSTS})
 
     def test_page_response_headers_match_headers_json(self):
+        """静态页面经 HTTPS 提供 / 打开页面"""
         config = self.headers_policy(self.config()["DefaultCacheBehavior"])
         self.assertEqual(set(config), {"Name", "SecurityHeadersConfig"})
         with open(os.path.join(HOME_EDGE, "headers.json"), encoding="utf-8") as f:

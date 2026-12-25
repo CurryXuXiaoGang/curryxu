@@ -93,6 +93,7 @@ class ListenerRuleTest(BaseTest):
             self.assertEqual(rule["ListenerArn"], {"Ref": "ListenerArn"})
 
     def test_bypass_cdn_110_requires_host_and_origin_secret(self):
+        """接口与页面同源且只经 CDN / 绕过 CDN"""
         rule = self.rules()[110]
         self.assertEqual(
             rule["Conditions"],
@@ -133,6 +134,7 @@ class ListenerRuleTest(BaseTest):
             self.assertEqual(resolved, [self.secret_ref(k) for k in keys], differs)
 
     def test_bypass_cdn_111_is_host_only_fixed_403(self):
+        """接口与页面同源且只经 CDN / 绕过 CDN"""
         rule = self.rules()[111]
         self.assertEqual(rule["Conditions"], [{"Field": "host-header", "Values": [{"Ref": "DomainName"}]}])
         self.assertEqual(len(rule["Actions"]), 1)
@@ -288,6 +290,7 @@ class AlarmTest(BaseTest):
         ]
 
     def test_five_alarms_notify_alert_topic(self):
+        """故障告警发给 owner / 服务没有健康实例；注销通知送不到"""
         self.assertEqual(
             sorted(self.alarms()),
             [
@@ -299,6 +302,7 @@ class AlarmTest(BaseTest):
             self.assertEqual(alarm["AlarmActions"], [{"Ref": "AlertTopicArn"}])
 
     def test_no_healthy_instance(self):
+        """故障告警发给 owner / 服务没有健康实例"""
         self.check(
             "curryxu-com-auth-unhealthy",
             Namespace="AWS/ApplicationELB", MetricName="HealthyHostCount", Statistic="Maximum",
@@ -317,6 +321,7 @@ class AlarmTest(BaseTest):
         )
 
     def test_account_event_stuck(self):
+        """故障告警发给 owner / 注销通知送不到"""
         log_group, _ = self.one("AWS::Logs::LogGroup")
         _, metric_filter = self.one("AWS::Logs::MetricFilter")
         self.assertEqual(metric_filter["LogGroupName"], {"Ref": log_group})
