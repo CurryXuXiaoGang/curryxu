@@ -59,4 +59,8 @@ else
   echo "--- actionlint：未安装，跳过 ---"
 fi
 
+# 需要 make build 产出的镜像；make check 里 build 排在前面
+echo "--- 登录服务镜像的主机名覆盖 ---"
+bash infra/tests/check-auth-listen.sh
+
 echo "infra-check 通过"
