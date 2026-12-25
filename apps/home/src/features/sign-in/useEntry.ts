@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import type { AuthApi } from '../../lib/auth-api'
 import { resolveEntry, type Entry } from './entry'
 import { createJumpGuard, getSessionStorage } from './jumpGuard'
@@ -44,13 +45,7 @@ export function useEntry({
     setAttempt((n) => n + 1)
   }, [])
 
-  useEffect(() => {
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) restart()
-    }
-    window.addEventListener('pageshow', onPageShow)
-    return () => window.removeEventListener('pageshow', onPageShow)
-  }, [restart])
+  useBackCacheRestore(restart)
 
   return { entry: entry ?? (skip ? FORM : null), attempt, setEntry, restart }
 }

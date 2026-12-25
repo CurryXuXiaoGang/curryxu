@@ -1,10 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from './routes'
 
-function open(path: string) {
-  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+function open(path: string, language = 'en-US') {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   vi.stubGlobal('fetch', () => new Promise(() => {}))
   document.documentElement.lang = 'zh-CN'
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
@@ -39,6 +39,29 @@ describe('页面语言跟随浏览器', () => {
     open('/')
     expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('zh-CN')
+  })
+})
+
+describe('页面语言跟随浏览器 / 标签页标题', () => {
+  it.each([
+    ['/login', '登录', 'Sign in'],
+    ['/register', '注册', 'Sign up'],
+    ['/forgot-password', '重置密码', 'Reset password'],
+    ['/account', '账号', 'Account'],
+    ['/legal/terms', '用户协议', 'Terms of Service'],
+    ['/legal/privacy', '隐私政策', 'Privacy Policy'],
+  ])('%s 的标题说明是哪个页面', (path, zh, en) => {
+    open(path, 'zh-CN')
+    expect(document.title).toBe(`${zh} - curryxu`)
+    cleanup()
+    open(path, 'en-US')
+    expect(document.title).toBe(`${en} - curryxu`)
+  })
+
+  it('主页的标题是站名，不随语言变', () => {
+    document.title = 'curryxu'
+    open('/')
+    expect(document.title).toBe('curryxu')
   })
 })
 

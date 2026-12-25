@@ -4,6 +4,10 @@
   padding-block: var(--space-8);
 }
 
+.notice {
+  margin-block-end: var(--space-6);
+}
+
 .list {
   display: flex;
   flex-direction: column;

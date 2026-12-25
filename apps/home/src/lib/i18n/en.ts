@@ -64,4 +64,15 @@ export const en: Messages = {
   codeSentIfRegistered:
     'If that email is registered, a code has been sent. Please check your email (it may be in the spam folder).',
   backToSignIn: 'Back to sign in',
+  account: 'Account',
+  changePassword: 'Change password',
+  deleteAccount: 'Delete account',
+  deleteConfirmTitle: 'Delete your account?',
+  deleteConfirmBody:
+    'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary. This cannot be undone. Top-up orders and credit records are kept anonymously.',
+  cancel: 'Cancel',
+  deleteConfirm: 'Delete account',
+  deleting: 'Deleting…',
+  deleteFailed: 'Could not delete your account. Please try again.',
+  accountDeleted: 'Your account has been deleted.',
 }

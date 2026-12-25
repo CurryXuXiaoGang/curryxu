@@ -28,6 +28,9 @@ test.describe('中文', () => {
     await page.waitForURL('https://curryxu.com/')
     const names = (await context.cookies()).map(({ name }) => name).sort()
     expect(names).toEqual(['cx_access', 'cx_refresh'])
+
+    await page.goto('/account')
+    await expect(page.getByText(ALICE.nickname)).toBeVisible()
   })
 
   test('登录后的去向：回到我的秘书', async ({ page }) => {
