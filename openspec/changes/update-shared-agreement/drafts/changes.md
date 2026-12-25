@@ -18,6 +18,7 @@
 
 出处缩写：
 - `秘:` 指 mysecretary `origin/main` `b7684e3` 的 `backend/src/`
+- 秘书现行的 `legal/consent` 规格和四份协议原文，以 `origin/main` `bbc21dc` 为准（秘书之后可能删除，引用时写这个提交号）
 - `约定§n` 指 `docs/contracts/login.md`（add-login-service worktree，第 3 版）
 - `拆分:` 指秘书的 `split-login-service` change
 - 本次按秘书核对结果改的部分，代码以 `origin/main` `e34f599` 为准（它和 `b7684e3` 在后端与告警代码上没有差别）
@@ -97,4 +98,4 @@
 ## 六、核对中发现的代码问题（本 change 不改）
 
 - 英文界面下连接飞书，建出来的多维表格仍叫「我的秘书笔记」（`feishu.client.ts` 写死），插件说明却写 "My Secretary Notes"。英文草稿没有写表名。
-- 公开错误 Issue 带用户编号、日志记回复片段：秘书 PR 121（`origin/main` `bbc21dc`）已改，协议按改后的写。出处：`deploy/lambda/error-triage/redact.mjs`、`backend/src/chat/llm.service.ts` 第 647 行。脱敏要等 owner 部署秘书的错误分诊后才生效，发布前要确认。
+- 公开错误 Issue 带用户编号、日志记回复片段：秘书 PR 121（`origin/main` `bbc21dc`）已改，协议按改后的写。出处：`deploy/lambda/error-triage/redact.mjs`、`backend/src/chat/llm.service.ts` 第 647 行。秘书的错误分诊已于 2026-12-25 18:59 部署（来源：协调者查过 AWS 与公开 Issue）。

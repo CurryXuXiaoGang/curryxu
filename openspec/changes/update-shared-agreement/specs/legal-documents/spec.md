@@ -66,6 +66,8 @@
 #### Scenario: Tavily 的说明完整
 - **WHEN** 读取两种语言的隐私政策
 - **THEN** 含 `AlphaAI Technologies Inc.`、`https://tavily.com/privacy`、`support@tavily.com`
+- **AND** 中文含「可能保存并用于改进其服务」「保存期限以对方隐私政策为准」「隐私咨询请发邮件到」
+- **AND** 英文含 `may retain and use them to improve its services`、`governed by Tavily's privacy policy`、`privacy inquiries`
 
 ### Requirement: 保留日历语音和反馈的披露
 两种语言的隐私政策 MUST 载明日历内容不上传服务器、按住说话的音频由 Amazon Transcribe 转写且不保存录音、意见反馈匿名公开到 GitHub 且不因注销撤回；用户协议 MUST 载明提交反馈即同意匿名公开。
@@ -74,6 +76,15 @@
 - **WHEN** 读取中文和英文隐私政策
 - **THEN** 中文含「不会把日历内容上传到服务器」「Amazon Transcribe」「不保存录音」「匿名公开到 GitHub」
 - **AND** 英文含 `does not upload calendar content`、`Amazon Transcribe`、`do not store recordings`、`anonymously published on GitHub`
+
+#### Scenario: 键盘听写由厂商处理
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「由键盘或系统厂商按其隐私政策处理，不经过我们」，英文含 `keyboard or system vendor` 和 `does not go through us`
+
+#### Scenario: 麦克风权限可关闭
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「随时在系统设置里关闭麦克风权限，关闭后不影响文字聊天」
+- **AND** 英文含 `turn off microphone permission` 和 `does not affect text chat`
 
 #### Scenario: 协议含公开同意
 - **WHEN** 读取中文和英文用户协议
@@ -87,9 +98,43 @@
 - **THEN** 协议含「两个月内」`within two months`、「16周岁」`16 years`、「中华人民共和国法律」`laws of the People's Republic of China`、`Apple`
 - **AND** 隐私政策含七项权利和「30天内」`within 30 days`
 
+#### Scenario: 未满年龄的处理
+- **WHEN** 读取两种语言的协议和隐私政策
+- **THEN** 中文协议含「停止向其提供服务并删除其个人信息」，中文隐私政策含「停止提供服务并删除相关数据」
+- **AND** 英文协议含 `delete their personal information`，英文隐私政策含 `delete the related data`
+
+#### Scenario: 自助清除习惯文字
+- **WHEN** 读取两种语言的隐私政策的权利部分
+- **THEN** 中文含「查看并清除助手记住的习惯文字」，英文含 `view and clear the habits the assistant remembers`
+
 #### Scenario: 不含错误的管辖和时限
 - **WHEN** 读取四份正文
 - **THEN** 不含「被告住所地」「15 个工作日」「十四周岁」`under 14`
+
+### Requirement: 载明不出售和不跟踪
+两种语言的隐私政策 MUST 载明不出售个人信息、不含广告和第三方统计 SDK、不做跨应用跟踪。
+
+#### Scenario: 三项声明
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「我们不出售您的个人信息」「不含广告和第三方统计 SDK」「不做跨应用跟踪」
+- **AND** 英文含 `We do not sell your personal information`、`no advertising or third-party analytics SDKs`、`does not track you across other apps`
+
+#### Scenario: 地区说明不相矛盾
+- **WHEN** 读取隐私政策的地区说明
+- **THEN** 中文含「不为跨情境广告“共享”您的个人信息」，英文含 `for cross-context advertising`
+
+### Requirement: 载明点数退款和支付渠道
+两种语言的用户协议 MUST 载明赠送的点数不可退款且不计入可退款金额、退款到账时间取决于支付渠道、可用支付渠道以 App 内充值页展示为准；MUST NOT 承诺到账天数。
+
+#### Scenario: 赠送点数和支付渠道
+- **WHEN** 读取中文和英文用户协议
+- **THEN** 中文含「不可退款，也不计入可退款金额」「可用的支付渠道和价格以 App 内充值页展示为准」
+- **AND** 英文含 `not refundable and do not count toward the refundable amount`、`as shown on the in-app top-up page`
+
+#### Scenario: 到账时间不承诺天数
+- **WHEN** 读取用户协议的退款条款
+- **THEN** 中文含「到账时间取决于支付渠道」，英文含 `depends on how quickly the payment channel processes it`
+- **AND** 条款里没有「个工作日」「天内到账」、`business days`、`working days`
 
 ### Requirement: 载明公开 Issue 里的标识
 两种语言的隐私政策 MUST 写明公开的反馈 Issue 和错误 Issue 不含邮箱、昵称和用户编号，且不因注销撤回。
