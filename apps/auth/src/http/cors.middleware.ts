@@ -6,7 +6,10 @@ import { allowedOrigins, isAuthPath } from './origin.middleware'
 export function corsMiddleware(config: AuthConfig) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const { origin } = req.headers
-    const shared = isAuthPath(req.path, 'refresh') || isAuthPath(req.path, 'logout')
+    const shared =
+      isAuthPath(req.path, 'refresh') ||
+      isAuthPath(req.path, 'logout') ||
+      isAuthPath(req.path, 'account/delete')
     if (!shared || origin === undefined || !allowedOrigins(req.path, config).includes(origin)) {
       next()
       return

@@ -11,6 +11,7 @@ import { LEGAL_VERSION } from '../legal/legal.service'
 import { logFailure } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
 import { AccessTokenService } from '../tokens/access-token.service'
+import { AccountDeletionRepository } from './account-deletion.repository'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
 import { assertValidPassword } from './password-rules'
@@ -37,6 +38,7 @@ export class AuthService {
 
   constructor(
     private readonly users: UserRepository,
+    private readonly deletions: AccountDeletionRepository,
     private readonly codes: VerificationCodeService,
     private readonly quota: EmailQuotaRepository,
     private readonly sessions: SessionService,
@@ -111,6 +113,14 @@ export class AuthService {
 
   async logout(token: string | undefined): Promise<void> {
     if (token) await this.sessions.revoke(token)
+  }
+
+  // 返回 false 表示没有有效会话。不看协议版本：没同意新版协议也能注销
+  async deleteAccount(token: string | undefined): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    const { id: sessionId, userId } = found.session
+    return this.deletions.deleteAccount({ userId, sessionId }, this.clock.now())
   }
 
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {
