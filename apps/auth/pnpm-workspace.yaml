@@ -1,0 +1,5 @@
+# 这三个包只经 testcontainers 引入，安装脚本只做可选的原生加速或版本提示，不运行也能用
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
