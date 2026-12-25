@@ -229,7 +229,7 @@ curryxu.com 上供三个站通用的账号页面：登录、注册、找回密�
 - **THEN** 确认说明内出现「注销失败，请稍后重试」，仍为登录状态，可再次点击
 
 ### Requirement: 协议页面安全展示
-/legal/terms 与 /legal/privacy MUST 向任何人展示认证服务返回的版本号与正文；正文只保留标题、段落、列表、强调、换行、表格和 http、https、mailto 链接，脚本、样式、事件属性及其他内容 MUST 被移除。加载失败时 MUST 显示「协议内容暂时无法加载，请稍后重试」和「重试」。
+/legal/terms 与 /legal/privacy MUST 向任何人展示认证服务返回的版本号与正文；正文只保留标题、段落、列表、强调、换行、表格和 http、https、mailto 链接，脚本、样式、事件属性及其他内容 MUST 被移除。正文开头和页面标题相同的那个标题 MUST NOT 重复显示（来源：协调者 2026-12-25）。加载失败时 MUST 显示「协议内容暂时无法加载，请稍后重试」和「重试」。
 
 #### Scenario: 正文含恶意内容
 - **GIVEN** 正文含 script 标签、带 onerror 的图片、href 为 javascript: 的链接和一段文字

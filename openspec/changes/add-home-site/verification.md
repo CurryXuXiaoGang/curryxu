@@ -265,3 +265,25 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 - GitHub 全量检查：本次提交**尚未运行**，等协调者推送。
 - 本会话里 `superpowers:*` 技能调用报 Unknown skill，先写失败测试再改代码是手工照做的。
 
+## 复查意见处理
+
+2026-12-25，实现会话，针对复查提交 cb007c4。检查者的结论保持原样。
+
+| 条目 | 处理 |
+|---|---|
+| C1 联调步骤 | 本分支不改。检查者没有在部署 change 里找到 `terms/agree`、`account/delete` 的联调步骤，已在回报里请协调者确认。 |
+| W1 同样的字段错误再次出现不通知 | 已修（adb9bf4）：错误节点的 `key` 按提交换值，登录、注册、找回密码都接上；打字时节点不换。 |
+| W2 `PasswordField` 的 alert 没有测试 | 已修（adb9bf4）：组件测试断言提示在 alert 里。删掉 `role="alert"` 后相关单测 5 个失败。 |
+| S6 可能删掉不是开头的标题 | 已修（a985e66）：只看正文的第一个内容。 |
+| S7 D39 与实际不符、规格没提去重 | 已修（本节所在的提交）：D39 重写，规格「协议页面安全展示」补一句。 |
+| S8 两条提示与真实服务不同 | 已修（e92a5dd）：「版本过期」「没有权限」两条和注释一起改。 |
+
+本次改动的验证（本机，只跑相关文件）：
+
+- 改代码前：新增的 W1、S6、S8 测试按预期失败。W2 的断言只补测试，靠上面的删除实验确认有效。
+- 改后 `pnpm exec vitest run src/features/sign-in src/features/legal src/components e2e/support/fake-auth`：16 个文件、323 个测试通过。
+- `pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check`：通过。
+- `pnpm run build`：首屏 JS 109922 B（gzip），上限 153600 B。
+- `pnpm exec playwright test sign-in register reset-password legal acceptance terms`：51 passed；之后只改了标题去重，重跑 `legal`、`acceptance`：15 passed。
+- GitHub 全量检查：本次提交**尚未运行**，等协调者推送。
+
