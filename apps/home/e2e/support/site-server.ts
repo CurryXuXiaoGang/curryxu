@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { loadViewerRequest, type Handler } from '../../edge/load.ts'
@@ -87,8 +88,8 @@ export async function startSite({ port, api = unavailable }: { port: number; api
   )
   const server = createServer(selfSigned(), (req, res) => {
     const host = req.headers.host?.split(':')[0] ?? ''
-    // 先经 URL 归一化，.. 出不了 dist
-    const { pathname } = new URL(req.url ?? '/', 'https://curryxu.com')
+    // 先经 URL 归一化，.. 出不了 dist。拼接而不是传 base：// 开头的路径会被当成另一个主机
+    const { pathname } = new URL(`https://curryxu.com${req.url ?? '/'}`)
     if (host === 'curryxu.com') {
       if (pathname.startsWith('/api/')) api(req, res)
       else serveDefault(req, res, pathname, handler, securityHeaders)
@@ -105,6 +106,7 @@ export async function startSite({ port, api = unavailable }: { port: number; api
     server.listen(port, '127.0.0.1', resolve)
   })
   return {
+    port: (server.address() as AddressInfo).port,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
