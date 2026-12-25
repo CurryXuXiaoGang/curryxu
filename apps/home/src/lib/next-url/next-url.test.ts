@@ -39,6 +39,7 @@ describe('登录后的去向 / next 校验（线上地址）', () => {
     'https://curryxu.com/forgot-password',
     'https://curryxu.com/api/x',
     'https://curryxu.com/api',
+    'https://curryxu.com/api/%0Ax',
     'https://curryxu.com/%',
     'javascript:alert(1)',
     'blob:https://curryxu.com/id',
