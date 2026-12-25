@@ -165,7 +165,7 @@ describe('邮箱验证码注册', () => {
     })
     await fill()
     await userEvent.click(submitButton())
-    const notice = await screen.findByRole('status')
+    const notice = await screen.findByRole('alert')
     expect(notice).toHaveTextContent('协议已更新，请阅读后再确认')
     expect(notice.nextElementSibling).toBe(submitButton())
     expect(checkbox()).not.toBeChecked()
@@ -190,6 +190,15 @@ describe('邮箱验证码注册', () => {
     expect(sent('legal/version')).toHaveLength(2)
     await userEvent.click(submitButton())
     await waitFor(() => expect(sent('auth/register')).toHaveLength(1))
+  })
+
+  it('协议版本一直没取到，再点一次：同样的提示换成新节点，读屏会再念', async () => {
+    open({ 'legal/version': [BROKEN] })
+    await fill()
+    await userEvent.click(submitButton())
+    const first = await screen.findByRole('alert')
+    await userEvent.click(submitButton())
+    expect(screen.getByRole('alert')).not.toBe(first)
   })
 })
 
@@ -242,11 +251,13 @@ describe('发送邮箱验证码', () => {
   it('发送成功：提示去查收，60 秒内再点不发请求，按钮仍可聚焦', async () => {
     const { sent } = open()
     await fill()
+    // 读屏只念已经在页面上的区域里新出现的文字
+    const live = screen.getByRole('status')
+    expect(live).toBeEmptyDOMElement()
     await userEvent.click(codeButton())
     const button = await screen.findByRole('button', { name: '60 秒后重发' })
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '验证码已发送，请查收邮件（可能在垃圾邮件里）',
-    )
+    expect(screen.getByRole('status')).toBe(live)
+    expect(live).toHaveTextContent('验证码已发送，请查收邮件（可能在垃圾邮件里）')
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toHaveFocus()
     await userEvent.click(button)
@@ -343,7 +354,7 @@ describe('发送邮箱验证码 / 注册页换了邮箱', () => {
 
     expect(codeButton()).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     expect(screen.getByLabelText('邮箱')).not.toHaveAttribute('aria-invalid')
   })
 
@@ -351,9 +362,9 @@ describe('发送邮箱验证码 / 注册页换了邮箱', () => {
     open()
     await fill()
     await userEvent.click(codeButton())
-    expect(await screen.findByRole('status')).toHaveTextContent('验证码已发送')
+    expect(await screen.findByText(/验证码已发送/)).toBeInTheDocument()
     type('邮箱', 'bob@example.com')
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })
 
@@ -383,7 +394,7 @@ describe('失败提示在操作处可见 / 注册页', () => {
     await userEvent.click(submitButton())
     await screen.findByRole('alert')
     await userEvent.click(codeButton())
-    await screen.findByRole('status')
+    await screen.findByText(/验证码已发送/)
     expect(screen.getByRole('alert')).toHaveTextContent('验证码错误或已过期')
   })
 })
@@ -437,6 +448,20 @@ describe('已登录时不再要求输密码 / 注册页', () => {
     expect(replace).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+})
+
+describe('账号页面的外观与可访问性 / 注册页换画面后的焦点', () => {
+  it('第一次打开不移动焦点；点「重试」换成表单后焦点在标题', async () => {
+    open({
+      'auth/session': [ok({ status: 'active', user }), ok({ status: 'anonymous' })],
+      'auth/refresh': [BROKEN],
+    })
+    await screen.findByRole('alert')
+    expect(document.body).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    await ready()
+    expect(screen.getByRole('heading', { level: 1, name: '注册' })).toHaveFocus()
   })
 })
 

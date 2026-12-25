@@ -107,8 +107,10 @@ describe('账号页与退出', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
     expectNoAccount()
     expect(replace).not.toHaveBeenCalled()
+    expect(document.body).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByText('小艾')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -196,6 +198,15 @@ describe('注销账号需二次确认', () => {
     await userEvent.click(confirm())
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
     expect(sent('auth/account/delete')).toBe(2)
+  })
+
+  it('开始注销时，之前的退出失败提示消失', async () => {
+    open({ 'auth/logout': [BROKEN], 'auth/account/delete': ['pending'] })
+    await userEvent.click(await signOut())
+    await screen.findByText('退出失败，请稍后重试')
+    await openPanel()
+    await userEvent.click(confirm())
+    expect(screen.queryByText('退出失败，请稍后重试')).toBeNull()
   })
 
   it('会话已在别处失效：去带 next 的登录页，不提示注销失败', async () => {

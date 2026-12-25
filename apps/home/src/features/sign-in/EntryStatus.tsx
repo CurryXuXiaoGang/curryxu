@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { FormAlert } from '../../components/form/FormAlert'
 import form from '../../components/form/form.module.css'
@@ -9,17 +10,21 @@ import styles from './sign-in.module.css'
 export function EntryStatus({
   entry,
   title,
+  headingRef,
   onRetry,
 }: {
   entry: Entry | null
   title: string
+  headingRef: RefObject<HTMLHeadingElement | null>
   onRetry(): void
 }) {
   const { t } = useI18n()
   if (entry?.kind === 'signed-in') {
     return (
       <div className={styles.page}>
-        <h1 className={styles.title}>{t.signedIn}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+          {t.signedIn}
+        </h1>
         <a href={entry.href} className={form.primaryButton}>
           {t.continueOn}
         </a>
@@ -28,7 +33,9 @@ export function EntryStatus({
   }
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>{title}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+        {title}
+      </h1>
       {entry?.kind === 'unavailable' ? (
         <>
           <FormAlert tone="danger">{t.serviceUnavailable}</FormAlert>

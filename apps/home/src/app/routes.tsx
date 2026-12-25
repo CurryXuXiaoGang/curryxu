@@ -4,6 +4,7 @@ import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
 import type { MessageKey } from '../lib/i18n'
 import { LocalizedShell } from './LocalizedShell'
+import { HomeError, LocalizedError } from './RouteError'
 import { Shell } from './Shell'
 
 // 懒加载：dompurify 不进首屏
@@ -19,13 +20,18 @@ const legal = (kind: 'terms' | 'privacy') => (
 )
 
 // 账号与协议页面，语言跟随浏览器
-const localized: { path: string; title: MessageKey; element: ReactNode }[] = [
+const localized: { path: string; title: MessageKey; element: ReactNode; error?: MessageKey }[] = [
   { path: '/login', title: 'signIn', element: <LoginPage /> },
   { path: '/register', title: 'register', element: <RegisterPage /> },
   { path: '/forgot-password', title: 'resetPassword', element: <ForgotPasswordPage /> },
   { path: '/account', title: 'account', element: <AccountPage /> },
-  { path: '/legal/terms', title: 'termsTitle', element: legal('terms') },
-  { path: '/legal/privacy', title: 'privacyTitle', element: legal('privacy') },
+  { path: '/legal/terms', title: 'termsTitle', element: legal('terms'), error: 'legalLoadFailed' },
+  {
+    path: '/legal/privacy',
+    title: 'privacyTitle',
+    element: legal('privacy'),
+    error: 'legalLoadFailed',
+  },
 ]
 
 export const routes = [
@@ -37,9 +43,19 @@ export const routes = [
         <HomePage />
       </Shell>
     ),
+    errorElement: (
+      <Shell>
+        <HomeError />
+      </Shell>
+    ),
   },
-  ...localized.map(({ path, title, element }) => ({
+  ...localized.map(({ path, title, element, error = 'serviceUnavailable' }) => ({
     path,
     element: <LocalizedShell title={title}>{element}</LocalizedShell>,
+    errorElement: (
+      <LocalizedShell title={title}>
+        <LocalizedError title={title} message={error} />
+      </LocalizedShell>
+    ),
   })),
 ]

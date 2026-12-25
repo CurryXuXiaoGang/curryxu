@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { FormAlert } from '../../components/form/FormAlert'
+import { LiveStatus } from '../../components/form/LiveStatus'
 import { PasswordField } from '../../components/form/PasswordField'
 import { TextField } from '../../components/form/TextField'
 import form from '../../components/form/form.module.css'
@@ -17,6 +18,8 @@ type Field = 'email' | 'code' | 'nickname' | 'password'
 type FieldError = { field: Field; text: string; registered?: true }
 /** 按钮旁的提示；unagreed、termsChanged 勾选协议后消失 */
 type Notice = { kind: 'unagreed' | 'termsChanged' | 'failure'; text: string }
+/** seq 每次都不同：同样的提示再次出现也要换成新节点，读屏才会再念 */
+type ShownNotice = Notice & { seq: number }
 /** 哪个按钮。两个按钮各有各的提示位置，一个请求的结果不会盖掉另一个的 */
 type At = 'code' | 'submit'
 
@@ -36,7 +39,10 @@ export function RegisterForm({
   const [values, setValues] = useState({ email: '', code: '', nickname: '', password: '' })
   const [agreed, setAgreed] = useState(false)
   const [fieldError, setFieldError] = useState<FieldError | null>(null)
-  const [notices, setNotices] = useState<Record<At, Notice | null>>({ code: null, submit: null })
+  const [notices, setNotices] = useState<Record<At, ShownNotice | null>>({
+    code: null,
+    submit: null,
+  })
   const [codeSent, setCodeSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const sender = useSendCode(api, 'register', values.email)
@@ -54,11 +60,13 @@ export function RegisterForm({
   useRevealOnChange(agreement, reveals.agreement)
   useRevealOnChange(submitGroup, reveals.submit)
 
-  const setNotice = (at: At, next: Notice | null) =>
+  const noticeSeq = useRef(0)
+  const setNotice = (at: At, next: ShownNotice | null) =>
     setNotices((current) => ({ ...current, [at]: next }))
 
   function showNotice(at: At, next: Notice) {
-    setNotice(at, next)
+    noticeSeq.current += 1
+    setNotice(at, { ...next, seq: noticeSeq.current })
     // 「获取验证码」旁的协议提示已经在眼前，要滚出来的是下面的勾选框
     const target = at === 'code' && next.kind === 'unagreed' ? 'agreement' : at
     setReveals((counts) => ({ ...counts, [target]: counts[target] + 1 }))
@@ -149,7 +157,12 @@ export function RegisterForm({
     const notice = notices[at]
     return (
       notice && (
-        <FormAlert id={noticeId(at)} tone={notice.kind === 'termsChanged' ? 'info' : 'danger'}>
+        <FormAlert
+          key={notice.seq}
+          id={noticeId(at)}
+          tone={notice.kind === 'termsChanged' ? 'info' : 'danger'}
+          live="alert"
+        >
           {notice.text}
         </FormAlert>
       )
@@ -193,7 +206,13 @@ export function RegisterForm({
           onSend={() => void sendCode()}
         />
         {noticeAt('code')}
-        {codeSent && <FormAlert tone="success">{t.codeSent}</FormAlert>}
+        <LiveStatus>
+          {codeSent && (
+            <FormAlert tone="success" live={false}>
+              {t.codeSent}
+            </FormAlert>
+          )}
+        </LiveStatus>
       </div>
       <TextField
         {...bind('nickname')}

@@ -37,6 +37,7 @@ function open(path: string, replies: Record<string, Reply[]>, language = 'zh-CN'
   )
   render(strict ? <StrictMode>{page}</StrictMode> : page)
   return {
+    fetch,
     /** 发给某个接口的请求体 */
     sent: (op: string) =>
       fetch.mock.calls
@@ -128,6 +129,62 @@ describe('邮箱密码登录', () => {
     expect(await screen.findByRole('heading', { name: '用户协议已更新' })).toBeInTheDocument()
     expect(screen.queryByLabelText('密码')).toBeNull()
     expect(replace).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+})
+
+describe('账号页面的外观与可访问性 / 登录页换画面后的焦点', () => {
+  it('第一次打开不移动焦点', async () => {
+    open('/login', { session: [ANONYMOUS] })
+    await signInButton()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('点「重试」：焦点先到标题，换成表单后到新标题', async () => {
+    let answer!: (response: Response) => void
+    const { fetch } = open('/login', {
+      session: [ACTIVE, 'pending'],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await screen.findByRole('alert')
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+
+    await act(async () => answer(new Response(JSON.stringify(ANONYMOUS.body))))
+    await signInButton()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('等待时用户已把焦点移到别处：不抢走', async () => {
+    let answer!: (response: Response) => void
+    const { fetch } = open('/login', {
+      session: [ACTIVE, 'pending'],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await screen.findByRole('alert')
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    elsewhere.focus()
+    await act(async () => answer(new Response(JSON.stringify(ANONYMOUS.body))))
+    await signInButton()
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  it('重试后再从后退缓存回来：不移动焦点', async () => {
+    open('/login', {
+      session: [ACTIVE, ANONYMOUS],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    await signInButton()
+    screen.getByRole('heading', { level: 1 }).blur()
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await signInButton()
+    expect(document.body).toHaveFocus()
   })
 })
 

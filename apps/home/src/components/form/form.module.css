@@ -134,6 +134,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 没有内容时也要留在页面上，抵掉它在 .actions 里占的间距 */
+.liveStatus:empty {
+  margin-block-start: calc(-1 * var(--space-3));
+}
+
 /* ─── 按钮 ─── */
 
 /* 提示与触发它的按钮放在一组，滚动时一起露出来 */

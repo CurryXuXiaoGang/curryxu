@@ -7,6 +7,7 @@ export const zh = {
   legalVersion: '版本',
   legalLoading: '正在加载协议内容',
   legalLoadFailed: '协议内容暂时无法加载，请稍后重试',
+  legalTable: '表格',
   signIn: '登录',
   signingIn: '正在登录…',
   email: '邮箱',

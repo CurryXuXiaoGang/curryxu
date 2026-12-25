@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { FormAlert } from '../../components/form/FormAlert'
+import { LiveStatus } from '../../components/form/LiveStatus'
 import { PasswordField } from '../../components/form/PasswordField'
 import { TextField } from '../../components/form/TextField'
 import form from '../../components/form/form.module.css'
@@ -118,7 +119,13 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
           onSend={() => void sendCode()}
         />
         {codeFailure && <FormAlert tone="danger">{codeFailure}</FormAlert>}
-        {codeSent && <FormAlert tone="success">{t.codeSentIfRegistered}</FormAlert>}
+        <LiveStatus>
+          {codeSent && (
+            <FormAlert tone="success" live={false}>
+              {t.codeSentIfRegistered}
+            </FormAlert>
+          )}
+        </LiveStatus>
       </div>
       <PasswordField
         {...bind('password')}
