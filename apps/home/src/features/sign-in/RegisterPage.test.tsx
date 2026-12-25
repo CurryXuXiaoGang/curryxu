@@ -357,6 +357,37 @@ describe('发送邮箱验证码 / 注册页换了邮箱', () => {
   })
 })
 
+describe('失败提示在操作处可见 / 注册页', () => {
+  it('发验证码失败后改邮箱：提示消失', async () => {
+    open({ 'auth/email/send-code': [error(503, '邮件发送失败，请稍后重试')] })
+    await fill()
+    await userEvent.click(codeButton())
+    await screen.findByRole('alert')
+    type('昵称', '艾艾')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    type('邮箱', 'bob@example.com')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('改邮箱不影响「请先勾选」的提示', async () => {
+    open()
+    await fill({ agree: false })
+    await userEvent.click(codeButton())
+    type('邮箱', 'bob@example.com')
+    expect(screen.getByRole('alert')).toHaveTextContent(HINT)
+  })
+
+  it('重新发验证码：提交按钮旁的失败提示留着', async () => {
+    open({ 'auth/register': [error(400, '验证码错误或已过期')] })
+    await fill()
+    await userEvent.click(submitButton())
+    await screen.findByRole('alert')
+    await userEvent.click(codeButton())
+    await screen.findByRole('status')
+    expect(screen.getByRole('alert')).toHaveTextContent('验证码错误或已过期')
+  })
+})
+
 describe('失败提示在操作处可见 / 注册页两个请求同时进行', () => {
   it.each([['发验证码先回'], ['注册先回']])('%s：两条提示都留着', async (order) => {
     const send = later()

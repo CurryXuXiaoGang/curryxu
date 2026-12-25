@@ -44,7 +44,6 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
     if (submitBusy.current || sender.blocked()) return
     setFieldError(null)
     setCodeFailure(null)
-    setSubmitFailure(null)
     setCodeSent(false)
     if (!isValidEmail(values.email)) return failField('email', t.emailInvalid)
 
@@ -84,8 +83,11 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
     onChange(value: string) {
       setValues((current) => ({ ...current, [field]: value }))
       setFieldError((error) => (error?.field === field ? null : error))
-      // 「已发送」说的是改之前的邮箱
-      if (field === 'email') setCodeSent(false)
+      if (field === 'email') {
+        // 「已发送」和发送失败说的都是改之前的邮箱
+        setCodeSent(false)
+        setCodeFailure(null)
+      }
     },
   })
   const errorOf = (field: Field) => (fieldError?.field === field ? fieldError.text : undefined)
