@@ -66,7 +66,10 @@ class BucketTest(EdgeTest):
         name, _ = self.one("AWS::S3::Bucket")
         _, policy = self.one("AWS::S3::BucketPolicy")
         self.assertEqual(policy["Bucket"], {"Ref": name})
-        return {s["Action"]: s for s in policy["PolicyDocument"]["Statement"]}
+        found = policy["PolicyDocument"]["Statement"]
+        # 按 Action 归组会盖掉多出来的同名语句，先数个数
+        self.assertEqual(len(found), 2, found)
+        return {s["Action"]: s for s in found}
 
     def from_this_distribution(self):
         name, _ = self.one("AWS::CloudFront::Distribution")

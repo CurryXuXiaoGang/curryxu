@@ -29,12 +29,14 @@ edge_fixture() {
   fixture edge _edge_responses
 }
 
-# 线上已有栈；参数是它的 AttachDomain
+# 线上已有栈；参数是它的 AttachDomain、分发上实际的别名（没有时 CLI 打印 None）
 edge_live_fixture() {
   edge_fixture
   set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-edge*StackStatus*' UPDATE_COMPLETE
   set_resp "aws cloudformation describe-stacks --stack-name curryxu-com-edge*ParameterKey=='AttachDomain'*" "$1"
   _edge_output curryxu-com-edge DistributionDomainName d111.cloudfront.net
+  _edge_output curryxu-com-edge DistributionId E111
+  set_resp 'aws cloudfront get-distribution-config --id E111' "${2:-None}"
 }
 
 _assert_deploy_has() {
@@ -63,13 +65,61 @@ assert_contains "$OUT" 'd111.cloudfront.net'
 end_case
 
 begin_case "--attach-domain 缺省沿用线上的 true"
-edge_live_fixture true
+edge_live_fixture true curryxu.com
 run_cmd bash "$EDGE_SH_UNDER_TEST"
 assert_exit "$RC" 0
 _assert_deploy_has AttachDomain=true
 end_case
 
-begin_case "--attach-domain 显式给出时覆盖线上值"
+begin_case "--attach-domain 缺省沿用线上的 false"
+edge_live_fixture false
+run_cmd bash "$EDGE_SH_UNDER_TEST"
+assert_exit "$RC" 0
+assert_line_order 'get-distribution-config --id E111' 'aws cloudformation deploy'
+_assert_deploy_has AttachDomain=false
+end_case
+
+# 切换已移了别名、栈还没更新时重跑，按 false 部署会把线上域名摘掉
+for _args in "" "--attach-domain false"; do
+  begin_case "分发上有别名时拒绝按 false 部署（${_args:-栈里是 false}）"
+  edge_live_fixture false curryxu.com
+  # shellcheck disable=SC2086
+  run_cmd bash "$EDGE_SH_UNDER_TEST" $_args
+  assert_exit "$RC" 1
+  assert_contains "$OUT" '--attach-domain true'
+  assert_contains "$OUT" '移回'
+  assert_not_called 'aws cloudformation deploy'
+  end_case
+done
+
+begin_case "读不到分发的别名时不按 false 部署"
+edge_live_fixture false
+set_resp 'aws cloudfront get-distribution-config --id E111' 'An error occurred (AccessDenied)' 254
+run_cmd bash "$EDGE_SH_UNDER_TEST"
+assert_exit "$RC" 1
+assert_contains "$OUT" '别名'
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "查不到栈状态时不部署"
+edge_fixture
+set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-edge*StackStatus*' \
+  'An error occurred (AccessDenied)' 254
+run_cmd bash "$EDGE_SH_UNDER_TEST"
+assert_exit "$RC" 1
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "查不到线上的 AttachDomain 时不部署"
+edge_live_fixture 'An error occurred (Throttling)'
+set_resp "aws cloudformation describe-stacks --stack-name curryxu-com-edge*ParameterKey=='AttachDomain'*" \
+  'An error occurred (Throttling)' 254
+run_cmd bash "$EDGE_SH_UNDER_TEST"
+assert_exit "$RC" 254
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "--attach-domain 显式给出时覆盖线上值（回退：别名已移走）"
 edge_live_fixture true
 run_cmd bash "$EDGE_SH_UNDER_TEST" --attach-domain false
 assert_exit "$RC" 0
