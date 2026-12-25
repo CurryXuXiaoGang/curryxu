@@ -65,6 +65,7 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 **D8 访客地址取 `X-Forwarded-For` 右数第二项；绕过 CloudFront 的请求在 ALB 和登录服务两层都拒绝** —— 备选：固定 `trust proxy` 跳数；只靠 ALB 规则（规则一旦配错，右数第二项就是访客自己写的值，而且服务里测不到）；ALB 安全组只放 CloudFront 网段（ALB 与秘书共用，秘书是直连，做不到） ——
 做法：CloudFront 给回源请求加固定头 `X-Origin-Verify: <密钥>`（覆盖访客自带的同名头）。ALB 只转发带该头的请求；服务端再用定长比较核对 `AUTH_ORIGIN_SECRETS`（可配多个，便于轮换），不符返回 403，`/healthz`、`/readyz` 除外。通过后链路是 `[访客自带…, 访客地址, CloudFront 节点]`，取倒数第二项，按秘书现用的方法归一化（IPv6 按网段）；项数不足时退回实际连接地址。本机不配密钥，直接用连接地址。不使用 Express 的 `trust proxy`。限流用内存计数：单任务即可，发布时新旧并存的几分钟额度翻倍。秘书的 `x-service-key` 通道不移植，没有使用方了。
 来源：取哪一项和拒绝直连为人确认（约定 §11）；服务端也核对密钥为 Agent 自定 —— 依据：arch.md §7。CloudFront 与 ALB 追加该请求头的行为见 AWS 文档 RequestAndResponseBehaviorCustomOrigin。
+补充：`AUTH_ORIGIN_SECRETS` 的多个值用英文逗号分隔，每个值去掉首尾空白，忽略空项；生产环境一个有效值都没有时拒绝启动，错误只指出变量名、不含值 —— 来源：协调者 2026-12-25。
 
 **D9 签名密钥从环境变量加载（由 Secrets Manager 注入）** ——
 - `AUTH_SIGNING_PRIVATE_KEY`：PKCS#8 PEM，RSA 2048，用于签名；

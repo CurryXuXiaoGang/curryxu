@@ -4,7 +4,7 @@
 # GNU Make 3.81 compatibility: no .ONESHELL, no $(file ...), no grouped targets.
 .NOTPARALLEL:
 
-.PHONY: _toolchain check test typecheck lint build dev migrate api-client api-contract e2e web-image-check auth-image-check deploy-check
+.PHONY: _toolchain check test typecheck lint build dev migrate auth-migrate api-client api-contract e2e web-image-check auth-image-check deploy-check
 
 # ---------------------------------------------------------------------------
 # Variables — override via environment; each is exported so recipes and
@@ -84,6 +84,10 @@ dev: _toolchain
 
 migrate:
 	cd apps/api && uv run alembic upgrade head
+
+auth-migrate: _toolchain
+	pnpm --dir apps/auth build
+	cd apps/auth && node dist/migrate.js
 
 api-client: _toolchain
 	scripts/api-client.sh
