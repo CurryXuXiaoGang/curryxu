@@ -8,6 +8,7 @@ import { inject } from 'vitest'
 import { createApp } from '../../src/app.setup'
 import type { Clock } from '../../src/clock'
 import type { AuthConfig } from '../../src/config'
+import { dataSourceOptions } from '../../src/database'
 
 export class TestClock implements Clock {
   private time = Date.now()
@@ -34,28 +35,45 @@ export interface TestApp {
   close(): Promise<void>
 }
 
-async function createDatabase(): Promise<string> {
-  const { host, port, user, password, database } = inject('postgres')
+export function databaseConfig(name: string): AuthConfig['db'] {
+  const { host, port, user, password } = inject('postgres')
+  return { host, port, user, password, name, ssl: false }
+}
+
+export async function createDatabase({ migrate = true } = {}): Promise<string> {
+  const { database } = inject('postgres')
   const name = `auth_test_${randomBytes(8).toString('hex')}`
-  const client = new Client({ host, port, user, password, database })
+  const client = new Client(toClientConfig(databaseConfig(database)))
   await client.connect()
   try {
     await client.query(`CREATE DATABASE ${name}`)
   } finally {
     await client.end()
   }
+  if (migrate) {
+    const dataSource = new DataSource(dataSourceOptions(databaseConfig(name)))
+    await dataSource.initialize()
+    try {
+      await dataSource.runMigrations()
+    } finally {
+      await dataSource.destroy()
+    }
+  }
   return name
 }
 
+function toClientConfig({ host, port, user, password, name }: AuthConfig['db']) {
+  return { host, port, user, password, database: name }
+}
+
 function testConfig(name: string, db: Partial<AuthConfig['db']> = {}): AuthConfig {
-  const { host, port, user, password } = inject('postgres')
   return {
     appEnv: 'local',
     port: 0,
     siteOrigin: 'http://localhost:5174',
     secretaryOrigin: 'http://localhost:5173',
     blogOrigin: 'http://localhost:3001',
-    db: { host, port, user, password, name, ssl: false, ...db },
+    db: { ...databaseConfig(name), ...db },
     emailProvider: 'mock',
     emailDailyLimit: 200,
     extraPublicKeys: [],

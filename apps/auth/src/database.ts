@@ -5,6 +5,11 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { DataSource, type DataSourceOptions } from 'typeorm'
 import { AUTH_CONFIG, type AuthConfig } from './config'
 import { DatabaseRepository } from './database.repository'
+import { EmailQuota } from './entities/email-quota.entity'
+import { Session } from './entities/session.entity'
+import { User } from './entities/user.entity'
+import { VerificationCode } from './entities/verification-code.entity'
+import { Init1766620800000 } from './migrations/1766620800000-init'
 
 const RETRY_MS = 5_000
 const TIMEOUT_MS = 5_000
@@ -20,6 +25,8 @@ export function dataSourceOptions(db: AuthConfig['db']): DataSourceOptions {
     password: db.password,
     database: db.name,
     ssl: db.ssl ? { ca: readFileSync(RDS_CA_PATH, 'utf8'), rejectUnauthorized: true } : false,
+    entities: [User, VerificationCode, Session, EmailQuota],
+    migrations: [Init1766620800000],
     synchronize: false,
     logging: false,
     connectTimeoutMS: TIMEOUT_MS,

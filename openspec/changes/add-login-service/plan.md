@@ -108,9 +108,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `main.ts`：`loadConfig` 失败时打一条结构化错误日志并 `process.exit(1)`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/unit/config.test.ts test/integration/migration.test.ts`；`make check`。
 
-- [ ] 写测试并确认按预期失败
-- [ ] 实现配置、实体、迁移；测试转绿
-- [ ] `make check` 通过后提交 `feat(auth): 启动配置校验与数据库迁移`
+- [x] 写测试并确认按预期失败
+- [x] 实现配置、实体、迁移；测试转绿
+- [x] `make check` 通过后提交 `feat(auth): 启动配置校验与数据库迁移`
 
 ### Task 3: 统一错误、多语言、不缓存、脱敏日志与协议接口
 
