@@ -271,7 +271,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 ### Task 8: 续期、退出、会话查询与重置密码
 
 - OpenSpec tasks: 4.4、4.5
-- Proves: auth-service / 会话续期、退出登录、查询当前会话状态、用验证码重置密码、两种客户端的令牌传递、网页会话 Cookie 的属性 / 续期只重发访问令牌与会话失效时清除
+- Proves: auth-service / 会话续期、退出登录、查询当前会话状态、用验证码重置密码、两种客户端的令牌传递、网页会话 Cookie 的属性 / 续期只重发访问令牌与会话失效时清除、过期数据每天清理
 - Files:
   - Create: `apps/auth/test/integration/{session.test.ts,reset-password.test.ts}`
   - Modify: `auth.controller.ts`、`auth.service.ts`、`session.service.ts`、`session.repository.ts`、`user.repository.ts`、`dto.ts`
@@ -290,6 +290,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `POST /api/auth/logout`：删会话行，恒返回 `{"success":true}`，网页清两个 Cookie。
   - `GET /api/auth/session`：只读 Cookie；`{"status":"anonymous"}`（带失效 Cookie 时清除）或 `{status, user:{id,email,nickname}}`；不调用 `extend`。
   - `POST /api/auth/password/reset`：顺序照秘书 `resetPassword`，返回 `{"success":true}`，不发令牌与登录 Cookie。
+  - 过期数据每天清理（协调者 2026-12-25）：每天 3 点的清理在验证码与发信时间记录之外，删掉 `expires_at` 早于当前时间（取自 `Clock`）的会话行；测试直接调用清理方法并用 `clock.advance`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/integration/session.test.ts test/integration/reset-password.test.ts`；`make check`。
 
 - [ ] 写测试并确认按预期失败
