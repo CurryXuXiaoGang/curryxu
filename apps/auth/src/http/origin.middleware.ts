@@ -8,15 +8,17 @@ type Origins = Pick<AuthConfig, 'siteOrigin' | 'secretaryOrigin' | 'blogOrigin'>
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-export function isAuthPath(path: string, name: 'refresh' | 'logout'): boolean {
+export function isAuthPath(path: string, name: 'refresh' | 'logout' | 'account/delete'): boolean {
   return routeOf(path) === `/api/auth/${name}`
 }
 
 export function allowedOrigins(path: string, config: Origins): string[] {
-  const shared = isAuthPath(path, 'refresh') || isAuthPath(path, 'logout')
-  return shared
-    ? [config.siteOrigin, config.secretaryOrigin, config.blogOrigin]
-    : [config.siteOrigin]
+  if (isAuthPath(path, 'refresh') || isAuthPath(path, 'logout')) {
+    return [config.siteOrigin, config.secretaryOrigin, config.blogOrigin]
+  }
+  // 博客不放行：注销不可撤销
+  if (isAuthPath(path, 'account/delete')) return [config.siteOrigin, config.secretaryOrigin]
+  return [config.siteOrigin]
 }
 
 // App 不读 Cookie，没有跨站伪造的问题，也发不出 Origin

@@ -51,7 +51,7 @@ export class AuthController {
     return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
   }
 
-  // 续期和退出的请求体不走 DTO：类型不对的令牌和没带一样处理，退出对无效令牌也要返回成功
+  // 续期、退出和注销的请求体不走 DTO：类型不对的令牌和没带一样处理，退出对无效令牌也要返回成功
   @Post('refresh')
   @HttpCode(200)
   async refresh(
@@ -86,6 +86,19 @@ export class AuthController {
     return { success: true }
   }
 
+  @Post('account/delete')
+  @HttpCode(200)
+  async deleteAccount(
+    @Body('refreshToken') bodyToken: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const deleted = await this.auth.deleteAccount(this.refreshTokenOf(req, bodyToken))
+    if (!isApp(req)) clearSessionCookies(res, this.config)
+    if (!deleted) throw apiError(401, 'auth.refreshExpired')
+    return { success: true }
+  }
+
   // 只给网页用：按两种客户端的约定，App 请求不读 Cookie
   @Get('session')
   async session(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -93,6 +106,23 @@ export class AuthController {
     const result = await this.auth.sessionStatus(token)
     if (result.status === 'anonymous' && token) clearSessionCookies(res, this.config)
     return result
+  }
+
+  // 只给网页用。不续期、不发令牌：同意之后由页面自己调续期
+  @Post('terms/agree')
+  @HttpCode(200)
+  async agreeTerms(
+    @Body('version') version: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = app ? undefined : readCookie(req, 'cx_refresh')
+    if (!(await this.auth.agreeTermsBySession(token, version))) {
+      if (!app) clearSessionCookies(res, this.config)
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    return { success: true }
   }
 
   @Post('password/reset')

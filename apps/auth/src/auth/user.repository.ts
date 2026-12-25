@@ -55,6 +55,19 @@ export class UserRepository {
     })
   }
 
+  // 返回 false：账号不存在或非正常。重复同意同一版本要保留第一次的同意时间
+  async agreeTerms(id: string, version: string, now: Date): Promise<boolean> {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `UPDATE users SET
+         terms_agreed_at = CASE WHEN terms_version = $2::varchar THEN terms_agreed_at ELSE $3::timestamptz END,
+         terms_version = $2::varchar,
+         updated_at = $3::timestamptz
+       WHERE id = $1 AND status = 1`,
+      [id, version, now],
+    )
+    return affected > 0
+  }
+
   // 返回 null 表示邮箱已被占用
   async insert(user: NewUser, now: Date): Promise<User | null> {
     const repo = this.dataSource.getRepository(User)

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common'
+import { AccountEventDispatcher } from '../account-events/account-event.dispatcher'
 import { CLOCK, type Clock } from '../clock'
 import { EmailQuotaRepository } from '../codes/email-quota.repository'
 import { VerificationCodeService } from '../codes/verification-code.service'
@@ -10,6 +11,8 @@ import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { logFailure } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
+import { AccessTokenService } from '../tokens/access-token.service'
+import { AccountDeletionRepository } from './account-deletion.repository'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
 import { assertValidPassword } from './password-rules'
@@ -36,9 +39,12 @@ export class AuthService {
 
   constructor(
     private readonly users: UserRepository,
+    private readonly deletions: AccountDeletionRepository,
     private readonly codes: VerificationCodeService,
     private readonly quota: EmailQuotaRepository,
     private readonly sessions: SessionService,
+    private readonly accessTokens: AccessTokenService,
+    private readonly accountEvents: AccountEventDispatcher,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -111,12 +117,42 @@ export class AuthService {
     if (token) await this.sessions.revoke(token)
   }
 
+  // 返回 false 表示没有有效会话。不看协议版本：没同意新版协议也能注销
+  async deleteAccount(token: string | undefined): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    const { id: sessionId, userId } = found.session
+    const deleted = await this.deletions.deleteAccount({ userId, sessionId }, this.clock)
+    // 事务已提交才触发；不等结果，对方慢或不可用不能拖住注销接口
+    if (deleted) this.accountEvents.trigger()
+    return deleted
+  }
+
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return { status: 'anonymous' }
     const { id, email, nickname, termsVersion } = found.user
     const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
     return { status, user: { id, email, nickname } }
+  }
+
+  // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
+  async agreeTermsBySession(token: string | undefined, version: unknown): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    if (version !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    return this.users.agreeTerms(found.user.id, LEGAL_VERSION, this.clock.now())
+  }
+
+  // 访问令牌在有效期内撤不回，注销和封禁只能靠查账号行发现；同样先认证后校验版本
+  async agreeTermsByAccessToken(accessToken: string | undefined, version: unknown): Promise<void> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    if (version !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    if (!(await this.users.agreeTerms(user.id, LEGAL_VERSION, this.clock.now()))) {
+      throw apiError(401, 'auth.tokenInvalid')
+    }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
