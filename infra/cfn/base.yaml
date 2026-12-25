@@ -1,0 +1,378 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  curryxu.com 基础设施（很少变动）：镜像仓库、网络规则、ALB 证书与监听器规则、角色、日志、告警、预算。
+  对共用 ALB 与数据库安全组的写操作只在此栈，CI 角色不碰。
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: curryxu.com
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 共用 ALB 所在子网，任务也放在这里
+  ListenerArn:
+    Type: String
+    Description: mysecretary-alb 的 443 监听器
+  AlbSecurityGroupId:
+    Type: String
+  AlbFullName:
+    Type: String
+    Description: 告警的 LoadBalancer 维度
+  ClusterName:
+    Type: String
+  DbHost:
+    Type: String
+  DbSecurityGroupId:
+    Type: String
+  DbSecretArn:
+    Type: String
+    Description: curryxu/db
+  AuthSecretArn:
+    Type: String
+    Description: curryxu-com/auth
+  AuthSecretVersionId:
+    Type: String
+    Description: 动态引用带版本号，密钥换了监听器规则才会更新
+  SesIdentityArn:
+    Type: String
+  AlertTopicArn:
+    Type: String
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 20
+  BudgetEmail:
+    Type: String
+    NoEcho: true
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: curryxu-com-auth
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"只保留最近 10 个镜像","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: curryxu.com auth tasks - port 4000 from the shared ALB only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 4000
+          ToPort: 4000
+          SourceSecurityGroupId: !Ref AlbSecurityGroupId
+
+  # 独立资源：数据库安全组归秘书的栈，这里只加一条规则
+  DbIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DbSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref TaskSecurityGroup
+
+  # 不写 DomainValidationOptions：同账号同域名的验证 CNAME 已经在托管区里
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+
+  ListenerCertificate:
+    Type: AWS::ElasticLoadBalancingV2::ListenerCertificate
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Certificates:
+        - CertificateArn: !Ref Certificate
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: curryxu-com-auth
+      TargetType: ip
+      Protocol: HTTP
+      Port: 4000
+      VpcId: !Ref VpcId
+      HealthCheckProtocol: HTTP
+      # 不用 /readyz：它查数据库，数据库抖动会变成任务被杀
+      HealthCheckPath: /healthz
+      Matcher:
+        HttpCode: '200'
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+
+  OriginRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 110
+      Conditions:
+        - Field: host-header
+          Values:
+            - !Ref DomainName
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-Origin-Verify
+            Values:
+              - !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_SEND::${AuthSecretVersionId}}}'
+              - !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_ALT::${AuthSecretVersionId}}}'
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  # 兜住绕过 CDN 的请求，否则会落到默认动作（秘书）
+  DenyRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 111
+      Conditions:
+        - Field: host-header
+          Values:
+            - !Ref DomainName
+      Actions:
+        - Type: fixed-response
+          FixedResponseConfig:
+            StatusCode: '403'
+            ContentType: text/plain
+            MessageBody: Forbidden
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/curryxu-com/auth
+      RetentionInDays: 14
+
+  # 只用内联策略：本机部署身份没有挂托管策略的权限
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: curryxu-com-execution
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/curryxu-com-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: execution
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/ecs/curryxu-com/auth:*'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref AuthSecretArn
+                  - !Ref DbSecretArn
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: curryxu-com-task
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/curryxu-com-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: send-mail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Ref SesIdentityArn
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: no-reply@curryxu.com
+
+  AccountEventStuckFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "account_event_stuck" }'
+      MetricTransformations:
+        - MetricNamespace: curryxu-com
+          MetricName: AccountEventStuck
+          MetricValue: '1'
+
+  # 首次部署到服务起来之间会报一次
+  UnhealthyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-auth-unhealthy
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      # 取最大值：所有负载均衡节点都看不到健康实例才算没有
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 5
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !Ref AlbFullName
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  ServerErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-auth-5xx
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: TargetGroup
+          Value: !GetAtt TargetGroup.TargetGroupFullName
+        - Name: LoadBalancer
+          Value: !Ref AlbFullName
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  AccountEventStuckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AccountEventStuckFilter
+    Properties:
+      AlarmName: curryxu-com-account-event-stuck
+      Namespace: curryxu-com
+      MetricName: AccountEventStuck
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  # SES 信誉是整个账号的比率（含秘书的邮件）
+  SesBounceAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-ses-bounce
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  SesComplaintAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-ses-complaint
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.001
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  # 邮件直发而不走告警主题：主题的访问策略没有放行 budgets.amazonaws.com
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: curryxu-com-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+        CostFilters:
+          TagKeyValue:
+            - 'user:Project$curryxu-com'
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+
+# migrate、app 两栈的参数从这里取（CI 角色读不到秘书的栈）
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+  SubnetIds:
+    Value: !Join [',', !Ref SubnetIds]
+  ClusterName:
+    Value: !Ref ClusterName
+  DbHost:
+    Value: !Ref DbHost
+  DbSecretArn:
+    Value: !Ref DbSecretArn
+  AuthSecretArn:
+    Value: !Ref AuthSecretArn
+  SesIdentityArn:
+    Value: !Ref SesIdentityArn
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+  TaskSecurityGroupId:
+    Value: !Ref TaskSecurityGroup
+  ExecutionRoleArn:
+    Value: !GetAtt ExecutionRole.Arn
+  TaskRoleArn:
+    Value: !GetAtt TaskRole.Arn
+  LogGroupName:
+    Value: !Ref LogGroup
