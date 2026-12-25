@@ -51,7 +51,7 @@
 | lint | `make lint` | 后端 `ruff check` 与 `ruff format --check`；前端 ESLint 与 Prettier 检查（`apps/web` 与 `apps/home`） |
 | 构建 | `make build` | 前端生产构建（`pnpm build`；`apps/home` 构建后检查首屏 JS 体积）+ 后端容器镜像构建（`docker build`）+ 站点镜像构建（`docker build apps/web`，`add-site-deployment` 新增） |
 | CloudFormation 离线检查 | `make deploy-check` | `cfn-lint` 模板语法、模板断言、镜像检查、`bash deploy/tests/run.sh`；shellcheck 与 actionlint「有则运行、没有就跳过」（actionlint 在 CI 里由 `ci.yml` 的 `security` 作业另行下载运行）（`add-site-deployment` 新增） |
-| 端到端 | `make e2e` | `scripts/e2e.sh`：依次跑 `apps/web` 与 `apps/home`，`E2E_APP=web\|home` 只跑一个，只给 `E2E_ARGS` 时只跑 `apps/web`；`apps/home` 不起 compose（`vite preview`，端口 4173）。`apps/web` 部分：独立 compose 项目（`curryxu-e2e`）起 PostgreSQL（5532）与 API（8100）；站点由 Playwright `webServer` 以 `next start` 起（端口 3100）；含可访问性检查；`E2E_ARGS` 可传单个用例路径 |
+| 端到端 | `make e2e` | `scripts/e2e.sh`：依次跑 `apps/web` 与 `apps/home`，`E2E_APP=web\|home` 只跑一个，只给 `E2E_ARGS` 时只跑 `apps/web`；`apps/home` 不起 compose（Playwright 用构建产物起 HTTPS 假站点，端口 3443）。`apps/web` 部分：独立 compose 项目（`curryxu-e2e`）起 PostgreSQL（5532）与 API（8100）；站点由 Playwright `webServer` 以 `next start` 起（端口 3100）；含可访问性检查；`E2E_ARGS` 可传单个用例路径 |
 | 本地运行 | `make dev` | `scripts/dev.sh`：docker compose 起 PostgreSQL；`make migrate`；并行起 API 热更新（`APP_ENV=local`，端口 8000）与前端热更新开发服务（端口 3000）；Ctrl-C 同时退出两者、留下 postgres。不起邮件捕获工具；邮件发送、SQS 本地模拟、MinIO、worker 由首个用到它们的 change 加入并同步改写本行 |
 | 数据库迁移 | `make migrate` | `cd apps/api && uv run alembic upgrade head` |
 | 重新生成接口客户端 | `make api-client` | 导出 `apps/api/openapi.json`，生成 `apps/web/src/lib/api-client/`（`scripts/api-client.sh`） |
