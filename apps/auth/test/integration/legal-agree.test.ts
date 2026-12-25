@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
+import { EventTokenService } from '../../src/tokens/event-token.service'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -163,5 +164,23 @@ describe('App 确认新版协议', () => {
 
     expect(res.body).toEqual({ success: true })
     expect(await consent()).toEqual({ version: TERMS, agreedAt: AGREED_AT.getTime() })
+  })
+})
+
+describe('通知令牌与访问令牌互不通用', () => {
+  it('通知令牌与访问令牌互不通用：事件令牌不能当访问令牌', async () => {
+    await insertUser()
+    const [user] = await testApp.dataSource.query<{ id: string }[]>(
+      'SELECT id FROM users WHERE email = $1',
+      [EMAIL],
+    )
+    const token = await testApp.app
+      .get(EventTokenService)
+      .sign({ id: '11111111-1111-4111-8111-111111111111', userId: user.id })
+
+    const res = await agree(`Bearer ${token}`).expect(401)
+
+    expect(res.body).toEqual(TOKEN_INVALID)
+    expect(await consent()).toEqual(UNCHANGED)
   })
 })
