@@ -5,7 +5,13 @@ import { VerificationCodeService } from '../codes/verification-code.service'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
 import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
+import { LEGAL_VERSION } from '../legal/legal.service'
+import { SessionService, type SessionTokens } from '../sessions/session.service'
+import type { RegisterDto } from './dto'
 import { normalizeEmail } from './email.util'
+import { assertValidPassword } from './password-rules'
+import { hashPassword } from './password.util'
+import { parseProfileName } from './profile-name'
 import { UserRepository } from './user.repository'
 
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -16,6 +22,7 @@ export class AuthService {
     private readonly users: UserRepository,
     private readonly codes: VerificationCodeService,
     private readonly quota: EmailQuotaRepository,
+    private readonly sessions: SessionService,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -40,6 +47,29 @@ export class AuthService {
       await this.quota.release(reservation)
       throw error
     }
+  }
+
+  async register(dto: RegisterDto): Promise<SessionTokens> {
+    // 会拒绝请求的校验都排在 verify 之前，免得输错一项就作废验证码
+    const email = normalizeEmail(dto.email)
+    assertValidPassword(dto.password)
+    const nickname = parseProfileName(dto.nickname)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    if (dto.termsVersion !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    await this.codes.verify(email, 'register', dto.code)
+
+    const passwordHash = await hashPassword(dto.password)
+    const now = this.clock.now()
+    const user = await this.users.insert(
+      { email, passwordHash, nickname, termsVersion: LEGAL_VERSION, termsAgreedAt: now },
+      now,
+    )
+    if (!user) throw apiError(409, 'auth.emailTaken')
+
+    const tokens = await this.sessions.create(user)
+    // 只有账号在这一瞬间被改密或封禁才会到这里
+    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    return tokens
   }
 
   private async issueCode(email: string, purpose: VerificationPurpose) {

@@ -237,8 +237,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - App 响应体只有 `accessToken`、`refreshToken`，无 `Set-Cookie`；网页响应体只有 `{status}`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/integration/register.test.ts test/unit`；`make check`。
 
-- [ ] 移植与编写测试，确认按预期失败
-- [ ] 实现密码、会话、Cookie 与注册；测试转绿
+- [x] 移植与编写测试，确认按预期失败
+- [x] 实现密码、会话、Cookie 与注册；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 邮箱验证码注册与会话下发`
 
 ### Task 7: 登录与锁定
