@@ -2,7 +2,7 @@ import type { Origins } from '../config/origins'
 
 const MAX_LENGTH = 2048
 // 登录后回到这些地址会成环，或者打开的不是页面
-const FORBIDDEN_AT_HOME = /^\/+(?:login|register|forgot-password|api(?:\/.*)?)\/*$/i
+const FORBIDDEN_AT_HOME = /^\/+(?:login|register|forgot-password|api(?:\/.*)?)\/*$/is
 
 /** 返回规范化后的 href；不合法为 null。跳转要用返回值，不要用原字符串 */
 export function parseNext(search: string, origins: Origins): string | null {
