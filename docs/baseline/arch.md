@@ -10,7 +10,8 @@
 | 层 | 选型 | 主版本 | 备注 |
 |---|---|---|---|
 | 前端框架 | React | 19 | |
-| 前端应用框架 | Next.js（App Router，TypeScript strict） | 16 | 文章页服务端渲染或增量静态再生成，利于 SEO 与分享预览 |
+| 前端应用框架 | Next.js（App Router，TypeScript strict） | 16 | 适用于 `apps/web`（博客）；文章页服务端渲染或增量静态再生成，利于 SEO 与分享预览 |
+| curryxu.com（`apps/home`） | Vite + React Router，纯静态 | 8 / 8 | 不做服务端渲染 |
 | 运行时 | Node.js LTS | 26 | 2026-10 起的 LTS，EOL 2029-04 |
 | 前端包管理 | pnpm | 最新稳定主版本 | |
 | 后端语言 | Python | 3.14 | 3.15 刚发布不久，先用 3.14（EOL 2030-10） |
@@ -23,7 +24,7 @@
 
 | 用途 | 服务 | 说明 |
 |---|---|---|
-| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入** |
+| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront（部署另开 change）。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入** |
 | 域名与证书 | Route 53 + ACM | 域名由维护人提供；当前站点域名 `blog.curryxu.com` |
 | 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change** |
 | 任务队列 | SQS（含死信队列） | 长任务与重计算经队列交给 worker |
@@ -44,13 +45,13 @@
 
 | 用途 | 命令 | 包含 |
 |---|---|---|
-| **全量检查（绿灯）** | `make check` | `api-contract` + `lint` + `typecheck` + `test` + `build` + `deploy-check`（含接口契约一致性检查与 CloudFormation 离线检查；不含 e2e） |
-| 全量测试 | `make test` | 后端 pytest（含连真实 PostgreSQL 的集成测试）+ 前端 Vitest |
-| 类型检查 | `make typecheck` | 后端 mypy + 前端 `tsc --noEmit` |
-| lint | `make lint` | 后端 `ruff check` 与 `ruff format --check`；前端 ESLint 与 Prettier 检查 |
-| 构建 | `make build` | 前端生产构建（`pnpm build`）+ 后端容器镜像构建（`docker build`）+ 站点镜像构建（`docker build apps/web`，`add-site-deployment` 新增） |
+| **全量检查（绿灯）** | `make check` | `api-contract` + `lint` + `typecheck` + `test` + `build` + `deploy-check`（含接口契约一致性检查与 CloudFormation 离线检查；不含 e2e）；`lint`、`typecheck`、`test`、`build` 都含 `apps/home` |
+| 全量测试 | `make test` | 后端 pytest（含连真实 PostgreSQL 的集成测试）+ 前端 Vitest（`apps/web` 与 `apps/home`） |
+| 类型检查 | `make typecheck` | 后端 mypy + 前端 `tsc --noEmit`（`apps/web` 与 `apps/home`） |
+| lint | `make lint` | 后端 `ruff check` 与 `ruff format --check`；前端 ESLint 与 Prettier 检查（`apps/web` 与 `apps/home`） |
+| 构建 | `make build` | 前端生产构建（`pnpm build`；`apps/home` 构建后检查首屏 JS 体积）+ 后端容器镜像构建（`docker build`）+ 站点镜像构建（`docker build apps/web`，`add-site-deployment` 新增） |
 | CloudFormation 离线检查 | `make deploy-check` | `cfn-lint` 模板语法、模板断言、镜像检查、`bash deploy/tests/run.sh`；shellcheck 与 actionlint「有则运行、没有就跳过」（actionlint 在 CI 里由 `ci.yml` 的 `security` 作业另行下载运行）（`add-site-deployment` 新增） |
-| 端到端 | `make e2e` | `scripts/e2e.sh`：独立 compose 项目（`curryxu-e2e`）起 PostgreSQL（5532）与 API（8100）；站点由 Playwright `webServer` 以 `next start` 起（端口 3100）；含可访问性检查；`E2E_ARGS` 可传单个用例路径 |
+| 端到端 | `make e2e` | `scripts/e2e.sh`：依次跑 `apps/web` 与 `apps/home`，`E2E_APP=web\|home` 只跑一个，只给 `E2E_ARGS` 时只跑 `apps/web`；`apps/home` 不起 compose（`vite preview`，端口 4173）。`apps/web` 部分：独立 compose 项目（`curryxu-e2e`）起 PostgreSQL（5532）与 API（8100）；站点由 Playwright `webServer` 以 `next start` 起（端口 3100）；含可访问性检查；`E2E_ARGS` 可传单个用例路径 |
 | 本地运行 | `make dev` | `scripts/dev.sh`：docker compose 起 PostgreSQL；`make migrate`；并行起 API 热更新（`APP_ENV=local`，端口 8000）与前端热更新开发服务（端口 3000）；Ctrl-C 同时退出两者、留下 postgres。不起邮件捕获工具；邮件发送、SQS 本地模拟、MinIO、worker 由首个用到它们的 change 加入并同步改写本行 |
 | 数据库迁移 | `make migrate` | `cd apps/api && uv run alembic upgrade head` |
 | 重新生成接口客户端 | `make api-client` | 导出 `apps/api/openapi.json`，生成 `apps/web/src/lib/api-client/`（`scripts/api-client.sh`） |
@@ -64,8 +65,8 @@
 | 层 | 命令 |
 |---|---|
 | 后端单元或集成（指定路径或测试名） | `cd apps/api && uv run pytest <路径>` 或 `<路径>::<测试名>` |
-| 前端单元与组件（指定文件） | `pnpm --dir apps/web exec vitest run <文件路径>` |
-| 端到端（指定 spec 文件） | `make e2e E2E_ARGS="e2e/<文件>.spec.ts"` |
+| 前端单元与组件（指定文件） | `pnpm --dir apps/web exec vitest run <文件路径>`；`pnpm --dir apps/home exec vitest run <文件路径>` |
+| 端到端（指定 spec 文件） | `make e2e E2E_ARGS="e2e/<文件>.spec.ts"`（`apps/web`）；`make e2e E2E_APP=home E2E_ARGS="e2e/<文件>.spec.ts"`（`apps/home`） |
 
 ### 本地环境前置
 
@@ -92,6 +93,7 @@
 
 ```
 apps/web/      前端：Next.js 应用
+apps/home/     前端：curryxu.com 静态站（Vite + React Router）
 apps/api/      后端：FastAPI 应用，同时提供 worker 的入口
   app/
     main.py    应用工厂 create_app（uvicorn 用 --factory）
@@ -133,6 +135,8 @@ tools/<tool>/  每个工具一个模块
 - `features` 之间只能通过各自的 `index.ts` 互相引用，**工具之间不得互相引用**；`components` 不得导入 `features`。
 - 所有后端调用经 `lib/` 里**生成的**接口客户端，不在组件里散落 `fetch`；认证客户端（`lib/auth-api/`，调用「我的秘书」账号服务）除外，它是手写的，见 §7。
 - 受保护页面的权限检查在**服务端**做；前端隐藏按钮不算权限。
+
+**curryxu.com 前端**（`apps/home/src/`）：按 `app / features / components / lib / styles` 组织；接口调用经手写的 `lib/auth-api/`（契约见 `docs/contracts/login.md`）；静态站没有服务端页面检查，权限由接口服务端执行，页面在确认登录状态前不渲染账号内容。
 
 **接口约定**
 - 公开读接口在 `/api/v1/`；需要登录的接口同在 `/api/v1/` 并强制鉴权；工具接口在 `/api/v1/tools/<tool>/`；仅作者角色可用的接口在 `/api/v1/admin/`。
@@ -176,7 +180,7 @@ tools/<tool>/  每个工具一个模块
 | 后端集成 | repository、接口、迁移，连**真实 PostgreSQL**（容器）；**含权限与数据隔离测试** | pytest + testcontainers + httpx | `apps/api/tests/integration/` | `make test` |
 | 任务与集成 | worker 的处理逻辑、集成适配器、AI 网关；用**假服务**，不访问真实外部与 AI | pytest | `apps/api/tests/integration/` | `make test` |
 | 前端单元与组件 | 纯函数、组件的渲染与交互 | Vitest + Testing Library | 与源码同目录，`*.test.ts(x)` | `make test` |
-| 端到端 | 浏览器里走完整的访客、注册用户与作者流程 | Playwright | `apps/web/e2e/` | `make e2e` |
+| 端到端 | 浏览器里走完整的访客、注册用户与作者流程 | Playwright | `apps/web/e2e/`、`apps/home/e2e/` | `make e2e` |
 | 产物检查 | RSS、sitemap 的有效性；草稿不泄漏到任何公开产物；接口契约一致 | 脚本 | `scripts/` 与 CI | `make check` |
 | 可访问性 | 关键页面无 serious / critical 问题 | axe（经 Playwright） | `apps/web/e2e/` | `make e2e` |
 | 性能 | Lighthouse 与体积预算 | Lighthouse CI | CI | 发布前 |
@@ -195,7 +199,7 @@ tools/<tool>/  每个工具一个模块
 | 容量假设 | 百级注册用户，并发低于 50；超出时在 design.md 里重新评估 | 设计前提，不是验收项 |
 | 移动端 Lighthouse 性能分 | ≥ 90【建议值】 | Lighthouse CI |
 | LCP / CLS / INP | ≤ 2.5 s / ≤ 0.1 / ≤ 200 ms | 实验室数据；上线后看真实用户数据 |
-| 文章页首屏 JS（gzip，含框架） | ≤ 150 KB【建议值】 | 构建产物检查 |
+| 文章页与 curryxu.com 页面的首屏 JS（gzip，含框架） | ≤ 150 KB【建议值】 | 构建产物检查 |
 | 公开读接口 p95（回源） | ≤ 300 ms【建议值】 | CloudWatch |
 | 长任务提交响应 | 3 秒内返回任务 id 与初始状态【建议值】 | 接口测试 |
 | 任务失败处理 | 自动重试至多 3 次，之后进死信队列并告警 | 队列监控 |
