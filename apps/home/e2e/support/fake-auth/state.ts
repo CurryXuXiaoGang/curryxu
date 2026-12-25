@@ -265,7 +265,9 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const registered = users.has(email)
       if (purpose === 'register' && registered) throw new ApiError(409, 'emailTaken')
 
-      const recent = codes.filter((c) => c.email === email && c.createdAt + HOUR > time)
+      const recent = codes.filter(
+        (c) => c.email === email && c.purpose === purpose && c.createdAt + HOUR > time,
+      )
       const last = recent.at(-1)
       if (last && last.createdAt + CODE_COOLDOWN > time) {
         const n = Math.ceil((last.createdAt + CODE_COOLDOWN - time) / SECOND)

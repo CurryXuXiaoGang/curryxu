@@ -69,7 +69,8 @@ export function createFakeAuth(o: {
   // 页面不看内容，用随机串代替 JWT
   const newAccess = () => accessCookie(randomBytes(32).toString('base64url'), 900)
   const newRefresh = (token: string) => refreshCookie(token, 34_560_000)
-  const cleared = [accessCookie('', 0), refreshCookie('', 0)]
+  const clearedAccess = accessCookie('', 0)
+  const cleared = [clearedAccess, refreshCookie('', 0)]
 
   const success = (cookies?: string[]): Reply => ({ status: 200, body: { success: true }, cookies })
   const legal =
@@ -109,7 +110,7 @@ export function createFakeAuth(o: {
       limited: true,
       run: ({ state, body }) => {
         const { token, status } = state.login(body)
-        const cookies = [...(status === 'active' ? [newAccess()] : []), newRefresh(token)]
+        const cookies = [status === 'active' ? newAccess() : clearedAccess, newRefresh(token)]
         return { status: 200, body: { status }, cookies }
       },
     },
@@ -175,11 +176,14 @@ export function createFakeAuth(o: {
 
   function errorReply(error: ApiError, call: Call): Reply {
     const { status, retryAfterSeconds } = error
+    // 会话失效时两个 Cookie 都清；没同意新协议时会话还在，只清 cx_access；密码错误都不清
+    let cookies: string[] | undefined
+    if (error.key === 'sessionExpired') cookies = cleared
+    else if (status === 401 && error.key === 'termsOutdated') cookies = [clearedAccess]
     return {
       status,
       body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds },
-      // 只在会话失效时清 Cookie；密码错误、没同意新协议都不清
-      cookies: error.key === 'sessionExpired' ? cleared : undefined,
+      cookies,
     }
   }
 

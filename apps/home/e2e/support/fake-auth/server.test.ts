@@ -152,21 +152,22 @@ describe('凭据不外泄：会话 Cookie（约定 §6）', () => {
 })
 
 describe('重新确认新版协议（约定 §3、§9）', () => {
-  it('重新确认新版协议：需要确认时登录只发 cx_refresh', async () => {
+  it('重新确认新版协议：需要确认时登录只发 cx_refresh，并清掉旧的 cx_access', async () => {
     fake.seedUser({ email: EMAIL, password: PASSWORD })
     fake.setTermsVersion('2026-12-26')
     const response = await login()
     expect(response.body).toEqual({ status: 'terms_required' })
-    expect(response.cookies).toHaveLength(1)
-    expect(response.cookies[0]).toMatch(/^cx_refresh=/)
+    expect(response.cookies).toHaveLength(2)
+    expect(response.cookies[0]).toBe(CLEARED[0])
+    expect(response.cookies[1]).toMatch(/^cx_refresh=[^;]+; .*Max-Age=34560000$/)
   })
 
-  it('重新确认新版协议：同意前续期 401 且保留会话，同意后续期成功', async () => {
+  it('重新确认新版协议：同意前续期 401，清掉 cx_access 但保留会话，同意后续期成功', async () => {
     const cookie = await signedIn()
     fake.setTermsVersion('2026-12-26')
     const refused = await call('auth/refresh', undefined, { cookie })
     expect(refused.status).toBe(401)
-    expect(refused.cookies.filter((c) => c.startsWith('cx_refresh='))).toEqual([])
+    expect(refused.cookies).toEqual([CLEARED[0]])
     expect((await get('auth/session', { cookie })).body.status).toBe('terms_required')
 
     const agreed = await call('auth/terms/agree', { version: '2026-12-26' }, { cookie })
@@ -375,22 +376,20 @@ describe('失败提示在操作处可见：按网络地址限流（约定 §11�
 })
 
 describe('发送邮箱验证码（约定 §11）', () => {
-  it('发送邮箱验证码：同邮箱 60 秒一次，不分用途', async () => {
-    fake.seedUser({ email: 'bob@example.com', password: PASSWORD })
+  it('发送邮箱验证码：同邮箱同用途 60 秒一次，另一个用途不受影响', async () => {
     expect((await sendCode()).body).toEqual({ resendAfterSeconds: 60 })
     clock += 18 * SECOND
-    for (const purpose of ['register', 'reset_password']) {
-      const limited = await sendCode(EMAIL, purpose)
-      expect(limited.status).toBe(429)
-      expect(limited.body.message).toBe('发送太频繁，请 42 秒后再试')
-      expect(limited.body.retryAfterSeconds).toBe(42)
-    }
-    expect((await sendCode('bob@example.com', 'reset_password')).status).toBe(200)
+    const limited = await sendCode()
+    expect(limited.status).toBe(429)
+    expect(limited.body.message).toBe('发送太频繁，请 42 秒后再试')
+    expect(limited.body.retryAfterSeconds).toBe(42)
+    expect((await sendCode(EMAIL, 'reset_password')).status).toBe(200)
+    expect((await sendCode('bob@example.com')).status).toBe(200)
     clock += 42 * SECOND
     expect((await sendCode()).status).toBe(200)
   })
 
-  it('发送邮箱验证码：同邮箱每小时 5 次', async () => {
+  it('发送邮箱验证码：同邮箱同用途每小时 5 次，另一个用途不受影响', async () => {
     for (let i = 0; i < 5; i++) {
       expect((await sendCode()).status).toBe(200)
       clock += MINUTE
@@ -398,6 +397,7 @@ describe('发送邮箱验证码（约定 §11）', () => {
     const limited = await sendCode()
     expect(limited.status).toBe(429)
     expect(limited.body.retryAfterSeconds).toBe(55 * 60)
+    expect((await sendCode(EMAIL, 'reset_password')).status).toBe(200)
     clock += 55 * MINUTE
     expect((await sendCode()).status).toBe(200)
   })
@@ -470,6 +470,20 @@ describe('邮箱验证码注册（约定 §9、§11）', () => {
     const code = fake.codeFor(EMAIL, 'register')
     for (let i = 0; i < 4; i++) await register(wrongCode(code))
     expect((await register(code)).status).toBe(201)
+  })
+
+  it('邮箱验证码注册：发了新验证码，旧的就失效', async () => {
+    await sendCode()
+    const old = fake.codeFor(EMAIL, 'register')
+    let latest = old
+    // 新验证码有百万分之一的机会和旧的相同，再发一次
+    while (latest === old) {
+      clock += MINUTE
+      await sendCode()
+      latest = fake.codeFor(EMAIL, 'register')
+    }
+    expect((await register(old)).status).toBe(400)
+    expect((await register(latest)).status).toBe(201)
   })
 
   it('邮箱验证码注册：注册的验证码不能用来重置密码', async () => {
