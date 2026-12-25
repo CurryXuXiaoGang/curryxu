@@ -81,6 +81,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-southeast-1
+          # 仓库公开，日志里的 ARN 带账号号码
+          mask-aws-account-id: true
       - name: 确认账号
         env:
           EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}
@@ -118,6 +120,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-southeast-1
+          # 仓库公开，日志里的 ARN 带账号号码
+          mask-aws-account-id: true
       - name: 确认账号
         env:
           EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}

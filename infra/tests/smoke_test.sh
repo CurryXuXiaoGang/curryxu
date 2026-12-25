@@ -127,6 +127,18 @@ assert_contains "$OUT" "失败 第 11 次"
 assert_contains "$OUT" "401"
 end_case
 
+begin_case "第 10 次就被限流判失败"
+fixture live _live_responses
+set_resp "curl *$_SITE/api/auth/login" "$(_http 401 '' '{}')"
+for _ in 2 3 4 5 6 7 8 9; do
+  add_resp "curl *$_SITE/api/auth/login" "$(_http 401 '' '{}')"
+done
+add_resp "curl *$_SITE/api/auth/login" "$(_http 429 '' '{}')"
+run_cmd bash "$SMOKE"
+assert_exit "$RC" 1
+assert_contains "$OUT" "失败 第 10 次"
+end_case
+
 begin_case "接口被缓存判失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/api/auth/jwks.json" "$(_http 200 'x-cache: Hit from cloudfront' '{"keys":[{"kid":"k1"}]}')"

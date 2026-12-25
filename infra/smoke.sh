@@ -174,9 +174,12 @@ main() {
   expect_status "不存在的账号登录得 401" 401
   fetch --data '' "$BASE/api/auth/refresh"
   expect_status "续期请求缺 Origin 得 403" 403
-  for i in 2 3 4 5 6 7 8 9 10 11; do
+  for i in 2 3 4 5 6 7 8 9 10; do
     login "$i"
   done
+  # 限流阈值是每分钟 10 次：第 10 次就被拦说明下一项的 429 证明不了什么
+  expect_status "第 10 次登录仍是 401" 401
+  login 11
   expect_status "第 11 次登录被限流（伪造 X-Forwarded-For 无效）" 429
 
   if [ "$live" -eq 1 ]; then
