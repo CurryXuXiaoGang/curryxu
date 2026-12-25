@@ -154,7 +154,7 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 ### SUGGESTION（5）
 
 - S1 `apps/home/e2e/`：「本机联调时的地址」只测了 `parseNext` 与环境变量，没有在本机地址构建上登录并到达 5173；可补一个组件测试，断言最终跳转值。
-- S2 `openspec/changes/add-home-site/design.md`「给部署 change 的约束」第 2 条：应写明运行时必须是 `cloudfront-js-2.0`（现在只写在函数注释里；函数用了 `const` 和模板字符串）。
+- S2 `openspec/changes/archive/2026-12-25-add-home-site/design.md`「给部署 change 的约束」第 2 条：应写明运行时必须是 `cloudfront-js-2.0`（现在只写在函数注释里；函数用了 `const` 和模板字符串）。
 - S3 `apps/home/src/features/sign-in/jumpGuard.ts:36`：兜底按完整地址比较，对方若在 `next` 里带每次变化的参数就拦不住；可改为按来源加路径比较（需同步改规格措辞）。
 - S4 `apps/home/e2e/support/fake-auth/state.ts:23-45`：续期失效、请求错误的提示文字与真实服务不同，对齐后更能暴露问题（目前页面不显示这几条）。
 - S5 真实协议正文开头有两个 `h1`，页面显示成「用户协议 / 用户协议 / 我的秘书用户协议」；正文属于登录服务，在那边处理。
@@ -312,3 +312,7 @@ Partly covered: 本机联调时的地址. The accept/reject decision and the loc
 - `pnpm exec playwright test sign-in register reset-password legal acceptance terms`：51 passed；之后只改了标题去重，重跑 `legal`、`acceptance`：15 passed。
 - GitHub 全量检查：本次提交**尚未运行**，等协调者推送。
 
+
+## G2
+
+- 2026-12-25 owner 同意归档并合并（原话「可以，你来合并」），知道 `terms/agree` 和 `account/delete` 要等登录第二步。
