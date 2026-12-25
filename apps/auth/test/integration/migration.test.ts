@@ -132,6 +132,43 @@ describe('账号表接收迁入的账号', () => {
     expect(created.id).toBe('10001')
   })
 
+  it('注销通知不丢失：account_events 的结构与索引', async () => {
+    expect(await columns(dataSource, 'account_events')).toEqual([
+      column('id', 'uuid'),
+      column('user_id', 'bigint'),
+      varchar('type', 32),
+      varchar('target', 32),
+      column('attempts', 'integer', { default: '0' }),
+      time('next_attempt_at'),
+      ...createdAt,
+    ])
+
+    const indexes: { indexdef: string }[] = await dataSource.query(
+      `SELECT indexdef FROM pg_indexes WHERE tablename = 'account_events'`,
+    )
+    const defs = indexes.map((i) => i.indexdef).join('\n')
+    expect(defs).toContain(
+      'idx_account_events_user_id ON public.account_events USING btree (user_id)',
+    )
+    expect(defs).toContain(
+      'idx_account_events_next_attempt_at ON public.account_events USING btree (next_attempt_at)',
+    )
+    // 外键会让事件随账号一起被删掉，通知就丢了
+    const constraints: { name: string; type: string }[] = await dataSource.query(
+      `SELECT conname AS name, contype AS type FROM pg_constraint
+        WHERE conrelid = 'account_events'::regclass AND contype IN ('p', 'f')`,
+    )
+    expect(constraints).toEqual([{ name: 'account_events_pkey', type: 'p' }])
+
+    await dataSource.query(
+      `INSERT INTO account_events (id, user_id, type, target, next_attempt_at)
+       VALUES ('00000000-0000-4000-8000-000000000001', 7, 'account.deleted', 'mysecretary', now())`,
+    )
+    const before = await dataSource.query('SELECT * FROM account_events')
+    expect(await dataSource.runMigrations()).toEqual([])
+    expect(await dataSource.query('SELECT * FROM account_events')).toEqual(before)
+  })
+
   it('实体定义与迁移建出的表一致', async () => {
     const diff = await dataSource.driver.createSchemaBuilder().log()
     expect(diff.upQueries.map((q) => q.query)).toEqual([])
