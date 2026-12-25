@@ -17,6 +17,8 @@
 #   * ? [ ] 是通配符；要匹配字面的 [ 写成 \[。
 #   多个键都匹配时，最后定义的胜出：先写通用的，再写具体的或要覆盖的。
 #   同一个键：set_resp 重置为一个响应，add_resp 追加；按调用次序返回，用完后一直返回最后一个。
+#   fixture 名称 函数：整套只调一次该函数（里面只放 set_resp / add_resp），之后的用例复制结果；
+#     须在用例里任何 set_resp 之前调用。
 #   内容写到 stdout；退出码非 0 时写到 stderr（同真实 CLI 的报错）。多行内容用 $'a\nb'。
 #   set_stderr 键 文本：给已定义的键另加 stderr 输出（模拟成功调用带告警）。
 #
@@ -64,7 +66,7 @@ exec 3>&2 2>>"$_RUN_DIR/stderr"
 
 _flush_stderr() {
   exec 2>&3
-  [ -f "$1" ] || return 0
+  [ -s "$1" ] || return 0
   cat "$1" >&2
   if grep -q ': line [0-9]*: .*: command not found$' "$1"; then
     _fail "测试代码里有找不到的命令（见上面的 command not found）"
@@ -109,8 +111,25 @@ expect_unmatched() {
   printf '%s\n' "$1" >>"$CASE_DIR/expected"
 }
 
+# 断言和清点尽量只用内建命令：有的机器上每启动一个进程要 0.1 秒以上
+# 整个文件读到 $_DATA，保留全部换行
+_slurp() {
+  _DATA=""
+  IFS= read -r -d '' _DATA <"$1" || :
+}
+
+# 某一行含固定子串
+_file_has() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *"$2"*) return 0 ;; esac
+  done <"$1"
+  return 1
+}
+
 _check_unmatched() {
   local line want ok
+  [ -s "$CASE_DIR/unmatched" ] || [ -s "$CASE_DIR/expected" ] || return 0
   touch "$CASE_DIR/unmatched" "$CASE_DIR/expected"
   while IFS= read -r line; do
     ok=0
@@ -120,7 +139,7 @@ _check_unmatched() {
     [ "$ok" -eq 1 ] || _fail "有未匹配的假调用：$line"
   done <"$CASE_DIR/unmatched"
   while IFS= read -r want; do
-    grep -qF -- "$want" "$CASE_DIR/unmatched" || _fail "声明了未匹配调用但没有发生：$want"
+    _file_has "$CASE_DIR/unmatched" "$want" || _fail "声明了未匹配调用但没有发生：$want"
   done <"$CASE_DIR/expected"
 }
 
@@ -159,11 +178,15 @@ run_cmd() {
 
 # ---------------------------------------------------------------- 响应
 
+# 结果放 $_DIR，不经 $(...)：每个响应都要查一遍已有的键
 _rule_dir() {
   local d
   for d in "$FAKE_RESPONSES"/*/; do
-    if [ -f "${d}key" ] && [ "$(cat "${d}key")" = "$1" ]; then
-      printf '%s\n' "${d%/}"
+    [ -f "${d}key" ] || continue
+    _slurp "${d}key"
+    while [[ $_DATA == *$'\n' ]]; do _DATA="${_DATA%$'\n'}"; done
+    if [ "$_DATA" = "$1" ]; then
+      _DIR="${d%/}"
       return 0
     fi
   done
@@ -171,32 +194,49 @@ _rule_dir() {
 }
 
 add_resp() {
-  local dir n=1
-  if ! dir="$(_rule_dir "$1")"; then
+  local n=1 num
+  if ! _rule_dir "$1"; then
     _RULES=$((_RULES + 1))
     # 补零让通配展开的顺序就是定义顺序
-    dir="$FAKE_RESPONSES/$(printf '%04d' "$_RULES")"
-    mkdir -p "$dir"
-    printf '%s' "$1" >"$dir/key"
+    printf -v num '%04d' "$_RULES"
+    _DIR="$FAKE_RESPONSES/$num"
+    mkdir "$_DIR"
+    printf '%s' "$1" >"$_DIR/key"
   fi
-  while [ -f "$dir/$n" ]; do n=$((n + 1)); done
-  printf '%s' "$2" >"$dir/$n"
-  printf '%s' "${3:-0}" >"$dir/$n.rc"
+  while [ -f "$_DIR/$n" ]; do n=$((n + 1)); done
+  printf '%s' "$2" >"$_DIR/$n"
+  printf '%s' "${3:-0}" >"$_DIR/$n.rc"
 }
 
 set_stderr() {
-  local dir
-  if ! dir="$(_rule_dir "$1")"; then
+  if ! _rule_dir "$1"; then
     _fail "set_stderr：还没有定义键 '$1'"
     return 0
   fi
-  printf '%s\n' "$2" >"$dir/stderr"
+  printf '%s\n' "$2" >"$_DIR/stderr"
 }
 
 set_resp() {
-  local dir
-  if dir="$(_rule_dir "$1")"; then rm -rf "$dir"; fi
+  if _rule_dir "$1"; then rm -rf "$_DIR"; fi
   add_resp "$@"
+}
+
+# 同一组响应只建一次，之后整个目录复制；每个用例拿到自己的副本
+fixture() {
+  local dir="$_RUN_DIR/fixture-$1"
+  if [ "$_RULES" -ne 0 ]; then
+    _fail "fixture 要在用例里任何 set_resp 之前调用"
+    return 0
+  fi
+  if [ -d "$dir" ]; then
+    cp -R "$dir/." "$FAKE_RESPONSES"
+    _slurp "$dir.rules"
+    _RULES="$_DATA"
+  else
+    "$2"
+    cp -R "$FAKE_RESPONSES" "$dir"
+    printf '%s' "$_RULES" >"$dir.rules"
+  fi
 }
 
 # ---------------------------------------------------------------- 断言
@@ -204,6 +244,7 @@ set_resp() {
 # 空子串什么都能匹配，多半是变量没取到值
 _need() {
   local name="$1" count="$2" arg
+  echo >>"$_RUN_DIR/asserts"
   shift 2
   if [ $# -ne "$count" ]; then
     _fail "$name 需要 $count 个参数，实际 $#"
@@ -238,21 +279,31 @@ assert_output_lacks() {
 
 assert_called() {
   _need assert_called 1 "$@" || return 0
-  grep -qF -- "$1" "$FAKE_LOG" || _fail "没有调用 '$1'"
+  _file_has "$FAKE_LOG" "$1" || _fail "没有调用 '$1'"
 }
 
 assert_not_called() {
   _need assert_not_called 1 "$@" || return 0
-  if grep -qF -- "$1" "$FAKE_LOG"; then _fail "不该调用 '$1'"; fi
+  if _file_has "$FAKE_LOG" "$1"; then _fail "不该调用 '$1'"; fi
 }
 
 assert_line_order() {
-  local prev=0 line pattern
+  local prev=0 line pattern n text found
   [ $# -gt 0 ] || _fail "assert_line_order 没有参数"
   for pattern in "$@"; do
     _need assert_line_order 1 "$pattern" || return 0
-    # 经环境变量传给 awk：-v 会解释反斜杠
-    line="$(P="$pattern" awk -v prev="$prev" 'NR > prev && index($0, ENVIRON["P"]) { print NR; exit }' "$FAKE_LOG")"
+    n=0 found=""
+    while IFS= read -r text || [ -n "$text" ]; do
+      n=$((n + 1))
+      [ "$n" -gt "$prev" ] || continue
+      case "$text" in
+        *"$pattern"*)
+          found="$n"
+          break
+          ;;
+      esac
+    done <"$FAKE_LOG"
+    line="$found"
     if [ -z "$line" ]; then
       _fail "日志第 ${prev} 行之后没有 '${pattern}'"
       return 0
@@ -281,6 +332,10 @@ harness_summary() {
   _flush_stderr "$_RUN_DIR/stderr"
   _DONE=1
   [ ! -f "$_RUN_DIR/failed" ] || _FAIL=$((_FAIL + 1))
-  printf '脚本测试：通过 %s，失败 %s\n' "$_PASS" "$_FAIL"
+  local asserts=0 _line
+  if [ -f "$_RUN_DIR/asserts" ]; then
+    while IFS= read -r _line; do asserts=$((asserts + 1)); done <"$_RUN_DIR/asserts"
+  fi
+  printf '脚本测试：通过 %s，失败 %s，断言 %s\n' "$_PASS" "$_FAIL" "$asserts"
   [ "$_FAIL" -eq 0 ] && [ "$_PASS" -gt 0 ]
 }

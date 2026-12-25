@@ -1,2 +1,2 @@
-#!/usr/bin/env bash
-exec bash "$(dirname "$0")/fake.sh" curl "$@"
+#!/bin/bash
+. "${0%/*}/fake.sh" curl "$@"

@@ -1,2 +1,2 @@
-#!/usr/bin/env bash
-exec bash "$(dirname "$0")/fake.sh" docker "$@"
+#!/bin/bash
+. "${0%/*}/fake.sh" docker "$@"
