@@ -31,7 +31,7 @@ import datetime, json, sys
 d = sys.argv[1]
 read = lambda n: open(d + "/" + n).read().strip()
 old, new = "1" * 64, "2" * 64
-base = {"AUTH_SIGNING_PRIVATE_KEY": read("old.pem"), "AUTH_EXTRA_PUBLIC_KEYS": "",
+base = {"AUTH_SIGNING_PRIVATE_KEY": read("old.pem"), "AUTH_EXTRA_PUBLIC_KEYS": " ",
         "AUTH_CODE_HMAC_SECRET": "3" * 64, "AUTH_ORIGIN_SECRETS": old,
         "ORIGIN_SEND": old, "ORIGIN_ALT": old}
 states = {
@@ -137,7 +137,7 @@ _sec_no_leak() {
 import json, sys
 for v in json.load(open(sys.argv[1])).values():
     for line in v.replace(",", "\n").splitlines():
-        if line and not line.startswith("-----"):
+        if line.strip() and not line.startswith("-----"):
             print(line)
 ' "$f")
   done
@@ -160,7 +160,7 @@ assert_exit "$RC" 0
 assert_called '--secret-string file://'
 assert_called '--tags Key=Project,Value=curryxu-com'
 _sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT"])'
-_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == "" and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"]'
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"]'
 _sec_no_leak
 _sec_run init
 assert_exit "$RC" 0
@@ -284,7 +284,7 @@ _sec_version_date t2000
 _sec_deployment t1500 t1000
 _sec_run signing 3
 assert_exit "$RC" 0
-_sec_uploaded 'd["AUTH_EXTRA_PUBLIC_KEYS"] == "" and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem")'
+_sec_uploaded 'd["AUTH_EXTRA_PUBLIC_KEYS"] == " " and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem")'
 assert_line_order "$_PUT" "$_RESTART"
 end_case
 
@@ -305,7 +305,7 @@ done
 _sec_begin "signing-leaked：直接换，不留旧公钥" prepared
 _sec_run signing-leaked
 assert_exit "$RC" 0
-_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"] not in (r("old.pem"), r("next.pem")) and d["AUTH_EXTRA_PUBLIC_KEYS"] == "" and "AUTH_NEXT_PRIVATE_KEY" not in d'
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"] not in (r("old.pem"), r("next.pem")) and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and "AUTH_NEXT_PRIVATE_KEY" not in d'
 assert_line_order "$_PUT" "$_RESTART"
 _sec_no_leak
 end_case

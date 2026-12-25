@@ -113,6 +113,17 @@ class ReadmeTest(unittest.TestCase):
                 if action.lower().startswith("iam:"):
                     self.assertIn(action, ("iam:PassRole", "iam:GetRole"))
 
+    def test_release_commands_fill_required_url(self):
+        commands = re.findall(r"^gh workflow run .+$", read(README), re.M)
+        self.assertGreaterEqual(len(commands), 5)
+        for command in commands:
+            self.assertIn(" -f url=https://", command)
+
+    def test_no_local_curl_to_site_domains(self):
+        # owner 的电脑访问不了 *.curryxu.com
+        for block in re.findall(r"^```bash\n(.*?)^```$", read(README), re.M | re.S):
+            self.assertNotRegex(block, r"curl[^\n]*curryxu\.com(?!-)")
+
     def test_referenced_scripts_are_executable(self):
         scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))
         for name in (

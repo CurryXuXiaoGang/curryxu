@@ -42,6 +42,12 @@ class WorkflowTest(unittest.TestCase):
             ["release-all", "release-auth", "release-web", "rollback-auth", "rollback-web", "smoke"],
         )
 
+    def test_url_has_no_default(self):
+        # 首发忘填时要在触发时就被拦下，而不是发布完才对着旧站检查
+        url = self.on["workflow_dispatch"]["inputs"]["url"]
+        self.assertIs(url["required"], True)
+        self.assertNotIn("default", url)
+
     def test_no_environment_and_credentials_only_for_release_and_rollback(self):
         self.assertEqual(sorted(self.jobs), ["release", "rollback", "smoke"])
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})

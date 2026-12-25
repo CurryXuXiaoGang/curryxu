@@ -2,7 +2,6 @@
 # 部署 curryxu-com-edge（静态桶与 CloudFront 分发）。可重复运行；更换回源密钥时 secrets.sh 会无参数调用它。
 # 用法：edge.sh [--attach-domain true|false]
 # 不带参数时沿用线上栈的值，栈不存在时 false。
-# ManageDnsRecords 只由 dns.sh import 打开；这里沿用线上值，按 false 部署时放开记录。
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -90,30 +89,13 @@ main() {
     esac
   fi
 
-  local manage=false
-  if [ "$status" != NONE ]; then
-    manage="$(edge_param ManageDnsRecords)" || die "读不到栈 ${STACK} 的 ManageDnsRecords"
-    case "$manage" in
-      true | false) ;;
-      None) manage=false ;;
-      *) die "读不出栈 ${STACK} 现在的 ManageDnsRecords：${manage}" ;;
-    esac
-  fi
-  # 回退后记录要留在区里但移出栈（Retain）；留在栈里的话，下次切换时 CloudFormation 的动作和线上记录对不上
-  if [ "$attach" = false ] && [ "$manage" = true ]; then
-    log "按 AttachDomain=false 部署：根域名记录移出栈，记录本身保留"
-    manage=false
-  fi
-
   log "部署栈 ${STACK}（AttachDomain=${attach}）"
   cfn_deploy "$STACK" "$INFRA_DIR/cfn/edge.yaml" \
     "AlbDnsName=${alb_dns}" \
     "AuthSecretArn=${auth_arn}" \
     "AuthSecretVersionId=${auth_version}" \
     "CertificateArn=${certs}" \
-    "AttachDomain=${attach}" \
-    "HostedZoneId=${ZONE_ID}" \
-    "ManageDnsRecords=${manage}" || die "部署失败，原因见 describe-stack-events"
+    "AttachDomain=${attach}" || die "部署失败，原因见 describe-stack-events"
 
   local domain
   domain="$(stack_output "$STACK" DistributionDomainName)"

@@ -39,6 +39,9 @@ Parameters:
     Type: String
   AlertTopicArn:
     Type: String
+  DbInstanceId:
+    Type: String
+    Description: 共用数据库的实例标识，告警的维度
   MonthlyBudgetUsd:
     Type: Number
     Default: 20
@@ -295,6 +298,46 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  # 共用数据库归秘书的栈，但那边没有这两项告警。磁盘 20 GB、没开自动扩容，剩 20% 时报。
+  # 缺数据不报警也不算正常（停在 INSUFFICIENT_DATA）：实例标识传错时看得出来
+  DbFreeStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-db-free-storage
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 3
+      # 4 GiB，单位是字节
+      Threshold: 4294967296
+      ComparisonOperator: LessThanOrEqualToThreshold
+      TreatMissingData: missing
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Ref DbInstanceId
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  # db.t4g.micro（1 GiB 内存）的默认上限按 内存/9531392 算，最多 112；系统占用使实际值更低，所以取约一半
+  DbConnectionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-db-connections
+      Namespace: AWS/RDS
+      MetricName: DatabaseConnections
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 60
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: missing
+      Dimensions:
+        - Name: DBInstanceIdentifier
+          Value: !Ref DbInstanceId
       AlarmActions:
         - !Ref AlertTopicArn
 

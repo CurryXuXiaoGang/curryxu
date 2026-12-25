@@ -66,11 +66,8 @@ class InterfaceTest(EdgeTest):
                 "AuthSecretVersionId",
                 "CertificateArn",
                 "AttachDomain",
-                "HostedZoneId",
-                "ManageDnsRecords",
             },
         )
-        self.assertEqual(self.template["Parameters"]["ManageDnsRecords"]["AllowedValues"], ["true", "false"])
         self.assertEqual(self.template["Parameters"]["AttachDomain"]["AllowedValues"], ["true", "false"])
         self.assertEqual(
             set(self.template["Outputs"]), {"DistributionId", "DistributionDomainName", "WebBucketName"}
@@ -291,34 +288,9 @@ class PageFunctionTest(EdgeTest):
 
 
 class DnsRecordTest(EdgeTest):
-    def records(self):
-        return {k: v for k, v in self.resources.items() if v["Type"] == "AWS::Route53::RecordSet"}
-
-    def test_root_a_and_aaaa_to_this_distribution_kept_on_removal(self):
-        records = self.records()
-        self.assertEqual(sorted(records), ["RootRecordA", "RootRecordAAAA"])
-        distribution, _ = self.one("AWS::CloudFront::Distribution")
-        for name, type_ in (("RootRecordA", "A"), ("RootRecordAAAA", "AAAA")):
-            record = records[name]
-            self.assertEqual(record["Condition"], "ManageDns")
-            # 这两条是线上根域名；移出栈或删栈都不能删记录
-            self.assertEqual((record["DeletionPolicy"], record["UpdateReplacePolicy"]), ("Retain", "Retain"))
-            self.assertEqual(
-                record["Properties"],
-                {
-                    "HostedZoneId": {"Ref": "HostedZoneId"},
-                    "Name": "curryxu.com.",
-                    "Type": type_,
-                    "AliasTarget": {
-                        "DNSName": {"Fn::GetAtt": [distribution, "DomainName"]},
-                        "HostedZoneId": "Z2FDTNDATAQYW2",
-                    },
-                },
-            )
-        self.assertEqual(
-            self.template["Conditions"]["ManageDns"],
-            {"Fn::Equals": [{"Ref": "ManageDnsRecords"}, "true"]},
-        )
+    def test_root_records_stay_outside_the_stack(self):
+        # 记录早已存在，栈新建会失败；导入没有验证过
+        self.assertNotIn("AWS::Route53::RecordSet", [r["Type"] for r in self.resources.values()])
 
 
 if __name__ == "__main__":

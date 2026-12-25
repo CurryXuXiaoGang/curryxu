@@ -119,7 +119,7 @@ attach_domain() {
   fi
   printf '[错误] 别名移动之后的部署失败。\n' >&2
   if ! aliases="$(dist_aliases "$NEW_ID")"; then
-    die "现在读不到别名在哪里。先打开 https://${DOMAIN}：打不开就马上运行 infra/cutover.sh old；正常就在栈 ${EDGE_STACK} 不再是 *_IN_PROGRESS 后重跑 infra/cutover.sh new"
+    die "现在读不到别名在哪里。先用手机流量打开 https://${DOMAIN}（这台电脑访问不了），或在 Actions 里运行 smoke：打不开就马上运行 infra/cutover.sh old；正常就在栈 ${EDGE_STACK} 不再是 *_IN_PROGRESS 后重跑 infra/cutover.sh new"
   fi
   if has_domain "$aliases"; then
     die "别名仍在新分发上，站点由新分发提供。栈参数 AttachDomain 还没跟上：查 describe-stack-events 修掉原因，等栈不再是 *_IN_PROGRESS，重跑 infra/cutover.sh new；要回退运行 infra/cutover.sh old"
@@ -152,7 +152,11 @@ cutover_new() {
     local attach
     attach="$(edge_param AttachDomain)" || die "读不到栈 ${EDGE_STACK} 的参数"
     if [ "$attach" = true ]; then
-      log "别名已经在新分发 ${NEW_ID} 上，栈也一致，没有要做的"
+      local state
+      state="$(aws_cli cloudfront get-distribution --id "$NEW_ID" --query Distribution.Status --output text)" ||
+        die "读不到分发 ${NEW_ID} 的状态"
+      log "别名已经在新分发 ${NEW_ID} 上，栈也一致，没有要做的（分发状态 ${state}）"
+      [ "$state" = Deployed ] || log "改动还没有全部生效，等分发变成 Deployed 再做线上检查"
       return 0
     fi
     log "别名已经在新分发上，只补栈参数"

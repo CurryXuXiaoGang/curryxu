@@ -5,10 +5,12 @@ import glob
 import json
 import os
 import re
+import subprocess
 import unittest
 
 import cfn
 
+AUTH_SRC = os.path.join(os.path.dirname(os.path.dirname(cfn.CFN_DIR)), "apps", "auth", "src")
 IAM_DIR = os.path.join(os.path.dirname(cfn.CFN_DIR), "iam")
 REGION = "ap-southeast-1"
 ACCOUNT = "123456789012"
@@ -51,7 +53,7 @@ class ParametersTest(BaseTest):
                 "DomainName", "VpcId", "SubnetIds", "ListenerArn", "AlbSecurityGroupId",
                 "AlbFullName", "ClusterName", "DbHost", "DbSecurityGroupId", "DbSecretArn",
                 "AuthSecretArn", "AuthSecretVersionId", "SesIdentityArn", "AlertTopicArn",
-                "MonthlyBudgetUsd", "BudgetEmail", "OriginAltDiffers",
+                "DbInstanceId", "MonthlyBudgetUsd", "BudgetEmail", "OriginAltDiffers",
             },
         )
         self.assertEqual(self.template["Parameters"]["DomainName"]["Default"], "curryxu.com")
@@ -289,13 +291,14 @@ class AlarmTest(BaseTest):
             {"Name": "LoadBalancer", "Value": {"Ref": "AlbFullName"}},
         ]
 
-    def test_five_alarms_notify_alert_topic(self):
-        """故障告警发给 owner / 服务没有健康实例；注销通知送不到"""
+    def test_alarms_notify_alert_topic(self):
+        """故障告警发给 owner / 服务没有健康实例；注销通知送不到；共用数据库快满"""
         self.assertEqual(
             sorted(self.alarms()),
             [
                 "curryxu-com-account-event-stuck", "curryxu-com-auth-5xx",
-                "curryxu-com-auth-unhealthy", "curryxu-com-ses-bounce", "curryxu-com-ses-complaint",
+                "curryxu-com-auth-unhealthy", "curryxu-com-db-connections",
+                "curryxu-com-db-free-storage", "curryxu-com-ses-bounce", "curryxu-com-ses-complaint",
             ],
         )
         for alarm in self.alarms().values():
@@ -334,6 +337,48 @@ class AlarmTest(BaseTest):
             Namespace=metric["MetricNamespace"], MetricName=metric["MetricName"], Statistic="Sum",
             Period=3600, EvaluationPeriods=1, Threshold=1,
             ComparisonOperator="GreaterThanOrEqualToThreshold", TreatMissingData="notBreaching",
+        )
+
+    def test_stuck_filter_matches_the_line_auth_really_prints(self):
+        """故障告警发给 owner / 注销通知送不到"""
+        # 直接跑登录服务的源文件（Node 自己去掉类型），不手写样例：字段换了位置或改名时这里会红
+        script = (
+            "const { logStuck } = await import(process.argv[1]);"
+            "const event = { id: 'e-1', target: 'mysecretary', attempts: 8, createdAt: new Date(0) };"
+            "logStuck(event, { httpStatus: 404 }, new Date(3601000));"
+            "logStuck(event, { errorName: 'TimeoutError' }, new Date(3601000));"
+        )
+        path = os.path.join(AUTH_SRC, "account-events", "stuck-log.ts")
+        output = subprocess.run(
+            ["node", "--input-type=module", "-e", script, path],
+            check=True, capture_output=True, text=True, timeout=60,
+        ).stdout
+        # awslogs 按行切成日志事件，一条日志必须正好一行
+        lines = output.splitlines()
+        self.assertEqual(len(lines), 2, output)
+        _, metric_filter = self.one("AWS::Logs::MetricFilter")
+        field, expected = re.fullmatch(
+            r'\{ \$\.(\w+) = "([^"]+)" \}', metric_filter["FilterPattern"]
+        ).groups()
+        for line in lines:
+            self.assertEqual(json.loads(line).get(field), expected, line)
+
+    def test_shared_database_nearly_full(self):
+        """故障告警发给 owner / 共用数据库快满"""
+        dimensions = [{"Name": "DBInstanceIdentifier", "Value": {"Ref": "DbInstanceId"}}]
+        self.check(
+            "curryxu-com-db-free-storage",
+            Namespace="AWS/RDS", MetricName="FreeStorageSpace", Statistic="Minimum",
+            Period=300, EvaluationPeriods=3, Threshold=4 * 1024**3,
+            ComparisonOperator="LessThanOrEqualToThreshold", TreatMissingData="missing",
+            Dimensions=dimensions,
+        )
+        self.check(
+            "curryxu-com-db-connections",
+            Namespace="AWS/RDS", MetricName="DatabaseConnections", Statistic="Maximum",
+            Period=300, EvaluationPeriods=3, Threshold=60,
+            ComparisonOperator="GreaterThanOrEqualToThreshold", TreatMissingData="missing",
+            Dimensions=dimensions,
         )
 
     def test_ses_reputation(self):
@@ -443,6 +488,23 @@ class DeployPolicyTest(unittest.TestCase):
         ):
             self.assertIn(resource, self.resources_for(action), action)
 
+    def test_log_group_handler_reads(self):
+        # 日志组处理器要读这几项，都不支持资源级授权
+        for action in ("logs:DescribeLogGroups", "logs:DescribeIndexPolicies", "logs:DescribeResourcePolicies"):
+            self.assertIn("*", self.resources_for(action), action)
+
+    def test_target_health_reads(self):
+        # base.sh 要看别站目标组的健康
+        self.assertIn("*", self.resources_for("elasticloadbalancing:DescribeTargetHealth"))
+
+    def test_alarm_names_covered(self):
+        for resource in cfn.load("base.yaml")["Resources"].values():
+            if resource["Type"] != "AWS::CloudWatch::Alarm":
+                continue
+            arn = "arn:aws:cloudwatch:ap-southeast-1:*:alarm:" + resource["Properties"]["AlarmName"]
+            for action in ("cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms"):
+                self.assertTrue(any(fnmatch.fnmatchcase(arn, r) for r in self.resources_for(action)), arn)
+
     def test_bucket_configuration_reads(self):
         # 这些动作名里没有 Bucket，s3:*Bucket* 匹配不到
         for name in ("Accelerate", "Analytics", "IntelligentTiering", "Inventory", "Lifecycle", "Metrics", "Replication"):
@@ -450,8 +512,9 @@ class DeployPolicyTest(unittest.TestCase):
             self.assertIn("arn:aws:s3:::curryxu-com-*", self.resources_for(action), action)
 
     def test_hosted_zone_listing(self):
-        for action in ("route53:ListHostedZones", "route53:ListHostedZonesByName"):
-            self.assertEqual(self.resources_for(action), ["*"], action)
+        self.assertEqual(self.resources_for("route53:ListHostedZonesByName"), ["*"])
+        # 账号内全部托管区的列举只为记录导入放开过，导入已删
+        self.assertEqual(self.resources_for("route53:ListHostedZones"), [])
         self.assertEqual(self.resources_for("billing:GetBillingViewData"), [])
 
     def test_tag_removal_limited_to_site_resources(self):

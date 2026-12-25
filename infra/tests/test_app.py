@@ -1,10 +1,16 @@
 """curryxu-com-migrate 与 curryxu-com-app 模板的断言。"""
 
+import glob
 import json
+import os
+import re
 import unittest
 
 import cfn
 
+AUTH_SRC = os.path.join(os.path.dirname(os.path.dirname(cfn.CFN_DIR)), "apps", "auth", "src")
+# 不设也能启动，缺省值就是要用的
+OPTIONAL = {"AUTH_EMAIL_DAILY_LIMIT"}
 DB_ENV = {"APP_ENV": "production", "DB_HOST": {"Ref": "DbHost"}, "DB_PORT": "5432", "DB_NAME": "curryxu"}
 APP_ENV = {
     **DB_ENV,
@@ -17,6 +23,17 @@ APP_ENV = {
     "SES_REGION": "ap-southeast-1",
     "SES_FROM_ADDRESS": "no-reply@curryxu.com",
 }
+
+
+def source(name):
+    with open(os.path.join(AUTH_SRC, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def variables(text):
+    """源码里读取的环境变量名：env.X 与传给解析函数的 'X'。"""
+    found = re.findall(r"\benv\.([A-Z][A-Z0-9_]+)|'([A-Z][A-Z0-9]*_[A-Z0-9_]+|PORT)'", text)
+    return {dotted or quoted for dotted, quoted in found}
 
 
 def secret(arn_param, key):
@@ -111,6 +128,22 @@ class MigrateTest(TemplateTest):
         self.assertLessEqual({"DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"}, set(self.environment()) | set(self.secrets()))
         self.assertNotIn("TaskRoleArn", self.task())
 
+    def test_every_database_variable_the_code_reads_is_set(self):
+        body = re.search(r"^function database\(.*?^}", source("config.ts"), re.M | re.S).group()
+        names = variables(body)
+        self.assertIn("DB_PASSWORD", names)
+        self.assertLessEqual(names, set(self.environment()) | set(self.secrets()))
+
+    def test_one_task_runs_every_migration(self):
+        # 迁移任务只跑 migrate.js，它执行这份清单；新迁移忘了登记就不会上线
+        self.assertIn("runMigrations()", source("migrate.ts"))
+        listed = re.search(r"^    migrations: \[(.*?)\]", source("database.ts"), re.M | re.S).group(1)
+        files = glob.glob(os.path.join(AUTH_SRC, "migrations", "*.ts"))
+        self.assertGreaterEqual(len(files), 2)
+        for path in files:
+            name = re.search(r"export class (\w+)", source(path)).group(1)
+            self.assertIn(name, re.split(r"[,\s]+", listed))
+
     def test_output(self):
         (name,) = [k for k, r in self.resources.items() if r["Type"] == "AWS::ECS::TaskDefinition"]
         self.assertEqual(self.template["Outputs"]["TaskDefinitionArn"]["Value"], {"Ref": name})
@@ -129,6 +162,15 @@ class AppTest(TemplateTest):
         self.assertEqual(self.secrets(), APP_SECRETS)
         self.assertLessEqual({"DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"}, set(self.environment()) | set(self.secrets()))
         self.assertNotIn("Command", self.container())
+
+    def test_every_variable_the_code_reads_is_set(self):
+        names = variables(source("config.ts").replace("Symbol('AUTH_CONFIG')", "")) - OPTIONAL
+        self.assertIn("AUTH_SECRETARY_ORIGIN", names)
+        self.assertEqual(names, set(self.environment()) | set(self.secrets()))
+        # 环境变量只在 config.ts 里解析，别处另读的话上面查不到
+        for root, _, files in os.walk(AUTH_SRC):
+            for file in files:
+                self.assertNotRegex(source(os.path.join(root, file)), r"process\.env[.\[]", file)
 
     def test_port_and_container_health_check(self):
         self.assertEqual(self.container()["Name"], "auth")

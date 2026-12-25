@@ -84,6 +84,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 ### Task 2: `base` 栈（含告警、预算）与部署脚本
 
+> 2026-12-26 verify 后修改：健康检查改查目标组、不再 `curl`（design D19）；另加两个数据库告警（design D14）。
+
 - OpenSpec tasks: 2.1、4.1
 - Proves: 接口与页面同源且只经 CDN / 绕过 CDN；不影响秘书与博客 / 首次部署后、优先级已被占用；本机部署身份不能提权 / 带边界的角色写了更大的权限；故障告警发给 owner / 服务没有健康实例、注销通知送不到
 - Files:
@@ -181,6 +183,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [ ] `make check` 通过后提交 `feat(infra): 手动发布工作流与线上检查`
 
 ### Task 7: 切换、回退、DNS 与旧资源删除
+
+> 2026-12-26 verify 后修改：记录导入（`dns.sh import`、`dns-import.json`、`ManageDnsRecords`、两条记录资源）已删除，见 design D12；下文相关内容作废。
 
 - OpenSpec tasks: 5.1、5.2
 - Proves: 切换可验证可回退 / 切回；删除旧资源前检查 / DNS 还指向旧分发、条件满足

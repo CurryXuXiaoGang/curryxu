@@ -60,7 +60,7 @@ check_priorities() {
 
 # 删整个栈是唯一能让 CloudFormation 重建规则的办法：模板没变时重跑是空变更集
 recreate_hint() {
-  printf '%s' "aws cloudformation delete-stack --stack-name ${STACK}，等删完再运行 infra/base.sh（curryxu-com-app 已部署时先按手册的拆除顺序删它）"
+  printf '%s' "aws cloudformation delete-stack --stack-name ${STACK}，等删完再运行 infra/base.sh（curryxu-com-app 已部署时先按手册的拆除顺序删它；ECR 仓库里的镜像会一起删掉）"
 }
 
 # 参数是部署前本站已有的规则；空表示首次部署
@@ -103,26 +103,47 @@ print("true" if send != alt else "false")
   printf '%s\n' "$out"
 }
 
-# 参数是尝试次数
-check_health() {
-  local url code try failed=""
-  for url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
+# 每行一个别站目标组的 ARN：默认动作与本站以外的规则转发到的。
+# 只取 ARN，规则里别的内容不外传
+other_target_groups() {
+  { printf '%s\n' "$1"; others "$2"; } |
+    grep -oE 'arn:[^"\\[:space:]]+:targetgroup/[^"\\[:space:]]+' | sort -u
+}
+
+healthy_count() {
+  aws_cli elbv2 describe-target-health --target-group-arn "$1" \
+    --query "length(TargetHealthDescriptions[?TargetHealth.State=='healthy'])" --output text
+}
+
+target_group_name() {
+  local name="${1#*:targetgroup/}"
+  printf '%s\n' "${name%/*}"
+}
+
+# 经 AWS 接口看秘书和博客是否正常：owner 的电脑访问不了 *.curryxu.com。
+# 参数：尝试次数、每行「ARN 至少要有的健康实例数」。打印每行「ARN 现在的健康实例数」
+check_targets() {
+  local arn need name count try failed=""
+  while read -r arn need; do
+    name="$(target_group_name "$arn")"
     try=1
     while :; do
-      code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url")" || code="连不上"
-      log "${url} ${code}"
-      [ "$code" != 200 ] && [ "$try" -lt "$1" ] || break
+      count="$(healthy_count "$arn")" || die "查不到目标组 ${name} 的健康状态"
+      [[ $count =~ ^[0-9]+$ ]] || die "目标组 ${name} 的健康实例数读不懂：${count}"
+      log "目标组 ${name} 健康实例 ${count}"
+      [ "$count" -lt "$need" ] && [ "$try" -lt "$1" ] || break
       try=$((try + 1))
       sleep "${BASE_HEALTH_RETRY_DELAY:-10}"
     done
-    [ "$code" = 200 ] || failed="${failed} ${url}（${code}）"
-  done
-  [ -z "$failed" ] || die "健康检查不是 200：${failed}"
+    [ "$count" -ge "$need" ] || failed="${failed} ${name}（${count} 个，至少要 ${need} 个）"
+    printf '%s %s\n' "$arn" "$count"
+  done < <(printf '%s\n' "$2")
+  [ -z "$failed" ] || die "目标组健康实例不够：${failed}"
 }
 
 main() {
   [ $# -eq 0 ] || die "不接受参数"
-  require_cmd aws curl python3
+  require_cmd aws python3
 
   local listener alb_sg db_sg db_host db_secret ses_arn topic cluster email
   listener="$(stack_output "$SHARED_STACK" HttpsListenerArn)"
@@ -172,13 +193,9 @@ main() {
     REVIEW_IN_PROGRESS) status=NONE ;;
     *_IN_PROGRESS) die "栈 ${STACK} 处于 ${status}，等它结束再运行" ;;
   esac
-  # 任何改动之前：秘书和博客本来就不健康时，部署后分不清是谁弄坏的
-  check_health 1
+  local rebuild=0
   if [ "$status" = ROLLBACK_COMPLETE ]; then
-    # 首次创建失败的栈不能更新，只能删掉重建
-    log "删除首次创建失败的栈 ${STACK}"
-    aws_cli cloudformation delete-stack --stack-name "$STACK"
-    aws_cli cloudformation wait stack-delete-complete --stack-name "$STACK"
+    rebuild=1
     status=NONE
   fi
   owned="$(own_rules "$status")"
@@ -194,6 +211,19 @@ main() {
       has_priority "$rules_before" "$line" ||
         die "栈 ${STACK} 还在，但优先级 ${line} 的规则不见了，直接重跑不会重建。恢复：$(recreate_hint)"
     done
+  fi
+
+  # 任何改动之前：秘书和博客本来就不健康时，部署后分不清是谁弄坏的
+  local groups targets_before
+  groups="$(other_target_groups "$actions_before" "$rules_before")" ||
+    die "监听器上认不出秘书和博客的目标组，没有做任何改动"
+  targets_before="$(check_targets 1 "$(printf '%s\n' "$groups" | sed 's/$/ 1/')")"
+
+  if [ "$rebuild" = 1 ]; then
+    # 首次创建失败的栈不能更新，只能删掉重建
+    log "删除首次创建失败的栈 ${STACK}"
+    aws_cli cloudformation delete-stack --stack-name "$STACK"
+    aws_cli cloudformation wait stack-delete-complete --stack-name "$STACK"
   fi
 
   log "部署栈 ${STACK}"
@@ -213,6 +243,7 @@ main() {
     "AuthSecretVersionId=${auth_version}" \
     "SesIdentityArn=${ses_arn}" \
     "AlertTopicArn=${topic}" \
+    "DbInstanceId=${db_host%%.*}" \
     "MonthlyBudgetUsd=20" \
     "BudgetEmail=${email}" \
     "OriginAltDiffers=${origin_alt_differs}" || deploy_rc=$?
@@ -245,7 +276,7 @@ main() {
   fi
   [ -z "$diff" ] || { rollback_hint "$owned" "$listener"; die "$diff"; }
 
-  check_health 3
+  check_targets 3 "$targets_before" >/dev/null
   log "栈 ${STACK} 部署完成，监听器原有项未变"
 }
 

@@ -48,7 +48,6 @@ _cut_responses() {
   _cut_output curryxu-com-edge DistributionId E111
   _cut_output curryxu-com-edge DistributionDomainName "$_NEW_DOMAIN"
   _cut_param AttachDomain false
-  _cut_param ManageDnsRecords false
   set_resp 'aws cloudformation deploy' ''
   set_resp 'aws cloudfront update-domain-association --generate-cli-skeleton' '{}'
   set_resp "$_UDA" ''
@@ -221,8 +220,21 @@ _cut_aliases "$_OLD" None
 run_cmd bash "$CUTOVER" new
 assert_exit "$RC" 0
 assert_contains "$OUT" '已经在新分发'
+assert_contains "$OUT" 'Deployed'
 assert_not_called 'aws cloudformation deploy'
 assert_not_called "$_UDA"
+end_case
+
+begin_case "new：别名已在新分发但分发还在部署时说明要等"
+_cut_fixture
+_cut_param AttachDomain true
+_cut_aliases E111 curryxu.com
+_cut_aliases "$_OLD" None
+set_resp 'aws cloudfront get-distribution --id E111' InProgress
+run_cmd bash "$CUTOVER" new
+assert_exit "$RC" 0
+assert_contains "$OUT" 'InProgress'
+assert_contains "$OUT" '还没有全部生效'
 end_case
 
 begin_case "new：别名已移但栈没跟上时只补部署"
@@ -522,89 +534,10 @@ assert_exit "$RC" 1
 assert_not_called 'change-resource-record-sets'
 end_case
 
-_import_fixture() {
-  _dns_fixture
-  _cut_records "$_NEW_DOMAIN"
-  set_resp 'aws cloudformation create-change-set' arn:changeset
-  set_resp 'aws cloudformation wait change-set-create-complete' ''
-  set_resp 'aws cloudformation describe-change-set' $'Import\tRootRecordA\nImport\tRootRecordAAAA'
-  set_resp 'aws cloudformation execute-change-set' ''
-  set_resp 'aws cloudformation wait stack-import-complete' ''
-}
-
-begin_case "import：两条记录已指新分发时建 IMPORT 变更集并执行"
-_import_fixture
-run_cmd bash "$DNS_SH" import
-assert_exit "$RC" 0
-# 导入标识符没有实测过，要让运行的人看到
-assert_contains "$OUT" '未验证'
-assert_contains "$OUT" '临时记录'
-assert_output_lacks "$OUT" 'Ctrl-C'
-assert_line_order 'create-change-set' 'wait change-set-create-complete' 'describe-change-set' \
-  'execute-change-set' 'wait stack-import-complete'
-_create="$(grep -F 'create-change-set --' "$FAKE_LOG")"
-assert_contains "$_create" '--change-set-type IMPORT'
-assert_contains "$_create" 'dns-import.json'
-_params="$(awk '/^Parameters:/ {f=1; next} /^[A-Za-z]/ {f=0} f && /^  [A-Za-z0-9]+:/ {sub(":", "", $1); print $1}' \
-  "$INFRA_DIR/cfn/edge.yaml")"
-[ -n "$_params" ] || _fail "没解析到模板参数"
-for _p in $_params; do
-  assert_contains "$_create" "ParameterKey=$_p,"
-done
-assert_contains "$_create" 'ParameterKey=ManageDnsRecords,ParameterValue=true'
-assert_contains "$_create" 'ParameterKey=AttachDomain,UsePreviousValue=true'
-assert_not_called 'change-resource-record-sets'
-end_case
-
-begin_case "import：记录没指新分发时不建变更集"
-_import_fixture
-_cut_record AAAA "$_OLD_DOMAIN."
+begin_case "dns.sh 参数写错时什么都不调用（记录不收进栈，没有 import）"
+_dns_fixture
 run_cmd bash "$DNS_SH" import
 assert_exit "$RC" 1
-assert_contains "$OUT" 'AAAA'
-assert_not_called 'create-change-set'
-end_case
-
-begin_case "import：栈已管记录时什么都不做"
-_import_fixture
-_cut_param ManageDnsRecords true
-run_cmd bash "$DNS_SH" import
-assert_exit "$RC" 0
-assert_not_called 'create-change-set'
-end_case
-
-begin_case "import：变更集里有导入以外的动作时删掉不执行"
-_import_fixture
-set_resp 'aws cloudformation describe-change-set' $'Import\tRootRecordA\nModify\tDistribution'
-set_resp 'aws cloudformation delete-change-set' ''
-run_cmd bash "$DNS_SH" import
-assert_exit "$RC" 1
-assert_called 'delete-change-set'
-assert_not_called 'execute-change-set'
-end_case
-
-begin_case "import：变更集建不成时打印原因并删掉"
-_import_fixture
-set_resp 'aws cloudformation wait change-set-create-complete' 'Waiter ChangeSetCreateComplete failed' 255
-set_resp 'aws cloudformation describe-change-set*StatusReason*' $'FAILED\tidentifier SetIdentifier is required'
-set_resp 'aws cloudformation delete-change-set' ''
-run_cmd bash "$DNS_SH" import
-assert_exit "$RC" 1
-assert_contains "$OUT" 'identifier SetIdentifier is required'
-assert_called 'delete-change-set'
-assert_not_called 'execute-change-set'
-end_case
-
-begin_case "导入清单的内容"
-run_cmd python3 -I -c '
-import json, sys
-with open(sys.argv[1]) as f:
-    got = {r["LogicalResourceId"]: (r["ResourceType"], r["ResourceIdentifier"]) for r in json.load(f)}
-want = {
-    name: ("AWS::Route53::RecordSet", {"HostedZoneId": sys.argv[2], "Name": "curryxu.com.", "Type": kind})
-    for name, kind in (("RootRecordA", "A"), ("RootRecordAAAA", "AAAA"))
-}
-sys.exit(0 if got == want else "清单不对: %r" % got)
-' "$INFRA_DIR/cfn/dns-import.json" "$_ZONE"
-assert_exit "$RC" 0
+assert_contains "$OUT" '用法'
+assert_not_called 'aws '
 end_case

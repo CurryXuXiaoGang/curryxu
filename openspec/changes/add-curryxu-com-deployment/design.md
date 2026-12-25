@@ -130,7 +130,7 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 1. 前置检查：新分发预检通过（owner 贴上 Actions 结果）、AWS CLI 支持 `update-domain-association`、旧分发配置存一份到本机。
 2. `cloudfront update-domain-association --domain curryxu.com --target-resource DistributionId=<新>`；因旧分发没停用被拒绝时，加 TXT 记录后用 `associate-alias`（D3）。随后以 `AttachDomain=true` 更新 `edge` 栈，使栈与实际一致。根域名记录不动，回退用同样的办法把目标换回旧 ID（并以 `false` 更新栈）。
 3. 线上检查与手机验收通过后，把根域名 A、AAAA `UPSERT` 到新分发。
-4. 观察 7 天、删旧资源时，把这两条记录用 CloudFormation 资源导入收进 `edge` 栈（`DeletionPolicy: Retain`）。不能直接让栈新建（记录已存在），也不能先删后建（会中断）。导入没有实测过：`get-template-summary` 列出的标识符含 `SetIdentifier`，这两条记录没有，实际是否接受未知。先在一条临时记录和一个临时栈上试；导入不了就让两条记录一直留在栈外，站点不受影响（实施中补充）。
+4. 这两条记录**永远留在 CloudFormation 之外**，不导入 `edge` 栈。原来打算用资源导入收进去，放弃的理由：没有验证过（`get-template-summary` 列出的标识符含 `SetIdentifier`，这两条记录没有，实际是否接受未知），也不需要（记录只在切换和回退时由脚本改，留在栈外不影响站点）。栈不能直接新建（记录已存在），先删后建会中断。导入脚本、资源清单和 `ManageDnsRecords`、`HostedZoneId` 两个栈参数随之删除 —— 协调者 2026-12-26。
 
 **D13 旧资源删除** —— 切换 7 天后、owner 同意后。脚本先检查：根域名 A、AAAA 不指向 `d1swogufpdr3am.cloudfront.net`；旧分发没有别名；旧分发近 7 天请求数（CloudFront 指标）已列给 owner 看。另由 owner 确认：秘书和 App 里没有 `curryxu.com/download` 链接、APK 能从 GitHub Releases 拿到。删除：停用并删旧分发 → 删 OAC `E2QFRK1Y1B6801` → 清空并删 `curryxu-com-site-*`。**保留** us-east-1 证书和它的验证 CNAME（新分发与 ALB 证书都靠它）。旧站源码仓库保留；秘书的 APK 桶不动。脚本默认只检查，带 `--delete` 才删 —— 7 天与做法为 Agent 自定。
 
@@ -141,8 +141,12 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 | `curryxu-com-auth-unhealthy` | 目标组 `HealthyHostCount` < 1，连续 5 分钟，缺数据算报警 |
 | `curryxu-com-auth-5xx` | 目标组 `HTTPCode_Target_5XX_Count` 5 分钟 ≥ 5（含当天发信额度用完的 503） |
 | `curryxu-com-account-event-stuck` | 日志指标过滤器 `{ $.event = "account_event_stuck" }`，1 小时 ≥ 1 |
+| `curryxu-com-db-free-storage` | `AWS/RDS FreeStorageSpace` ≤ 4 GiB，连续 15 分钟 |
+| `curryxu-com-db-connections` | `AWS/RDS DatabaseConnections` ≥ 60，连续 15 分钟 |
 | `curryxu-com-ses-bounce` | `AWS/SES Reputation.BounceRate` ≥ 0.05 |
 | `curryxu-com-ses-complaint` | `AWS/SES Reputation.ComplaintRate` ≥ 0.001 |
+
+两项数据库告警看的是共用实例 `mysecretary-db`，秘书没有这类告警，由本站加（协调者 2026-12-26；阈值为 Agent 自定）。依据：秘书模板是 `db.t4g.micro`、20 GB gp3、没有自动扩容，2026-12-26 只读核对线上一致。存储取 20%（最近 14 天剩余约 18.3 GB）。连接数上限用默认参数组 `LEAST(DBInstanceClassMemory/9531392, 5000)`，1 GiB 最多 112，系统占用内存使实际值更低（没有连库查），所以取 60；最近 14 天最高 4。换实例规格或磁盘大小时要重算这两个数。缺数据按 `missing` 处理：不误报，标识传错时停在 `INSUFFICIENT_DATA` 看得出来。实例标识取 `DbHost` 的第一段，不用给秘书的栈加输出。
 
 SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudFront 的错误不设告警（指标在 us-east-1，要另建主题和订阅），靠发布后检查。首次部署 `base` 到服务起来之间，第一项会报一次。
 
@@ -189,14 +193,20 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - `ecs:ListTagsForResource` 限本站服务与 `curryxu-com-*` 任务定义。
 - `iam:GetRole` 限 `curryxu-com-execution`、`curryxu-com-task`。
 - `cloudformation:TagResource` 限 `curryxu-com-app`、`curryxu-com-migrate` 两个栈。
-- 部署策略里 `route53:ListHostedZonesByName` 放宽为 `route53:ListHostedZones*`。
+- 部署策略里 `route53:ListHostedZonesByName` 曾放宽为 `route53:ListHostedZones*`，只为记录导入；导入已放弃（D12），2026-12-26 改回原样。
+- 部署策略里 `logs:DescribeLogGroups` 放宽为 `logs:Describe*`（协调者 2026-12-26 要求）：日志组处理器 schema 另列出 `DescribeIndexPolicies`、`DescribeResourcePolicies`，都不支持资源级授权。
 - 没有加：`ecs:UntagResource`（不在本次同意的清单里；只有去掉任务定义或服务上的标签时才可能用到）、`billing:GetBillingViewData`。
 
 前提：用户 `curryxu` 身上没有别的能建角色的策略。
 
+**这台电脑的身份能碰到别站的东西**（verify S1，本次不收窄；owner 粘贴策略前要知道）：
+
+- `elasticloadbalancing:ModifyRule`、`DeleteRule`、`SetRulePriorities`、`*Tags` 覆盖共用负载均衡 `mysecretary-alb` 的全部监听器规则，能改或删秘书、博客的规则。
+- `route53:ChangeResourceRecordSets` 覆盖整个 `curryxu.com` 托管区，能改全部 DNS 记录，含 `mysecretary`、`blog` 和邮件相关记录。
+
 `mysecretary-4-iam-roles-OPTIONAL` 不再需要，粘贴新策略时从用户 `curryxu` 身上摘掉。
 
-**与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署。改后的两份最终文件已重新用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25，`IDENTITY_POLICY`）：无错误、无警告，各有一条 `REDUNDANT_RESOURCE` 建议（S3 语句的桶 ARN 与对象 ARN 被通配符重复覆盖，保留）。
+**与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署。2026-12-25 的版本已重新用 IAM Access Analyzer `ValidatePolicy` 检查（`IDENTITY_POLICY`）：无错误、无警告，各有一条 `REDUNDANT_RESOURCE` 建议（S3 语句的桶 ARN 与对象 ARN 被通配符重复覆盖，保留）。
 
 | 权限 | 策略 | 为什么 | 确认/疑似 | 能碰到谁的资源 |
 |---|---|---|---|---|
@@ -210,7 +220,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 | `cloudwatch:*Tag*Resource`（比原来多 `UntagResource`） | 部署 | 栈标签变化时删标签 | 确认 | 只有 `curryxu-com-*` 告警 |
 | `acm:RemoveTagsFromCertificate` | 部署 | 删证书或改标签（含首次建 `base` 失败回滚） | 疑似 | 带 `Project=curryxu-com` 标签的证书，只能删键 `Project`。本机身份能先给别站证书打上该标签，所以别站证书的 `Project` 标签仍可能被改掉并删除，其他键删不了 |
 | `ec2:DeleteTags` | 部署 | 栈标签变化时删标签 | 确认 | 带 `Project=curryxu-com` 标签的 EC2 资源，只能删键 `Project`。本机身份能先给本区域别站的资源打上该标签（原有的 `ec2:CreateTags`），所以它们的 `Project` 标签仍可能被改掉并删除，其他键删不了 |
-| `route53:ListHostedZones*`（比原来多 `ListHostedZones`、`ListHostedZonesByVPC` 等列举） | 部署 | 导入根域名记录时处理器列托管区 | 疑似 | **账号内全部托管区**的名称与 ID，只读，改不了记录 |
+| `logs:Describe*`（比原来多 `DescribeIndexPolicies`、`DescribeResourcePolicies` 等列举） | 部署 | 日志组处理器读索引与资源策略 | 疑似 | **账号内全部日志组**的名称与配置，只读；读不了日志内容 |
 | `ecs:ListServiceDeployments` | 边界、CI 角色 | `ECS::Service` 创建、更新处理器 | 疑似 | 只有本站服务 |
 | `ecs:DescribeServiceDeployments` | 边界、CI 角色 | 同上 | 疑似 | 只有本站服务的部署记录 |
 | `ecs:StopServiceDeployment` 加 `service-deployment` ARN | 边界、CI 角色 | 更新取消或失败时停部署 | 疑似 | 只有本站服务的部署 |
@@ -254,7 +264,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 {"Version":"2012-10-17","Statement":[
 {"Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:DescribeStack*","cloudformation:GetTemplate","cloudformation:ContinueUpdateRollback","cloudformation:*TagResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
 {"Effect":"Allow","Action":["cloudformation:DescribeStacks","cloudformation:DescribeStackResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/mysecretary-base/*"},
-{"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:DescribeLogGroups","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZones*","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
+{"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:Describe*","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZonesByName","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
 {"Effect":"Allow","Action":["cloudfront:GetDistribution*","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:UpdateDomainAssociation","cloudfront:AssociateAlias","cloudfront:*TagResource","cloudfront:*Invalidation"],"Resource":["arn:aws:cloudfront::*:distribution/*","arn:aws:cloudfront::*:function/curryxu-com-*"]},
 {"Effect":"Allow","Action":["cloudfront:*Function","cloudfront:*OriginAccessControl*","cloudfront:*ResponseHeadersPolicy*"],"Resource":"*"},
 {"Effect":"Allow","Action":["s3:*Bucket*","s3:*EncryptionConfiguration","s3:GetObject","s3:PutObject","s3:DeleteObject","s3:Get*Configuration","s3:*Tag*Resource"],"Resource":["arn:aws:s3:::curryxu-com-*","arn:aws:s3:::curryxu-com-*/*"]},
@@ -290,12 +300,11 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 | CI 角色缺隐含权限，首发 `AccessDenied` | 手册：按 CloudTrail 补；CI 的栈不含 IAM 资源，避免回滚卡死 |
 | 首次创建失败的栈不能直接更新 | 自动：脚本处理 `ROLLBACK_COMPLETE` |
 | OIDC `sub` 格式不符被 STS 拒绝 | 手册：部署 `ci` 栈前用 `gh api` 取数字 ID；首发失败看 CloudTrail 里的实际 `sub` |
-| owner 本机和公司网络访问不了域名、`aws` 报 SSL 错 | 线上检查只在 Actions 跑；手册写换网络 |
+| owner 本机和公司网络访问不了域名、`aws` 报 SSL 错 | 线上检查只在 Actions 跑，人看页面用手机流量；`base.sh` 经 AWS 接口查目标组健康，不访问 `*.curryxu.com` |
 | 文档里的预期输出、执行权限与脚本不一致 | 自动：断言手册列出的脚本存在且可执行；手册的预期输出取脚本真实输出 |
 | 上游接口变了、注册全挂（昵称） | 手机验收走一遍真实注册 |
 | 提示出现在屏幕外 | 手机验收：不勾协议点按钮，看得到提示 |
 | 登录服务 keep-alive 短于共用 ALB 空闲超时，偶发 502 | 手册：keep-alive（`apps/auth/src/app.setup.ts`，125 秒）必须大于 ALB 空闲超时（`mysecretary` 的 `deploy/cfn/base.yaml`，120 秒），两边一起改；没有自动检查 |
-| 根域名记录的资源导入没有实测 | 手册：先在临时记录上试；不行就留在栈外 |
 
 **D18 发布作业先从 Docker Hub 预拉 Node 基础镜像** —— GitHub 的机器匿名拉 ECR Public 常超限额。`make check` 之前拉 `node:26-slim`、`node:26-bookworm-slim` 并打上 `public.ecr.aws/docker/library/node:` 的同名标签，做法照 `add-login-service` 的 `ci.yml`「预先下载 Node 基础镜像」；后面 `release-auth.sh` 的 `docker build` 也用这份。工作流测试断言清单覆盖 `apps/*/Dockerfile` 里的 `FROM` —— 协调者 2026-12-25。
 
@@ -308,17 +317,17 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - CloudFront 证书只认 us-east-1 里状态为已签发的那一张；`edge` 栈读不出线上 `AttachDomain` 时停下。
 - 函数直接生成的 404 由函数自己带五个安全头，不依赖响应头策略（D7 的待确认项）。
 - 没有别名时也设 `ViewerCertificate`；默认行为只许 GET/HEAD；HSTS 不带 `includeSubDomains`、`preload`。
-- `edge.sh` 按 `AttachDomain=false` 部署前读分发的实际别名，有 `curryxu.com` 或读不到就停下；按 `false` 部署时强制 `ManageDnsRecords=false`（记录保留、移出栈）。
+- `edge.sh` 按 `AttachDomain=false` 部署前读分发的实际别名，有 `curryxu.com` 或读不到就停下。
 
 发布与回滚：
 
 - `rollback-web` 经本机下载 `releases/<版本>/` 再上传（桶内复制要读写对象标签）；版本以其中有 `index.html` 为准；发布与回滚都等缓存失效完成。
 - 任务：健康检查 30 秒间隔、5 秒超时、3 次、启动宽限 60 秒，服务宽限 60 秒，停止超时 30 秒；不设 `AUTH_EMAIL_DAILY_LIMIT`（缺省 200）。发布后最多查 30 次、间隔 10 秒确认部署结果。
-- `AUTH_EXTRA_PUBLIC_KEYS` 为空串时照常注入，按 ECS agent 源码判断可行，Fargate 上未实测；首次发布时确认。
+- 没有额外公钥时 `AUTH_EXTRA_PUBLIC_KEYS` 存一个空格而不是空串，避开「Fargate 能否注入空值」这个没实测的问题；登录服务解析时去掉空白（镜像检查用同样的值启动容器）；`secrets.sh` 判断有没有值之前先去掉空白 —— 协调者 2026-12-26。
 - 回滚作业不构建镜像，回滚后也跑线上检查；预检模式仍查秘书与博客的健康。
 - 版本参数只收 8 位小写十六进制；`migrate`、`app` 栈遇 `ROLLBACK_COMPLETE` 删掉重建；迁移失败只打印任务号与日志流名（仓库可能公开，Actions 日志随之公开）。
 - `rollback-auth` 只检查 ECR 里有该标签，迁移失败过的版本也有标签：只回滚到发布运行成功过的版本。
-- 发布与回滚后的线上检查用工作流的 `url` 输入，切换前的首发填新分发默认域名。
+- 发布与回滚后的线上检查用工作流的 `url` 输入，必填、没有默认值（协调者 2026-12-26），切换前的首发填新分发默认域名。
 - `check-version.sh` 另用 `git ls-remote` 确认远端 `main` 没有前进；线上检查把命中 CDN 缓存的接口响应判失败。
 - CI 角色比权限边界更窄（`ecs:TagResource` 限本站资源，`RunTask` 只限迁移任务）。
 - `make infra-check` 的主机名覆盖检查要求本机有 Docker 和镜像 `curryxu-auth:local`，镜像不存在即失败，不自动重建旧镜像。
@@ -329,31 +338,32 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - `signing-leaked`、`code-hmac` 任何状态都可运行，`signing-leaked` 同时删掉暂存的新私钥；新建密钥带标签 `Project=curryxu-com`。
 - `signing 3` 要求换任务完成满 930 秒；重启后核对主部署是新的且 `COMPLETED`（断路器回滚后服务也是「稳定」的）。
 
+`base.sh` 怎么判断秘书和博客正常（协调者 2026-12-26；本机访问不了 `*.curryxu.com`）：
+
+- 不请求两个网址，改用 `elbv2 describe-target-health`：默认动作和本站以外的规则转发到的每个目标组，部署前至少 1 个健康实例，部署后不少于部署前（最多查 3 次）。两个网址实际返回 200 由 Actions 里的线上检查和手机确认。
+- 目标组检查放在记录监听器和优先级检查之后；删除首次创建失败的栈挪到全部检查之后，任何一项不过都不会有写操作（Agent 自定）。
+
 切换、DNS 与清理：
 
-- **偏离 D3**：两个分发都没有别名时（第二次部署失败回滚会造成），`cutover.sh old` 用 `update-distribution` 把别名加回旧分发（正常路径仍不改旧分发的配置）；`cutover.sh new` 不移别名，先按 `AttachDomain=false` 再按 `true` 部署 `edge`。
-- **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。
+- **偏离 D3**：两个分发都没有别名时（第二次部署失败回滚会造成），`cutover.sh old` 用 `update-distribution` 把别名加回旧分发（正常路径仍不改旧分发的配置）；`cutover.sh new` 不移别名，先按 `AttachDomain=false` 再按 `true` 部署 `edge`。协调者 2026-12-26 同意，会列给 owner。
+- **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。协调者 2026-12-26 同意，会列给 owner。
 - `update-domain-association` 带 `--if-match <目标分发 ETag>`；移完读回确认别名在目标上；目标分发未启用时拒绝。
 - `cleanup-old.sh --delete` 只在终端里接受确认词；确认后和每次写之前复查别名、记录与旧分发配置；旧桶开过版本控制时拒绝（本机删不掉对象版本）。
-- `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方或读不到时，`cutover.sh`（`new` 与 `old`）和改 DNS 都在任何写操作之前拒绝；`dns.sh import` 只执行恰好两条记录导入的变更集。
+- `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方或读不到时，`cutover.sh`（`new` 与 `old`）和改 DNS 都在任何写操作之前拒绝。
 - `cleanup-old.sh` 检查整个托管区（忽略 TXT），旧分发的源站、OAC 或桶名前缀不符即拒绝；删分发前把桶名记到本机，中断后可续跑。
 - 旧分发配置等本机备份放 `~/.curryxu-com-backup`（`CURRYXU_BACKUP_DIR` 可改），含账号号码，不进仓库。
 
 ## 上线当天清单
 
-前提：三个代码 change 已合并（含 `add-login-consent-and-deletion`）。上线前，主页的构建产物要对真实的登录服务联调过 `POST /api/auth/terms/agree`（重新同意新版协议）和 `POST /api/auth/account/delete`（注销账号）；联调由协调者安排，不写脚本（协调者 2026-12-25）。脚本要动线上的动作合成四次问 owner，每次问的时候逐条列出动作。
+前提：三个代码 change 已合并（含 `add-login-consent-and-deletion`）。主页构建产物对真实登录服务的联调（重新同意新版协议、注销账号）已于 2026-12-25 做完并通过（提交 `2b473f7`，记录在归档的 `add-login-consent-and-deletion/verification.md`）。脚本要动线上的动作合成四次问 owner，每次问的时候逐条列出动作。
 
 **owner 先做**：按 D16 建两个策略并挂上；升级 AWS CLI。
 
 **第一次授权：上线准备**
 
-1. 建库。在秘书仓库做，照它分支 `prepare-db-split`（2026-12-25 只读看的是 `3d066e1`，未合并）的手册「拆三库和搬账号」：
-   1. 该分支合进秘书的 `main`；改了 `deploy/docker/`，它的流水线会发布一版带 `db-split.js` 的后端镜像。确认发布成功。
-   2. **要先更新 `mysecretary-base` 栈**：三个密钥（含 `curryxu/db`）和拆库任务引用的输出都在里面。`deploy.local.env` 的预算两项要与线上一致；先用 `--no-execute-changeset` 看变更集，只应新增 3 个密钥和若干输出，数据库实例不能替换或重启；再运行 `deploy/deploy.sh infra`。
-   3. 在已经发布过的那个提交上运行 `deploy/db-split.sh step1`，按提示输入 `mysecretary`。它建 `mysecretary-db-admin` 栈并跑一次性任务，建 `curryxu`、`blog` 两个库和账号（库所有者分别是 `curryxu_app`、`blog_app`），不碰秘书库，可重复执行。
-   4. 不运行 `step2` 和 `move-users`，它们属于切换窗口。
+1. 建库：`deploy/db-split.sh step1` 已于 2026-12-25 22:48 完成（建了 `curryxu`、`blog` 两个库和账号，没碰秘书库），不用再跑。`step2` 和 `move-users` 不在本站上线里做。
 2. 生成密钥 `curryxu-com/auth`。
-3. 记录监听器快照与秘书、博客健康状态，部署 `base`（改共用 ALB，加 2 条规则和 1 张证书；给数据库安全组加 1 条入站规则）。
+3. 确认不带边界建角色被拒绝；记录监听器快照与秘书、博客目标组的健康实例数，部署 `base`（改共用 ALB，加 2 条规则和 1 张证书；给数据库安全组加 1 条入站规则）。
 4. 部署 `edge`（`AttachDomain=false`）。
 5. 部署 `ci`（要用分发 ID 限定权限，所以在 `edge` 之后）。
 
@@ -371,14 +381,15 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 1. 根域名 A、AAAA 改指新分发。
 2. 把一个告警手动置为 ALARM，再复原，owner 确认收到邮件。
+3. 确认 `unhealthy` 有数据点且从 ALARM 回到 OK；用测试账号的注销通知确认 `account-event-stuck` 真的发了邮件。
 
 **第四次授权：7 天后删旧资源**
 
 1. 删除前检查（只读）。
 2. 停用并删除旧分发，删旧 OAC，清空并删除旧桶。
-3. 把根域名 A、AAAA 记录导入 `edge` 栈；加过 TXT 记录的话删掉。
+3. 加过 TXT 记录的话删掉。根域名 A、AAAA 记录留在栈外（D12）。
 
-误用秘书里的邮箱注册了：在账号页注销那个账号，再跑一次搬账号脚本。验收时注销测试账号：秘书的通知接口要到切换窗口（约定 §13 第 3 步）才存在，通知会一直重试，1 小时后告警，属预期。
+误用秘书里的邮箱注册了：在账号页注销那个账号；以后搬账号时如果因此停下，注销后重跑 `db-split.sh move-users`。验收时注销测试账号：秘书的通知接口要到切换窗口（约定 §13 第 3 步）才存在，通知会一直重试，1 小时后告警，属预期。
 
 ## 每月新增费用
 
@@ -389,7 +400,7 @@ ap-southeast-1 公开按需价，1 个任务常驻。
 | Fargate ARM 0.25 vCPU（0.04045/时）+ 0.5 GB（0.00442/GB·时） | 9.0 |
 | 任务公网 IPv4（0.005/时） | 3.65 |
 | Secrets Manager 2 个（`curryxu-com/auth`、`curryxu/db`） | 0.8 |
-| CloudWatch 告警 5 个（账号内超过 10 个后 0.10/个）、自定义指标、日志 | 约 0.6 |
+| CloudWatch 告警 7 个（账号内超过 10 个后 0.10/个，其中数据库 2 个约 0.2）、自定义指标、日志 | 约 0.8 |
 | ECR、S3 | 约 0.1 |
 | **合计** | **约 14–15** |
 
@@ -401,7 +412,7 @@ owner 于 2026-12-25 批准了本设计列出的偏离基线（下表与 Decisio
 
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
 |---|---|---|
-| arch §1 IaC：CloudFormation + bash | 是 | 目录改 `infra/`（D1）；旧证书沿用手工资源（D4）；DNS 记录先由脚本改、后导入（D12） |
+| arch §1 IaC：CloudFormation + bash | 是 | 目录改 `infra/`（D1）；旧证书沿用手工资源（D4）；根域名 DNS 记录一直在栈外、由脚本改（D12） |
 | arch §1 CDN | curryxu.com 静态页 CloudFront + S3，接口不缓存 | 否（修订说明行） |
 | arch §1 CI/CD「`production` 手动批准」 | 手动触发 + 分支限定的 OIDC | **偏离**（D10） |
 | arch §1 密钥与配置 | 密钥在 Secrets Manager；非敏感配置写任务定义 | **偏离**：不用 SSM，与博客已批准的做法相同 |
@@ -411,7 +422,7 @@ owner 于 2026-12-25 批准了本设计列出的偏离基线（下表与 Decisio
 | arch §3 目录树 | 新增 `infra/` | **偏离**（D1，修订目录树） |
 | arch §7 最小权限、OIDC、私有桶、HSTS | D6、D10、D11、D16 | 否；D16 用权限边界限住本机身份 |
 | arch §8 发布与回滚 | D8、D9 | **偏离**：合并后不自动构建发布（D10） |
-| arch §8 告警 | D14 | **偏离**：共用 RDS 的存储与连接数告警归秘书，本次不加；静态页 5xx 不设 |
+| arch §8 告警 | D14 | 共用 RDS 的存储与连接数告警由本站加（2026-12-26），这一项不再偏离；**仍偏离**：静态页 5xx 不设 |
 | arch §8 `/healthz`、`/readyz`、迁移先于部署 | D9 | 否 |
 | arch §9 排除目录 | 新脚本的检查排除相同目录 | 否 |
 | arch §10、已确认默认值「上限 20 美元只统计博客」 | 另建 curryxu.com 预算 | 上限 20 美元（owner 定 2026-12-25，D15） |
@@ -449,7 +460,7 @@ owner 于 2026-12-25 批准了本设计列出的偏离基线（下表与 Decisio
 
 「新版本起不来」「发布前打开的页面」「更换回源密钥」的最终证明在线上；离线由断路器断言、发布脚本不删除断言、轮换脚本顺序测试证明。
 
-`smoke` 项：页面 200 与响应头、404、http 重定向、`/assets` 长缓存、`jwks`、`/api/legal/version`、`session` 为 `anonymous`、不存在的账号登录得 401（证明数据库通）、缺 `Origin` 得 403、直连 ALB（`--connect-to curryxu.com:443:mysecretary.curryxu.com:443`）得 403、第 11 次登录得 429、秘书与博客健康。预检模式跳过直连、重定向域名相关项。
+`smoke` 项：页面 200 与响应头、404、http 重定向、`/assets` 长缓存、`jwks`、`/api/legal/version`、`session` 为 `anonymous`、不存在的账号登录得 401（证明数据库通）、缺 `Origin` 得 403、直连 ALB（`--connect-to curryxu.com:443:mysecretary.curryxu.com:443`）得 403、第 11 次登录得 429、秘书与博客健康。输入地址必填。预检模式跳过直连、重定向域名相关项。
 
 ## Open Questions
 

@@ -21,10 +21,9 @@ on:
         type: string
         required: false
       url:
-        description: 线上检查的地址；切换前填新分发的默认域名
+        description: 线上检查的地址；切换前填 https://<新分发的默认域名>，切换后填 https://curryxu.com
         type: string
-        required: false
-        default: https://curryxu.com
+        required: true
 
 permissions:
   contents: read
