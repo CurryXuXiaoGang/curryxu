@@ -15,6 +15,7 @@ export const MESSAGES = {
     zh: 'refresh token 已过期，请重新登录',
     en: 'Your session has expired. Please log in again.',
   },
+  'auth.tokenInvalid': { zh: 'token 无效或已过期', en: 'Invalid or expired token' },
   'auth.codeInvalid': {
     zh: '验证码错误或已过期',
     en: 'The verification code is incorrect or has expired.',

@@ -1,3 +1,4 @@
+import { createPublicKey } from 'node:crypto'
 import { Inject, Injectable } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { CLOCK, type Clock } from '../clock'
@@ -6,6 +7,7 @@ import { KEY_SET, type KeySet } from './keys'
 
 const AUDIENCE = 'curryxu'
 const LIFETIME_SECONDS = 900
+const CLOCK_TOLERANCE_SECONDS = 30
 
 @Injectable()
 export class AccessTokenService {
@@ -30,5 +32,28 @@ export class AccessTokenService {
         expiresIn: LIFETIME_SECONDS,
       },
     )
+  }
+
+  // 任何解析或校验错误都只返回 null：原因对调用方没有区别，错误对象里还可能带令牌内容
+  async verify(token: string): Promise<{ userId: string } | null> {
+    try {
+      const kid = this.jwt.decode<{ header: { kid?: string } } | null>(token, { complete: true })
+        ?.header.kid
+      const jwk = this.keys.publicJwks.find((key) => key.kid === kid)
+      if (!jwk) return null
+      const { sub, exp } = await this.jwt.verifyAsync<{ sub?: unknown; exp?: unknown }>(token, {
+        publicKey: createPublicKey({ key: { ...jwk }, format: 'jwk' }),
+        algorithms: ['RS256'],
+        issuer: this.config.siteOrigin,
+        audience: AUDIENCE,
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
+        clockTimestamp: Math.floor(this.clock.now().getTime() / 1000),
+      })
+      // 库会放过不带 exp 的令牌，那等于永不过期
+      if (typeof sub !== 'string' || typeof exp !== 'number') return null
+      return { userId: sub }
+    } catch {
+      return null
+    }
   }
 }

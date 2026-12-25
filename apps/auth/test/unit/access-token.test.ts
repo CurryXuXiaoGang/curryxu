@@ -1,0 +1,78 @@
+import { createHmac, sign } from 'node:crypto'
+import { JwtService } from '@nestjs/jwt'
+import { describe, expect, it } from 'vitest'
+import type { AuthConfig } from '../../src/config'
+import { AccessTokenService } from '../../src/tokens/access-token.service'
+import { loadKeys } from '../../src/tokens/keys'
+import { rsaPems } from '../keys-fixture'
+
+const current = rsaPems()
+const other = rsaPems()
+const config = {
+  appEnv: 'production',
+  siteOrigin: 'https://curryxu.com',
+  signingPrivateKey: current.privateKey,
+  extraPublicKeys: [],
+} as unknown as AuthConfig
+
+const now = new Date('2030-01-02T03:04:05.678Z')
+const seconds = Math.floor(now.getTime() / 1000)
+const keys = loadKeys(config)
+const service = new AccessTokenService(new JwtService(), keys, config, { now: () => now })
+
+const HEADER = { alg: 'RS256', typ: 'JWT', kid: keys.signing.kid }
+const CLAIMS = { iss: config.siteOrigin, aud: 'curryxu', sub: '7', exp: seconds + 900 }
+
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+
+// 手工拼令牌：签发方法造不出缺字段、换算法之类的坏令牌
+function forge(
+  claims: object = {},
+  header: object = {},
+  signer = (input: string) =>
+    sign('RSA-SHA256', Buffer.from(input), current.privateKey).toString('base64url'),
+): string {
+  const input = `${encode({ ...HEADER, ...header })}.${encode({ ...CLAIMS, ...claims })}`
+  return `${input}.${signer(input)}`
+}
+
+describe('App 确认新版协议：令牌校验', () => {
+  it('App 确认新版协议：令牌校验，自己签发的令牌返回用户编号', async () => {
+    const token = await service.sign({ id: '7', nickname: '小明' })
+    expect(await service.verify(token)).toEqual({ userId: '7' })
+  })
+
+  it('App 确认新版协议：令牌校验，过期 29 秒仍通过', async () => {
+    expect(await service.verify(forge({ exp: seconds - 29 }))).toEqual({ userId: '7' })
+  })
+
+  const [header, , signature] = forge().split('.')
+
+  it.each([
+    ['过期 31 秒', forge({ exp: seconds - 31 })],
+    [
+      '另一把私钥签的',
+      forge({}, {}, (input) =>
+        sign('RSA-SHA256', Buffer.from(input), other.privateKey).toString('base64url'),
+      ),
+    ],
+    ['改过载荷', `${header}.${encode({ ...CLAIMS, sub: '8' })}.${signature}`],
+    ['受众是秘书事件', forge({ aud: 'mysecretary-events' })],
+    ['签发方不对', forge({ iss: 'https://evil.example' })],
+    ['alg 为 none', forge({}, { alg: 'none' }, () => '')],
+    [
+      '用公钥做 HS256',
+      forge({}, { alg: 'HS256' }, (input) =>
+        createHmac('sha256', current.publicKey).update(input).digest('base64url'),
+      ),
+    ],
+    ['未知 kid', forge({}, { kid: 'unknown' })],
+    ['缺少 exp', forge({ exp: undefined })],
+    ['缺少 sub', forge({ sub: undefined })],
+    ['sub 是数字', forge({ sub: 7 })],
+    ['空串', ''],
+    ['不是令牌', 'abc'],
+  ])('App 确认新版协议：令牌校验，%s 返回 null', async (_name, token) => {
+    expect(await service.verify(token)).toBeNull()
+  })
+})
