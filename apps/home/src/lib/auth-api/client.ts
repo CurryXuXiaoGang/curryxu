@@ -1,0 +1,87 @@
+import type { Lang } from '../i18n'
+import {
+  parseError,
+  parseLegalDocument,
+  parseLegalVersion,
+  parseLogin,
+  parseRegistered,
+  parseSendCode,
+  parseSession,
+  parseSuccess,
+} from './guards'
+import type { AuthApi, Failure, Result } from './types'
+
+const TIMEOUT_MS = 15_000
+const SEND_CODE = 'auth/email/send-code'
+
+function failure(op: string, status: number, body: unknown): Failure {
+  // 5xx 的提示是给开发者看的；只有发验证码的 503（发信失败、达到上限）是给用户看的
+  const showMessage = (status >= 400 && status < 500) || (status === 503 && op === SEND_CODE)
+  return { ok: false, status, message: null, ...(showMessage && parseError(body)) }
+}
+
+export function createAuthApi(o: {
+  lang: Lang
+  timeoutMs?: number
+  fetchImpl?: typeof fetch
+}): AuthApi {
+  const { lang, timeoutMs = TIMEOUT_MS, fetchImpl = fetch } = o
+
+  async function call<T>(
+    method: 'GET' | 'POST',
+    op: string,
+    parse: (body: unknown) => T | null,
+    input?: object,
+  ): Promise<Result<T>> {
+    let status: number
+    let text: string
+    try {
+      const response = await fetchImpl(`/api/${op}`, {
+        method,
+        credentials: 'same-origin',
+        headers: {
+          'Accept-Language': lang === 'zh' ? 'zh-CN' : 'en',
+          ...(input && { 'Content-Type': 'application/json' }),
+        },
+        body: input && JSON.stringify(input),
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      status = response.status
+      text = await response.text()
+    } catch {
+      // 超时、断网
+      return { ok: false, status: null, message: null }
+    }
+    let body: unknown = null
+    try {
+      body = JSON.parse(text)
+    } catch {
+      // 网关可能返回 HTML：当作没有内容，下面按失败处理
+    }
+    if (status < 200 || status > 299) return failure(op, status, body)
+    const value = parse(body)
+    return value === null ? { ok: false, status, message: null } : { ok: true, value }
+  }
+
+  return {
+    session: () => call('GET', 'auth/session', parseSession),
+    refresh: () => call('POST', 'auth/refresh', parseSuccess),
+    logout: () => call('POST', 'auth/logout', parseSuccess),
+    deleteAccount: () => call('POST', 'auth/account/delete', parseSuccess),
+    login: ({ email, password }) => call('POST', 'auth/login', parseLogin, { email, password }),
+    register: ({ email, code, password, nickname, termsVersion }) =>
+      call('POST', 'auth/register', parseRegistered, {
+        email,
+        code,
+        password,
+        nickname,
+        termsVersion,
+      }),
+    sendCode: ({ email, purpose }) => call('POST', SEND_CODE, parseSendCode, { email, purpose }),
+    resetPassword: ({ email, code, newPassword }) =>
+      call('POST', 'auth/password/reset', parseSuccess, { email, code, newPassword }),
+    agreeTerms: (version) => call('POST', 'auth/terms/agree', parseSuccess, { version }),
+    legalVersion: () => call('GET', 'legal/version', parseLegalVersion),
+    legalDocument: (kind) => call('GET', `legal/${kind}`, parseLegalDocument),
+  }
+}

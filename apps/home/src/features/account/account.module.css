@@ -1,0 +1,107 @@
+.page {
+  /* 与登录页同宽，用 rem 才会随字号放大 */
+  --form-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--form-width);
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding-block: var(--space-8);
+  }
+}
+
+.title {
+  margin: 0;
+}
+
+.checking {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: var(--space-8);
+  }
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  /* 邮箱没有断点，不能撑出卡片 */
+  overflow-wrap: anywhere;
+}
+
+/* 整行可点 */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--space-12);
+  border-block: 1px solid var(--border);
+}
+
+/* 行尾箭头用边框画：字符在有些手机上会变成表情 */
+.row::after {
+  content: '';
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline-end: var(--space-1);
+  border-block-start: 2px solid currentcolor;
+  border-inline-end: 2px solid currentcolor;
+  transform: rotate(45deg);
+}
+
+/* ─── 注销 ─── */
+
+.dangerButton:not([aria-disabled='true']) {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.dangerButton:not([aria-disabled='true']):hover {
+  background-color: var(--danger-soft);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.explanation {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+/* 两个按钮等宽并排；字号放大后放不下就换行 */
+.choices {
+  --choice-min: 7rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.choices > button {
+  flex: 1 1 var(--choice-min);
+  width: auto;
+}
