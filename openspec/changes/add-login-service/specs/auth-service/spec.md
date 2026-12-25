@@ -1,0 +1,433 @@
+# Spec Delta
+
+## Purpose
+
+登录服务为 curryxu.com、秘书、博客三个站和 App 提供统一的账号与会话：邮箱注册登录、重置密码、签发与续期令牌、提供公钥。只有它能签发令牌，其他站只凭公钥识别用户。
+
+## ADDED Requirements
+
+### Requirement: 发送邮箱验证码
+系统 MUST 在访客以格式正确的邮箱和用途（`register` 或 `reset_password`）请求 `POST /api/auth/email/send-code` 时发出 6 位数字验证码邮件，返回 `resendAfterSeconds: 60`。邮件署名 MUST 为 curryxu.com，语言随 `Accept-Language`。响应与存储中 MUST NOT 出现验证码明文。
+
+#### Scenario: 注册验证码发到规范化后的邮箱
+- **GIVEN** 邮箱 `alice@example.com` 未注册
+- **WHEN** 以邮箱「 Alice@Example.com 」、用途 `register` 请求发送
+- **THEN** 响应为 2xx 且体为 `{"resendAfterSeconds":60}`，`alice@example.com` 收到一封标题为「【curryxu.com】验证码」、含 6 位数字的邮件
+
+#### Scenario: 已注册邮箱申请注册验证码
+- **GIVEN** `alice@example.com` 已注册
+- **WHEN** 以用途 `register` 请求发送
+- **THEN** 响应 409，`message` 为「该邮箱已注册」，没有邮件发出
+
+#### Scenario: 重置用途不泄露邮箱是否注册
+- **GIVEN** `nobody@example.com` 未注册
+- **WHEN** 以用途 `reset_password` 请求发送
+- **THEN** 响应的状态码与体和已注册邮箱时相同，但没有邮件发出
+
+### Requirement: 验证码的有效期与发送次数限制
+验证码 MUST 10 分钟内有效、最多尝试 5 次、只能用一次，新码发出后旧码作废。同一邮箱同一用途 MUST 间隔至少 60 秒且每小时至多 5 次，超限返回 429 与 `retryAfterSeconds`。任何校验失败 MUST 返回 400「验证码错误或已过期」。
+
+#### Scenario: 60 秒内重复发送
+- **GIVEN** 40 秒前向某邮箱发过注册验证码
+- **WHEN** 再次请求发送
+- **THEN** 响应 429，`retryAfterSeconds` 为 20，`message` 为「发送太频繁，请 20 秒后再试」
+
+#### Scenario: 一小时内第 6 次
+- **GIVEN** 某邮箱在过去一小时内已发过 5 次，最近一次在 60 秒以前
+- **WHEN** 请求第 6 次
+- **THEN** 响应 429，`message` 为「该邮箱发送验证码次数过多，请稍后再试」，`retryAfterSeconds` 为距最早一次满 1 小时的秒数
+
+#### Scenario: 过期与次数用尽
+- **GIVEN** 一个发出超过 10 分钟的验证码，或一个已经输错 5 次的验证码
+- **WHEN** 用正确的数字提交注册
+- **THEN** 响应 400「验证码错误或已过期」
+
+### Requirement: 邮件发送失败可立即重试
+发信失败时系统 MUST 返回 503「邮件发送失败，请稍后重试」，MUST NOT 计入冷却和每小时次数，MUST NOT 使之前的验证码失效。
+
+#### Scenario: 失败后立即重试成功
+- **GIVEN** 邮件服务本次返回错误
+- **WHEN** 请求发送验证码，收到 503 后邮件服务恢复，立即再请求一次
+- **THEN** 第二次响应 2xx 并收到邮件
+
+#### Scenario: 旧验证码仍可用
+- **GIVEN** 70 秒前成功收到过验证码
+- **WHEN** 重新发送时邮件服务出错，随后用之前的验证码注册
+- **THEN** 注册成功
+
+### Requirement: 全站发信总量上限
+系统 MUST 限制全站任意连续 24 小时内受理的验证码发送不超过配置的数量（默认 200）。达到上限后，`send-code` 对任何邮箱和用途 MUST 返回 503「邮件发送失败，请稍后重试」且不发邮件。计数 MUST 存在数据库里；发信失败的请求 MUST NOT 计入。
+
+#### Scenario: 超出上限
+- **GIVEN** 上限为默认值，过去 24 小时内已受理 200 次
+- **WHEN** 请求第 201 次
+- **THEN** 响应 503，`message` 为「邮件发送失败，请稍后重试」，没有邮件发出
+
+#### Scenario: 已注册与未注册邮箱结果相同
+- **GIVEN** 已达上限
+- **WHEN** 分别用已注册和未注册的邮箱、两种用途请求发送
+- **THEN** 四个响应的状态码与体完全相同，都是 503
+
+#### Scenario: 重启后不清零
+- **GIVEN** 已达上限
+- **WHEN** 服务重启后再请求发送
+- **THEN** 仍返回 503
+
+#### Scenario: 上限可配置且随时间恢复
+- **GIVEN** 上限配置为 2，已受理 2 次
+- **WHEN** 最早一次满 24 小时后再请求
+- **THEN** 响应 2xx
+
+### Requirement: 邮箱验证码注册
+系统 MUST 在访客向 `POST /api/auth/register` 提交正确的验证码、合规的密码与昵称、当前版本的 `termsVersion` 后创建账号并使其处于登录状态，记录同意的版本与时间。新账号编号从 10001 起。
+
+#### Scenario: App 注册成功
+- **GIVEN** `alice@example.com` 收到了注册验证码，请求带 `X-Client: app`
+- **WHEN** 提交该验证码、密码 `abc12345`、昵称「 小艾 」、`termsVersion` 为 `2026-12-23`
+- **THEN** 响应 2xx，体只含 `accessToken` 与 `refreshToken`，不带任何 Cookie；账号昵称为「小艾」
+
+#### Scenario: 网页注册成功
+- **GIVEN** 同上，但请求不带 `X-Client`，`Origin` 为 `https://curryxu.com`
+- **WHEN** 提交注册
+- **THEN** 响应体为 `{"status":"active"}`，下发 `cx_access` 与 `cx_refresh` 两个 Cookie，体里没有令牌
+
+#### Scenario: 同一验证码并发提交
+- **GIVEN** 一个有效的注册验证码
+- **WHEN** 两个相同的注册请求同时到达
+- **THEN** 恰好一个成功，账号只有一个
+
+### Requirement: 注册输入校验
+系统 MUST 在消耗验证码之前校验：邮箱格式、密码 8 到 64 位且含字母和数字、昵称 1 到 20 个字符且不含换行、`termsVersion` 等于当前版本。任一不符返回 400 与对应提示，不创建账号，验证码保持可用。
+
+#### Scenario: 密码过短不消耗验证码
+- **GIVEN** 一个有效的注册验证码
+- **WHEN** 用密码 `abc1234` 提交
+- **THEN** 响应 400「密码至少需要 8 位」，随后用 `abc12345` 和同一验证码注册成功
+
+#### Scenario: 协议版本缺失或过期
+- **GIVEN** 一个有效的注册验证码
+- **WHEN** 不带 `termsVersion`，或带 `2026-01-01` 提交
+- **THEN** 响应 400「请先阅读并同意最新版用户协议」，没有账号被创建
+
+### Requirement: 邮箱密码登录
+系统 MUST 让账号状态正常的用户以邮箱和密码经 `POST /api/auth/login` 登录。邮箱不存在、密码错误、账号被封禁 MUST 返回同一个 401「邮箱或密码错误」。网页登录时账号同意的协议版本不是当前版本的，MUST 返回 `status: terms_required` 且只下发 `cx_refresh`。
+
+#### Scenario: 网页登录成功
+- **GIVEN** 账号已同意当前版本协议，请求来自 `https://curryxu.com`
+- **WHEN** 以邮箱「 ALICE@example.com 」和正确密码登录
+- **THEN** 响应体为 `{"status":"active"}`，下发两个 Cookie
+
+#### Scenario: 网页登录需重新同意协议
+- **GIVEN** 账号同意的版本是 `2026-01-01`
+- **WHEN** 网页以正确密码登录
+- **THEN** 响应体为 `{"status":"terms_required"}`，下发 `cx_refresh`，清除 `cx_access`
+
+#### Scenario: App 登录不受协议版本影响
+- **GIVEN** 账号同意的版本是 `2026-01-01`
+- **WHEN** 带 `X-Client: app` 登录
+- **THEN** 响应体含 `accessToken` 与 `refreshToken`
+
+#### Scenario: 失败时不区分原因
+- **GIVEN** 三个请求：邮箱不存在、密码错误、账号已封禁
+- **WHEN** 分别登录
+- **THEN** 都是 401「邮箱或密码错误」
+
+### Requirement: 连续输错密码后锁定
+同一账号连续输错 5 次密码后系统 MUST 锁定 15 分钟：期间即使密码正确也返回 429 与 `retryAfterSeconds`。登录成功或重置密码 MUST 清零计数。
+
+#### Scenario: 第 5 次后锁定
+- **GIVEN** 账号连续输错 5 次
+- **WHEN** 立即用正确密码登录
+- **THEN** 响应 429，`retryAfterSeconds` 在 1 到 900 之间，`message` 为「登录失败次数过多，账号已临时锁定，请 15 分钟后再试」
+
+#### Scenario: 4 次不锁，锁定期满可再登录
+- **GIVEN** 账号连续输错 4 次，或锁定已超过 15 分钟
+- **WHEN** 用正确密码登录
+- **THEN** 登录成功
+
+### Requirement: 用验证码重置密码
+系统 MUST 在用户向 `POST /api/auth/password/reset` 提交正确的重置验证码和合规的新密码后更新密码，返回 `success`，不登录，并使该账号全部刷新令牌立即失效。
+
+#### Scenario: 重置后旧会话失效
+- **GIVEN** 用户在 App 和网页各有一个会话
+- **WHEN** 用正确验证码把密码改为 `newpass123`
+- **THEN** 响应体为 `{"success":true}` 且不带令牌和登录 Cookie；两个旧刷新令牌续期都返回 401；旧密码登录 401，新密码登录成功
+
+#### Scenario: 用途不符或账号不存在
+- **GIVEN** 一个注册用途的验证码，或一个未注册的邮箱
+- **WHEN** 提交重置
+- **THEN** 响应 400「验证码错误或已过期」
+
+### Requirement: 两种客户端的令牌传递
+带 `X-Client: app` 的请求 MUST 只从请求体读刷新令牌、只在 JSON 响应里给令牌，不读也不发 Cookie；不带该头的请求 MUST 只从 Cookie 读、只以 Cookie 发令牌，JSON 里不含令牌。
+
+#### Scenario: App 请求忽略 Cookie
+- **GIVEN** 请求带 `X-Client: app` 和一个有效的 `cx_refresh` Cookie，请求体没有 `refreshToken`
+- **WHEN** 请求续期
+- **THEN** 响应 401，且没有任何 `Set-Cookie`
+
+#### Scenario: 网页请求忽略请求体里的令牌
+- **GIVEN** 网页请求不带 Cookie，请求体里放了一个有效的 `refreshToken`
+- **WHEN** 请求续期
+- **THEN** 响应 401
+
+### Requirement: 网页会话 Cookie 的属性
+系统下发 `cx_access` MUST 带 `Path=/; HttpOnly; SameSite=Lax; Max-Age=900`；`cx_refresh` MUST 带 `Path=/api/auth; HttpOnly; SameSite=Strict; Max-Age=34560000`、不带 `Domain`，且只在登录或注册时下发。`cx_access` 的 `Domain` 取配置的 Cookie 域；自己的地址是 `https` 时两者带 `Secure`。会话失效时 MUST 清除两者；`terms_required` 时 MUST 保留 `cx_refresh`。
+
+#### Scenario: 线上配置下登录
+- **GIVEN** 自己的地址为 `https://curryxu.com`、Cookie 域为 `curryxu.com`
+- **WHEN** 网页登录成功
+- **THEN** `cx_access` 带 `Domain=curryxu.com`，两个 Cookie 都带 `Secure`，其余属性与上述一致
+
+#### Scenario: 本机配置下登录
+- **GIVEN** 自己的地址为 `http://localhost:5174`、没有配置 Cookie 域
+- **WHEN** 网页登录成功
+- **THEN** 两个 Cookie 都不带 `Domain` 和 `Secure`，其余属性不变
+
+#### Scenario: 续期只重发访问令牌
+- **GIVEN** 网页持有有效的 `cx_refresh`
+- **WHEN** 请求续期
+- **THEN** 只下发新的 `cx_access`，没有 `cx_refresh` 的 `Set-Cookie`
+
+#### Scenario: 会话失效时清除
+- **GIVEN** 网页持有一个已过期的 `cx_refresh`
+- **WHEN** 请求续期
+- **THEN** 响应 401，两个 Cookie 都以过期时间清除，清除时的 `Domain` 与 `Path` 与下发时一致
+
+### Requirement: 访问令牌的格式
+访问令牌 MUST 是 RS256 签名的 JWT，头带 `kid`，有效期 900 秒，声明为 `iss`（配置的自己的地址，线上即 `https://curryxu.com`）、`aud=curryxu`、`sub`（字符串形式的用户编号）、`iat`、`exp`，有昵称的账号另带 `nickname`。
+
+#### Scenario: 用公钥可校验
+- **GIVEN** 一次成功登录拿到访问令牌
+- **WHEN** 用公钥接口里 `kid` 相同的公钥校验
+- **THEN** 签名通过，`alg` 为 `RS256`，`exp - iat` 为 900，`sub` 为该账号编号的字符串
+
+#### Scenario: 没有昵称的账号
+- **GIVEN** 账号昵称为空
+- **WHEN** 签发访问令牌
+- **THEN** 声明里没有 `nickname`
+
+### Requirement: 公开签名公钥
+系统 MUST 在 `GET /api/auth/jwks.json` 以 JWKS 提供当前签名公钥和所有配置中的备用公钥，各带 `kid`，MUST NOT 含私钥参数。
+
+#### Scenario: 换密钥期间同时提供
+- **GIVEN** 配置了一个新签名私钥和一个旧公钥
+- **WHEN** 请求公钥接口
+- **THEN** 返回两个 `kid` 不同的公钥，旧私钥签出的未过期令牌仍能用其中之一校验
+
+#### Scenario: 不泄露私钥
+- **GIVEN** 服务正常运行
+- **WHEN** 请求公钥接口
+- **THEN** 每个键只有 `kty`、`n`、`e`、`kid`、`use`、`alg`
+
+### Requirement: 启动时校验密钥与配置
+生产环境缺少签名私钥、验证码摘要密钥、回源密钥、发信配置或任一站点地址，或者任一地址不是 `https`、Cookie 域不是 `curryxu.com` 时，系统 MUST 拒绝启动并指出是哪一项。错误信息 MUST NOT 含密钥内容。仓库与镜像 MUST NOT 含私钥。未指明运行环境时按生产处理。
+
+#### Scenario: 缺私钥拒绝启动
+- **GIVEN** 运行环境为生产且未配置签名私钥
+- **WHEN** 启动服务
+- **THEN** 进程以非零状态退出，日志指出缺少该配置项
+
+#### Scenario: 线上地址或 Cookie 域不对
+- **GIVEN** 运行环境为生产，博客地址为 `http://blog.curryxu.com`，或 Cookie 域为 `example.com`
+- **WHEN** 启动服务
+- **THEN** 进程以非零状态退出，日志指出不合格的配置项
+
+#### Scenario: 本地环境自动生成临时密钥
+- **GIVEN** 运行环境为本地且未配置签名私钥
+- **WHEN** 启动服务
+- **THEN** 服务启动成功，公钥接口返回一个公钥，日志提示使用的是临时密钥
+
+### Requirement: 会话续期
+系统 MUST 用有效的刷新令牌经 `POST /api/auth/refresh` 发新的访问令牌，并把会话有效期重置为 30 天；刷新令牌本身不更换。刷新令牌为至少 32 字节的随机串，服务端只存摘要。
+
+#### Scenario: 并发续期都成功
+- **GIVEN** 一个有效的刷新令牌
+- **WHEN** 两个续期请求同时到达
+- **THEN** 两个都返回 2xx；App 响应里的 `refreshToken` 与提交的相同
+
+#### Scenario: 续期延长有效期
+- **GIVEN** 会话签发后第 29 天续期过一次
+- **WHEN** 第 58 天再续期
+- **THEN** 响应 2xx
+
+#### Scenario: 失效的会话
+- **GIVEN** 刷新令牌超过 30 天未续期、已退出，或账号已封禁
+- **WHEN** 请求续期
+- **THEN** 响应 401
+
+#### Scenario: 网页未同意新版协议
+- **GIVEN** 账号同意的版本不是当前版本
+- **WHEN** 网页请求续期，以及 App 用自己的刷新令牌请求续期
+- **THEN** 网页得 401，`cx_access` 被清除、`cx_refresh` 保留；App 得 2xx
+
+### Requirement: 退出登录
+`POST /api/auth/logout` MUST 使提交的刷新令牌立即失效并返回 `success`；令牌缺失或无效也返回成功。网页请求 MUST 清除两个 Cookie。
+
+#### Scenario: 退出后不能续期
+- **GIVEN** 用户有两个会话
+- **WHEN** 用其中一个退出
+- **THEN** 该令牌续期返回 401，另一个仍可续期
+
+#### Scenario: 无效令牌退出
+- **GIVEN** 网页带着一个伪造的 `cx_refresh`
+- **WHEN** 请求退出
+- **THEN** 响应体为 `{"success":true}`，两个 Cookie 被清除
+
+### Requirement: 查询当前会话状态
+`GET /api/auth/session` MUST 按 `cx_refresh` 返回 `status`：`anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`）。查询 MUST NOT 延长会话。
+
+#### Scenario: 已登录与需要同意协议
+- **GIVEN** 两个有效会话，账号分别已同意当前版本与旧版本
+- **WHEN** 分别查询
+- **THEN** 分别得 `active` 与 `terms_required`，`user` 里是各自的编号、邮箱、昵称
+
+#### Scenario: 未登录或会话失效
+- **GIVEN** 请求没有 `cx_refresh`，或它已失效
+- **WHEN** 查询
+- **THEN** 体为 `{"status":"anonymous"}`；带了失效 Cookie 时两个 Cookie 被清除
+
+#### Scenario: 查询不续命
+- **GIVEN** 会话还有 1 天到期
+- **WHEN** 查询会话状态，2 天后续期
+- **THEN** 续期返回 401
+
+### Requirement: 网页写请求的来源校验
+不带 `X-Client: app` 的写请求 MUST 带名单内的 `Origin`，否则返回 403 且不产生任何作用。名单由配置的三个站地址得出：续期与退出接受三个站，其余只接受自己的地址。App 请求 MUST NOT 检查 `Origin`。
+
+#### Scenario: 子站可续期但不能登录
+- **GIVEN** `Origin` 为配置的博客地址
+- **WHEN** 分别请求续期（带有效 Cookie）与登录
+- **THEN** 续期 2xx，登录 403
+
+#### Scenario: 缺失或名单外的来源
+- **GIVEN** 网页请求不带 `Origin`，或为 `https://evil.example`
+- **WHEN** 请求退出
+- **THEN** 响应 403，会话仍可续期
+
+#### Scenario: 名单随配置变化
+- **GIVEN** 按本机地址配置，博客地址为 `http://localhost:3001`
+- **WHEN** 分别以 `Origin` `http://localhost:3001` 与 `https://blog.curryxu.com` 请求续期
+- **THEN** 前者 2xx，后者 403
+
+#### Scenario: App 不带 Origin
+- **GIVEN** 请求带 `X-Client: app`、没有 `Origin`
+- **WHEN** 以正确密码登录
+- **THEN** 响应 2xx
+
+### Requirement: 跨域访问只开放给续期与退出
+系统 MUST 只对续期与退出返回跨域许可：允许携带凭证、回显名单内的具体来源、允许的请求头只有 `Content-Type`。其他接口 MUST NOT 返回跨域许可头。
+
+#### Scenario: 秘书站的预检
+- **GIVEN** `Origin` 为 `https://mysecretary.curryxu.com`
+- **WHEN** 对续期接口发预检请求
+- **THEN** `Access-Control-Allow-Origin` 为该来源、`Access-Control-Allow-Credentials` 为 `true`、`Access-Control-Allow-Headers` 为 `Content-Type`
+
+#### Scenario: 其他接口与名单外来源
+- **GIVEN** 对登录接口的预检来自 `https://blog.curryxu.com`，或对续期接口的预检来自 `https://evil.example`
+- **WHEN** 发预检
+- **THEN** 响应没有 `Access-Control-Allow-Origin`
+
+### Requirement: 按访客地址限流
+发验证码、注册、登录、重置密码 MUST 合计按访客地址限每分钟 10 次，超出返回 429 与 `retryAfterSeconds`。被来源校验拒绝的请求 MUST NOT 占用额度；续期、退出与查询不受此限。
+
+#### Scenario: 四个接口共用额度
+- **GIVEN** 同一地址一分钟内已请求 10 次（四个接口混合）
+- **WHEN** 第 11 次请求登录
+- **THEN** 响应 429，`message` 为「请求太频繁，请稍后再试」，带 `retryAfterSeconds`
+
+#### Scenario: 续期不受限，跨站请求不耗额度
+- **GIVEN** 某地址被名单外来源的页面连续提交 20 次登录
+- **WHEN** 该地址随后正常登录，并连续续期 20 次
+- **THEN** 登录与续期都成功
+
+### Requirement: 按 CloudFront 记录的地址识别访客
+配置了回源密钥时，系统 MUST 取 `X-Forwarded-For` 从右往左数第二个地址作为访客地址；更靠左的内容 MUST NOT 改变计数对象。未配置回源密钥时（只允许本地环境）取实际连接地址。
+
+#### Scenario: 不同访客分别计数
+- **GIVEN** 请求带正确回源密钥，`X-Forwarded-For` 倒数第二项分别是两个访客地址
+- **WHEN** 访客甲用满 10 次后访客乙请求
+- **THEN** 访客乙不被限流
+
+#### Scenario: 在前面追加伪造地址无效
+- **GIVEN** 访客甲已用满 10 次
+- **WHEN** 访客甲每次在 `X-Forwarded-For` 最左边加一个新地址再请求
+- **THEN** 仍返回 429
+
+### Requirement: 拒绝绕过 CloudFront 的请求
+配置了回源密钥时，`/api` 下不带正确回源密钥的请求 MUST 返回 403 且不产生任何作用。健康检查接口 MUST NOT 要求回源密钥。
+
+#### Scenario: 直连被拒绝
+- **GIVEN** 服务配置了回源密钥
+- **WHEN** 不带密钥或带错误密钥请求登录与公钥接口
+- **THEN** 都返回 403，没有 `Set-Cookie`，也不占用限流额度
+
+#### Scenario: 健康检查与换密钥
+- **GIVEN** 配置了新旧两个回源密钥
+- **WHEN** 分别带两个密钥请求公钥接口，并不带密钥请求 `/healthz`
+- **THEN** 三个请求都返回 200
+
+### Requirement: 错误格式与语言
+`/api` 的所有错误响应 MUST 为 `{statusCode, message}`，429 时另有 `retryAfterSeconds`；`message` 是一个字符串，按 `Accept-Language` 返回中文或英文，默认中文，MUST NOT 含内部错误细节。
+
+#### Scenario: 英文提示
+- **GIVEN** 请求头 `Accept-Language: en`
+- **WHEN** 用错误密码登录
+- **THEN** 体为 `{"statusCode":401,"message":"Incorrect email or password"}`
+
+#### Scenario: 无法解析的请求与内部错误
+- **GIVEN** 请求体不是合法 JSON，或数据库不可用
+- **WHEN** 请求登录
+- **THEN** 分别返回 400「请求格式不正确」与 500「服务暂时不可用，请稍后再试」，体里没有其他字段
+
+### Requirement: 响应不缓存
+`/api` 下的所有响应 MUST 带 `Cache-Control: no-store`。
+
+#### Scenario: 成功响应
+- **GIVEN** 一次成功登录和一次公钥查询
+- **WHEN** 查看响应头
+- **THEN** 两者的 `Cache-Control` 都是 `no-store`
+
+#### Scenario: 错误响应与协议接口
+- **GIVEN** 一次 401 响应和一次协议查询
+- **WHEN** 查看响应头
+- **THEN** 都是 `no-store`
+
+### Requirement: 日志不含敏感信息
+系统日志 MUST 是结构化 JSON，MUST NOT 含密码、验证码、令牌、Cookie、邮箱地址或请求体。本地环境的假发信输出除外。
+
+#### Scenario: 发信失败
+- **GIVEN** 邮件服务返回的错误文字里带有收件邮箱
+- **WHEN** 请求发送验证码
+- **THEN** 日志记录了发信失败与错误类型，不含该邮箱和验证码
+
+#### Scenario: 内部错误
+- **GIVEN** 数据库在处理登录时报错
+- **WHEN** 查看日志
+- **THEN** 不含请求里的邮箱与密码
+
+### Requirement: 健康检查
+系统 MUST 提供 `GET /healthz`（只表示进程存活）与 `GET /readyz`（含数据库连通），无需认证。
+
+#### Scenario: 正常
+- **GIVEN** 服务与数据库都正常
+- **WHEN** 请求两个接口
+- **THEN** 都返回 200
+
+#### Scenario: 数据库不可达
+- **GIVEN** 数据库连接不上
+- **WHEN** 请求两个接口
+- **THEN** `/healthz` 为 200，`/readyz` 为 503
+
+### Requirement: 账号表接收迁入的账号
+账号表 MUST 与 docs/contracts/login.md §12 的结构一致，由显式迁移建立。按该结构写入的秘书老账号（编号小于 10001、原密码摘要）MUST 能直接用原密码登录。
+
+#### Scenario: 迁入账号直接登录
+- **GIVEN** 按 §12 插入一个编号 7、`password_hash` 为秘书格式的账号
+- **WHEN** 用原密码登录
+- **THEN** 登录成功，访问令牌的 `sub` 为 `"7"`
+
+#### Scenario: 迁移后新账号编号与重复执行
+- **GIVEN** 已插入编号 7 的账号
+- **WHEN** 再次执行迁移，然后注册一个新账号
+- **THEN** 迁移不改动任何数据，新账号编号为 10001
