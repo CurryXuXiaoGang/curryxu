@@ -367,5 +367,37 @@ class PolicyFileTest(unittest.TestCase):
             self.assertLessEqual(len(re.sub(r"\s", "", text)), 6144, name)
 
 
+class DeployPolicyTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(IAM_DIR, "curryxu-com-deploy.json"), encoding="utf-8") as f:
+            self.statements = json.load(f)["Statement"]
+
+    def granting(self, action):
+        return [s for s in self.statements if s["Effect"] == "Allow" and action in as_list(s["Action"])]
+
+    def test_request_certificate_only_for_site_domain(self):
+        (statement,) = self.granting("acm:RequestCertificate")
+        # 该动作不支持资源级授权，只能靠条件收窄
+        self.assertEqual(as_list(statement["Action"]), ["acm:RequestCertificate"])
+        self.assertEqual(statement["Resource"], "*")
+        self.assertEqual(
+            statement["Condition"],
+            {
+                "ForAllValues:StringEquals": {"acm:DomainNames": "curryxu.com"},
+                "Null": {"acm:DomainNames": "false"},
+            },
+        )
+
+    def test_create_distribution_on_any_resource(self):
+        (statement,) = self.granting("cloudfront:CreateDistribution")
+        self.assertEqual(statement["Resource"], "*")
+        self.assertNotIn("Condition", statement)
+
+    def test_budget_tagging_on_site_budgets(self):
+        for action in ("budgets:TagResource", "budgets:UntagResource", "budgets:ListTagsForResource"):
+            (statement,) = self.granting(action)
+            self.assertEqual(statement["Resource"], "arn:aws:budgets::*:budget/curryxu-com-*", action)
+
+
 if __name__ == "__main__":
     unittest.main()
