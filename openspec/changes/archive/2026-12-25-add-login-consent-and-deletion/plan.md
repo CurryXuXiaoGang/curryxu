@@ -1,6 +1,6 @@
 # Implementation Plan: add-login-consent-and-deletion
 
-Spec: openspec/changes/add-login-consent-and-deletion/
+Spec: openspec/changes/archive/2026-12-25-add-login-consent-and-deletion/
 Execution: superpowers:subagent-driven-development（禁止 Native / executing-plans）
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
@@ -52,7 +52,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - OpenSpec tasks: 1.1
 - Proves: auth-service / 网页写请求的来源校验、跨域访问只开放给续期、退出与注销（delta 基准正确）
-- Files: 本分支（合并提交）；有出入时才改 `openspec/changes/add-login-consent-and-deletion/specs/auth-service/spec.md`
+- Files: 本分支（合并提交）；有出入时才改 `openspec/changes/archive/2026-12-25-add-login-consent-and-deletion/specs/auth-service/spec.md`
 - Interfaces: Produces `apps/auth/` 全部现有代码，后续 Task 都基于它。
 - RED / GREEN: 不适用（合并与核对，无代码）；替代验证见 Verify。
 - 步骤：
