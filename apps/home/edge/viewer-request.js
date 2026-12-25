@@ -69,6 +69,7 @@ function handler(event) {
     request.uri = '/index.html'
     return request
   }
-  if (/\.[A-Za-z0-9]+$/.test(uri)) return request
+  // /index.html 只是改写的目标，不是页面地址
+  if (uri !== '/index.html' && /\.[A-Za-z0-9]+$/.test(uri)) return request
   return notFound(request)
 }

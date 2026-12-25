@@ -54,6 +54,18 @@ describe('协议页面安全展示 / 版本与语言', () => {
     const cell = await screen.findByText('单元格')
     expect(cell.closest('[data-table-scroll]')).toHaveAttribute('tabindex', '0')
   })
+
+  it.each([
+    ['zh-CN', ['表格 1', '表格 2']],
+    ['en-US', ['Table 1', 'Table 2']],
+  ])('表格的滚动容器有名字，读屏聚焦时知道是什么（%s）', async (browser, names) => {
+    const table = '<table><tr><td>单元格</td></tr></table>'
+    open('privacy', browser, reply(200, { ...DOCUMENT, html: table + table }))
+    await screen.findAllByText('单元格')
+    for (const name of names) {
+      expect(screen.getByRole('region', { name })).toHaveAttribute('data-table-scroll')
+    }
+  })
 })
 
 describe('协议页面安全展示 / 加载失败后重试', () => {
@@ -68,7 +80,9 @@ describe('协议页面安全展示 / 加载失败后重试', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('协议内容暂时无法加载，请稍后重试')
     expect(screen.queryByText(/boom/)).toBeNull()
 
+    expect(document.body).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
 
     expect(await screen.findByText('协议正文')).toBeInTheDocument()
     expect(screen.getByText('版本 2026-12-25')).toBeInTheDocument()

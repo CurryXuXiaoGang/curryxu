@@ -145,9 +145,12 @@ describe('发送邮箱验证码 / 发送成功后倒计时', () => {
   it('按钮下方提示，60 秒后重发，再点不发请求', async () => {
     const { sent } = open()
     type('邮箱', ' alice@example.com ')
+    // 读屏只念已经在页面上的区域里新出现的文字
+    const notice = screen.getByRole('status')
+    expect(notice).toBeEmptyDOMElement()
     await userEvent.click(codeButton())
     const button = await screen.findByRole('button', { name: '60 秒后重发' })
-    const notice = screen.getByRole('status')
+    expect(screen.getByRole('status')).toBe(notice)
     expect(notice).toHaveTextContent(SENT)
     expect(button.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(button).toHaveAttribute('aria-disabled', 'true')
@@ -203,16 +206,16 @@ describe('发送邮箱验证码 / 发送成功后倒计时', () => {
     await send.arrive(answer)
     expect(codeButton()).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('改邮箱后「已发送」提示消失', async () => {
     open()
     fill()
     await userEvent.click(codeButton())
-    expect(await screen.findByRole('status')).toHaveTextContent(SENT)
+    expect(await screen.findByText(SENT)).toBeInTheDocument()
     type('邮箱', 'bob@example.com')
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })
 
@@ -234,7 +237,7 @@ describe('失败提示在操作处可见 / 找回密码页', () => {
     await userEvent.click(submitButton())
     await screen.findByRole('alert')
     await userEvent.click(codeButton())
-    await screen.findByRole('status')
+    await screen.findByText(SENT)
     expect(screen.getByRole('alert')).toHaveTextContent('验证码错误或已过期')
   })
 })

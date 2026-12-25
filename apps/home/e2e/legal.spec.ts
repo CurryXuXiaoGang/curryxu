@@ -66,6 +66,17 @@ test.describe('中文', () => {
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
+  test('协议页面安全展示：页面脚本下载失败后重试', async ({ page }) => {
+    await page.route('**/assets/legal-*.js', (route) => route.abort())
+    await page.goto('/legal/terms')
+    await expect(page.getByRole('alert')).toContainText('协议内容暂时无法加载，请稍后重试')
+    await expect(page.locator('h1')).toHaveText('用户协议')
+
+    await page.unroute('**/assets/legal-*.js')
+    await page.getByRole('button', { name: '重试' }).click()
+    await expect(page.getByText('版本 2026-12-25')).toBeVisible()
+  })
+
   for (const scheme of ['light', 'dark'] as const) {
     test(`协议页面安全展示：两种外观与小屏（${scheme}）`, async ({ page, auth }) => {
       await page.setViewportSize({ width: 320, height: 640 })

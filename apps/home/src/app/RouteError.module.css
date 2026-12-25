@@ -1,0 +1,19 @@
+.page {
+  /* 与登录页同宽，用 rem 才会随字号放大 */
+  --form-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--form-width);
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding-block: var(--space-8);
+  }
+}
+
+.title {
+  margin: 0;
+}

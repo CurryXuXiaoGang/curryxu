@@ -32,6 +32,7 @@ export function AccountPanel({
     if (busy.current) return
     busy.current = true
     setPending(action)
+    setSignOutFailed(false)
     if (await request()) return
     busy.current = false
     setPending(null)
@@ -39,7 +40,6 @@ export function AccountPanel({
 
   const signOut = () =>
     run('signOut', async () => {
-      setSignOutFailed(false)
       const { ok } = await api.logout()
       if (ok) {
         navigate.replace('/')

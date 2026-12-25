@@ -54,6 +54,13 @@ describe('地址可直接打开', () => {
     expect(response.body.data).toContain('href="/404.css"')
   })
 
+  // 直接放行会以 200 返回一个路由表里没有的地址
+  it.each(['/index.html', '/index.html/'])('直接请求 %s 是不存在的地址', (uri) => {
+    const response = notFound(uri)
+    expect(response.statusCode).toBe(404)
+    expect(response.body.data).toContain('页面不存在')
+  })
+
   it('404 响应带安全头', () => {
     const expected: Record<string, string> = JSON.parse(read('edge/headers.json'))
     expect(expected).toEqual({

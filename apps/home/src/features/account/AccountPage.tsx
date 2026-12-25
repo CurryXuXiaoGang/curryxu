@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { FormAlert } from '../../components/form/FormAlert'
 import form from '../../components/form/form.module.css'
@@ -39,6 +39,13 @@ export function AccountPage() {
   }, [])
   useBackCacheRestore(restart)
 
+  const heading = useRef<HTMLHeadingElement>(null)
+  function retry() {
+    // 「重试」马上消失，焦点不能跟着丢
+    heading.current?.focus()
+    restart()
+  }
+
   let content = (
     <Delayed>
       <p role="status" className={styles.checking}>
@@ -50,7 +57,7 @@ export function AccountPage() {
     content = (
       <>
         <FormAlert tone="danger">{t.serviceUnavailable}</FormAlert>
-        <button type="button" className={form.secondaryButton} onClick={restart}>
+        <button type="button" className={form.secondaryButton} onClick={retry}>
           {t.retry}
         </button>
       </>
@@ -62,7 +69,9 @@ export function AccountPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>{t.account}</h1>
+      <h1 ref={heading} tabIndex={-1} className={styles.title}>
+        {t.account}
+      </h1>
       {content}
     </div>
   )

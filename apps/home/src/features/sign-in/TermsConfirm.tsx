@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { FormAlert } from '../../components/form/FormAlert'
 import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
@@ -13,10 +13,13 @@ type Failure = { tone: 'danger' | 'info'; text: string }
 export function TermsConfirm({
   api,
   destination,
+  headingRef,
   onSignedOut,
 }: {
   api: AuthApi
   destination: string
+  headingRef: RefObject<HTMLHeadingElement | null>
+  /** 退出成功，或会话已经失效：回到登录表单 */
   onSignedOut(): void
 }) {
   const { t } = useI18n()
@@ -62,13 +65,17 @@ export function TermsConfirm({
     }
     const agreed = await api.agreeTerms(version)
     if (!agreed.ok) {
+      // 会话已失效，再试也不会成功
+      if (agreed.status === 401) return onSignedOut()
       // 400 可能是版本又更新了：重新取一次，变了就请用户重新阅读
       const latest = agreed.status === 400 ? await reload() : null
       if (latest !== null && latest !== version) return failAgree(t.termsChanged, 'info')
       return failAgree(agreed.message)
     }
     const refreshed = await api.refresh()
-    if (!refreshed.ok) return failAgree(refreshed.message)
+    if (!refreshed.ok) {
+      return refreshed.status === 401 ? onSignedOut() : failAgree(refreshed.message)
+    }
     // 按钮保持进行中：页面马上离开
     navigate.replace(destination)
   }
@@ -89,7 +96,9 @@ export function TermsConfirm({
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>{t.termsUpdated}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+        {t.termsUpdated}
+      </h1>
       <div className={`${styles.card} ${styles.confirm}`}>
         <p className={styles.lead}>{t.termsUpdatedHint}</p>
         <ul className={styles.documents}>
@@ -102,7 +111,12 @@ export function TermsConfirm({
           ))}
         </ul>
         <div ref={agreeActions} className={form.actions}>
-          {agreeFailure && <FormAlert tone={agreeFailure.tone}>{agreeFailure.text}</FormAlert>}
+          {agreeFailure && (
+            // key：同样的提示再次出现也换成新节点，读屏才会再念
+            <FormAlert key={agreeFailures} tone={agreeFailure.tone} live="alert">
+              {agreeFailure.text}
+            </FormAlert>
+          )}
           <button
             type="button"
             className={form.primaryButton}

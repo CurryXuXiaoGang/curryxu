@@ -19,6 +19,7 @@ async function signInToConfirm(page: Page) {
   await page.getByRole('button', { name: '登录' }).click()
   await (await version).finished()
   await expect(agreeButton(page)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 }
 
 test.use({ locale: 'zh-CN' })
@@ -63,6 +64,7 @@ test('重新确认新版协议：退出登录回到表单', async ({ page, conte
   await page.getByRole('button', { name: '退出登录' }).click()
   await expect(page.getByLabel('密码', { exact: true })).toBeVisible()
   expect(await context.cookies()).toEqual([])
+  await expect(page.getByRole('heading', { level: 1, name: '登录' })).toBeFocused()
 })
 
 for (const scheme of ['light', 'dark'] as const) {

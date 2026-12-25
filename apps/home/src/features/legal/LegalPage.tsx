@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { createAuthApi, type AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
@@ -24,14 +24,19 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
     }
   }, [kind, lang, attempt])
 
+  const heading = useRef<HTMLHeadingElement>(null)
   function retry() {
+    // 「重试」马上消失，焦点不能跟着丢
+    heading.current?.focus()
     setResult(null)
     setAttempt(attempt + 1)
   }
 
   return (
     <article className={styles.page}>
-      <h1 className={styles.title}>{kind === 'terms' ? t.termsTitle : t.privacyTitle}</h1>
+      <h1 ref={heading} tabIndex={-1} className={styles.title}>
+        {kind === 'terms' ? t.termsTitle : t.privacyTitle}
+      </h1>
       {result === null ? (
         <Delayed>
           <div role="status" className={styles.skeleton}>

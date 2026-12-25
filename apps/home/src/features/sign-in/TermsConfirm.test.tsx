@@ -127,7 +127,7 @@ describe('重新确认新版协议', () => {
       'auth/terms/agree': [OUTDATED, ok()],
     })
     await userEvent.click(await ready())
-    expect(await screen.findByRole('status')).toHaveTextContent('协议已更新，请阅读后再确认')
+    expect(await screen.findByRole('alert')).toHaveTextContent('协议已更新，请阅读后再确认')
     expect(replace).not.toHaveBeenCalled()
     expect(sent('auth/refresh')).toEqual([])
 
@@ -176,6 +176,38 @@ describe('重新确认新版协议', () => {
     expect(await screen.findByLabelText('密码')).toBeInTheDocument()
     expect(sent('auth/logout')).toHaveLength(1)
     expect(replace).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1, name: '登录' })).toHaveFocus()
+  })
+
+  it.each(['auth/terms/agree', 'auth/refresh'])(
+    '登录已过期（%s 返回 401）：回到登录表单，去向不变',
+    async (op) => {
+      open({
+        [op]: [error(401, '登录已过期，请重新登录')],
+        'auth/login': [ok({ status: 'active' })],
+      })
+      await userEvent.click(await ready())
+      await userEvent.type(await screen.findByLabelText('邮箱'), 'alice@example.com')
+      expect(replace).not.toHaveBeenCalled()
+      await userEvent.type(screen.getByLabelText('密码'), 'abc12345')
+      await userEvent.click(screen.getByRole('button', { name: '登录' }))
+      await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    },
+  )
+
+  it('打开时就需要确认：不移动焦点', async () => {
+    open()
+    await ready()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('版本一直没取到，再点一次：同样的提示换成新节点，读屏会再念', async () => {
+    open({ 'legal/version': [{ status: 500, body: {} }] })
+    await userEvent.click(await ready())
+    const first = await screen.findByRole('alert')
+    await userEvent.click(agree())
+    expect(screen.getByRole('alert')).not.toBe(first)
+    expect(screen.getByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
   })
 
   it('退出登录失败：按钮旁提示，留在确认页', async () => {

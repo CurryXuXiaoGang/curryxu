@@ -9,6 +9,7 @@ export const en: Messages = {
   legalVersion: 'Version',
   legalLoading: 'Loading the document',
   legalLoadFailed: 'The document could not be loaded. Please try again later.',
+  legalTable: 'Table',
   signIn: 'Sign in',
   signingIn: 'Signing in…',
   email: 'Email',
