@@ -86,7 +86,7 @@ assert_contains "$OUT" "Content-Security-Policy"
 assert_called 'https://blog.curryxu.com/healthz'
 end_case
 
-begin_case "404 页缺头也算失败"
+begin_case "静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶：404 页缺头也算失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/no-such-page" "$(_http 404 "$_CSP" x)"
 run_cmd bash "$SMOKE"
@@ -101,7 +101,7 @@ run_cmd bash "$SMOKE"
 assert_exit "$RC" 0
 end_case
 
-begin_case "301 指到别处判失败并打印实际值"
+begin_case "静态页面经 HTTPS 提供 / 明文、不存在的地址与直接读桶：301 指到别处判失败并打印实际值"
 fixture live _live_responses
 set_resp 'curl *http://curryxu.com/login' "$(_http 301 'Location: https://example.com/login' '')"
 run_cmd bash "$SMOKE"
@@ -109,7 +109,7 @@ assert_exit "$RC" 1
 assert_contains "$OUT" "https://example.com/login"
 end_case
 
-begin_case "直连得 200 判失败"
+begin_case "接口与页面同源且只经 CDN / 绕过 CDN：直连得 200 判失败"
 fixture live _live_responses
 set_resp 'curl *--connect-to*' "$(_http 200 '' '{"keys":[{"kid":"k1"}]}')"
 run_cmd bash "$SMOKE"
@@ -118,7 +118,7 @@ assert_contains "$OUT" "失败 直连"
 assert_contains "$OUT" "200"
 end_case
 
-begin_case "第 11 次得 401 判失败"
+begin_case "接口与页面同源且只经 CDN / 伪造来源地址：第 11 次得 401 判失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/api/auth/login" "$(_http 401 '' '{}')"
 run_cmd bash "$SMOKE"
@@ -127,7 +127,7 @@ assert_contains "$OUT" "失败 第 11 次"
 assert_contains "$OUT" "401"
 end_case
 
-begin_case "第 10 次就被限流判失败"
+begin_case "接口与页面同源且只经 CDN / 伪造来源地址：第 10 次就被限流判失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/api/auth/login" "$(_http 401 '' '{}')"
 for _ in 2 3 4 5 6 7 8 9; do
@@ -139,7 +139,7 @@ assert_exit "$RC" 1
 assert_contains "$OUT" "失败 第 10 次"
 end_case
 
-begin_case "接口被缓存判失败"
+begin_case "接口与页面同源且只经 CDN / 经 CDN 访问接口：接口被缓存判失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/api/auth/jwks.json" "$(_http 200 'x-cache: Hit from cloudfront' '{"keys":[{"kid":"k1"}]}')"
 run_cmd bash "$SMOKE"
@@ -147,7 +147,7 @@ assert_exit "$RC" 1
 assert_contains "$OUT" "Hit from cloudfront"
 end_case
 
-begin_case "入口可长期缓存、资源不带 immutable 判失败"
+begin_case "静态发布不使旧页面失效 / 发布前打开的页面、发布后打开：入口可长期缓存、资源不带 immutable 判失败"
 fixture live _live_responses
 set_resp "curl *$_SITE/" "$(_http 200 "$_CSP$_NL$_SEC${_NL}Cache-Control: max-age=60" "$_PAGE")"
 set_resp "curl *$_SITE/assets/*" "$(_http 200 'Cache-Control: no-cache' x)"
@@ -174,7 +174,7 @@ assert_contains "$OUT" "失败 https://mysecretary.curryxu.com/health"
 assert_called 'https://blog.curryxu.com/healthz'
 end_case
 
-begin_case "预检模式不发直连与明文请求"
+begin_case "切换可验证可回退 / 切换前预检：预检模式不发直连与明文请求"
 fixture preview _preview_responses
 run_cmd bash "$SMOKE" "$_PREVIEW"
 assert_exit "$RC" 0

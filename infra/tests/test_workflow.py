@@ -33,6 +33,7 @@ class WorkflowTest(unittest.TestCase):
         cls.jobs = cls.workflow["jobs"]
 
     def test_merge_does_not_release(self):
+        """只有 owner 手动从 main 能发布 / 合并不发布"""
         self.assertEqual(list(self.on), ["workflow_dispatch"])
         inputs = self.on["workflow_dispatch"]["inputs"]
         self.assertEqual(set(inputs), {"action", "version", "url"})
