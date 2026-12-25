@@ -1,0 +1,526 @@
+# curryxu.com 部署手册
+
+`curryxu.com`（主页 `apps/home` 与登录服务 `apps/auth`）的上线、发布、回滚、换密钥和拆除。设计与理由见 `openspec/changes/add-curryxu-com-deployment/design.md`（归档后在 `openspec/changes/archive/`），下文的 D 编号指它。博客是另一套部署（`blog` 仓库），不在这里。
+
+## 先读：身份与授权
+
+**本机默认的 AWS 身份不一定是 `curryxu`**，敲任何写命令前先确认身份。每条命令前面标了该用的身份：
+
+| 标记 | 身份 | 用法 |
+|---|---|---|
+| 【curryxu】 | IAM 用户 `curryxu`（权限有上限，见「权限」） | `export AWS_PROFILE=<本机里这个用户的 profile 名>` |
+| 【管理员】 | 控制台或本机管理员 | 只在标了它的步骤用 |
+| 【GitHub】 | 本机 `gh`（owner 的账号） | 不需要 AWS 身份 |
+
+切换身份后先确认，输出应以 `user/curryxu` 结尾（管理员步骤相反）：
+
+```bash
+aws sts get-caller-identity --query Arn --output text
+```
+
+首次部署也用 `curryxu`：用管理员部署会把缺的权限藏起来，到第一次更新或删除时才暴露。
+
+**Agent 运行任何会改 AWS 或 GitHub 的命令、或触发任何工作流之前，必须先问 owner，并逐条列出要做的动作。** 只读命令（`describe`、`get`、`list`）不用问。上线时合并成四次授权（见「上线」）。
+
+下面的输出样例取自脚本在假命令下的实际运行；时间、ID、域名是示例值。脚本的日志和报错写到 stderr。
+
+## 权限
+
+两个托管策略目前账号里都不存在。**边界策略要先建好**：没有它，`base`、`ci` 两栈建角色对任何身份（包括管理员）都会失败。
+
+以下是仓库当前版本，**已经和 owner 当初批准的版本不同**；贴之前看一眼 design.md D16 的对照表。与 `infra/iam/` 逐字一致由测试保证。
+
+1. 【管理员】控制台 IAM → 策略 → 创建策略 → JSON，清空后粘贴第一段，名称 `curryxu-com-boundary`。**不要附加给任何人**。
+2. 同样粘贴第二段，名称 `curryxu-com-deploy`。
+3. IAM → 用户 → `curryxu` → 添加权限 → 直接附加策略 → `curryxu-com-deploy`。
+4. **必做**：`mysecretary-4-iam-roles-OPTIONAL` 不再需要，粘贴新策略时从用户 `curryxu` 身上摘掉。
+5. 复查：`curryxu-com-boundary` 的「附加的实体」里没有任何「权限」类实体；用户 `curryxu` 的权限里有 `curryxu-com-deploy`、没有 `mysecretary-4-iam-roles-OPTIONAL`。
+
+两个名称必须一字不差，策略里按名称引用。贴之前可以用 IAM Access Analyzer 复核（只读；已知两份各有一条 S3 ARN 冗余的建议，无错误、无警告）：
+
+```bash
+# 【管理员】
+for p in curryxu-com-boundary curryxu-com-deploy; do
+  aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document "file://infra/iam/$p.json"
+done
+```
+
+权限够不够只有首次部署能验证。遇到 `AccessDenied`：按报错（CI 里看 CloudTrail）的动作名，改 `infra/iam/` 里的文件和本节对应的 JSON（测试要求两处一致），owner 在控制台给策略建新版本；边界策略只能 owner 改，CI 角色的权限还要同步 `infra/cfn/ci.yaml`。
+
+第一段 `curryxu-com-boundary`：
+
+```json
+{"Version":"2012-10-17","Statement":[
+{"Sid":"Star","Effect":"Allow","Action":["ecr:GetAuthorizationToken","cloudformation:GetTemplateSummary","ecs:RegisterTaskDefinition","ecs:DeregisterTaskDefinition","ecs:DescribeTaskDefinition","ecs:DescribeTasks","ecs:ListTasks","ecs:TagResource","ec2:Describe*","elasticloadbalancing:Describe*"],"Resource":"*"},
+{"Sid":"Images","Effect":"Allow","Action":["ecr:BatchCheckLayerAvailability","ecr:BatchGetImage","ecr:GetDownloadUrlForLayer","ecr:DescribeImages","ecr:InitiateLayerUpload","ecr:UploadLayerPart","ecr:CompleteLayerUpload","ecr:PutImage"],"Resource":"arn:aws:ecr:ap-southeast-1:*:repository/curryxu-com-*"},
+{"Sid":"TaskLogs","Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents","logs:GetLogEvents"],"Resource":"arn:aws:logs:ap-southeast-1:*:log-group:/ecs/curryxu-com/*"},
+{"Sid":"Secrets","Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":["arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu-com/auth-*","arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu/db-*"]},
+{"Sid":"Mail","Effect":"Allow","Action":"ses:SendEmail","Resource":"arn:aws:ses:ap-southeast-1:*:identity/curryxu.com","Condition":{"StringEquals":{"ses:FromAddress":"no-reply@curryxu.com"}}},
+{"Sid":"CiStacks","Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:TagResource"],"Resource":["arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-app/*","arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-migrate/*"]},
+{"Sid":"ReadStacks","Effect":"Allow","Action":"cloudformation:DescribeStack*","Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
+{"Sid":"Service","Effect":"Allow","Action":["ecs:CreateService","ecs:UpdateService","ecs:DeleteService","ecs:DescribeServices","ecs:DescribeClusters","ecs:StopServiceDeployment","ecs:RunTask"],"Resource":["arn:aws:ecs:ap-southeast-1:*:service/mysecretary/curryxu-com-auth","arn:aws:ecs:ap-southeast-1:*:cluster/mysecretary","arn:aws:ecs:ap-southeast-1:*:task-definition/curryxu-com-*:*"]},
+{"Sid":"ListDeployments","Effect":"Allow","Action":"ecs:ListServiceDeployments","Resource":"arn:aws:ecs:ap-southeast-1:*:service/mysecretary/curryxu-com-auth"},
+{"Sid":"Deployments","Effect":"Allow","Action":["ecs:DescribeServiceDeployments","ecs:StopServiceDeployment"],"Resource":["arn:aws:ecs:ap-southeast-1:*:service/mysecretary/curryxu-com-auth","arn:aws:ecs:ap-southeast-1:*:service-deployment/mysecretary/curryxu-com-auth/*"]},
+{"Sid":"ListTags","Effect":"Allow","Action":"ecs:ListTagsForResource","Resource":["arn:aws:ecs:ap-southeast-1:*:service/mysecretary/curryxu-com-auth","arn:aws:ecs:ap-southeast-1:*:task-definition/curryxu-com-*:*"]},
+{"Sid":"ReadRoles","Effect":"Allow","Action":"iam:GetRole","Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task"]},
+{"Sid":"Pass","Effect":"Allow","Action":"iam:PassRole","Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task"],"Condition":{"StringEquals":{"iam:PassedToService":"ecs-tasks.amazonaws.com"}}},
+{"Sid":"Site","Effect":"Allow","Action":["s3:ListBucket","s3:GetObject","s3:PutObject"],"Resource":["arn:aws:s3:::curryxu-com-web-*","arn:aws:s3:::curryxu-com-web-*/*"]},
+{"Sid":"Invalidate","Effect":"Allow","Action":["cloudfront:CreateInvalidation","cloudfront:GetInvalidation"],"Resource":"arn:aws:cloudfront::*:distribution/*"}
+]}
+```
+
+第二段 `curryxu-com-deploy`：
+
+```json
+{"Version":"2012-10-17","Statement":[
+{"Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:DescribeStack*","cloudformation:GetTemplate","cloudformation:ContinueUpdateRollback","cloudformation:*TagResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
+{"Effect":"Allow","Action":["cloudformation:DescribeStacks","cloudformation:DescribeStackResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/mysecretary-base/*"},
+{"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:DescribeLogGroups","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZones*","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
+{"Effect":"Allow","Action":["cloudfront:GetDistribution*","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:UpdateDomainAssociation","cloudfront:AssociateAlias","cloudfront:*TagResource","cloudfront:*Invalidation"],"Resource":["arn:aws:cloudfront::*:distribution/*","arn:aws:cloudfront::*:function/curryxu-com-*"]},
+{"Effect":"Allow","Action":["cloudfront:*Function","cloudfront:*OriginAccessControl*","cloudfront:*ResponseHeadersPolicy*"],"Resource":"*"},
+{"Effect":"Allow","Action":["s3:*Bucket*","s3:*EncryptionConfiguration","s3:GetObject","s3:PutObject","s3:DeleteObject","s3:Get*Configuration","s3:*Tag*Resource"],"Resource":["arn:aws:s3:::curryxu-com-*","arn:aws:s3:::curryxu-com-*/*"]},
+{"Effect":"Allow","Action":["acm:DescribeCertificate","acm:DeleteCertificate","acm:*TagsToCertificate","acm:ListTagsForCertificate"],"Resource":"arn:aws:acm:*:*:certificate/*"},
+{"Effect":"Allow","Action":"acm:RequestCertificate","Resource":"*","Condition":{"ForAllValues:StringEquals":{"acm:DomainNames":"curryxu.com"},"Null":{"acm:DomainNames":"false"}}},
+{"Effect":"Allow","Action":["route53:GetHostedZone","route53:ListResourceRecordSets","route53:ChangeResourceRecordSets","route53:GetChange"],"Resource":["arn:aws:route53:::hostedzone/Z08695444PTHE3MWTCGD","arn:aws:route53:::change/*"]},
+{"Effect":"Allow","Action":["elasticloadbalancing:*TargetGroup*","elasticloadbalancing:CreateRule","elasticloadbalancing:ModifyRule","elasticloadbalancing:DeleteRule","elasticloadbalancing:SetRulePriorities","elasticloadbalancing:*ListenerCertificates","elasticloadbalancing:*Tags"],"Resource":["arn:aws:elasticloadbalancing:ap-southeast-1:*:targetgroup/curryxu-com-*","arn:aws:elasticloadbalancing:ap-southeast-1:*:listener/app/mysecretary-alb/*","arn:aws:elasticloadbalancing:ap-southeast-1:*:listener-rule/app/mysecretary-alb/*"]},
+{"Effect":"Allow","Action":["ec2:CreateSecurityGroup","ec2:DeleteSecurityGroup","ec2:*SecurityGroupIngress","ec2:*SecurityGroupEgress","ec2:CreateTags"],"Resource":"*","Condition":{"StringEquals":{"aws:RequestedRegion":"ap-southeast-1"}}},
+{"Effect":"Allow","Action":"ecr:*","Resource":"arn:aws:ecr:ap-southeast-1:*:repository/curryxu-com-*"},
+{"Effect":"Allow","Action":["ecs:RegisterTaskDefinition","ecs:DeregisterTaskDefinition","ecs:TagResource"],"Resource":"*"},
+{"Effect":"Allow","Action":["ecs:CreateService","ecs:UpdateService","ecs:DeleteService","ecs:StopServiceDeployment","ecs:RunTask"],"Resource":["arn:aws:ecs:ap-southeast-1:*:service/mysecretary/curryxu-com-*","arn:aws:ecs:ap-southeast-1:*:task-definition/curryxu-com-*:*"]},
+{"Effect":"Allow","Action":["secretsmanager:CreateSecret","secretsmanager:PutSecretValue","secretsmanager:GetSecretValue","secretsmanager:DescribeSecret","secretsmanager:ListSecretVersionIds","secretsmanager:TagResource"],"Resource":"arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu-com/*"},
+{"Effect":"Allow","Action":"secretsmanager:DescribeSecret","Resource":"arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu/db-*"},
+{"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:ap-southeast-1:*:log-group:/ecs/curryxu-com/*"},
+{"Effect":"Allow","Action":["cloudwatch:PutMetricAlarm","cloudwatch:DeleteAlarms","cloudwatch:SetAlarmState","cloudwatch:*Tag*Resource"],"Resource":"arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"},
+{"Effect":"Allow","Action":["acm:RemoveTagsFromCertificate","ec2:DeleteTags"],"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Project":"curryxu-com"},"ForAllValues:StringEquals":{"aws:TagKeys":"Project"},"Null":{"aws:TagKeys":"false"}}},
+{"Effect":"Allow","Action":["budgets:ViewBudget","budgets:ModifyBudget","budgets:TagResource","budgets:UntagResource","budgets:ListTagsForResource"],"Resource":"arn:aws:budgets::*:budget/curryxu-com-*"},
+{"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:DeleteRolePolicy","iam:DeleteRole","iam:UpdateAssumeRolePolicy"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"],"Condition":{"ArnEquals":{"iam:PermissionsBoundary":"arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"}}},
+{"Effect":"Allow","Action":["iam:GetRole","iam:GetRolePolicy","iam:List*RolePolicies","iam:TagRole","iam:UntagRole"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"]},
+{"Effect":"Allow","Action":"iam:PassRole","Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task"],"Condition":{"StringEquals":{"iam:PassedToService":"ecs-tasks.amazonaws.com"}}},
+{"Effect":"Deny","Action":["iam:PutRolePermissionsBoundary","iam:DeleteRolePermissionsBoundary"],"Resource":"arn:aws:iam::*:role/curryxu-com-*"},
+{"Effect":"Deny","Action":["iam:CreatePolicyVersion","iam:SetDefaultPolicyVersion","iam:DeletePolicyVersion","iam:DeletePolicy"],"Resource":["arn:aws:iam::*:policy/curryxu-com-boundary","arn:aws:iam::*:policy/curryxu-com-deploy"]}
+]}
+```
+
+上线时顺带验证「不带边界建角色被拒绝」。下面这条应当报 `AccessDenied`；如果成功了，说明上限没生效：停下来查，并由【管理员】删掉这个角色：
+
+```bash
+# 【curryxu】预期失败
+aws iam create-role --role-name curryxu-com-task --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ecs-tasks.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+```
+
+（要在部署 `base` 之前做；之后这个角色名已存在，会报 `EntityAlreadyExists`，说明不了问题。）
+
+## 上线
+
+### 前提
+
+- 三个代码 change 已合并（含 `add-login-consent-and-deletion`），发布工作流在 `main` 上。
+- 主页的构建产物对**真实的登录服务**联调过 `POST /api/auth/terms/agree`（重新同意新版协议）和 `POST /api/auth/account/delete`（注销账号）。联调由协调者安排，没有脚本。
+- 「权限」一节做完。
+- AWS CLI 升级到认识 `cloudfront update-domain-association` 的版本（`cutover.sh` 第一步会检查）。
+- 秘书的 `mysecretary-base` 栈是 `UPDATE_COMPLETE`（已确认）；**建库那一步还没跑**。
+
+所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
+
+### 第一次授权：上线准备
+
+**1. 建库**（在秘书仓库做，照它手册「拆三库和搬账号」一节；那里是什么身份要求以它为准）：
+
+1. 带 `db-split.sh` 的分支合进秘书的 `main`，确认后端镜像发布成功。
+2. 更新 `mysecretary-base`（三个密钥含 `curryxu/db`，以及本站要读的输出都在里面）：先 `--no-execute-changeset` 看变更集，只应新增密钥和输出，数据库实例不能替换或重启。
+3. 在已发布过的提交上运行 `deploy/db-split.sh step1`。
+4. 不运行 `step2`、`move-users`，它们属于切换窗口。
+
+**2. 生成密钥**：
+
+```bash
+# 【curryxu】
+infra/secrets.sh init
+```
+
+```text
+[10:00:00] 密钥 curryxu-com/auth 已创建
+```
+
+已经存在时输出 `密钥 curryxu-com/auth 已经存在，保持原值`。
+
+**3. 部署 `base`**（改共用 ALB：加 2 条规则、1 张证书；给数据库安全组加 1 条入站规则）。脚本自己记下监听器和秘书、博客的健康状态，部署后比对：
+
+```bash
+# 【curryxu】
+infra/base.sh
+```
+
+```text
+[10:00:00] https://mysecretary.curryxu.com/health 200
+[10:00:00] https://blog.curryxu.com/healthz 200
+[10:00:00] 部署栈 curryxu-com-base
+[10:00:00] https://mysecretary.curryxu.com/health 200
+[10:00:00] https://blog.curryxu.com/healthz 200
+[10:00:00] 栈 curryxu-com-base 部署完成，监听器原有项未变
+```
+
+失败时照它打印的提示做。首次部署失败，提示删整个栈（不要手工删规则）；**删 `base` 栈会一起删掉 ECR 仓库里的全部镜像和 ALB 证书**。优先级 110、111 被别人占了会在改任何东西之前停下：
+
+```text
+[10:00:00] https://mysecretary.curryxu.com/health 200
+[10:00:00] https://blog.curryxu.com/healthz 200
+[错误] 优先级 110 被别的规则占用：arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:listener-rule/app/mysecretary-alb/abc/def/other。先查清是谁加的，没有做任何改动。
+```
+
+**4. 部署 `edge`**（首次 `AttachDomain=false`，不挂域名）：
+
+```bash
+# 【curryxu】
+infra/edge.sh
+```
+
+```text
+[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
+[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
+```
+
+记下最后一行的默认域名，下面叫 `<默认域名>`。
+
+**5. 部署 `ci`**（要用分发 ID，所以在 `edge` 之后；本机 `gh` 要已登录）：
+
+```bash
+# 【curryxu】+【GitHub】
+infra/ci.sh
+```
+
+```text
+[10:00:00] 部署栈 curryxu-com-ci
+[10:00:00] 栈 curryxu-com-ci 部署完成。仓库 secret AWS_ROLE_ARN 的值：
+arn:aws:iam::123456789012:role/curryxu-com-ci
+```
+
+最后一行是角色 ARN（带账号号码，不要贴进仓库或 Issue）。
+
+### 写仓库 secrets 并首次发布（owner 做）
+
+```bash
+# 【GitHub】两条都会提示输入值，避免进命令历史
+gh secret set AWS_ROLE_ARN          # ci.sh 最后一行
+gh secret set EXPECTED_ACCOUNT_ID   # 账号号码
+```
+
+```bash
+# 【GitHub】在 main 上
+git rev-parse --short=8 origin/main   # 即版本号
+gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<版本> -f url=https://<默认域名>
+gh run watch
+```
+
+首次发布 `url` **必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
+
+再单独跑一次预检（发布作业里已经跑过一次；**一分钟内重跑，第一次登录会得 429**，隔一分钟）：
+
+```bash
+# 【GitHub】
+gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https://<默认域名>
+```
+
+```text
+预检模式（https://d111.cloudfront.net）：跳过 http 重定向与直连负载均衡两项
+通过 / 页面（200，带安全响应头）
+通过 / 入口每次回源确认
+通过 /assets/index-abc.css 长期缓存
+通过 /assets/index-abc.js 长期缓存
+通过 /login 页面（200，带安全响应头）
+通过 /no-such-page 页面（404，带安全响应头）
+通过 jwks 公钥
+通过 /api/legal/version
+通过 /api/auth/session 未登录
+通过 不存在的账号登录得 401
+通过 续期请求缺 Origin 得 403
+通过 第 10 次登录仍是 401
+通过 第 11 次登录被限流（伪造 X-Forwarded-For 无效）
+通过 https://mysecretary.curryxu.com/health
+通过 https://blog.curryxu.com/healthz
+线上检查全部通过
+```
+
+### 预检：挂域名之前必须做
+
+这些只能在线上确认（CloudFront Function 的语法、非 ASCII 内容、S3 的实际行为）。网络不通就换一个网络。
+
+```bash
+D=https://<默认域名>
+curl -sS -i "$D/" | head -20                            # 200，带五个安全头
+curl -sS -i -H 'Accept-Language: zh' "$D/nope"          # 404，中文正常显示，带五个安全头
+curl -sS -i "$D/404.css"                                # 200
+curl -sS -o /dev/null -w '%{http_code}\n' "$D/nope.js"  # 404；如果是 403，停下来改桶策略里 ListBucket 的条件
+for p in '/..' '//' '/%2e%2e' '/../releases/' '/../releases/<版本>/index.html'; do
+  echo "== $p"; curl -sS --path-as-is -i "$D$p" | head -30
+done
+```
+
+最后一组：任何一个响应都不能是文件列表（`<ListBucketResult`），也不能取到 `releases/` 里的文件。五个安全头是 `Content-Security-Policy`、`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`。
+
+### 第二次授权：切换域名
+
+根域名记录这一步不改。两个分发都不停用。
+
+```bash
+# 【curryxu】
+infra/cutover.sh new
+```
+
+```text
+[10:00:00] 旧分发配置已存到 ~/.curryxu-com-backup/old-distribution-20261225-232808.json
+[10:00:00] 移别名之前先按原值部署一次
+[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
+[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
+[10:00:00] update-domain-association：把 curryxu.com 移到分发 E111
+[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=true）
+[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
+[10:00:00] 切换完成：curryxu.com 在分发 E111 上。根域名记录没有改
+```
+
+它先把旧分发配置存到 `~/.curryxu-com-backup`（含账号号码，不要进仓库），按原值部署一次 `edge`，移别名，再以 `AttachDomain=true` 部署。`update-domain-association` 因旧分发没停用被拒时，它自动改用备用办法（写 TXT 记录 `_.curryxu.com` 后 `associate-alias`）。生效要几分钟，期间不同地区可能看到旧站或新站。
+
+**切换当天还要做**：秘书 PR 122 改了它 `app.yaml` 里的两个角色，在秘书仓库用**【管理员】**凭证运行它的 `deploy/release.sh`（它的 CI 角色没有 IAM 写权限）。
+
+然后 owner 做：
+
+```bash
+# 【GitHub】
+gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https://curryxu.com
+```
+
+手机验收：主页；用**不在秘书里的**邮箱注册（收得到验证码信，昵称正确）；不勾协议直接点按钮，看得到提示；登录、退出、协议页、`next` 跳转。
+
+- 误用了秘书里的邮箱：在账号页注销那个账号，再跑一次搬账号脚本。
+- 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期。
+
+#### 回退
+
+线上检查或手机验收不过：
+
+```bash
+# 【curryxu】
+infra/cutover.sh old
+```
+
+```text
+[10:00:00] 把 curryxu.com 的 A、AAAA 记录指向 d1swogufpdr3am.cloudfront.net
+[10:00:00] update-domain-association：把 curryxu.com 移到分发 EDBL6ZL4AAU2D
+[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
+[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
+[10:00:00] 回退完成：curryxu.com 在旧分发上
+```
+
+它会先把根域名记录改回旧分发（如果改过），再移回别名。
+
+#### 切换脚本报错时
+
+| 现象 | 做法 |
+|---|---|
+| `移别名之前的部署失败，别名没有动` | 修掉原因，重跑 `infra/cutover.sh new` |
+| `两个分发现在都没有别名` | **现在**运行 `infra/cutover.sh old` |
+| `别名不在新分发上了（回滚摘掉了它）` | **马上** `infra/cutover.sh old`，查清原因之前不要再切 |
+| `别名仍在新分发上` | 站点正常。修掉原因后重跑 `infra/cutover.sh new`，或 `old` 回退 |
+| CloudFront 报「DNS 记录指向另一个分发」一类的错 | 先 `infra/cutover.sh old`，再 `infra/cutover.sh new` |
+| `old` 报没有权限移别名（`AccessDenied`） | 可试 `infra/cutover.sh old --associate-alias` |
+| `associate-alias 失败` | TXT 刚写入可能还查不到，过几分钟同样参数重跑；一直失败且站点打不开，控制台给目标分发加备用域名 `curryxu.com` |
+
+第二步部署失败后没有任何分发挂着域名时，直接 `infra/cutover.sh old`：
+
+```text
+[10:00:00] 两个分发都没有别名 curryxu.com，用 update-distribution 加回旧分发
+[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
+[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
+[10:00:00] 回退完成：curryxu.com 在旧分发上
+```
+
+### 第三次授权：改 DNS，测告警邮件
+
+```bash
+# 【curryxu】线上检查与手机验收都过了才做
+infra/dns.sh point-new
+```
+
+```text
+[10:00:00] 把 curryxu.com 的 A、AAAA 记录指向 d111.cloudfront.net
+```
+
+回退仍是 `infra/cutover.sh old`。
+
+告警发到秘书现有的告警主题。手动触发一次，owner 确认收到邮件后复原：
+
+```bash
+# 【curryxu】
+aws cloudwatch set-alarm-state --region ap-southeast-1 --alarm-name curryxu-com-auth-5xx --state-value ALARM --state-reason "test"
+aws cloudwatch set-alarm-state --region ap-southeast-1 --alarm-name curryxu-com-auth-5xx --state-value OK --state-reason "test done"
+```
+
+首次部署 `base` 到服务起来之间，`curryxu-com-auth-unhealthy` 会报一次，属预期。
+
+### 第四次授权：切换 7 天后删旧资源
+
+先让 owner 看检查结果，并确认秘书和 App 里没有 `curryxu.com/download` 链接、APK 能从 GitHub Releases 拿到。
+
+```bash
+# 【curryxu】只检查，什么都不删
+infra/cleanup-old.sh
+```
+
+```text
+旧分发近 7 天请求数：42.0
+将删除：
+  CloudFront 分发 EDBL6ZL4AAU2D（d1swogufpdr3am.cloudfront.net）
+  源访问控制 E2QFRK1Y1B6801
+  S3 桶 curryxu-com-site-123456789012（连同全部对象）
+[10:00:00] 检查通过。确认要删再运行 infra/cleanup-old.sh --delete
+```
+
+同意后（要在终端里运行，按提示输入 `curryxu.com`；**删完就不能再 `cutover.sh old`**）：
+
+```bash
+# 【curryxu】
+infra/cleanup-old.sh --delete
+```
+
+删旧分发、旧 OAC、旧桶。证书、它的验证记录和所有 DNS 记录保留。中途失败可重跑。旧桶开过版本控制时脚本拒绝，owner 在控制台清空删除。用过备用办法的话，在 Route 53 控制台删掉 TXT 记录 `_.curryxu.com`。
+
+最后把根域名记录收进 `edge` 栈。**导入的资源标识没有实测过**（清单里没有 `SetIdentifier`）：先建一条临时记录和一个临时栈（名字用 `curryxu-com-` 开头），照 `infra/cfn/dns-import.json` 走一遍 `create-change-set --change-set-type IMPORT`。试不通就不要运行下面这条，两条记录一直留在栈外，站点不受影响。
+
+```bash
+# 【curryxu】
+infra/dns.sh import
+```
+
+```text
+[10:00:00] 注意：RecordSet 的导入标识符未验证。应当先在一条临时记录上试过导入；没试过的话下面的导入可能失败；失败时记录不动、仍在栈外，站点不受影响
+[10:00:00] 两条记录已收进栈 curryxu-com-edge（删栈或移出栈都保留记录）
+```
+
+## 发布与回滚
+
+只能手动触发，推送和合并不会发布。AWS 侧只认 `main` 分支。**Agent 触发前必须问 owner。**
+
+```bash
+# 【GitHub】action: release-all（先登录服务后静态页）、release-auth、release-web
+gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位>
+```
+
+版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 默认 `https://curryxu.com`，切换前要填默认域名）。
+
+登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
+
+```text
+[10:00:00] 版本 0a1b2c3d 的镜像已在仓库里，跳过构建和推送
+[10:00:00] 部署栈 curryxu-com-migrate（版本 0a1b2c3d）
+[10:00:00] 运行数据库迁移任务
+[错误] 迁移失败（任务 task0001，退出码 1），服务没有改动。日志：/ecs/curryxu-com/auth 里的流 migrate/migrate/task0001
+```
+
+- 迁移失败：服务没动。按打印的日志流名到 `/ecs/curryxu-com/auth` 日志组看。
+- 新版本起不来：部署断路器自动回到旧版，脚本以失败结束。
+- 线上检查不过：新版本已在线上，手动回滚。
+
+回滚：
+
+```bash
+# 【GitHub】
+gh run list --workflow curryxu-com-release.yml          # 找以前成功的发布
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本>
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web  -f version=<旧版本>
+```
+
+- `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
+- `rollback-web`（`infra/rollback-web.sh`）把 `releases/<版本>/` 换回线上并清缓存。旧的 `assets/` 从不删除，发布前打开的页面仍可用。
+- 版本不存在时什么都不改。
+
+```text
+[错误] 版本 0a1b2c3d 的镜像不存在，没有做任何改动
+```
+
+工作流里实际跑的脚本是 `infra/check-version.sh`、`infra/release-auth.sh`、`infra/release-web.sh`、`infra/smoke.sh`。
+
+## 更换密钥
+
+密钥是 Secrets Manager 里的 `curryxu-com/auth`。脚本不打印密钥值，本机不留私钥。身份【curryxu】。**一步一条命令，上一步检查通过再做下一步。** 服务还没部署时重启会跳过。
+
+| 换什么 | 命令 | 说明 |
+|---|---|---|
+| 回源密钥 | `infra/secrets.sh origin 1`，然后 `origin 2`，然后 `origin 3` | ① 负载均衡同时认新旧两个 → ② 分发改发新值 → ③ 去掉旧值 |
+| 签名私钥（例行） | `infra/secrets.sh signing 1`，然后 `signing 2`，然后 `signing 3` | ① 公开新公钥 → ② 换私钥 → ③ 换任务完成满 930 秒后删旧公钥 |
+| 签名私钥泄露 | `infra/secrets.sh signing-leaked` | 直接换，现有访问令牌立刻失效 |
+| 验证码密钥 | `infra/secrets.sh code-hmac` | 未用的验证码失效，重新获取即可 |
+
+每一步做完看一次线上检查（`action=smoke`）。`signing 3` 做早了会拒绝：
+
+```text
+旧私钥签的令牌可能还没过期：要满 930 秒，还差 309 秒
+[错误] 没有删旧公钥
+```
+
+失败后运行什么（以脚本实际打印的提示为准）：
+
+| 失败在 | 接着运行 |
+|---|---|
+| `origin 1` 写入之后（重启或 base 部署） | `origin 2`（`origin 1` 不能重跑；`origin 2` 会先重做重启和 base 部署） |
+| `origin 2`、`origin 3` | 重跑同一条 |
+| `signing 1` 写入之后 | `signing 2`（会先重做重启） |
+| `signing 2`、`signing 3` | 重跑同一条 |
+| `signing-leaked`、`code-hmac` | 重跑同一条（会再换一次新值） |
+| `等待期间密钥被别处改过` | 查清是谁改的，按当前状态运行 |
+| `现在的状态是 …，不能做第 N 步` | 按提示里的状态做对应的下一步 |
+
+```text
+[10:00:00] 密钥已更新
+[10:00:00] 重启服务 curryxu-com-auth
+[错误] base 栈部署失败。查清原因后运行 infra/secrets.sh origin 2（origin 1 已经写入，不能重跑；origin 2 会先重做重启和 base 部署）
+```
+
+怀疑回源密钥泄露时按上面的三步换。
+
+## 踩坑检查
+
+「自动」指 `make infra-check` 会查。它现在需要 Docker 和本机镜像 `curryxu-auth:local`（先 `make build`，或 `docker build -t curryxu-auth:local apps/auth`；**不会自动重建旧镜像**）。
+
+| 坑 | 怎么查 |
+|---|---|
+| ECS 覆盖 `HOSTNAME`，服务只监听内网地址，首发回滚 | 自动：`infra/tests/check-auth-listen.sh` |
+| 各层重定向的 `Location` 带 `:443` | 自动：线上检查把 `:443` 视为等价 |
+| 改模板默认值不生效 | 自动：断言脚本传了模板的每个参数 |
+| 首次创建失败的栈不能更新 | 自动：脚本处理 `ROLLBACK_COMPLETE`（删掉重建） |
+| 文档里的脚本不存在或不可执行 | 自动：测试检查本手册 |
+| 登录服务 keep-alive 必须大于共用 ALB 空闲超时，否则偶发 502 | **手动**：现在是 125 秒（`apps/auth/src/app.setup.ts`）对 120 秒（秘书仓库 `deploy/cfn/base.yaml`，2026-12-25 只读查线上也是 120）。改一边要同时改另一边 |
+| CI 角色缺隐含权限，首发 `AccessDenied` | 按 CloudTrail 的动作名补；CI 的栈不含 IAM 资源，不会因回滚卡死 |
+| OIDC `sub` 格式不符被 STS 拒绝 | `ci.sh` 用 `gh api` 取数字 ID；首发失败看 CloudTrail 里实际的 `sub` |
+| 本机或公司网络访问不了域名、`aws` 报 SSL 错 | 线上检查只在 Actions 跑；本机换网络 |
+| 上游接口变了、注册全挂 | 手机验收走一遍真实注册 |
+| 提示出现在屏幕外 | 手机验收：不勾协议点按钮，看得到提示 |
+| 改了 `apps/home/edge/` 忘了同步模板 | 自动：函数与响应头逐字比对 |
+
+## 费用
+
+每月新增（ap-southeast-1 公开按需价，1 个任务常驻）：
+
+| 项目 | 美元/月 |
+|---|---|
+| Fargate ARM 0.25 vCPU + 0.5 GB | 9.0 |
+| 任务公网 IPv4 | 3.65 |
+| Secrets Manager 2 个（`curryxu-com/auth`、`curryxu/db`） | 0.8 |
+| CloudWatch 告警、自定义指标、日志 | 约 0.6 |
+| ECR、S3 | 约 0.1 |
+| **合计** | **约 14–15** |
+
+不含共用 ALB 与 RDS、秘书为拆库另建的两个密钥、SES 发信、超出免费额度的 CloudFront、流量与 Actions 分钟数、税。预算 `curryxu-com-monthly` 按标签 `Project=curryxu-com`，上限 20 美元，邮件直接发给 owner。
+
+## 拆除顺序
+
+先问 owner。共用的 ALB、集群、数据库在秘书的栈里：**秘书删栈会连带本站**，删秘书之前先做完这里。
+
+1. 【curryxu】删 `curryxu-com-app`、`curryxu-com-migrate`：
+   `aws cloudformation delete-stack --stack-name curryxu-com-app`，等 `aws cloudformation wait stack-delete-complete --stack-name curryxu-com-app`，再删 `migrate`。
+2. 【curryxu】删 `curryxu-com-ci`；【GitHub】`gh secret delete AWS_ROLE_ARN`、`gh secret delete EXPECTED_ACCOUNT_ID`。
+3. `edge`：先移走别名（旧分发还在时 `infra/cutover.sh old`；已删时在控制台从分发上去掉备用域名，`edge.sh` 不会替你摘）；清空静态桶（桶名是栈输出 `WebBucketName`，`aws s3 rm s3://<桶名> --recursive`）；删 `curryxu-com-edge`。根域名记录会保留，手工删或改指别处。
+4. 【curryxu】删 `curryxu-com-base`：**会一起删掉 ECR 仓库里的全部镜像和 ALB 证书**，并移除监听器上本站的两条规则和证书。
+5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
+
+监听器出问题要紧急止损时：删优先级 110、111 两条规则，秘书和博客回到原状（`curryxu.com` 的 `/api` 不可用）。之后要删掉整个 `base` 栈重建，直接重跑 `base.sh` 不会补回规则。

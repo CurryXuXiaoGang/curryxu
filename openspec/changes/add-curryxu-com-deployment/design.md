@@ -25,7 +25,7 @@
 
 来源分四种：「owner 定」只指任务说明「owner 定过的」一节列出的；「约定」指登录接口约定；「协调者要求，owner 已批准 2026-12-25」指协调者提出、owner 在 G1 批准的要求；其余标「Agent 自定」。
 
-**D1 文件放新的顶层目录 `infra/`（`cfn/`、脚本、`tests/`、`README.md`），`make check` 增加 `infra-check`** —— 备选：放 `deploy/` 子目录 —— 理由：`deploy/` 随博客迁走，且其检查按通配符扫整个目录 —— Agent 自定 —— **偏离基线：arch.md §1、§3（脚本放 `deploy/`）**。可以参考 `deploy/lib/common.sh` 的做法，但复制需要的函数，不引用它。
+**D1 文件放新的顶层目录 `infra/`（`cfn/`、脚本、`tests/`、`README.md`），`make check` 增加 `infra-check`** —— 备选：放 `deploy/` 子目录 —— 理由：`deploy/` 是博客的部署目录（博客已改由 blog 仓库发布，curryxu 旧的 deploy 工作流已停用），且其检查按通配符扫整个目录 —— Agent 自定 —— **偏离基线：arch.md §1、§3（脚本放 `deploy/`）**。可以参考 `deploy/lib/common.sh` 的做法，但复制需要的函数，不引用它。
 
 **D2 五个栈，前缀 `curryxu-com`，只用栈参数传值，不用 `Fn::ImportValue`** —— 理由：共用资源以后换归属时只改参数；自己的栈之间同样传参，规则只有一条 —— 参数传共用值为协调者要求，owner 已批准 2026-12-25，划分为 Agent 自定 —— arch.md §1。
 
@@ -130,7 +130,7 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 1. 前置检查：新分发预检通过（owner 贴上 Actions 结果）、AWS CLI 支持 `update-domain-association`、旧分发配置存一份到本机。
 2. `cloudfront update-domain-association --domain curryxu.com --target-resource DistributionId=<新>`；因旧分发没停用被拒绝时，加 TXT 记录后用 `associate-alias`（D3）。随后以 `AttachDomain=true` 更新 `edge` 栈，使栈与实际一致。根域名记录不动，回退用同样的办法把目标换回旧 ID（并以 `false` 更新栈）。
 3. 线上检查与手机验收通过后，把根域名 A、AAAA `UPSERT` 到新分发。
-4. 观察 7 天、删旧资源时，把这两条记录用 CloudFormation 资源导入收进 `edge` 栈（`DeletionPolicy: Retain`）。不能直接让栈新建（记录已存在），也不能先删后建（会中断）。
+4. 观察 7 天、删旧资源时，把这两条记录用 CloudFormation 资源导入收进 `edge` 栈（`DeletionPolicy: Retain`）。不能直接让栈新建（记录已存在），也不能先删后建（会中断）。导入没有实测过：`get-template-summary` 列出的标识符含 `SetIdentifier`，这两条记录没有，实际是否接受未知。先在一条临时记录和一个临时栈上试；导入不了就让两条记录一直留在栈外，站点不受影响（实施中补充）。
 
 **D13 旧资源删除** —— 切换 7 天后、owner 同意后。脚本先检查：根域名 A、AAAA 不指向 `d1swogufpdr3am.cloudfront.net`；旧分发没有别名；旧分发近 7 天请求数（CloudFront 指标）已列给 owner 看。另由 owner 确认：秘书和 App 里没有 `curryxu.com/download` 链接、APK 能从 GitHub Releases 拿到。删除：停用并删旧分发 → 删 OAC `E2QFRK1Y1B6801` → 清空并删 `curryxu-com-site-*`。**保留** us-east-1 证书和它的验证 CNAME（新分发与 ALB 证书都靠它）。旧站源码仓库保留；秘书的 APK 桶不动。脚本默认只检查，带 `--delete` 才删 —— 7 天与做法为 Agent 自定。
 
@@ -146,7 +146,7 @@ CI 角色只有：推本站 ECR 仓库；部署（首次创建失败时删除）
 
 SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudFront 的错误不设告警（指标在 us-east-1，要另建主题和订阅），靠发布后检查。首次部署 `base` 到服务起来之间，第一项会报一次。
 
-**D15 预算** 单独建 `curryxu-com-monthly`，按标签 `Project=curryxu-com`，上限 20 美元（owner 定 2026-12-25）—— 备选：并入博客预算（博客要迁走）—— Agent 自定。
+**D15 预算** 单独建 `curryxu-com-monthly`，按标签 `Project=curryxu-com`，上限 20 美元（owner 定 2026-12-25）—— 备选：并入博客预算（博客已改由 blog 仓库发布）—— Agent 自定。
 
 预算通知直接发邮件，不发告警主题：发 SNS 要主题访问策略放行 `budgets.amazonaws.com`，秘书模板没有给主题配访问策略（线上实际策略本机无权读取，未核实）。收件人取自 `mysecretary-base` 的栈参数 `BudgetEmail`，作为 `base` 栈的 `NoEcho` 参数传入，不进仓库 —— Agent 自定。
 
@@ -192,7 +192,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - 部署策略里 `route53:ListHostedZonesByName` 放宽为 `route53:ListHostedZones*`。
 - 没有加：`ecs:UntagResource`（不在本次同意的清单里；只有去掉任务定义或服务上的标签时才可能用到）、`billing:GetBillingViewData`。
 
-**这个权限上限目前不成立**：用户 `curryxu` 还挂着托管策略 `mysecretary-4-iam-roles-OPTIONAL`，它允许建 `mysecretary-*` 角色、写任意内联策略和信任关系、不要求权限边界，等于有通向管理员的路径（读策略文档得出，没有实际操作验证）。owner 在控制台贴这两个策略时应把它从用户上摘掉，前提是秘书项目那边确认不再需要。
+前提：用户 `curryxu` 身上没有别的能建角色的策略。`mysecretary-4-iam-roles-OPTIONAL` 不再需要，粘贴新策略时从用户 `curryxu` 身上摘掉。
 
 **与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署。改后的两份最终文件已重新用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25，`IDENTITY_POLICY`）：无错误、无警告，各有一条 `REDUNDANT_RESOURCE` 建议（S3 语句的桶 ARN 与对象 ARN 被通配符重复覆盖，保留）。
 
@@ -292,12 +292,46 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 | 文档里的预期输出、执行权限与脚本不一致 | 自动：断言手册列出的脚本存在且可执行；手册的预期输出取脚本真实输出 |
 | 上游接口变了、注册全挂（昵称） | 手机验收走一遍真实注册 |
 | 提示出现在屏幕外 | 手机验收：不勾协议点按钮，看得到提示 |
+| 登录服务 keep-alive 短于共用 ALB 空闲超时，偶发 502 | 手册：keep-alive（`apps/auth/src/app.setup.ts`，125 秒）必须大于 ALB 空闲超时（`mysecretary` 的 `deploy/cfn/base.yaml`，120 秒），两边一起改；没有自动检查 |
+| 根域名记录的资源导入没有实测 | 手册：先在临时记录上试；不行就留在栈外 |
 
 **D18 发布作业先从 Docker Hub 预拉 Node 基础镜像** —— GitHub 的机器匿名拉 ECR Public 常超限额。`make check` 之前拉 `node:26-slim`、`node:26-bookworm-slim` 并打上 `public.ecr.aws/docker/library/node:` 的同名标签，做法照 `add-login-service` 的 `ci.yml`「预先下载 Node 基础镜像」；后面 `release-auth.sh` 的 `docker build` 也用这份。工作流测试断言清单覆盖 `apps/*/Dockerfile` 里的 `FROM` —— 协调者 2026-12-25。
 
+**D19 实施中补充的决定** —— 除注明来源的以外都是「Agent 自定」。
+
+静态桶与分发：
+
+- 桶策略给本分发的 `s3:ListBucket` 用 `StringLikeIfExists s3:prefix=site/*`，使缺失的文件返回 404 而不是 403。上线保留两项预检：带扩展名的缺失文件得 404；`curl --path-as-is` 各种路径拿不到列表。来源「协调者 2026-12-25」同意（不单独建桶）。
+- 函数直接生成的 404 由函数自己带五个安全头，不依赖响应头策略（D7 的待确认项）。
+- 没有别名时也设 `ViewerCertificate`；默认行为只许 GET/HEAD；HSTS 不带 `includeSubDomains`、`preload`。
+- `edge.sh` 按 `AttachDomain=false` 部署前读分发的实际别名，有 `curryxu.com` 或读不到就停下；按 `false` 部署时强制 `ManageDnsRecords=false`（记录保留、移出栈）。
+
+发布与回滚：
+
+- `rollback-web` 经本机下载 `releases/<版本>/` 再上传（桶内复制要读写对象标签）；版本以其中有 `index.html` 为准；发布与回滚都等缓存失效完成。
+- 版本参数只收 8 位小写十六进制；`migrate`、`app` 栈遇 `ROLLBACK_COMPLETE` 删掉重建；迁移失败只打印任务号与日志流名（Actions 日志公开）。
+- `rollback-auth` 只检查 ECR 里有该标签，迁移失败过的版本也有标签：只回滚到发布运行成功过的版本。
+- 发布与回滚后的线上检查用工作流的 `url` 输入，切换前的首发填新分发默认域名。
+- `check-version.sh` 另用 `git ls-remote` 确认远端 `main` 没有前进；线上检查把命中 CDN 缓存的接口响应判失败。
+- CI 角色比权限边界更窄（`ecs:TagResource` 限本站资源，`RunTask` 只限迁移任务）。
+- `make infra-check` 的主机名覆盖检查要求本机有 Docker 和镜像 `curryxu-auth:local`，镜像不存在即失败，不自动重建旧镜像。
+
+密钥：
+
+- 更换步骤的进度从密钥内容判断，不加新键；下一步先确认上一步已生效（重启服务、部署栈）后才写；长等待后重读密钥，步骤状态变了就不写。
+- `signing 3` 要求换任务完成满 930 秒；重启后核对主部署是新的且 `COMPLETED`（断路器回滚后服务也是「稳定」的）。
+
+切换、DNS 与清理：
+
+- **偏离 D3**：两个分发都没有别名时（第二次部署失败回滚会造成），`cutover.sh old` 用 `update-distribution` 把别名加回旧分发（正常路径仍不改旧分发的配置）；`cutover.sh new` 不移别名，先按 `AttachDomain=false` 再按 `true` 部署 `edge`。
+- **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。
+- `update-domain-association` 带 `--if-match <目标分发 ETag>`；移完读回确认别名在目标上；目标分发未启用时拒绝。
+- `cleanup-old.sh --delete` 只在终端里接受确认词；确认后和每次写之前复查别名、记录与旧分发配置；旧桶开过版本控制时拒绝（本机删不掉对象版本）。
+- 旧分发配置等本机备份放 `~/.curryxu-com-backup`（`CURRYXU_BACKUP_DIR` 可改），含账号号码，不进仓库。
+
 ## 上线当天清单
 
-前提：三个代码 change 已合并（含 `add-login-consent-and-deletion`）。脚本要动线上的动作合成四次问 owner，每次问的时候逐条列出动作。
+前提：三个代码 change 已合并（含 `add-login-consent-and-deletion`）。上线前，主页的构建产物要对真实的登录服务联调过 `POST /api/auth/terms/agree`（重新同意新版协议）和 `POST /api/auth/account/delete`（注销账号）；联调由协调者安排，不写脚本（协调者 2026-12-25）。脚本要动线上的动作合成四次问 owner，每次问的时候逐条列出动作。
 
 **owner 先做**：按 D16 建两个策略并挂上；升级 AWS CLI。
 

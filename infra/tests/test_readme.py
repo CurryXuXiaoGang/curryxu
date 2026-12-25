@@ -1,0 +1,120 @@
+"""infra/README.md 手册：owner 照着粘贴、照着敲，所以内嵌的策略和脚本名必须与仓库一致。"""
+
+import json
+import os
+import re
+import unittest
+
+import cfn
+
+INFRA_DIR = os.path.dirname(cfn.CFN_DIR)
+REPO_ROOT = os.path.dirname(INFRA_DIR)
+README = os.path.join(INFRA_DIR, "README.md")
+# IAM 托管策略的配额，不计空白
+POLICY_LIMIT = 6144
+ROLES = {f"arn:aws:iam::*:role/curryxu-com-{name}" for name in ("execution", "task", "ci")}
+POLICIES = {f"arn:aws:iam::*:policy/curryxu-com-{name}" for name in ("boundary", "deploy")}
+ROLE_WRITES = {
+    "iam:CreateRole",
+    "iam:PutRolePolicy",
+    "iam:DeleteRolePolicy",
+    "iam:DeleteRole",
+    "iam:UpdateAssumeRolePolicy",
+}
+
+
+def as_list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def read(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def policy(name):
+    return json.loads(read(os.path.join(INFRA_DIR, "iam", name + ".json")))
+
+
+def statements(document, effect):
+    return [s for s in document["Statement"] if s["Effect"] == effect]
+
+
+class ReadmeTest(unittest.TestCase):
+    def test_sections(self):
+        headings = re.findall(r"^## (.+)$", read(README), re.M)
+        for title in ("权限", "上线", "发布与回滚", "更换密钥", "踩坑检查", "费用", "拆除顺序"):
+            self.assertIn(title, headings)
+
+    def test_embedded_policies_match_iam_files(self):
+        blocks = re.findall(r"^```json\n(.*?)^```$", read(README), re.M | re.S)
+        self.assertEqual(len(blocks), 2)
+        for block, name in zip(blocks, ("curryxu-com-boundary", "curryxu-com-deploy")):
+            with self.subTest(name):
+                self.assertEqual(json.loads(block), policy(name))
+                self.assertLessEqual(len("".join(block.split())), POLICY_LIMIT)
+                file_text = read(os.path.join(INFRA_DIR, "iam", name + ".json"))
+                self.assertLessEqual(len("".join(file_text.split())), POLICY_LIMIT)
+
+    def test_cannot_create_role_without_boundary(self):
+        """本机部署身份不能提权 / 不带边界建角色"""
+        deploy = policy("curryxu-com-deploy")
+        seen = set()
+        for statement in statements(deploy, "Allow"):
+            actions = set(as_list(statement["Action"]))
+            # 通配写法会绕过下面按名字的检查
+            self.assertFalse({a for a in actions if a in ("*", "iam:*")})
+            writes = {a for a in actions if a.startswith("iam:") and a in ROLE_WRITES}
+            if not writes:
+                continue
+            seen |= writes
+            self.assertLessEqual(set(as_list(statement["Resource"])), ROLES)
+            self.assertEqual(
+                statement["Condition"],
+                {
+                    "ArnEquals": {
+                        "iam:PermissionsBoundary": "arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"
+                    }
+                },
+            )
+        self.assertEqual(seen, ROLE_WRITES)
+        denied = {
+            action: set(as_list(s["Resource"]))
+            for s in statements(deploy, "Deny")
+            for action in as_list(s["Action"])
+        }
+        for action in ("iam:PutRolePermissionsBoundary", "iam:DeleteRolePermissionsBoundary"):
+            self.assertEqual(denied[action], {"arn:aws:iam::*:role/curryxu-com-*"})
+        for action in (
+            "iam:CreatePolicyVersion",
+            "iam:SetDefaultPolicyVersion",
+            "iam:DeletePolicyVersion",
+            "iam:DeletePolicy",
+        ):
+            self.assertEqual(denied[action], POLICIES)
+
+    def test_boundary_caps_wider_role_policy(self):
+        """本机部署身份不能提权 / 带边界的角色写了更大的权限"""
+        for statement in statements(policy("curryxu-com-boundary"), "Allow"):
+            self.assertNotIn("NotAction", statement)
+            for action in as_list(statement["Action"]):
+                self.assertNotEqual(action, "*")
+                if action.lower().startswith("iam:"):
+                    self.assertIn(action, ("iam:PassRole", "iam:GetRole"))
+
+    def test_referenced_scripts_are_executable(self):
+        scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))
+        for name in (
+            "base edge ci secrets cutover dns cleanup-old release-auth release-web "
+            "rollback-auth rollback-web smoke"
+        ).split():
+            self.assertIn(f"infra/{name}.sh", scripts)
+        for script in sorted(scripts):
+            with self.subTest(script):
+                path = os.path.join(REPO_ROOT, script)
+                self.assertTrue(os.path.isfile(path))
+                self.assertTrue(os.access(path, os.X_OK))
+
+
+if __name__ == "__main__":
+    unittest.main()
