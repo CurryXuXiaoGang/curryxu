@@ -5,7 +5,7 @@
 - 动机见 proposal.md。接口以登录接口约定 `docs/contracts/login.md`（下称**约定**，由 `add-login-service` 放进仓库）为准；本设计只引用，不改它。约定文件在 `add-login-service` 合并后随 `main` 合入，实施期间按 `../add-login-service/docs/contracts/login.md`（相对本 worktree 根目录）只读。
 - owner 于 2026-12-25 批准本规划，包括下文列出的每一处偏离基线，并决定：验证码邮件全站每 24 小时最多 200 封（约定 §11，由登录服务实现）；登录、注册、找回密码、账号和协议页中英文都做；数据导出先不做；作者两步验证等有了作者后台再做。
 - `apps/web` 是 Next.js 16 博客站，账号页面用 Server Action 调「我的秘书」，令牌由站点服务端写 Cookie。新站是纯静态页面，这些服务端逻辑全部不再需要，只移植界面、文案、校验规则和样式。
-- `apps/web`、`apps/api`、`deploy/` 本次不动；博客代码之后会删，所以 `apps/home` 不得引用 `apps/web` 的任何文件。
+- `apps/web`、`apps/api`、`deploy/` 本次不动；博客已于 2026-12-25 改由 blog 仓库发布，本仓库旧的 deploy 工作流已停用，不要重新启用；博客代码之后会删，所以 `apps/home` 不得引用 `apps/web` 的任何文件。
 - 登录服务由 `add-login-service` 同时在写，本次只用假服务测试。
 
 ## Goals / Non-Goals
@@ -44,6 +44,35 @@
 - **D21 注销返回 401**（会话已在别处失效）时去登录页（带回账号页的 `next`），不显示「注销失败」 —— 当普通失败处理 —— 重试不会成功；与现站一致 —— Agent 自定 —— 约定 §5。
 - **D22 404 页按请求头 `Accept-Language` 选中英文**；CloudFront Function 读不了文件，安全响应头在函数里写一份，`404.css` 的颜色写字面值，两者都由测试与 `headers.json`、`tokens.css` 比对 —— 404 页用脚本切换语言 —— 函数直接生成的响应不能指望分发的响应头策略 —— Agent 自定 —— 设计基线 §2.1（`404.css` 在构建产物之外，引用不了令牌）。
 - **D23 `make e2e` 依次跑两个站**，`E2E_APP=web|home` 只跑一个；只给 `E2E_ARGS` 时仍只跑 web —— 另加 `make e2e-home` —— 保持 `make e2e` 是唯一入口，现有用法不变 —— Agent 自定 —— arch.md §2。
+
+以下是实施中的决定，全部为 Agent 自定，不改变规格里的场景：
+
+**工程与门禁**
+- **D24** `check-size.mjs` 找不到任何脚本时判失败，并有单测；`E2E_APP` 只接受 web / home，其他值退出 2；只跑 home 时不起也不拆 compose；CI 把两站的 Playwright 报告传在一个产物里。
+- **D25** 新增开发依赖 `eslint-plugin-react`（MIT），与 `apps/web` 用同一条 `react/no-danger` 规则；`lint-rules.test.ts` 在模块顶部导入 eslint 配置，使插件加载不计入单个测试的超时（超时值未改）。
+- **D26** `ci.yml` 的 `check` 作业在 `make check` 前从 Docker Hub 预先下载 Node 基础镜像并改标签（计划外，协调者要求：ECR Public 匿名下载超限额）。
+
+**假站点与边缘函数**
+- **D27** e2e 由 Playwright `globalSetup` 构建并清掉 `VITE_*_ORIGIN`；404 链接文字「回到主页 / Back to home」，语言取 `Accept-Language` 第一项；「带扩展名」指以 `.字母数字` 结尾；`404.css` 同时设链接与焦点环颜色；`//` 按 `/` 处理。
+
+**主页**
+- **D28** 入口是带右箭头的整行链接，静止时无下划线；页眉只放站名；内容宽 480px；`VITE_*_ORIGIN` 为空时用缺省值；`.env.development` 的博客端口按约定为 3001。
+
+**接口客户端与假服务**
+- **D29** 2xx 但缺约定字段按失败处理；`retryAfterSeconds` 只随可显示的提示传出；字典用扁平键。
+- **D30** 假服务：发码冷却与每小时上限按「邮箱 + 用途」（与秘书一致）；检查顺序为 Origin、IP 限流、业务；注册时先查昵称、密码、协议版本，再消费验证码；全站发信上限先于「已注册」和冷却，只计实际发出的邮件；会话无效时清两个 Cookie，`terms_required` 时清 `cx_access`；约定没给的提示文字自拟；注册与续期返回 201。
+- 约定未写明、需和登录服务联调确认：冷却是否按用途区分、注册时的检查顺序。
+
+**协议页**
+- **D31** 除 `/` 外的路由套 `LocalizedShell`；表格在 DOM 节点上包滚动容器（字符串替换可被链接地址里的 `<table>` 利用）；滚动容器可聚焦；加载超过 1 秒显示占位；相对与 `//` 链接去掉 `href`。
+
+**登录、确认协议、注册、找回密码、账号**
+- **D32** 表单登录与同意协议后用 `replace` 跳转；30 秒兜底记住窗口内全部去向；先续期再查兜底；`parseNext` 另拒绝 `/api`、编码与大小写变体、`blob:`；续期 401 后查询失败显示表单；查询失败且有合法 `next` 时也显示「需要登录」提示。
+- **D33** 邮箱格式校验与假服务同一正则（比现站严）；字段错误在编辑该字段时清除；进行中按钮显示进行文案；输入框字号 17px（避免 iOS 聚焦缩放）；危险按钮用描边。
+- **D34** 确认页有「管理账号」链接；同一时间只执行一个操作；续期失败后再点会重发同意与续期。
+- **D35** 倒计时按结束时刻计算；改邮箱不重置已开始的倒计时；旧邮箱的迟到回复整条丢弃；两个按钮各有自己的提示位置，发码按钮旁的失败提示在改邮箱时清除；提交进行中「获取验证码」无效；注册页有「已有账号？去登录」。
+- **D36** 账号页：确认说明打开时隐藏「注销账号」入口；退出与注销成功用 `replace`，两者互斥，注销进行中「取消」无效；从后退缓存恢复时重新查询；各页 `document.title` 为「页面名 - curryxu」。
+- **D37** design.md 文案表之外新增的中英文文案见 `apps/home/src/lib/i18n/{zh,en}.ts`，需 owner 在 G2 过目。
 
 ### 登录跳转的完整流程
 
@@ -112,6 +141,7 @@
    - `X-Frame-Options: DENY`
    - `Referrer-Policy: strict-origin-when-cross-origin`
    需确认这些头也加在函数直接生成的 404 响应上。
+   带扩展名但桶里不存在的文件会原样转给 S3：OAC 不给 `s3:ListBucket` 时 S3 返回 403 XML。部署要授予 `s3:ListBucket` 使其返回 404；正文仍是 S3 的错误页而不是本站 404 页，接受。
 5. 缓存与转发：静态文件 `/assets/*`（文件名带哈希）`public, max-age=31536000, immutable`，`index.html`、`404.css` `no-cache`。`/api/*` 全部不缓存（公钥也不缓存，由校验方自己缓存），把全部请求头、Cookie 和查询参数转给登录服务，允许 POST 与 OPTIONS。转发全部请求头意味着 `Host` 是 `curryxu.com`，ALB 的转发规则和回源证书要对得上。
 6. 按 IP 限流取 `X-Forwarded-For` 从右往左数第二个地址（最右是 CloudFront 的，再往左的可能伪造）；绕过 CloudFront 直接访问登录服务的请求一律拒绝，部署要提供区分手段（约定 §11）。
 7. HTTP 跳 HTTPS；证书覆盖 `curryxu.com`；S3 桶不公开；发布时先传 `assets/`、最后传 `index.html`，旧 `assets/` 保留一段时间。
@@ -155,7 +185,7 @@
 | arch §7 依赖说明与扫描 | proposal 列出；CI 对 `apps/home` 跑 `pnpm audit` | 否 |
 | arch §9 排除目录 | tsconfig、vitest、eslint、prettier 都排除 | 否 |
 | prod §1 不做多语言 | D6 | **偏离基线：prod.md §1**，owner 已批准（2026-12-25） |
-| prod §4 BR-8 可导出、可删除 | 可删除（注销时立即清除）；账号数据只有邮箱和昵称，账号页可见 | **偏离基线：prod.md §4 BR-8**，导出按 owner 之前的决定「先不做」 |
+| prod §4 BR-8 可导出、可删除 | 可删除（注销时立即清除）；账号数据只有邮箱和昵称，账号页显示昵称（没有昵称时显示邮箱） | **偏离基线：prod.md §4 BR-8**，导出按 owner 之前的决定「先不做」 |
 | prod §4 BR-9 | 地址、存储、控制台不含凭据 | 否 |
 | prod §8 AC-2 | 未登录访问账号页有场景；没有「已登录但无权」的页面 | 否 |
 | prod §8 AC-3 / AC-6 | 失败提示、重试、保留输入、加载与错误状态 | 否 |
