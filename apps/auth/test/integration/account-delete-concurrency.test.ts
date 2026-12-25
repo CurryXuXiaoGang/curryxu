@@ -1,5 +1,6 @@
 import type { Response } from 'supertest'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { AccountDeletionRepository } from '../../src/auth/account-deletion.repository'
 import { hashPassword } from '../../src/auth/password.util'
 import { SessionService } from '../../src/sessions/session.service'
@@ -19,6 +20,8 @@ let passwordHash: string
 
 beforeAll(async () => {
   testApp = await startTestApp()
+  // 扫描也要改 account_events：表被锁住时它会多出一个等锁者，下面按个数等锁就对不上
+  vi.spyOn(testApp.app.get(AccountEventRepository), 'claimDue').mockResolvedValue([])
   passwordHash = await hashPassword(PASSWORD)
 })
 afterAll(async () => {

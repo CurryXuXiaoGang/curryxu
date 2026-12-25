@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common'
+import { AccountEventDispatcher } from '../account-events/account-event.dispatcher'
 import { CLOCK, type Clock } from '../clock'
 import { EmailQuotaRepository } from '../codes/email-quota.repository'
 import { VerificationCodeService } from '../codes/verification-code.service'
@@ -43,6 +44,7 @@ export class AuthService {
     private readonly quota: EmailQuotaRepository,
     private readonly sessions: SessionService,
     private readonly accessTokens: AccessTokenService,
+    private readonly accountEvents: AccountEventDispatcher,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -120,7 +122,10 @@ export class AuthService {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return false
     const { id: sessionId, userId } = found.session
-    return this.deletions.deleteAccount({ userId, sessionId }, this.clock)
+    const deleted = await this.deletions.deleteAccount({ userId, sessionId }, this.clock)
+    // 事务已提交才触发；不等结果，对方慢或不可用不能拖住注销接口
+    if (deleted) this.accountEvents.trigger()
+    return deleted
   }
 
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {
