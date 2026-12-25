@@ -4,7 +4,7 @@
 # GNU Make 3.81 compatibility: no .ONESHELL, no $(file ...), no grouped targets.
 .NOTPARALLEL:
 
-.PHONY: _toolchain check test typecheck lint build dev migrate api-client api-contract e2e web-image-check deploy-check
+.PHONY: _toolchain check test typecheck lint build dev auth-dev migrate auth-migrate api-client api-contract e2e web-image-check auth-image-check deploy-check
 
 # ---------------------------------------------------------------------------
 # Variables — override via environment; each is exported so recipes and
@@ -39,7 +39,7 @@ _toolchain:
 # ---------------------------------------------------------------------------
 # Green light: run all checks in order, sequentially (契约一致性检查在前).
 # ---------------------------------------------------------------------------
-check: _toolchain api-contract lint typecheck test build deploy-check
+check: _toolchain api-contract lint typecheck test build auth-image-check deploy-check
 
 # ---------------------------------------------------------------------------
 # Targets
@@ -47,24 +47,32 @@ check: _toolchain api-contract lint typecheck test build deploy-check
 test: _toolchain
 	cd apps/api && uv run pytest
 	pnpm --dir apps/web exec vitest run
+	pnpm --dir apps/auth exec vitest run
 
 typecheck: _toolchain
 	cd apps/api && uv run mypy .
 	pnpm --dir apps/web exec tsc --noEmit
+	pnpm --dir apps/auth exec tsc --noEmit
 
 lint: _toolchain
 	cd apps/api && uv run ruff check .
 	cd apps/api && uv run ruff format --check .
 	pnpm --dir apps/web exec eslint .
 	pnpm --dir apps/web exec prettier --check .
+	pnpm --dir apps/auth lint
 
 build: _toolchain
 	pnpm --dir apps/web build
+	pnpm --dir apps/auth build
 	docker build -t curryxu-api:local apps/api
 	docker build -t curryxu-web:local apps/web
+	docker build -t curryxu-auth:local apps/auth
 
 web-image-check:
 	scripts/check-web-image.sh
+
+auth-image-check:
+	scripts/check-auth-image.sh
 
 # Why: deploy-check validates CFN templates and runs the image check without
 # requiring AWS credentials or Node/pnpm toolchain — only uv and Docker.
@@ -74,8 +82,15 @@ deploy-check:
 dev: _toolchain
 	scripts/dev.sh
 
+auth-dev: _toolchain
+	scripts/auth-dev.sh
+
 migrate:
 	cd apps/api && uv run alembic upgrade head
+
+auth-migrate: _toolchain
+	pnpm --dir apps/auth build
+	cd apps/auth && node dist/migrate.js
 
 api-client: _toolchain
 	scripts/api-client.sh

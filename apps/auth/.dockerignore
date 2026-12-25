@@ -1,0 +1,7 @@
+# Docker 的模式只从构建上下文根开始匹配，要匹配各级目录得写 **/
+**/node_modules
+**/dist
+**/coverage
+test
+**/.env*
+**/*.pem
