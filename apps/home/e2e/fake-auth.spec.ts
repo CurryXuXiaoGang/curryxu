@@ -44,13 +44,14 @@ test('凭据不外泄：注册后浏览器存下两个 Cookie，页面脚本读�
   expect(await page.evaluate(() => document.cookie)).toBe('')
 })
 
-test('发送邮箱验证码：拨快假服务的时钟后，同一邮箱可以再次发送', async ({ page, auth }) => {
+test('发送邮箱验证码：同一用途要等冷却，拨快假服务的时钟后可以再发', async ({ page, auth }) => {
   // 上一个测试给同一邮箱发过验证码：能发出去说明每个测试前都重置了
   await page.goto('/')
   const send = (purpose: string) =>
     post(page, 'auth/email/send-code', { email: EMAIL, purpose }).then(({ status }) => status)
   expect(await send('register')).toBe(200)
-  expect(await send('reset_password')).toBe(429)
-  auth.advance(60_000)
+  expect(await send('register')).toBe(429)
   expect(await send('reset_password')).toBe(200)
+  auth.advance(60_000)
+  expect(await send('register')).toBe(200)
 })
