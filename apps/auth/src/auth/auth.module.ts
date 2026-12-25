@@ -4,17 +4,20 @@ import { CodesModule } from '../codes/codes.module'
 import { AUTH_CONFIG } from '../config'
 import { authThrottleOptions } from '../http/auth-throttle'
 import { SessionsModule } from '../sessions/sessions.module'
+import { TokensModule } from '../tokens/tokens.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { LegalAgreeController } from './legal-agree.controller'
 import { UserRepository } from './user.repository'
 
 @Module({
   imports: [
     CodesModule,
     SessionsModule,
+    TokensModule,
     ThrottlerModule.forRootAsync({ inject: [AUTH_CONFIG], useFactory: authThrottleOptions }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, LegalAgreeController],
   providers: [AuthService, UserRepository],
 })
 export class AuthModule {}
