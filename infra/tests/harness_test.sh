@@ -158,3 +158,40 @@ run_cmd aws b
 run_cmd aws a
 assert_line_order 'aws a' 'aws b' 'aws a'
 end_case
+
+begin_case "键和响应内容原样读出：空内容、末尾与中间的换行、首尾空格"
+set_resp 'aws empty' ''
+set_resp 'aws lines' $'  a\n\nb  \n\n'
+set_resp $'aws trailing\n' 'T'
+run_cmd bash -c 'aws empty | wc -c'
+[ "${OUT//[[:space:]]/}" = 0 ] || _fail "空响应应无输出：$OUT"
+run_cmd bash -c 'aws lines; printf "|"'
+[ "$OUT" = $'  a\n\nb  \n\n|' ] || _fail "内容被改动：$OUT"
+run_cmd aws trailing
+assert_contains "$OUT" T
+# 末尾换行不同的键视作同一个键（与 $(cat) 读法一致）
+set_resp 'aws trailing' 'U'
+run_cmd aws trailing
+[ "$OUT" = U ] || _fail "set_resp 没覆盖：$OUT"
+end_case
+
+begin_case "fixture 只建一次，各用例拿到独立副本"
+probe_passes '_build() { echo . >>"$_RUN_DIR/built"; set_resp "aws a" 1; add_resp "aws a" 2; }
+begin_case p; fixture f _build; run_cmd aws a; set_resp "aws b" x; run_cmd aws a; end_case
+begin_case q; fixture f _build; run_cmd aws a; assert_contains "$OUT" 1
+run_cmd aws b; assert_exit "$RC" 99; expect_unmatched "aws b"
+set_resp "aws c" y; run_cmd aws c; assert_contains "$OUT" y
+[ "$(wc -l <"$_RUN_DIR/built")" -eq 1 ] || _fail rebuilt
+end_case'
+probe_fails 'begin_case p; set_resp "aws a" 1; fixture f true; end_case'
+end_case
+
+begin_case "run.sh 可按文件过滤，名称写错时失败"
+probe 'begin_case p; end_case'
+run_cmd bash "$CASE_DIR/probe/tests/run.sh" p
+assert_exit "$RC" 0
+assert_contains "$OUT" '通过 2，失败 0'
+run_cmd bash "$CASE_DIR/probe/tests/run.sh" p nosuch
+assert_exit "$RC" 1
+assert_contains "$OUT" 'nosuch_test.sh'
+end_case

@@ -19,6 +19,10 @@ _base_output() {
 
 # 首次部署且一切正常；各用例覆盖其中一项
 base_fixture() {
+  fixture base _base_responses
+}
+
+_base_responses() {
   _base_output HttpsListenerArn "$_LISTENER"
   _base_output AlbSecurityGroupId sg-alb
   _base_output DbSecurityGroupId sg-db
