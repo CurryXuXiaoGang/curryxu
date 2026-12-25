@@ -1,0 +1,395 @@
+import { StrictMode } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nProvider } from '../../lib/i18n'
+import { navigate } from '../../lib/navigate'
+import { LoginPage } from '.'
+
+const SECRETARY = 'https://mysecretary.curryxu.com/tasks?id=7'
+const WITH_NEXT = `/login?next=${encodeURIComponent(SECRETARY)}`
+const user = { id: '10001', email: 'alice@example.com', nickname: '小艾' }
+const ANONYMOUS = { status: 200, body: { status: 'anonymous' } }
+const ACTIVE = { status: 200, body: { status: 'active', user } }
+const REFRESHED = { status: 200, body: { success: true } }
+const WRONG = { status: 401, body: { statusCode: 401, message: '邮箱或密码错误' } }
+
+type Reply = { status: number; body: unknown } | 'pending'
+
+/** 按接口排好回复；用完后重复最后一个 */
+function open(path: string, replies: Record<string, Reply[]>, language = 'zh-CN', strict = false) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
+  const fetch = vi.fn<typeof globalThis.fetch>((url) => {
+    const queue = replies[String(url).replace('/api/auth/', '')] ?? []
+    const reply = queue.length > 1 ? queue.shift() : queue[0]
+    if (reply === undefined) return Promise.reject(new Error(`没有准备 ${String(url)} 的回复`))
+    if (reply === 'pending') return new Promise(() => {})
+    return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const page = (
+    <MemoryRouter initialEntries={[path]}>
+      <I18nProvider>
+        <LoginPage />
+      </I18nProvider>
+    </MemoryRouter>
+  )
+  render(strict ? <StrictMode>{page}</StrictMode> : page)
+  return {
+    fetch,
+    /** 发给某个接口的请求体 */
+    sent: (op: string) =>
+      fetch.mock.calls
+        .filter(([url]) => url === `/api/auth/${op}`)
+        .map(([, init]) => (init?.body ? JSON.parse(String(init.body)) : null)),
+  }
+}
+
+const signInButton = () => screen.findByRole('button', { name: '登录' })
+async function fill(email: string, password: string) {
+  await userEvent.type(await screen.findByLabelText('邮箱'), email)
+  await userEvent.type(screen.getByLabelText('密码'), password)
+}
+
+let replace: ReturnType<typeof vi.spyOn>
+let scrollIntoView: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  sessionStorage.clear()
+  replace = vi.spyOn(navigate, 'replace').mockImplementation(() => {})
+  scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('邮箱密码登录', () => {
+  it('输入不合格不发请求：焦点本来就在邮箱框时按回车，错误在 alert 里', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), 'alice@{Enter}')
+
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(
+      '请输入正确的邮箱地址',
+    )
+    expect(sent('login')).toEqual([])
+  })
+
+  it('登录成功：邮箱去首尾空格、密码原样提交，然后跳到去向', async () => {
+    const { sent } = open(WITH_NEXT, {
+      session: [ANONYMOUS],
+      login: [{ status: 200, body: { status: 'active' } }],
+    })
+    await fill('　alice@example.com　', ' abc12345 ')
+    await userEvent.click(await signInButton())
+
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('login')).toEqual([{ email: 'alice@example.com', password: ' abc12345 ' }])
+  })
+
+  it('没有 next 时登录成功回主页', async () => {
+    open('/login', {
+      session: [ANONYMOUS],
+      login: [{ status: 200, body: { status: 'active' } }],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(replace.mock.calls).toEqual([['/']]))
+  })
+
+  it('输入不合格不发请求：提示在框下，焦点到第一个出错的框', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), 'alice@')
+    await userEvent.click(await signInButton())
+
+    expect(screen.getByLabelText('邮箱')).toHaveAccessibleDescription('请输入正确的邮箱地址')
+    expect(screen.getByLabelText('密码')).toHaveAccessibleDescription('请输入密码')
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+
+    await userEvent.type(screen.getByLabelText('邮箱'), 'example.com')
+    expect(screen.getByLabelText('邮箱')).not.toHaveAttribute('aria-invalid')
+    await userEvent.click(await signInButton())
+    expect(screen.getByLabelText('密码')).toHaveFocus()
+    expect(sent('login')).toEqual([])
+  })
+
+  it.each([
+    ['连点两次按钮', async () => userEvent.dblClick(await signInButton())],
+    ['连按两次回车', () => userEvent.type(screen.getByLabelText('密码'), '{Enter}{Enter}')],
+  ])('连点只发一次：%s只有一个请求', async (_, submitTwice) => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: ['pending'] })
+    await fill('alice@example.com', 'abc12345')
+    await submitTwice()
+    expect(sent('login')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '正在登录…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('需要重新确认协议时不跳转，换成确认页', async () => {
+    open('/login', {
+      session: [ANONYMOUS],
+      login: [{ status: 200, body: { status: 'terms_required' } }],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+
+    expect(await screen.findByRole('heading', { name: '用户协议已更新' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('密码')).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+})
+
+describe('账号页面的外观与可访问性 / 登录页换画面后的焦点', () => {
+  it('第一次打开不移动焦点', async () => {
+    open('/login', { session: [ANONYMOUS] })
+    await signInButton()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('点「重试」：焦点先到标题，换成表单后到新标题', async () => {
+    let answer!: (response: Response) => void
+    const { fetch } = open('/login', {
+      session: [ACTIVE, 'pending'],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await screen.findByRole('alert')
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+
+    await act(async () => answer(new Response(JSON.stringify(ANONYMOUS.body))))
+    await signInButton()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('等待时用户已把焦点移到别处：不抢走', async () => {
+    let answer!: (response: Response) => void
+    const { fetch } = open('/login', {
+      session: [ACTIVE, 'pending'],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await screen.findByRole('alert')
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    elsewhere.focus()
+    await act(async () => answer(new Response(JSON.stringify(ANONYMOUS.body))))
+    await signInButton()
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  it('重试后再从后退缓存回来：不移动焦点', async () => {
+    open('/login', {
+      session: [ACTIVE, ANONYMOUS],
+      refresh: [{ status: 500, body: {} }],
+    })
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    await signInButton()
+    screen.getByRole('heading', { level: 1 }).blur()
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await signInButton()
+    expect(document.body).toHaveFocus()
+  })
+})
+
+describe('失败提示在操作处可见', () => {
+  it('提示紧挨按钮、保留输入；同一提示再次出现也会再滚动', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [WRONG] })
+    await fill('alice@example.com', 'wrong-one')
+    await userEvent.click(await signInButton())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('邮箱或密码错误')
+    expect(alert.nextElementSibling).toBe(await signInButton())
+    expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('密码')).toHaveValue('wrong-one')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0]).toBe(alert.parentElement)
+
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2))
+    expect(sent('login')).toHaveLength(2)
+  })
+
+  it('服务端错误显示本页的提示，不显示接口给开发者看的文字', async () => {
+    open('/login', {
+      session: [ANONYMOUS],
+      login: [{ status: 500, body: { statusCode: 500, message: 'boom' } }],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
+    expect(screen.queryByText(/boom/)).toBeNull()
+  })
+})
+
+describe('登录后的去向 / 切换页面时保留 next', () => {
+  it('合法 next：提示需要登录，两个链接都带着它', async () => {
+    open(WITH_NEXT, { session: [ANONYMOUS] })
+    expect(await screen.findByText('需要登录后才能访问该页面')).toBeInTheDocument()
+    const query = `?next=${encodeURIComponent(SECRETARY)}`
+    expect(screen.getByRole('link', { name: '去注册' })).toHaveAttribute(
+      'href',
+      `/register${query}`,
+    )
+    expect(screen.getByRole('link', { name: '忘记密码？' })).toHaveAttribute(
+      'href',
+      `/forgot-password${query}`,
+    )
+  })
+
+  it('不合法的 next 被忽略：没有提示，链接不带 next', async () => {
+    open('/login?next=https%3A%2F%2Fevil.example%2F', { session: [ANONYMOUS] })
+    expect(await screen.findByRole('link', { name: '去注册' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: '忘记密码？' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    )
+    expect(screen.queryByText('需要登录后才能访问该页面')).toBeNull()
+  })
+})
+
+describe('已登录时不再要求输密码', () => {
+  it('续期后直接跳到去向，不显示表单', async () => {
+    const { sent } = open(WITH_NEXT, { session: [ACTIVE], refresh: [REFRESHED] })
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('refresh')).toHaveLength(1)
+    expect(screen.queryByLabelText('密码')).toBeNull()
+  })
+
+  it('开发模式的重复挂载不会续期两次、跳两次', async () => {
+    const { sent } = open(WITH_NEXT, { session: [ACTIVE], refresh: [REFRESHED] }, 'zh-CN', true)
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    await act(async () => {})
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(sent('session')).toHaveLength(1)
+    expect(sent('refresh')).toHaveLength(1)
+    expect(screen.queryByText('已登录')).toBeNull()
+  })
+
+  it('超过 1 秒未返回才显示「正在检查登录状态」', async () => {
+    vi.useFakeTimers()
+    open('/login', { session: ['pending'] })
+    await act(() => vi.advanceTimersByTimeAsync(999))
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(screen.getByRole('status')).toHaveTextContent('正在检查登录状态')
+    expect(screen.queryByLabelText('密码')).toBeNull()
+  })
+
+  it('带 reset=1：不查登录状态，只显示重置成功提示和表单，登录后仍去 next', async () => {
+    const { sent } = open(`${WITH_NEXT}&reset=1`, {
+      session: [ACTIVE],
+      login: [{ status: 200, body: { status: 'active' } }],
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('密码已重置，请用新密码登录')
+    expect(screen.queryByText('需要登录后才能访问该页面')).toBeNull()
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('session')).toEqual([])
+  })
+
+  it('续期失败：显示服务不可用与「重试」，重试后可以跳转', async () => {
+    open(WITH_NEXT, {
+      session: [ACTIVE],
+      refresh: [{ status: 500, body: {} }, REFRESHED],
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
+    expect(replace).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+})
+
+describe('登录不来回跳', () => {
+  it('刚自动跳过同一去向：显示「已登录」和「继续前往」', async () => {
+    sessionStorage.setItem('cx.autojump', JSON.stringify([[SECRETARY, Date.now()]]))
+    open(WITH_NEXT, { session: [ACTIVE], refresh: [REFRESHED] })
+    expect(await screen.findByRole('heading', { name: '已登录' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '继续前往' })).toHaveAttribute('href', SECRETARY)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('会话存储不可用时照常跳转', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    open(WITH_NEXT, { session: [ACTIVE], refresh: [REFRESHED] })
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+
+  it('从后退缓存回来：重新判断登录状态，按钮可再次提交', async () => {
+    const { sent } = open('/login', {
+      session: [ANONYMOUS],
+      login: [{ status: 200, body: { status: 'active' } }],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: false }))
+    expect(sent('session')).toHaveLength(1)
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await fill('alice@example.com', 'abc12345')
+    expect(sent('session')).toHaveLength(2)
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(sent('login')).toHaveLength(2))
+  })
+
+  it('重置密码后的登录页从后退缓存回来：按钮可再次提交，仍不查状态', async () => {
+    const { sent } = open('/login?reset=1', { login: ['pending'] })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(await signInButton()).not.toHaveAttribute('aria-disabled', 'true')
+    expect(sent('session')).toEqual([])
+  })
+})
+
+describe('页面语言跟随浏览器', () => {
+  it('英文浏览器：标题与按钮为 Sign in，校验提示为英文', async () => {
+    open('/login', { session: [ANONYMOUS] }, 'en-US')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sign in')
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(
+      'Please enter a valid email address.',
+    )
+  })
+})
+
+describe('失败提示在操作处可见 / 登录页字段错误再次通知读屏', () => {
+  const alertOf = (text: string) => screen.getAllByRole('alert').find((a) => a.textContent === text)
+
+  it.each([
+    ['邮箱', 'alice@', '请输入正确的邮箱地址'],
+    ['密码', '', '请输入密码'],
+  ])('焦点在%s框连续按两次回车：第二次的 alert 是新节点', async (label, value, text) => {
+    open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), value || 'alice@example.com')
+    await userEvent.type(screen.getByLabelText(label), '{Enter}')
+    const first = alertOf(text)
+    expect(first).toBeDefined()
+
+    await userEvent.keyboard('{Enter}')
+    expect(alertOf(text)).toBeDefined()
+    expect(alertOf(text)).not.toBe(first)
+  })
+
+  it('在别的框里打字：已有的 alert 还是原来的节点', async () => {
+    open('/login', { session: [ANONYMOUS] })
+    await userEvent.type(await screen.findByLabelText('邮箱'), '{Enter}')
+    const first = alertOf('请输入密码')
+    expect(first).toBeDefined()
+
+    await userEvent.type(screen.getByLabelText('邮箱'), 'alice')
+    expect(alertOf('请输入密码')).toBe(first)
+  })
+})

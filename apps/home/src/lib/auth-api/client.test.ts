@@ -1,0 +1,207 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { createAuthApi } from '.'
+
+type Sent = { url: string; init: RequestInit }
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function setup(respond: () => Response | Promise<Response>, lang: 'zh' | 'en' = 'zh') {
+  const sent: Sent[] = []
+  const api = createAuthApi({
+    lang,
+    fetchImpl: async (url, init) => {
+      sent.push({ url: String(url), init: init ?? {} })
+      return respond()
+    },
+  })
+  return { api, sent }
+}
+
+const LOGIN = { email: 'alice@example.com', password: 'abc12345' }
+const SEND = { email: 'alice@example.com', purpose: 'register' } as const
+
+describe('失败提示在操作处可见：接口客户端', () => {
+  it('失败提示在操作处可见：超时', async () => {
+    const api = createAuthApi({
+      lang: 'zh',
+      timeoutMs: 10,
+      fetchImpl: (_, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        }),
+    })
+    expect(await api.login(LOGIN)).toEqual({ ok: false, status: null, message: null })
+  })
+
+  it('失败提示在操作处可见：连不上', async () => {
+    const { api } = setup(() => Promise.reject(new TypeError('Failed to fetch')))
+    expect(await api.login(LOGIN)).toEqual({ ok: false, status: null, message: null })
+  })
+
+  it('失败提示在操作处可见：限流保留提示与等待秒数', async () => {
+    const body = { statusCode: 429, message: '请求太频繁，请稍后再试', retryAfterSeconds: 42 }
+    const { api } = setup(() => json(429, body))
+    expect(await api.login(LOGIN)).toEqual({
+      ok: false,
+      status: 429,
+      message: '请求太频繁，请稍后再试',
+      retryAfterSeconds: 42,
+    })
+  })
+
+  it('失败提示在操作处可见：4xx 用接口的提示', async () => {
+    const { api } = setup(() => json(401, { statusCode: 401, message: '邮箱或密码错误' }))
+    expect(await api.login(LOGIN)).toEqual({ ok: false, status: 401, message: '邮箱或密码错误' })
+  })
+
+  it('失败提示在操作处可见：503 只有发验证码照传提示', async () => {
+    const { api } = setup(() => json(503, { statusCode: 503, message: '邮件发送失败，请稍后重试' }))
+    expect(await api.sendCode(SEND)).toEqual({
+      ok: false,
+      status: 503,
+      message: '邮件发送失败，请稍后重试',
+    })
+    expect(await api.login(LOGIN)).toEqual({ ok: false, status: 503, message: null })
+  })
+
+  it('失败提示在操作处可见：500 不显示接口的内部提示', async () => {
+    const { api } = setup(() => json(500, { statusCode: 500, message: 'Internal server error' }))
+    expect(await api.login(LOGIN)).toEqual({ ok: false, status: 500, message: null })
+    expect(await api.sendCode(SEND)).toEqual({ ok: false, status: 500, message: null })
+  })
+
+  it.each([403, 200])('失败提示在操作处可见：响应不是 JSON（%i）', async (status) => {
+    const { api } = setup(
+      () =>
+        new Response('<html>gateway</html>', { status, headers: { 'content-type': 'text/html' } }),
+    )
+    const failure = { ok: false, status, message: null }
+    expect(await api.login(LOGIN)).toEqual(failure)
+    expect(await api.session()).toEqual(failure)
+    expect(await api.refresh()).toEqual(failure)
+    expect(
+      await api.register({ ...LOGIN, code: '123456', nickname: '小艾', termsVersion: 'v' }),
+    ).toEqual(failure)
+    expect(await api.legalDocument('terms')).toEqual(failure)
+  })
+
+  it('失败提示在操作处可见：成功响应缺少约定字段时按失败处理', async () => {
+    const { api } = setup(() => json(200, {}))
+    for (const result of [
+      await api.session(),
+      await api.refresh(),
+      await api.login(LOGIN),
+      await api.sendCode(SEND),
+      await api.legalVersion(),
+      await api.legalDocument('privacy'),
+    ]) {
+      expect(result).toEqual({ ok: false, status: 200, message: null })
+    }
+  })
+})
+
+describe('页面语言跟随浏览器：接口请求', () => {
+  it.each([
+    ['zh', 'zh-CN'],
+    ['en', 'en'],
+  ] as const)('页面语言跟随浏览器：%s 界面的请求头', async (lang, header) => {
+    const { api, sent } = setup(() => json(200, { status: 'active' }), lang)
+    await api.login(LOGIN)
+    const headers = new Headers(sent[0].init.headers)
+    expect(headers.get('accept-language')).toBe(header)
+    expect(headers.get('x-client')).toBeNull()
+    expect(sent[0].init.credentials).toBe('same-origin')
+  })
+})
+
+describe('凭据不外泄：请求与返回值', () => {
+  it('凭据不外泄：密码与验证码只在请求体里', async () => {
+    const { api, sent } = setup(() => json(200, { success: true, status: 'active' }))
+    const register = { ...LOGIN, code: '123456', nickname: '小艾', termsVersion: '2026-12-25' }
+    const reset = { email: LOGIN.email, code: '654321', newPassword: 'xyz98765' }
+    await api.login(LOGIN)
+    await api.register(register)
+    await api.resetPassword(reset)
+    expect(sent.map(({ url, init }) => [init.method, url, JSON.parse(String(init.body))])).toEqual([
+      ['POST', '/api/auth/login', LOGIN],
+      ['POST', '/api/auth/register', register],
+      ['POST', '/api/auth/password/reset', reset],
+    ])
+    expect(new Headers(sent[0].init.headers).get('content-type')).toBe('application/json')
+  })
+
+  it('凭据不外泄：响应里多出的字段不会带给页面', async () => {
+    const { api } = setup(() => json(200, { status: 'active', accessToken: 'secret' }))
+    expect(await api.login(LOGIN)).toEqual({ ok: true, value: { status: 'active' } })
+  })
+})
+
+describe('账号页与退出：各接口的地址与返回值', () => {
+  const user = { id: '10001', email: 'alice@example.com', nickname: null }
+
+  it.each([200, 201])('账号页与退出：%i 都算成功', async (status) => {
+    const { api } = setup(() => json(status, { success: true }))
+    expect(await api.refresh()).toEqual({ ok: true, value: true })
+  })
+
+  it.each([
+    [{ status: 'anonymous' }, { status: 'anonymous' }],
+    [
+      { status: 'active', user },
+      { status: 'active', user },
+    ],
+    [
+      { status: 'terms_required', user: { id: '10001', email: 'alice@example.com' } },
+      { status: 'terms_required', user },
+    ],
+  ])('账号页与退出：登录状态 %o', async (body, value) => {
+    const { api, sent } = setup(() => json(200, body))
+    expect(await api.session()).toEqual({ ok: true, value })
+    expect(sent[0].url).toBe('/api/auth/session')
+    expect(sent[0].init.method).toBe('GET')
+  })
+
+  it('账号页与退出：已登录却没有用户资料时按失败处理', async () => {
+    const { api } = setup(() => json(200, { status: 'active' }))
+    expect(await api.session()).toEqual({ ok: false, status: 200, message: null })
+  })
+
+  it('账号页与退出：写操作的地址与请求体', async () => {
+    const { api, sent } = setup(() => json(200, { success: true }))
+    await api.refresh()
+    await api.logout()
+    await api.deleteAccount()
+    await api.agreeTerms('2026-12-25')
+    expect(sent.map(({ url, init }) => [init.method, url, init.body])).toEqual([
+      ['POST', '/api/auth/refresh', undefined],
+      ['POST', '/api/auth/logout', undefined],
+      ['POST', '/api/auth/account/delete', undefined],
+      ['POST', '/api/auth/terms/agree', '{"version":"2026-12-25"}'],
+    ])
+  })
+
+  it('发送邮箱验证码：返回冷却秒数', async () => {
+    const { api, sent } = setup(() => json(200, { resendAfterSeconds: 60 }))
+    expect(await api.sendCode(SEND)).toEqual({ ok: true, value: { resendAfterSeconds: 60 } })
+    expect(sent[0].url).toBe('/api/auth/email/send-code')
+    expect(JSON.parse(String(sent[0].init.body))).toEqual(SEND)
+  })
+
+  it('协议页面安全展示：版本与正文', async () => {
+    const versions = { termsVersion: '2026-12-25', privacyVersion: '2026-12-25' }
+    const version = setup(() => json(200, versions))
+    expect(await version.api.legalVersion()).toEqual({ ok: true, value: versions })
+    expect(version.sent[0].url).toBe('/api/legal/version')
+
+    const doc = { version: '2026-12-25', html: '<p>x</p>', language: 'zh' }
+    const legal = setup(() => json(200, doc))
+    expect(await legal.api.legalDocument('privacy')).toEqual({ ok: true, value: doc })
+    expect(legal.sent[0].url).toBe('/api/legal/privacy')
+  })
+})
