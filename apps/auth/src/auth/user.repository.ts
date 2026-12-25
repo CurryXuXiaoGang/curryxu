@@ -1,0 +1,71 @@
+import { Injectable } from '@nestjs/common'
+import { DataSource, QueryFailedError } from 'typeorm'
+import { Session } from '../entities/session.entity'
+import { User } from '../entities/user.entity'
+
+const UNIQUE_VIOLATION = '23505'
+const MAX_FAILED_LOGINS = 5
+
+export type NewUser = Pick<
+  User,
+  'email' | 'passwordHash' | 'nickname' | 'termsVersion' | 'termsAgreedAt'
+>
+
+@Injectable()
+export class UserRepository {
+  constructor(private readonly dataSource: DataSource) {}
+
+  findByEmail(email: string): Promise<User | null> {
+    return this.dataSource.getRepository(User).findOneBy({ email })
+  }
+
+  findById(id: string): Promise<User | null> {
+    return this.dataSource.getRepository(User).findOneBy({ id })
+  }
+
+  // 一条语句里加一并判断，并发的失败才不会互相覆盖；到上限时锁定并把计数清零
+  async recordLoginFailure(id: string, lockUntil: Date, now: Date): Promise<void> {
+    await this.dataSource.query(
+      `UPDATE users SET
+         locked_until = CASE WHEN failed_login_count + 1 >= $2 THEN $3::timestamptz ELSE locked_until END,
+         failed_login_count = CASE WHEN failed_login_count + 1 >= $2 THEN 0 ELSE failed_login_count + 1 END,
+         updated_at = $4
+       WHERE id = $1`,
+      [id, MAX_FAILED_LOGINS, lockUntil, now],
+    )
+  }
+
+  async clearLoginFailures(id: string, now: Date): Promise<void> {
+    await this.dataSource
+      .getRepository(User)
+      .update(id, { failedLoginCount: 0, lockedUntil: null, updatedAt: now })
+  }
+
+  // 账号行必须先改：它和建会话时的 FOR SHARE 互斥，之后的删除才能看到所有用旧密码建出的会话
+  async resetPasswordAndRevokeSessions(id: string, passwordHash: string, now: Date): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, id, {
+        passwordHash,
+        passwordUpdatedAt: now,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        updatedAt: now,
+      })
+      await manager.delete(Session, { userId: id })
+    })
+  }
+
+  // 返回 null 表示邮箱已被占用
+  async insert(user: NewUser, now: Date): Promise<User | null> {
+    const repo = this.dataSource.getRepository(User)
+    try {
+      return await repo.save(repo.create({ ...user, createdAt: now, updatedAt: now }))
+    } catch (error) {
+      if (error instanceof QueryFailedError) {
+        const { code } = error.driverError as { code?: unknown }
+        if (code === UNIQUE_VIOLATION) return null
+      }
+      throw error
+    }
+  }
+}
