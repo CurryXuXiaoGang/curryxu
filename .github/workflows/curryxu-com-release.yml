@@ -1,0 +1,154 @@
+name: curryxu-com-release
+
+# 只有手动触发：推送和合并不发布。AWS 侧只认 main 分支，所以从别的分支触发拿不到凭证。
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 动作
+        type: choice
+        required: true
+        default: smoke
+        options:
+          - release-all
+          - release-auth
+          - release-web
+          - rollback-auth
+          - rollback-web
+          - smoke
+      version:
+        description: 发布填 main 当前提交号前 8 位；回滚填目标版本；smoke 不填
+        type: string
+        required: false
+      url:
+        description: 线上检查的地址；切换前填新分发的默认域名
+        type: string
+        required: false
+        default: https://curryxu.com
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curryxu-com-release
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+# 不写 environment：写了之后 OIDC 的 sub 就不是分支格式，会被信任策略拒绝
+jobs:
+  release:
+    if: ${{ startsWith(inputs.action, 'release-') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 确认分支与版本号
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash infra/check-version.sh "$VERSION"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: apps/web/package.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: 安装后端依赖
+        run: uv sync --frozen
+        working-directory: apps/api
+      - name: 安装前端依赖
+        run: pnpm --dir apps/web install --frozen-lockfile
+      - name: 安装登录服务依赖
+        run: pnpm --dir apps/auth install --frozen-lockfile
+      - name: 安装主页依赖
+        run: pnpm --dir apps/home install --frozen-lockfile
+      # GitHub 的机器匿名拉 ECR Public 常超限额；Docker Hub 上是同一个镜像。
+      # 后面的 make check 和发布时的 docker build 都用本地这份
+      - name: 预先下载 Node 基础镜像
+        run: |
+          for tag in 26-slim 26-bookworm-slim; do
+            docker pull --quiet "node:${tag}"
+            docker tag "node:${tag}" "public.ecr.aws/docker/library/node:${tag}"
+          done
+      - name: make check
+        run: make check
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - name: 确认账号
+        env:
+          EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}
+        run: |
+          account="$(aws sts get-caller-identity --query Account --output text --cli-connect-timeout 10 --cli-read-timeout 60)"
+          if ! [ "$account" = "$EXPECTED_ACCOUNT_ID" ]; then
+            echo "错误：当前账号不是 secret EXPECTED_ACCOUNT_ID 指定的账号" >&2
+            exit 1
+          fi
+      - name: 发布登录服务
+        if: ${{ inputs.action != 'release-web' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash infra/release-auth.sh "$VERSION"
+      - name: 发布静态页
+        if: ${{ inputs.action != 'release-auth' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash infra/release-web.sh "$VERSION"
+      - name: 线上检查
+        env:
+          URL: ${{ inputs.url }}
+        run: bash infra/smoke.sh "$URL"
+
+  rollback:
+    if: ${{ startsWith(inputs.action, 'rollback-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - name: 确认账号
+        env:
+          EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}
+        run: |
+          account="$(aws sts get-caller-identity --query Account --output text --cli-connect-timeout 10 --cli-read-timeout 60)"
+          if ! [ "$account" = "$EXPECTED_ACCOUNT_ID" ]; then
+            echo "错误：当前账号不是 secret EXPECTED_ACCOUNT_ID 指定的账号" >&2
+            exit 1
+          fi
+      - name: 回滚登录服务
+        if: ${{ inputs.action == 'rollback-auth' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash infra/rollback-auth.sh "$VERSION"
+      - name: 回滚静态页
+        if: ${{ inputs.action == 'rollback-web' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash infra/rollback-web.sh "$VERSION"
+      - name: 线上检查
+        env:
+          URL: ${{ inputs.url }}
+        run: bash infra/smoke.sh "$URL"
+
+  smoke:
+    if: ${{ inputs.action == 'smoke' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 线上检查
+        env:
+          URL: ${{ inputs.url }}
+        run: bash infra/smoke.sh "$URL"
