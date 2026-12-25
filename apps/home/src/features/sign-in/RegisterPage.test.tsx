@@ -11,9 +11,10 @@ const NEXT = `?next=${encodeURIComponent(SECRETARY)}`
 const user = { id: '10001', email: 'alice@example.com', nickname: '小艾' }
 const HINT = '请先勾选同意《用户协议》和《隐私政策》'
 
-type Reply = { status: number; body: unknown } | 'pending'
-const ok = (body: unknown = { success: true }): Reply => ({ status: 200, body })
-const error = (status: number, message: string, retryAfterSeconds?: number): Reply => ({
+type Answer = { status: number; body: unknown }
+type Reply = Answer | 'pending' | Promise<Answer>
+const ok = (body: unknown = { success: true }): Answer => ({ status: 200, body })
+const error = (status: number, message: string, retryAfterSeconds?: number): Answer => ({
   status,
   body: { statusCode: status, message, retryAfterSeconds },
 })
@@ -35,7 +36,9 @@ function open(replies: Record<string, Reply[]> = {}, { language = 'zh-CN', searc
     const reply = queue.length > 1 ? queue.shift() : queue[0]
     if (reply === undefined) return Promise.reject(new Error(`没有准备 ${String(url)} 的回复`))
     if (reply === 'pending') return new Promise(() => {})
-    return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }))
+    return Promise.resolve(reply).then(
+      (answer) => new Response(JSON.stringify(answer.body), { status: answer.status }),
+    )
   })
   vi.stubGlobal('fetch', fetch)
   render(
@@ -310,6 +313,69 @@ describe('发送邮箱验证码', () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     expect(scrollIntoView.mock.contexts.at(-1)).toContainElement(alert)
+  })
+})
+
+/** 由测试决定何时到达的回复 */
+function later() {
+  let settle!: (answer: Answer) => void
+  const reply = new Promise<Answer>((resolve) => (settle = resolve))
+  const arrive = (answer: Answer) =>
+    act(async () => {
+      settle(answer)
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+  return { reply, arrive }
+}
+
+describe('发送邮箱验证码 / 注册页换了邮箱', () => {
+  it.each([
+    ['发送成功', ok({ resendAfterSeconds: 60 })],
+    ['邮箱已注册', error(409, '该邮箱已注册')],
+    ['限流', error(429, '发送太频繁', 42)],
+  ])('回复到达前改了邮箱（%s）：不用在新邮箱上', async (_, answer) => {
+    const send = later()
+    open({ 'auth/email/send-code': [send.reply] })
+    await fill()
+    await userEvent.click(codeButton())
+    type('邮箱', 'bob@example.com')
+    await send.arrive(answer)
+
+    expect(codeButton()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByLabelText('邮箱')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('改邮箱后「已发送」提示消失', async () => {
+    open()
+    await fill()
+    await userEvent.click(codeButton())
+    expect(await screen.findByRole('status')).toHaveTextContent('验证码已发送')
+    type('邮箱', 'bob@example.com')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('失败提示在操作处可见 / 注册页两个请求同时进行', () => {
+  it.each([['发验证码先回'], ['注册先回']])('%s：两条提示都留着', async (order) => {
+    const send = later()
+    const register = later()
+    open({ 'auth/email/send-code': [send.reply], 'auth/register': [register.reply] })
+    await fill()
+    await userEvent.click(codeButton())
+    await userEvent.click(submitButton())
+    const replies = [
+      () => send.arrive(error(503, '邮件发送失败，请稍后重试')),
+      () => register.arrive(error(400, '验证码错误或已过期')),
+    ]
+    if (order === '注册先回') replies.reverse()
+    for (const reply of replies) await reply()
+
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      expect.stringContaining('邮件发送失败，请稍后重试'),
+      expect.stringContaining('验证码错误或已过期'),
+    ])
   })
 })
 

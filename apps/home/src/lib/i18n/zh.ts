@@ -55,6 +55,11 @@ export const zh = {
   agreementTerms: '《用户协议》',
   agreementBetween: '和',
   agreementPrivacy: '《隐私政策》',
+  resetPassword: '重置密码',
+  resettingPassword: '正在重置…',
+  newPassword: '新密码',
+  codeSentIfRegistered: '如果该邮箱已注册，验证码已发送，请查收邮件（可能在垃圾邮件里）',
+  backToSignIn: '返回登录',
 }
 
 export type MessageKey = keyof typeof zh

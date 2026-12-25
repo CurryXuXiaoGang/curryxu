@@ -58,4 +58,10 @@ export const en: Messages = {
   agreementTerms: 'Terms of Service',
   agreementBetween: ' and ',
   agreementPrivacy: 'Privacy Policy',
+  resetPassword: 'Reset password',
+  resettingPassword: 'Resetting…',
+  newPassword: 'New password',
+  codeSentIfRegistered:
+    'If that email is registered, a code has been sent. Please check your email (it may be in the spam folder).',
+  backToSignIn: 'Back to sign in',
 }

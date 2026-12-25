@@ -8,20 +8,19 @@ import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
-import { useCooldown } from './useCooldown'
+import { CodeField } from './CodeField'
+import { useSendCode } from './useSendCode'
 import { useTermsVersion } from './useTermsVersion'
 import { isValidEmail, normalizeCode, validateRegister } from './validation'
 
 type Field = 'email' | 'code' | 'nickname' | 'password'
 type FieldError = { field: Field; text: string; registered?: true }
-/** 按钮旁的提示。at 是哪个按钮；unagreed、termsChanged 勾选协议后消失 */
-type Notice = {
-  at: 'code' | 'submit'
-  kind: 'unagreed' | 'termsChanged' | 'failure'
-  text: string
-}
+/** 按钮旁的提示；unagreed、termsChanged 勾选协议后消失 */
+type Notice = { kind: 'unagreed' | 'termsChanged' | 'failure'; text: string }
+/** 哪个按钮。两个按钮各有各的提示位置，一个请求的结果不会盖掉另一个的 */
+type At = 'code' | 'submit'
 
-const NOTICE_ID = 'register-notice'
+const noticeId = (at: At) => `register-${at}-notice`
 
 export function RegisterForm({
   api,
@@ -34,16 +33,14 @@ export function RegisterForm({
 }) {
   const { t } = useI18n()
   const { version, reload } = useTermsVersion(api)
-  const { secondsLeft, start: startCooldown } = useCooldown()
   const [values, setValues] = useState({ email: '', code: '', nickname: '', password: '' })
   const [agreed, setAgreed] = useState(false)
   const [fieldError, setFieldError] = useState<FieldError | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [notices, setNotices] = useState<Record<At, Notice | null>>({ code: null, submit: null })
   const [codeSent, setCodeSent] = useState(false)
-  const [sending, setSending] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const sender = useSendCode(api, 'register', values.email)
   // state 要等重新渲染才生效，挡不住连点
-  const sendBusy = useRef(false)
   const submitBusy = useRef(false)
 
   const formElement = useRef<HTMLFormElement>(null)
@@ -57,15 +54,21 @@ export function RegisterForm({
   useRevealOnChange(agreement, reveals.agreement)
   useRevealOnChange(submitGroup, reveals.submit)
 
-  function showNotice(next: Notice) {
-    setNotice(next)
+  const setNotice = (at: At, next: Notice | null) =>
+    setNotices((current) => ({ ...current, [at]: next }))
+
+  function showNotice(at: At, next: Notice) {
+    setNotice(at, next)
     // 「获取验证码」旁的协议提示已经在眼前，要滚出来的是下面的勾选框
-    const target = next.at === 'code' && next.kind === 'unagreed' ? 'agreement' : next.at
+    const target = at === 'code' && next.kind === 'unagreed' ? 'agreement' : at
     setReveals((counts) => ({ ...counts, [target]: counts[target] + 1 }))
   }
 
-  function requireAgreement(at: Notice['at']) {
-    showNotice({ at, kind: 'unagreed', text: t.agreementRequired })
+  function requireAgreement(at: At) {
+    // 协议提示只留一条
+    const other = at === 'code' ? 'submit' : 'code'
+    if (notices[other]?.kind === 'unagreed') setNotice(other, null)
+    showNotice(at, { kind: 'unagreed', text: t.agreementRequired })
     checkbox.current?.focus({ preventScroll: true })
   }
 
@@ -75,40 +78,32 @@ export function RegisterForm({
   }
 
   async function sendCode() {
-    if (sendBusy.current || submitBusy.current || secondsLeft > 0) return
+    if (submitBusy.current || sender.blocked()) return
     setFieldError(null)
-    setNotice(null)
+    setNotice('code', null)
     setCodeSent(false)
     if (!agreed) return requireAgreement('code')
     if (!isValidEmail(values.email)) return failField({ field: 'email', text: t.emailInvalid })
 
-    sendBusy.current = true
-    setSending(true)
-    const result = await api.sendCode({ email: values.email.trim(), purpose: 'register' })
-    sendBusy.current = false
-    setSending(false)
-    if (result.ok) {
-      setCodeSent(true)
-      startCooldown(result.value.resendAfterSeconds)
-      return
-    }
+    const result = await sender.send()
+    if (result === null) return
+    if (result.ok) return setCodeSent(true)
     const text = result.message ?? t.serviceUnavailable
     if (result.status === 409) return failField({ field: 'email', text, registered: true })
-    showNotice({ at: 'code', kind: 'failure', text })
-    if (result.retryAfterSeconds !== undefined) startCooldown(result.retryAfterSeconds)
+    showNotice('code', { kind: 'failure', text })
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitBusy.current) return
     setFieldError(null)
-    setNotice(null)
+    setNotices({ code: null, submit: null })
     const invalid = validateRegister({ agreed, ...values })
     if (invalid?.field === 'agreed') return requireAgreement('submit')
     if (invalid) return failField({ field: invalid.field, text: t[invalid.message] })
     if (version === null) {
       void reload()
-      return showNotice({ at: 'submit', kind: 'failure', text: t.serviceUnavailable })
+      return showNotice('submit', { kind: 'failure', text: t.serviceUnavailable })
     }
 
     submitBusy.current = true
@@ -129,9 +124,9 @@ export function RegisterForm({
     setSubmitting(false)
     if (latest !== null && latest !== version) {
       setAgreed(false)
-      return showNotice({ at: 'submit', kind: 'termsChanged', text: t.termsChanged })
+      return showNotice('submit', { kind: 'termsChanged', text: t.termsChanged })
     }
-    showNotice({ at: 'submit', kind: 'failure', text: result.message ?? t.serviceUnavailable })
+    showNotice('submit', { kind: 'failure', text: result.message ?? t.serviceUnavailable })
   }
 
   const bind = (field: Field) => ({
@@ -140,20 +135,22 @@ export function RegisterForm({
     onChange(value: string) {
       setValues((current) => ({ ...current, [field]: value }))
       setFieldError((error) => (error?.field === field ? null : error))
+      // 「已发送」说的是改之前的邮箱
+      if (field === 'email') setCodeSent(false)
     },
   })
   const errorOf = (field: Field) => (fieldError?.field === field ? fieldError.text : undefined)
-  const noticeAt = (at: Notice['at']) =>
-    notice?.at === at && (
-      <FormAlert id={NOTICE_ID} tone={notice.kind === 'termsChanged' ? 'info' : 'danger'}>
-        {notice.text}
-      </FormAlert>
+  const noticeAt = (at: At) => {
+    const notice = notices[at]
+    return (
+      notice && (
+        <FormAlert id={noticeId(at)} tone={notice.kind === 'termsChanged' ? 'info' : 'danger'}>
+          {notice.text}
+        </FormAlert>
+      )
     )
-  const unagreed = notice?.kind === 'unagreed'
-
-  let codeLabel = t.sendCode
-  if (sending) codeLabel = t.sendingCode
-  else if (secondsLeft > 0) codeLabel = t.resendIn.replace('{seconds}', String(secondsLeft))
+  }
+  const unagreedAt = (['code', 'submit'] as const).find((at) => notices[at]?.kind === 'unagreed')
 
   return (
     // noValidate：用本页自己的提示，不用浏览器的气泡
@@ -182,22 +179,13 @@ export function RegisterForm({
         }
       />
       <div ref={codeGroup} className={form.actions}>
-        <TextField
+        <CodeField
           {...bind('code')}
-          label={t.code}
-          inputMode="numeric"
-          autoComplete="one-time-code"
           error={errorOf('code')}
-          action={
-            <button
-              type="button"
-              className={`${form.secondaryButton} ${form.codeButton}`}
-              aria-disabled={sending || submitting || secondsLeft > 0 || undefined}
-              onClick={() => void sendCode()}
-            >
-              {codeLabel}
-            </button>
-          }
+          sending={sender.sending}
+          secondsLeft={sender.secondsLeft}
+          disabled={submitting}
+          onSend={() => void sendCode()}
         />
         {noticeAt('code')}
         {codeSent && <FormAlert tone="success">{t.codeSent}</FormAlert>}
@@ -223,10 +211,14 @@ export function RegisterForm({
             checked={agreed}
             onChange={(event) => {
               setAgreed(event.target.checked)
-              if (event.target.checked && notice?.kind !== 'failure') setNotice(null)
+              if (!event.target.checked) return
+              setNotices(({ code, submit }) => ({
+                code: code?.kind === 'failure' ? code : null,
+                submit: submit?.kind === 'failure' ? submit : null,
+              }))
             }}
-            aria-invalid={unagreed || undefined}
-            aria-describedby={unagreed ? NOTICE_ID : undefined}
+            aria-invalid={unagreedAt ? true : undefined}
+            aria-describedby={unagreedAt && noticeId(unagreedAt)}
           />
           <span>
             {t.agreementBefore}
