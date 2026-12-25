@@ -7,14 +7,15 @@ import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
-import type { RegisterDto } from './dto'
+import type { LoginDto, RegisterDto } from './dto'
 import { normalizeEmail } from './email.util'
 import { assertValidPassword } from './password-rules'
-import { hashPassword } from './password.util'
+import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util'
 import { parseProfileName } from './profile-name'
 import { UserRepository } from './user.repository'
 
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
+const LOCK_MS = 15 * 60 * 1000
 
 @Injectable()
 export class AuthService {
@@ -70,6 +71,42 @@ export class AuthService {
     // 只有账号在这一瞬间被改密或封禁才会到这里
     if (!tokens) throw apiError(401, 'auth.loginFailed')
     return tokens
+  }
+
+  async login(dto: LoginDto): Promise<{ tokens: SessionTokens; termsCurrent: boolean }> {
+    const email = this.tryNormalizeEmail(dto.email)
+    const user = email ? await this.users.findByEmail(email) : null
+    const now = this.clock.now().getTime()
+
+    if (user?.lockedUntil && user.lockedUntil.getTime() > now) {
+      const seconds = Math.ceil((user.lockedUntil.getTime() - now) / 1000)
+      throw apiError(429, 'auth.locked', { minutes: Math.ceil(seconds / 60) }, seconds)
+    }
+
+    if (!user || user.status !== 1) {
+      await burnPasswordCheck(dto.password)
+      throw apiError(401, 'auth.loginFailed')
+    }
+
+    if (!(await verifyPassword(dto.password, user.passwordHash))) {
+      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS))
+      throw apiError(401, 'auth.loginFailed')
+    }
+
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await this.users.clearLoginFailures(user.id)
+    }
+    const tokens = await this.sessions.create(user)
+    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    return { tokens, termsCurrent: user.termsVersion === LEGAL_VERSION }
+  }
+
+  private tryNormalizeEmail(raw: string): string | null {
+    try {
+      return normalizeEmail(raw)
+    } catch {
+      return null
+    }
   }
 
   private async issueCode(email: string, purpose: VerificationPurpose) {
