@@ -124,3 +124,28 @@ describe('协议页面安全展示 / 唯一的 HTML 出口', () => {
     )
   })
 })
+
+describe('协议页面安全展示 / 正文第一个标题与页面标题重复', () => {
+  const headings = () => screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)
+
+  it.each([
+    ['terms', 'zh-CN', '用户协议', '我的秘书用户协议'],
+    ['privacy', 'zh-CN', '隐私政策', '我的秘书隐私政策'],
+    ['terms', 'en-US', 'Terms of Service', 'mysecretary Terms of Service'],
+    ['privacy', 'en-US', 'Privacy Policy', 'mysecretary Privacy Policy'],
+  ] as const)('%s（%s）：相同时只留页面标题', async (kind, browser, title, second) => {
+    const html = `<h1> ${title} </h1>\n<h1>${second}</h1><p>协议正文</p>`
+    open(kind, browser, reply(200, { ...DOCUMENT, html }))
+
+    await screen.findByText('协议正文')
+    expect(headings()).toEqual([`H1 ${title}`, `H2 ${second}`])
+  })
+
+  it('第一个标题不同时保留', async () => {
+    const html = '<h1>我的秘书用户协议</h1><h2>用户协议</h2><p>协议正文</p>'
+    open('terms', 'zh-CN', reply(200, { ...DOCUMENT, html }))
+
+    await screen.findByText('协议正文')
+    expect(headings()).toEqual(['H1 用户协议', 'H2 我的秘书用户协议', 'H2 用户协议'])
+  })
+})

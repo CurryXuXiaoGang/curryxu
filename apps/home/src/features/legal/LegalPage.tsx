@@ -24,6 +24,7 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
     }
   }, [kind, lang, attempt])
 
+  const title = kind === 'terms' ? t.termsTitle : t.privacyTitle
   const heading = useRef<HTMLHeadingElement>(null)
   function retry() {
     // 「重试」马上消失，焦点不能跟着丢
@@ -35,7 +36,7 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   return (
     <article className={styles.page}>
       <h1 ref={heading} tabIndex={-1} className={styles.title}>
-        {kind === 'terms' ? t.termsTitle : t.privacyTitle}
+        {title}
       </h1>
       {result === null ? (
         <Delayed>
@@ -48,7 +49,7 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
           <p className={styles.version}>
             {t.legalVersion} {result.value.version}
           </p>
-          <LegalBody html={result.value.html} lang={result.value.language} />
+          <LegalBody html={result.value.html} lang={result.value.language} title={title} />
         </>
       ) : (
         <div className={styles.failure}>
