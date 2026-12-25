@@ -123,7 +123,7 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - `EMAIL_PROVIDER` 默认 `ses`，只接受 `ses`、`mock`；用 `ses` 时（本机也一样）必须有 `SES_REGION`、`SES_FROM_ADDRESS`。
 - 生产要求 `AUTH_COOKIE_DOMAIN` 恰为 `curryxu.com`；三个站点地址必须等于 `new URL(v).origin`。
 - `AUTH_CODE_HMAC_SECRET` 在本机给了但不足 32 字符也拒绝；没给时生成 32 字节随机值。
-- `PORT`、`DB_PORT`、`AUTH_EMAIL_DAILY_LIMIT` 写错即拒绝；`DB_*` 生产不强制。
+- `PORT`、`DB_PORT`、`AUTH_EMAIL_DAILY_LIMIT` 写错即拒绝。生产缺 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 任一即拒绝启动（迁移命令相同，日志只写变量名）；`DB_PORT` 默认 5432，默认值只给本机用（来源：协调者 2026-12-25）。
 - 签名私钥接受任何未加密的 RSA 私钥 PEM（PKCS#8 或 PKCS#1，至少 2048 位），加密的拒绝；本机配了但无效同样拒绝，只有没配才生成临时密钥。
 - 额外公钥只接受 `BEGIN PUBLIC KEY`、RSA 至少 2048 位，PEM 块之外有其他文字即拒绝；格式在读配置和加载密钥时各验一次；JWKS 里重复的 `kid` 只发布一次。
 - `auth_email_quota` 不给 `created_at` 建索引（表很小）；约束与索引名在实体里写明，测试保证实体与迁移没有差异。
@@ -172,22 +172,26 @@ G1 之前没有任何一条经 owner 单独确认的，标「Agent 自定」；�
 - arch.md 里 `apps/web` 仍调用「我的秘书」账号服务的现状照实保留，前端条款留给后续 change。
 
 **D29 终审后的修补** —— 来源：Agent 自定 —— 依据：arch.md §4、§7、§8。
-- 服务端 `keepAliveTimeout` 65 秒、`headersTimeout` 66 秒，大于 ALB 的 60 秒空闲超时；设在 `createApp`（`main.ts` 与集成测试共用，监听之前生效），不写成配置项。
+- 服务端 `keepAliveTimeout` 125 秒、`headersTimeout` 126 秒，大于共用 ALB 的 120 秒空闲超时（线上值，协调者 2026-12-25 只读查得）；设在 `createApp`（`main.ts` 与集成测试共用，监听之前生效），不写成配置项。
 - 回源密钥长度下限与验证码摘要密钥共用常量 32，本机给了过短的值同样拒绝启动。
 - 发码失败后退回额度再失败时，记 `quota_release_failed`，仍返回原本的错误；这一行额度多计一次。
 - 定时清理的三项各自兜错，一项失败不跳过其余。
 - 连库重试与迁移失败的日志改用 `logFailure`（错误类型、错误码、堆栈帧，不含错误文字）；连库重试日志级别因此由 `warn` 变为 `error`。迁移遇到配置错误仍只记变量名。
 - `.dockerignore` 的排除项匹配各级目录；`test` 只排除根目录那一个。
 
+**D30 接受重置发码在发信上的可区分性** —— 来源：协调者 2026-12-25 决定，已告诉 owner。
+- 用途为 `reset_password` 时：发信故障期间已注册邮箱返回 503、未注册返回 200；平时两者的响应时间也不同（只有已注册的会发信）。
+- 接受这个差别：注册用途的发码本来就对已注册邮箱返回 409，所以没有多泄露。
+
 ### 需要部署 change 提供的东西
 
-1. RDS：库 `curryxu`、账号 `curryxu_app`（**库的所有者须设成 `curryxu_app`**，约定 §12）、密钥 `curryxu/db`；安全组放行任务到 RDS。
+1. RDS：库 `curryxu`、账号 `curryxu_app`（**库的所有者须设成 `curryxu_app`**，约定 §12）、密钥 `curryxu/db`；安全组放行任务到 RDS：数据库安全组要放行登录服务的任务，`DB_HOST` 取秘书 base 栈的输出。
 2. 环境变量：`APP_ENV=production`、`PORT`、`AUTH_SITE_ORIGIN=https://curryxu.com`、`AUTH_SECRETARY_ORIGIN=https://mysecretary.curryxu.com`、`AUTH_BLOG_ORIGIN=https://blog.curryxu.com`、`AUTH_COOKIE_DOMAIN=curryxu.com`、`DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`、`EMAIL_PROVIDER=ses`、`SES_REGION`、`SES_FROM_ADDRESS`、`AUTH_EMAIL_DAILY_LIMIT`（可不设，默认 200）；密钥注入 `AUTH_SIGNING_PRIVATE_KEY`、`AUTH_EXTRA_PUBLIC_KEYS`、`AUTH_CODE_HMAC_SECRET`（至少 32 字符）、`AUTH_ORIGIN_SECRETS`。RDS 根证书已打进镜像。
-3. ECS：ARM64 Fargate，期望 1 个任务；健康检查 `/healthz`；任务安全组只放行 ALB；发布前跑一次 `node dist/migrate.js`。服务的 keep-alive（65 秒）必须大于 ALB 的空闲超时（默认 60 秒）：调大 ALB 空闲超时时要同时调大服务端，否则会间歇出现 502。
+3. ECS：ARM64 Fargate，期望 1 个任务；健康检查 `/healthz`；任务安全组只放行 ALB；发布前跑一次 `node dist/migrate.js`。服务的 keep-alive（125 秒）必须大于 ALB 的空闲超时（共用 ALB 现为 120 秒）：调大 ALB 空闲超时时要同时调大服务端，否则会间歇出现 502。滚动发布的几分钟里两个任务并存，限流和登录排队各算各的，接受。
 4. CloudFront：`/api/*` 经 HTTPS 回源共用 ALB，**不缓存**，转发全部请求头（含 `Host` 和 `Authorization`）、Cookie 和查询参数，允许全部方法；回源时带保密请求头 `X-Origin-Verify`；HSTS。
 5. ALB：只把 Host 为 `curryxu.com` **且带正确保密头**的请求转给登录服务；Host 为 `curryxu.com` 但不带的返回 403（另设一条固定响应规则），**不能落到默认规则**，默认规则指向秘书。`X-Forwarded-For` 保持默认的追加模式。
 6. 证书：ALB 需要 ap-southeast-1 的 `curryxu.com` 证书；现有的那张在 us-east-1，只能给 CloudFront 用。
-7. IAM：任务角色只给 `ses:SendEmail`（限发件身份）；SES 发件身份覆盖 `SES_FROM_ADDRESS`。
+7. IAM：任务角色只给 `ses:SendEmail`（限发件身份）；SES 发件身份覆盖 `SES_FROM_ADDRESS`。SES 额度和秘书共用。
 8. 日志组与保留期；告警（健康检查、5xx、`account_event_stuck`）；费用标签与预算。
 9. ECR 仓库与发布流程。
 
@@ -231,6 +235,7 @@ owner 于 2026-12-25 批准了本设计列出的每一处偏离基线（下表�
 | arch §3 模块化单体、不拆微服务 | 单独的 Fargate 任务 | 偏离：owner 定（解耦） |
 | arch §3 分层 | D3 | 否 |
 | arch §3 个人数据表须有 `user_id` | `auth_sessions` 有；`users` 以 `id` 为账号本身；验证码表按邮箱（账号可能还不存在）；`auth_email_quota` 不含个人数据 | 偏离：后两张表（D4），修订基线写明 |
+| arch §3 个人数据表的仓储方法须接收并校验 `user_id` | 续期带 `user_id` 条件；例外只限 `auth_sessions` 的三个操作：按令牌摘要查找、按令牌摘要删除（这时还不知道是谁，令牌是随机生成的，本身就是凭证）、清理过期会话（要跨所有用户）。其他操作仍须核对用户编号 | 偏离：只限这三个操作，修订基线写明。已批准（owner 2026-12-25） |
 | arch §3 `/api/v1/`、problem+json | `/api/auth`、`/api/legal`，`{statusCode,message}` | 偏离：约定 §3、§11 |
 | arch §3 不暴露自增 id | `sub` 与 `user.id` 是自增编号 | 偏离：约定 §4、§12（保留秘书老编号） |
 | arch §3 `snake_case`、`timestamptz`、`created_at`/`updated_at`、外键索引、迁移兼容 | D4；全是新表 | 否 |

@@ -20,7 +20,7 @@
 - **THEN** 响应 409，`message` 为「该邮箱已注册」，没有邮件发出
 
 #### Scenario: 重置用途不泄露邮箱是否注册
-- **GIVEN** `nobody@example.com` 未注册
+- **GIVEN** `nobody@example.com` 未注册，且发信正常
 - **WHEN** 以用途 `reset_password` 请求发送
 - **THEN** 响应的状态码与体和已注册邮箱时相同，但没有邮件发出
 
@@ -221,12 +221,17 @@
 - **THEN** 每个键只有 `kty`、`n`、`e`、`kid`、`use`、`alg`
 
 ### Requirement: 启动时校验密钥与配置
-生产环境缺少签名私钥、验证码摘要密钥、回源密钥、发信配置或任一站点地址，或者任一地址不是 `https`、Cookie 域不是 `curryxu.com` 时，系统 MUST 拒绝启动并指出是哪一项。`AUTH_ORIGIN_SECRETS` 的每个有效值 MUST 至少 32 个字符，否则系统 MUST 拒绝启动并指出是这一项。错误信息 MUST NOT 含密钥内容。仓库与镜像 MUST NOT 含私钥。未指明运行环境时按生产处理。
+生产环境缺少签名私钥、验证码摘要密钥、回源密钥、发信配置或任一站点地址，或者任一地址不是 `https`、Cookie 域不是 `curryxu.com` 时，系统 MUST 拒绝启动并指出是哪一项。生产环境缺少 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 任一项时，服务和迁移命令 MUST 拒绝启动，日志只写变量名；本机运行时用默认值。`AUTH_ORIGIN_SECRETS` 的每个有效值 MUST 至少 32 个字符，否则系统 MUST 拒绝启动并指出是这一项。错误信息 MUST NOT 含密钥内容。仓库与镜像 MUST NOT 含私钥。未指明运行环境时按生产处理。
 
 #### Scenario: 缺私钥拒绝启动
 - **GIVEN** 运行环境为生产且未配置签名私钥
 - **WHEN** 启动服务
 - **THEN** 进程以非零状态退出，日志指出缺少该配置项
+
+#### Scenario: 生产缺数据库配置拒绝启动
+- **GIVEN** 运行环境为生产且未配置 `DB_HOST`
+- **WHEN** 启动服务或执行迁移命令
+- **THEN** 进程以非零状态退出，日志指出 `DB_HOST`，不含任何配置值
 
 #### Scenario: 线上地址或 Cookie 域不对
 - **GIVEN** 运行环境为生产，博客地址为 `http://blog.curryxu.com`，或 Cookie 域为 `example.com`
