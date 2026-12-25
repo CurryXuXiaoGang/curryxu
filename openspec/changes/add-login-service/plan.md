@@ -166,8 +166,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: `crypto.createPrivateKey/createPublicKey`，`export({format:'jwk'})`；签名用 `@nestjs/jwt`，`algorithm:'RS256'`、`keyid`。`use='sig'`、`alg='RS256'`。`local` 缺私钥时 `generateKeyPairSync('rsa',{modulusLength:2048})`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/unit/keys.test.ts test/integration/jwks.test.ts`；`make check`。
 
-- [ ] 写测试并确认按预期失败
-- [ ] 实现密钥与签发；测试转绿
+- [x] 写测试并确认按预期失败
+- [x] 实现密钥与签发；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 访问令牌与公钥接口`
 
 ### Task 5: 发信、验证码、发送接口与全站上限

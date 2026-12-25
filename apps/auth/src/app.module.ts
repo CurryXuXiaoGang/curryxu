@@ -4,6 +4,7 @@ import { AUTH_CONFIG, type AuthConfig } from './config'
 import { DatabaseModule } from './database'
 import { HealthController } from './health.controller'
 import { LegalModule } from './legal/legal.module'
+import { TokensModule } from './tokens/tokens.module'
 
 @Global()
 @Module({})
@@ -25,7 +26,13 @@ export class AppModule {
   static forRoot(config: AuthConfig, clock: Clock, extraModules: Type[] = []): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.forRoot(config, clock), DatabaseModule, LegalModule, ...extraModules],
+      imports: [
+        CoreModule.forRoot(config, clock),
+        DatabaseModule,
+        LegalModule,
+        TokensModule,
+        ...extraModules,
+      ],
       controllers: [HealthController],
     }
   }

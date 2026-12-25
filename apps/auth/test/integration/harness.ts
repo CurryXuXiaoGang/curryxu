@@ -10,6 +10,7 @@ import { createApp } from '../../src/app.setup'
 import type { Clock } from '../../src/clock'
 import type { AuthConfig } from '../../src/config'
 import { dataSourceOptions } from '../../src/database'
+import { rsaPems } from '../keys-fixture'
 
 export class TestClock implements Clock {
   private time = Date.now()
@@ -24,6 +25,8 @@ export class TestClock implements Clock {
 }
 
 export interface TestAppOptions {
+  /** 覆盖默认配置项 */
+  config?: Partial<AuthConfig>
   /** 覆盖连库参数；用于模拟数据库不可达，此时不等连接建立 */
   db?: Partial<AuthConfig['db']>
   /** 只给测试挂的模块，比如专门抛错的控制器 */
@@ -79,6 +82,7 @@ function testConfig(name: string, db: Partial<AuthConfig['db']> = {}): AuthConfi
     db: { ...databaseConfig(name), ...db },
     emailProvider: 'mock',
     emailDailyLimit: 200,
+    signingPrivateKey: rsaPems().privateKey,
     extraPublicKeys: [],
     codeHmacSecret: randomBytes(32).toString('hex'),
     originSecrets: [],
@@ -95,10 +99,8 @@ async function waitForDatabase(dataSource: DataSource): Promise<void> {
 
 export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> {
   const clock = new TestClock()
-  const app = await createApp(testConfig(await createDatabase(), opts.db), {
-    clock,
-    extraModules: opts.extraModules,
-  })
+  const config = { ...testConfig(await createDatabase(), opts.db), ...opts.config }
+  const app = await createApp(config, { clock, extraModules: opts.extraModules })
   await app.init()
   const dataSource = app.get(DataSource)
   if (!opts.db) await waitForDatabase(dataSource)
