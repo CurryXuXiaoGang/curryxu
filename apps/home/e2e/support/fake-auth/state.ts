@@ -18,13 +18,13 @@ const IP_WINDOW = MINUTE
 const IP_LIMIT = 10
 const DEFAULT_TERMS_VERSION = '2026-12-25'
 
-// 文案与登录服务（沿用「我的秘书」）一样；来源不允许、版本过期、按地址限流三条是这里定的
+// 文案与登录服务（沿用「我的秘书」）一样
 const MESSAGES = {
   badRequest: { zh: '请求格式不正确', en: 'Invalid request' },
-  forbiddenOrigin: { zh: '不允许的来源', en: 'Origin not allowed' },
+  forbiddenOrigin: { zh: '没有权限', en: 'Not allowed' },
   termsOutdated: {
-    zh: '协议版本已更新，请重新阅读',
-    en: 'The terms have been updated. Please read them again.',
+    zh: '请先阅读并同意最新版用户协议',
+    en: 'Please read and agree to the latest Terms of Service.',
   },
   ipLimited: {
     zh: '请求太频繁，请稍后再试',
