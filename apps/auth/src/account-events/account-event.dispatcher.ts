@@ -15,6 +15,7 @@ import { EventTokenService } from '../tokens/event-token.service'
 import { AccountEventSender, type SendResult } from './account-event-sender'
 import { AccountEventRepository } from './account-event.repository'
 import { retryDelaySeconds } from './retry-delay'
+import { logStuck } from './stuck-log'
 
 const SCAN_INTERVAL_MS = 10_000
 const CONNECT_POLL_MS = 100
@@ -84,6 +85,7 @@ export class AccountEventDispatcher implements OnApplicationBootstrap, OnModuleD
       const now = this.clock.now()
       const nextAttemptAt = new Date(now.getTime() + retryDelaySeconds(attempts) * 1000)
       await this.events.markFailed(event, attempts, nextAttemptAt, now)
+      logStuck({ ...event, attempts }, result, now)
     } catch (error) {
       logFailure('account_event_scan_failed', error)
     }

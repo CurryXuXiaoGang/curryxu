@@ -331,3 +331,50 @@ describe('通知送达后删除记录', () => {
     expect(all).not.toContain(NICKNAME)
   })
 })
+
+describe('通知长期失败可见', () => {
+  function stuckLines(lines: string[]): Record<string, unknown>[] {
+    return lines.flatMap((line) => {
+      try {
+        const entry = JSON.parse(line) as Record<string, unknown>
+        return entry.event === 'account_event_stuck' ? [entry] : []
+      } catch {
+        return []
+      }
+    })
+  }
+
+  it('超过 1 小时', async () => {
+    const userId = await deleteAccount()
+    const output = captureOutput()
+
+    await scanAfter(3601_000)
+
+    const found = stuckLines(output.lines())
+    expect(found).toHaveLength(1)
+    const [row] = await eventRows()
+    expect(found[0]).toMatchObject({
+      level: 'error',
+      eventId: row.id,
+      target: 'mysecretary',
+      attempts: 2,
+      httpStatus: 404,
+    })
+    expect(found[0].ageSeconds).toBeGreaterThanOrEqual(3601)
+    expect(Object.keys(found[0])).not.toContain('userId')
+    expect(Object.values(found[0]).map(String)).not.toContain(userId)
+    for (const secret of [...testApp.events.sent.map(({ token }) => token), EMAIL, NICKNAME]) {
+      expect(output.text()).not.toContain(secret)
+    }
+  })
+
+  it('1 小时内不报', async () => {
+    await deleteAccount()
+    const output = captureOutput()
+
+    await scanAfter(31_000)
+
+    expect(testApp.events.sent).toHaveLength(2)
+    expect(stuckLines(output.lines())).toEqual([])
+  })
+})
