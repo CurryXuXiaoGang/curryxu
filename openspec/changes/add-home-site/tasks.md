@@ -3,7 +3,7 @@
 ## 1. 基线、骨架与门禁
 
 - [x] 1.1 按 design.md「基线修订文本」修改 prod.md、arch.md 前端条款和设计基线（约定文件等 `add-login-service` 合并后随 `main` 合入，实施期间读 `../add-login-service/docs/contracts/login.md`）（Req: 主页内容与入口；Verify: `git diff docs/` 与修订文本逐条一致，arch.md 后端与账号条款无改动）
-- [ ] 1.2 建立 `apps/home` 工程并接入 `make check`、`make e2e` 和 CI（含首屏 JS 体积检查与 `pnpm audit`）（Req: 主页内容与入口；Verify: `make check` 与 `make e2e` 通过）
+- [x] 1.2 建立 `apps/home` 工程并接入 `make check`、`make e2e` 和 CI（含首屏 JS 体积检查与 `pnpm audit`）（Req: 主页内容与入口；Verify: `make check` 与 `make e2e` 通过）
 
 ## 2. 主页与地址访问
 
