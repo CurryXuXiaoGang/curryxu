@@ -36,8 +36,14 @@ export function sanitizeLegalHtml(html: string, pageTitle?: string): string {
   })
   // 框架集文档（frameset）没有 body
   if (!body) return ''
-  const heading = body.querySelector('h2, h3, h4, h5, h6')
-  if (heading && heading.textContent?.trim() === pageTitle) heading.remove()
+  // 只看开头的那一个：后面的、表格里的同名标题是正文的一部分
+  const first = [...body.childNodes].find(
+    // 跳过标签之间的空白；空段落之类的元素也算开头
+    (node) => node.nodeType !== Node.TEXT_NODE || node.textContent?.trim(),
+  )
+  if (first && /^H[23]$/.test(first.nodeName) && first.textContent?.trim() === pageTitle) {
+    first.remove()
+  }
   // 宽表格在自己的容器里滚动。在节点上包装：对字符串做替换会改到链接地址里的 <table>
   for (const table of body.querySelectorAll('table')) {
     const scroller = body.ownerDocument.createElement('div')
