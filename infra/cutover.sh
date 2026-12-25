@@ -58,7 +58,11 @@ move_alias() {
         return 0
       fi
       case "$err" in
-        *AccessDenied*) die "没有权限移别名：${err}" ;;
+        *AccessDenied*)
+          [ "$id" != "$OLD_DIST_ID" ] || die "没有权限移别名：${err}
+可以改用备用办法：infra/cutover.sh old --associate-alias"
+          die "没有权限移别名：${err}"
+          ;;
       esac
       # 回退时站点正等着切回去，什么错都换备用办法试；切换时只认源分发没停用这一类
       if [ "$id" != "$OLD_DIST_ID" ]; then
@@ -150,7 +154,10 @@ cutover_new() {
 
   # 先把模板等其他改动部署掉：移别名之后那次部署只改 AttachDomain，失败回滚的机会最小
   log "移别名之前先按原值部署一次"
-  edge_deploy false || die "移别名之前的部署失败，别名没有动。修掉原因后重跑"
+  if ! edge_deploy false; then
+    has_domain "$old_aliases" || die "移别名之前的部署失败，而且两个分发现在都没有别名 ${DOMAIN}，站点可能打不开。现在运行 infra/cutover.sh old，查清原因之后再切换"
+    die "移别名之前的部署失败，别名没有动。修掉原因后重跑"
+  fi
 
   if has_domain "$old_aliases"; then
     move_alias "$NEW_ID" "$NEW_DOMAIN"

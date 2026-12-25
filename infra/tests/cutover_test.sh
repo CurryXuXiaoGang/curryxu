@@ -125,6 +125,17 @@ assert_contains "$OUT" '别名没有动'
 assert_not_called "$_UDA"
 end_case
 
+begin_case "new：没有分发挂着域名时前置部署失败，要求运行 old"
+_cut_fixture
+_cut_aliases "$_OLD" None
+_cut_aliases E111 None
+set_resp 'aws cloudformation deploy' 'Failed to create/update the stack' 255
+run_cmd bash "$CUTOVER" new
+assert_exit "$RC" 1
+assert_contains "$OUT" '现在运行 infra/cutover.sh old'
+assert_output_lacks "$OUT" '别名没有动'
+end_case
+
 begin_case "new：读不到别名时拒绝"
 _cut_before_new
 set_resp "aws cloudfront get-distribution-config --id $_OLD*Aliases*" 'An error occurred (AccessDenied)' 254
@@ -182,6 +193,7 @@ run_cmd bash "$CUTOVER" new
 assert_exit "$RC" 1
 assert_contains "$OUT" '没有权限'
 assert_not_called 'associate-alias --target'
+assert_output_lacks "$OUT" '--associate-alias'
 assert_not_called 'change-resource-record-sets'
 end_case
 
@@ -394,6 +406,7 @@ run_cmd bash "$CUTOVER" old
 assert_exit "$RC" 1
 assert_not_called 'associate-alias --target'
 assert_not_called 'change-resource-record-sets'
+assert_contains "$OUT" 'infra/cutover.sh old --associate-alias'
 end_case
 
 begin_case "old：栈部署失败时说明站点已经切回"
@@ -493,6 +506,7 @@ assert_exit "$RC" 0
 # 导入标识符没有实测过，要让运行的人看到
 assert_contains "$OUT" '未验证'
 assert_contains "$OUT" '临时记录'
+assert_output_lacks "$OUT" 'Ctrl-C'
 assert_line_order 'create-change-set' 'wait change-set-create-complete' 'describe-change-set' \
   'execute-change-set' 'wait stack-import-complete'
 _create="$(grep -F 'create-change-set --' "$FAKE_LOG")"
