@@ -1,7 +1,11 @@
 import { type DynamicModule, Global, Module, type Type } from '@nestjs/common'
+import { ScheduleModule } from '@nestjs/schedule'
+import { AuthModule } from './auth/auth.module'
 import { CLOCK, type Clock } from './clock'
 import { AUTH_CONFIG, type AuthConfig } from './config'
 import { DatabaseModule } from './database'
+import type { EmailSender } from './email/email-sender'
+import { EmailModule } from './email/email.module'
 import { HealthController } from './health.controller'
 import { LegalModule } from './legal/legal.module'
 import { TokensModule } from './tokens/tokens.module'
@@ -23,12 +27,20 @@ class CoreModule {
 
 @Module({})
 export class AppModule {
-  static forRoot(config: AuthConfig, clock: Clock, extraModules: Type[] = []): DynamicModule {
+  static forRoot(
+    config: AuthConfig,
+    clock: Clock,
+    extraModules: Type[] = [],
+    emailSender?: EmailSender,
+  ): DynamicModule {
     return {
       module: AppModule,
       imports: [
         CoreModule.forRoot(config, clock),
         DatabaseModule,
+        ScheduleModule.forRoot(),
+        EmailModule.forRoot(emailSender),
+        AuthModule,
         LegalModule,
         TokensModule,
         ...extraModules,

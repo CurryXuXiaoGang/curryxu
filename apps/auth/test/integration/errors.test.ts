@@ -1,5 +1,9 @@
 import { Controller, Get, HttpException, Module } from '@nestjs/common'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../../src/app.setup'
+import { loadConfig } from '../../src/config'
+import { EmailSender } from '../../src/email/email-sender'
+import { MockEmailSender } from '../../src/email/mock-email-sender'
 import { apiError } from '../../src/http/api-exception.filter'
 import { captureOutput } from '../capture-output'
 import { startTestApp, type TestApp } from './harness'
@@ -29,6 +33,15 @@ class ThrowingController {
 
 @Module({ controllers: [ThrowingController] })
 class ThrowingModule {}
+
+const localConfig = () =>
+  loadConfig({
+    APP_ENV: 'local',
+    EMAIL_PROVIDER: 'mock',
+    AUTH_SITE_ORIGIN: 'http://localhost:5174',
+    AUTH_SECRETARY_ORIGIN: 'http://localhost:5173',
+    AUTH_BLOG_ORIGIN: 'http://localhost:3001',
+  })
 
 let testApp: TestApp
 
@@ -97,6 +110,22 @@ describe('错误格式与语言', () => {
   })
 })
 
+// 其他集成测试都换上了假发信器，这里保证不替换时应用自己能按配置装配出来
+describe('发送邮箱验证码', () => {
+  let app: Awaited<ReturnType<typeof createApp>>
+
+  beforeAll(async () => {
+    app = await createApp(localConfig())
+  })
+  afterAll(async () => {
+    await app?.close()
+  })
+
+  it('发送邮箱验证码：按配置构造发信器', () => {
+    expect(app.get(EmailSender)).toBeInstanceOf(MockEmailSender)
+  })
+})
+
 describe('响应不缓存', () => {
   it('错误响应与协议接口', async () => {
     captureOutput()
@@ -118,6 +147,31 @@ describe('响应不缓存', () => {
 })
 
 describe('日志不含敏感信息', () => {
+  it('启动时初始化出错：只记错误类型，不记错误文字', async () => {
+    class ClientInitError extends Error {}
+    @Module({
+      providers: [
+        {
+          provide: 'BROKEN_CLIENT',
+          useFactory: () => {
+            throw new ClientInitError('secret-detail user@example.com')
+          },
+        },
+      ],
+    })
+    class BrokenModule {}
+    const config = localConfig()
+    const output = captureOutput()
+
+    await expect(createApp(config, { extraModules: [BrokenModule] })).rejects.toThrow(
+      ClientInitError,
+    )
+
+    expect(output.text()).toContain('ClientInitError')
+    expect(output.text()).not.toContain('secret-detail')
+    expect(output.text()).not.toContain('user@example.com')
+  })
+
   it('内部错误', async () => {
     const output = captureOutput()
     await testApp.http.get('/api/test/crash').expect(500)

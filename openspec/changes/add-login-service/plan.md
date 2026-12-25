@@ -203,9 +203,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 工厂：`ses` 用 `SesEmailSender`；`mock` 只在 `appEnv='local'`。
 - Verify: `pnpm --dir apps/auth exec vitest run test/integration/send-code.test.ts test/integration/verification-code.test.ts test/unit/email.test.ts`；`make check`。
 
-- [ ] 移植与编写测试，确认按预期失败
-- [ ] 实现发信与验证码服务；测试转绿
-- [ ] 实现发送接口与全站上限；测试转绿
+- [x] 移植与编写测试，确认按预期失败
+- [x] 实现发信与验证码服务；测试转绿
+- [x] 实现发送接口与全站上限；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 邮箱验证码与全站发信上限`
 
 ### Task 6: 注册与两种客户端的令牌、Cookie
