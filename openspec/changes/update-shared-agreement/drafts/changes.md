@@ -6,12 +6,11 @@
 2. 新写明登录用的两个 Cookie：叫什么、干什么、发给哪些站、存多久。
 3. 补上飞书笔记：我们存飞书授权、把笔记写进用户自己的飞书，查到的笔记会发给 DeepSeek。
 4. 补上自建插件：记的内容可能有体重、睡眠这类健康信息，插件信息和相关记录会发给 DeepSeek，试写时填的内容也会发。
-5. 注销现在清三个站的个人数据；时区、作息这类设置会留在一条认不出是谁的记录里，订单匿名保留。
-6. 改正一处说错的话：公开到 GitHub 的错误信息可能带内部用户编号，现在那份说不带。
-7. 如实写出两件原来没写的事：助手说办好了其实没办时，日志会记下回复开头 40 个字；任务会记录最初日期、延期次数和完成时间，夜间排期也有运行记录。
-8. 博客目前不收集个人数据，但访问日志照常记录。
-9. 补全了各类数据存多久，包括登录会话和发验证码的时间记录。
-10. 和秘书切换同一天发布，版本号和生效日期用那天的日期；老账号要重新同意一次。
+5. 注销现在清三个站的个人数据；时区、作息这类设置会留在一条认不出是谁的记录里，订单匿名保留；用户编号会暂时留着，通知到我的秘书后马上删掉。
+6. 如实写出原来没写的事：任务会记录最初日期、延期次数和完成时间，夜间排期也有运行记录。
+7. 博客目前不收集个人数据，但访问日志照常记录。
+8. 补全了各类数据存多久，包括登录会话和发验证码的时间记录。
+9. 和秘书切换同一天发布，版本号和生效日期用那天的日期；老账号要重新同意一次。
 
 ## 对照说明
 
@@ -39,7 +38,7 @@
 | 一（二）Cookie（新） | 两个 Cookie 的名称、用途、发给哪些站、保存多久；浏览器本地存储；App 不用 Cookie | 任务要求 | 约定§4、§6、§7；秘书网页 `web/src/i18n.ts` |
 | 一（三）设置 | 补预置头像；昵称写明只改它在我的秘书里的显示 | 头像是现有字段；切换后两边昵称各存一份 | 秘: `users/entities/user.entity.ts`；拆分: alignment A13 |
 | 一（四）内容 | 补回复里的卡片、任务的初定日期、延期次数、完成时间 | 现行没写 | 秘: `tasks/entities/task.entity.ts`、`tasks/task-history.ts` |
-| 一（八）日志 | 补「回复声称办好但没办时记下回复开头最多 40 个字」；错误日志公开一句限定为我的秘书 | 现行没写，代码确实记 | 秘: `chat/llm.service.ts` 的 `this.logger.warn(... text.slice(0, 40) ...)` |
+| 一（八）日志 | 错误日志公开一句限定为我的秘书 | 只有秘书的错误日志会公开 | 秘: `deploy/lambda/error-triage/` |
 | 一（十）插件 | 卡片留在聊天记录；部分插件只对部分账号开放 | 卸载不删聊天记录 | 秘: `plugins/plugin-chat.bridge.ts`；`feishu-notes.provider.ts` `isAvailableTo` |
 | 一（十）1 AI 新闻 | 内容不变 | — | 秘: `plugins/ai-news/` |
 | 一（十）2 目标计划（新） | 任务带计划编号、起始阶段、开始日期、练习；卸载后任务保留 | 现行没写 | 秘: `task.entity.ts` `planId` 等；`goal-plan.provider.ts` `onUninstall` 为空 |
@@ -50,7 +49,6 @@
 | 二（四） | 同意事项补「连接第三方账号」 | 飞书 | 秘: `plugin_connections.consented_at` |
 | 三（一）（二） | 补登录数据在新加坡、飞书笔记在用户自己账号、飞书与内容分发节点的跨境 | 新接收方；curryxu.com 经 CloudFront | 约定§1、§11；秘: `feishu.config.ts` 默认 `open.feishu.cn` |
 | 三（三）保存期限表 | 账号、会话、飞书、自建插件各加行；订单改写「匿名保留」 | 数据拆到两个库 | 约定§5、§10；秘: `users/account-purge.service.ts` |
-| 三（三）（四）错误 Issue 与用户编号 | 反馈 Issue 不含邮箱、昵称、用户编号；错误 Issue 不含邮箱，但可能带内部用户编号；四（一）GitHub 行同改 | **现行协议写的是不含，和实际不符。** 协调者已建议秘书把编号也脱敏掉，它合并之后再改回「不含」 | 秘: `chat/chat.controller.ts`、`chat/chat.service.ts`、`chat/llm.service.ts`、`batch-compute/batch-compute.service.ts` 的错误日志；`deploy/lambda/error-triage/redact.mjs` 没有对应规则 |
 | 四（一）GitHub 行 | 反馈字段补「反馈编号」 | 漏写 | 秘: `deploy/lambda/error-triage/github.mjs` `buildFeedbackIssue` |
 | 一（十）4、四（一）DeepSeek 行 | 装着自建插件时，名称、简介、记录项目、本事说明随每次聊天发给 DeepSeek；编辑时试写也发送、结果不保存 | 原来只写了「让它处理时」 | 秘: `plugins/plugin-chat.bridge.ts`、`recipes/recipe.provider.ts`、`recipes/user-plugins.service.ts` `tryWrite` |
 | 三（三）账号资料行、三（四）、协议第十条（二） | 注销后时区、语言、作息等设置随不含身份信息的记录保留 | 注销只清昵称、秘书名字、头像、习惯文字 | 秘: `users/account-purge.service.ts`；拆分: design D1 |
@@ -59,6 +57,7 @@
 | 三（三）会话行、发信时间记录行（新） | 失效会话每天清理；发信时间记录超过 24 小时后清理 | 协调者定 | 会话清理：协调者（`add-login-service` 现在的规划里还没写）；发信记录：登录: design D17 |
 | 四（一）飞书行（英文） | 主体写 Beijing Feishu Technology Co., Ltd. | 协调者定 | 协调者：苹果 App Store 中国区飞书页面的供应商名（我没有自行打开核对）。中文名称没查到，中文版保留原写法 |
 | 三（四）注销（新） | 停用账号、清三站数据、秘书收到通知后清、重试到成功、订单匿名保留、备份最长 7 天 | 任务要求 | 约定§10；拆分: `auth/account-events`；RDS 备份 7 天（线上只读核对） |
+| 三（三）（四）、协议第十条（二）注销通知 | 用户编号保留到通知秘书送达，送达后立即删除；保存期限表加「注销通知记录（只含用户编号）」 | 要靠编号通知秘书清数据，「当即删除」不含它（来源：owner 2026-12-25） | `add-login-consent-and-deletion` 的 design D5 |
 | 三（五） | 补飞书令牌加密保存 | — | 秘: `token-crypto.ts` |
 | 四（一）接收方表 | AWS 行补内容分发与插件数据；DeepSeek 行补新闻之外的笔记和自建插件内容；新增飞书行 | 同上 | 同上 |
 | 五（八）自助 | 注销入口改为 curryxu.com 账号页、App、网页版；加找回密码、断开飞书、卸载与删除插件 | 账号页面迁走 | 约定§1、§10；拆分: alignment A9 |
@@ -98,4 +97,4 @@
 ## 六、核对中发现的代码问题（本 change 不改）
 
 - 英文界面下连接飞书，建出来的多维表格仍叫「我的秘书笔记」（`feishu.client.ts` 写死），插件说明却写 "My Secretary Notes"。英文草稿没有写表名。
-- 日志记回复片段：建议秘书直接去掉 `text.slice(0, 40)`，然后删掉协议里那一句。
+- 公开错误 Issue 带用户编号、日志记回复片段：秘书 PR 121（`origin/main` `bbc21dc`）已改，协议按改后的写。出处：`deploy/lambda/error-triage/redact.mjs`、`backend/src/chat/llm.service.ts` 第 647 行。脱敏要等 owner 部署秘书的错误分诊后才生效，发布前要确认。

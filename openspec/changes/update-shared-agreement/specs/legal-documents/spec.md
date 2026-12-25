@@ -92,17 +92,16 @@
 - **THEN** 不含「被告住所地」「15 个工作日」「十四周岁」`under 14`
 
 ### Requirement: 载明公开 Issue 里的标识
-两种语言的隐私政策 MUST 写明公开的反馈 Issue 不含邮箱、昵称和用户编号，公开的错误 Issue 不含邮箱但可能带内部用户编号，两者都不因注销撤回；MUST NOT 声称错误 Issue 不含用户编号。
+两种语言的隐私政策 MUST 写明公开的反馈 Issue 和错误 Issue 不含邮箱、昵称和用户编号，且不因注销撤回。
 
-#### Scenario: 分别说明两类 Issue
-- **WHEN** 读取中文和英文隐私政策
-- **THEN** 中文含「可能带内部用户编号」，英文含 `may carry your internal user ID`
-- **AND** 接收方表的 GitHub 行含「反馈编号」或 `feedback number`
+#### Scenario: 保存期限表和接收方表
+- **WHEN** 读取中文和英文隐私政策的保存期限表与 GitHub 行
+- **THEN** 中文两处都含「用户编号」和「不含」，英文两处都含 `no email, nickname, or user ID`
+- **AND** GitHub 行含「反馈编号」或 `feedback number`
 
-#### Scenario: 不作相反的声称
-- **WHEN** 读取保存期限表和 GitHub 行
-- **THEN** 不含「错误 Issue，不含您的邮箱、昵称和用户编号」「错误信息；不含邮箱、昵称和用户编号」
-- **AND** 英文不含 `redacted error information; no email, nickname, or user ID`
+#### Scenario: 不含旧的例外说法
+- **WHEN** 读取两种语言的隐私政策
+- **THEN** 不含「可能带内部用户编号」和 `may carry your internal user ID`
 
 ### Requirement: 载明账号通用和登录数据
 四份正文 MUST 载明一个账号在三个站通用、登录数据由 curryxu.com 保存；两种语言的隐私政策 MUST 列出登录数据包括邮箱、密码摘要、昵称、协议同意记录和登录会话记录。
@@ -130,12 +129,17 @@
 - **THEN** `cx_access` 为 900 秒，`cx_refresh` 为 34560000 秒
 
 ### Requirement: 载明注销与保存期限
-两种语言的隐私政策和用户协议 MUST 载明注销后账号立即停用并清除三个站的个人数据、秘书数据在收到通知后清除且通知重试到成功、充值订单和点数流水匿名保留、备份最长再留 7 天；隐私政策 MUST 载明服务日志 14 天、访问日志 30 天、备份 7 天、验证码超过 24 小时后清理。
+两种语言的隐私政策和用户协议 MUST 载明注销后账号立即停用并清除三个站的个人数据、秘书数据在收到通知后清除且通知重试到成功、充值订单和点数流水匿名保留、备份最长再留 7 天、用户编号保留到通知送达后立即删除；隐私政策 MUST 载明服务日志 14 天、访问日志 30 天、备份 7 天、验证码超过 24 小时后清理。
 
 #### Scenario: 注销说明
 - **WHEN** 读取四份正文
 - **THEN** 中文含「立即停用」「三个站的个人数据」「重试到成功」「匿名保留」
 - **AND** 英文含 `stops working immediately`、`all three sites`、`retried until it succeeds`、`kept anonymously`
+
+#### Scenario: 注销通知里的用户编号
+- **WHEN** 读取四份正文的注销说明和隐私政策的保存期限表
+- **THEN** 中文含「用户编号会保留到通知送达，送达后立即删除」，英文含 `your user ID is kept until that notice is delivered`
+- **AND** 保存期限表含「注销通知记录（只含用户编号）」或 `Account deletion notice record (user ID only)`
 
 #### Scenario: 注销后保留的设置
 - **WHEN** 读取四份正文的注销说明
@@ -191,7 +195,7 @@
 - **THEN** 写明访问日志仍会记录、已登录时浏览器会把 `cx_access` 发给博客
 
 ### Requirement: 不声称没有的功能
-四份正文 MUST NOT 声称系统具备：选择年龄档位、未成年人使用时长提醒或连续使用限制、对 AI 内容做标识、对输入输出做内容审查、开具电子发票、评论功能。
+四份正文 MUST NOT 声称系统具备：选择年龄档位、未成年人使用时长提醒或连续使用限制、对 AI 内容做标识、对输入输出做内容审查、开具电子发票、评论功能，也 MUST NOT 声称日志记录助手回复的文字。
 
 #### Scenario: 中文版不含
 - **WHEN** 读取两份中文正文
@@ -200,3 +204,7 @@
 #### Scenario: 英文版不含
 - **WHEN** 读取两份英文正文
 - **THEN** 不含 `age bracket`、`usage time reminders`、`invoice`、`content moderation`
+
+#### Scenario: 不含回复片段日志
+- **WHEN** 读取两种语言的隐私政策
+- **THEN** 不含「最多40个字」「回复片段」，英文不含 `first 40 characters`、`part of a reply`
