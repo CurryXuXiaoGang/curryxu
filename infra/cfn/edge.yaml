@@ -142,7 +142,7 @@ Resources:
           AcmCertificateArn: !Ref CertificateArn
           SslSupportMethod: sni-only
           MinimumProtocolVersion: TLSv1.2_2021
-        # 不设 DefaultRootObject、CustomErrorResponses：见 add-home-site 的约束
+        # 不设 DefaultRootObject、CustomErrorResponses：见 openspec/changes/archive/2026-12-25-add-home-site/design.md 的约束
         Origins:
           - Id: web
             DomainName: !GetAtt WebBucket.RegionalDomainName

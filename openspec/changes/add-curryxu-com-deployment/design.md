@@ -4,7 +4,7 @@
 
 ## Context
 
-动机见 proposal.md。上游：`add-login-service` 的 design「需要部署 change 提供的东西」、`add-home-site` 的 design「给部署 change 的约束」、登录接口约定（下称「约定」）。三者合并前本 change 不能实施完（需要 `apps/auth`、`apps/home`）。
+动机见 proposal.md。上游：`add-login-service` 的 design「需要部署 change 提供的东西」、`add-home-site` 的 design「给部署 change 的约束」、登录接口约定（下称「约定」）。三者合并前本 change 不能实施完（需要 `apps/auth`、`apps/home`）。两个上游 change 现已合并并归档，它们的 design 在 `openspec/changes/archive/2026-12-25-add-login-service/`、`openspec/changes/archive/2026-12-25-add-home-site/`。
 
 2026-12-25 只读查询到的现状（区域 ap-southeast-1）：
 
