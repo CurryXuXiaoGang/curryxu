@@ -11,6 +11,7 @@ import type { Clock } from '../../src/clock'
 import type { AuthConfig } from '../../src/config'
 import { dataSourceOptions } from '../../src/database'
 import { rsaPems } from '../keys-fixture'
+import { FakeEmailSender } from './fake-email-sender'
 
 export class TestClock implements Clock {
   private time = Date.now()
@@ -31,6 +32,8 @@ export interface TestAppOptions {
   db?: Partial<AuthConfig['db']>
   /** 只给测试挂的模块，比如专门抛错的控制器 */
   extraModules?: Type[]
+  /** 沿用已有的库，用于模拟服务重启 */
+  database?: string
 }
 
 export interface TestApp {
@@ -38,6 +41,8 @@ export interface TestApp {
   http: ReturnType<typeof supertest>
   clock: TestClock
   dataSource: DataSource
+  database: string
+  email: FakeEmailSender
   close(): Promise<void>
 }
 
@@ -99,9 +104,16 @@ async function waitForDatabase(dataSource: DataSource): Promise<void> {
 
 export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> {
   const clock = new TestClock()
-  const config = { ...testConfig(await createDatabase(), opts.db), ...opts.config }
-  const app = await createApp(config, { clock, extraModules: opts.extraModules })
-  await app.init()
+  const email = new FakeEmailSender()
+  const database = opts.database ?? (await createDatabase())
+  const config = { ...testConfig(database, opts.db), ...opts.config }
+  const app = await createApp(config, {
+    clock,
+    emailSender: email,
+    extraModules: opts.extraModules,
+  })
+  // 真正监听端口：supertest 对没监听的 server 会按请求起停，并发请求会互相打断
+  await app.listen(0, '127.0.0.1')
   const dataSource = app.get(DataSource)
   if (!opts.db) await waitForDatabase(dataSource)
   return {
@@ -109,6 +121,8 @@ export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> 
     http: supertest(app.getHttpServer() as Server),
     clock,
     dataSource,
+    database,
+    email,
     close: () => app.close(),
   }
 }
