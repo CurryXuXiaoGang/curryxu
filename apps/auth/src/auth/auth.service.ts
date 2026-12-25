@@ -120,7 +120,7 @@ export class AuthService {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return false
     const { id: sessionId, userId } = found.session
-    return this.deletions.deleteAccount({ userId, sessionId }, this.clock.now())
+    return this.deletions.deleteAccount({ userId, sessionId }, this.clock)
   }
 
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {

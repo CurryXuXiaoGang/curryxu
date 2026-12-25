@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
+import type { Clock } from '../clock'
 import { AccountEvent } from '../entities/account-event.entity'
 
 @Injectable()
@@ -10,7 +11,7 @@ export class AccountDeletionRepository {
   // 返回 false：账号或会话已失效，什么都没改
   deleteAccount(
     { userId, sessionId }: { userId: string; sessionId: string },
-    now: Date,
+    clock: Clock,
   ): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
       // 先锁账号行，和重置密码一样按「账号 → 会话」的顺序加锁，两者不会互相死锁
@@ -19,7 +20,8 @@ export class AccountDeletionRepository {
         [userId],
       )
       if (users.length === 0) return false
-      // 拿到锁之前会话可能已经退出或到期
+      // 拿到锁之前会话可能已经退出或到期；时间也要在锁后取，等锁期间到期的才挡得住
+      const now = clock.now()
       const sessions = await manager.query<unknown[]>(
         'SELECT 1 FROM auth_sessions WHERE id = $1 AND user_id = $2 AND expires_at > $3',
         [sessionId, userId, now],
