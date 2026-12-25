@@ -452,7 +452,23 @@ class DeployPolicyTest(unittest.TestCase):
     def test_tag_removal_limited_to_site_resources(self):
         for action in ("acm:RemoveTagsFromCertificate", "ec2:DeleteTags"):
             (statement,) = self.granting(action)
-            self.assertEqual(statement["Condition"], {"StringEquals": {"aws:ResourceTag/Project": "curryxu-com"}})
+            # 本机身份能给别站资源打上 Project=curryxu-com；不限标签键就能接着删掉它们的其他标签
+            self.assertEqual(
+                statement["Condition"],
+                {
+                    "StringEquals": {"aws:ResourceTag/Project": "curryxu-com"},
+                    "ForAllValues:StringEquals": {"aws:TagKeys": "Project"},
+                    "Null": {"aws:TagKeys": "false"},
+                },
+                action,
+            )
+
+    def test_templates_set_no_tags_the_tag_removal_could_not_remove(self):
+        # 安全组和证书只带栈标签 Project；模板另加标签的话，以后删它会被上面的条件拒绝
+        template = cfn.load("base.yaml")
+        for resource in template["Resources"].values():
+            if resource["Type"] in ("AWS::EC2::SecurityGroup", "AWS::CertificateManager::Certificate"):
+                self.assertNotIn("Tags", resource["Properties"], resource["Type"])
 
     def test_request_certificate_only_for_site_domain(self):
         (statement,) = self.granting("acm:RequestCertificate")

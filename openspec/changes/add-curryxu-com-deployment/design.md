@@ -170,16 +170,17 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 两个名称必须一字不差，策略里按名称引用。两份的文件放 `infra/iam/`，手册内嵌同样内容，测试比对这两处；首次部署遇到 `AccessDenied` 就按报错的动作名补文件与手册（归档后的本节不再改）（写计划时补，Agent 自定）；边界策略只能由 owner 改。两份已用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25）：无错误、无警告，各有一条「S3 资源 ARN 冗余」的建议（保留，读起来更清楚）。它只查语法与动作名，权限够不够仍要首次部署时验证。
 
-部署策略的三处修改（协调者 2026-12-25 同意，已列给 owner）：`acm:RequestCertificate` 不支持资源级授权，限在 `certificate/*` 上匹配不到，改为单独一条 `Resource: "*"`、用 `acm:DomainNames` 限定 `curryxu.com`；`cloudfront:CreateDistribution` 移到已有的 `Resource: "*"` 语句（按不支持资源级授权处理）；加 `budgets:TagResource`、`UntagResource`、`ListTagsForResource`，因为部署带栈标签，预算可能要打标签。上面的 Access Analyzer 检查早于这些修改。
+部署策略的三处修改（协调者 2026-12-25 同意，已列给 owner）：`acm:RequestCertificate` 不支持资源级授权，限在 `certificate/*` 上匹配不到，改为单独一条 `Resource: "*"`、用 `acm:DomainNames` 限定 `curryxu.com`；`cloudfront:CreateDistribution` 移到已有的 `Resource: "*"` 语句（按不支持资源级授权处理）；加 `budgets:TagResource`、`UntagResource`、`ListTagsForResource`，因为部署带栈标签，预算可能要打标签。上面的 Access Analyzer 检查早于这些修改（改后的复查结果见下面对照表前的说明）。
 
 部署策略再补本站自有资源的缺口（协调者 2026-12-25 同意，已列给 owner）：核对 CloudFormation 处理器权限时发现，只改部署策略，不改边界。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出；都没有实际试部署。
 
 - `cloudfront:TagResource`、`UntagResource` 扩到 `function/curryxu-com-*`（确认）；原有的 `cloudfront:ListTagsForResource` 已被 `cloudfront:List*` 覆盖，删去。
 - `s3:TagResource`、`UntagResource`、`ListTagsForResource`（`s3:*Tag*Resource`）：建带标签的桶需要 `s3:TagResource`（确认；处理器在 `CreateBucket` 里带标签是按 schema 推断）。
 - `s3:GetAccelerate`/`Analytics`/`IntelligentTiering`/`Inventory`/`Lifecycle`/`Metrics`/`ReplicationConfiguration`（`s3:Get*Configuration`）：原策略缺这些（确认）；读处理器被拒时是否失败（疑似）。
-- `acm:RemoveTagsFromCertificate`（疑似），限带 `Project=curryxu-com` 标签的资源。
+- `acm:RemoveTagsFromCertificate`（疑似），限带 `Project=curryxu-com` 标签的资源，且只能删键 `Project`。
 - `cloudformation:TagResource`、`UntagResource`（`cloudformation:*TagResource`）（疑似，依据弱）。
-- `cloudwatch:UntagResource`（确认，只在栈标签变化时需要）；`ec2:DeleteTags`（同上），限带 `Project=curryxu-com` 标签的资源。
+- `cloudwatch:UntagResource`（确认，只在栈标签变化时需要）；`ec2:DeleteTags`（同上），限制同 `acm:RemoveTagsFromCertificate`。
+- 这两个动作限定标签键，是因为本机身份能给别站的安全组和证书打上 `Project=curryxu-com`（原有的 `ec2:CreateTags`、`acm:AddTagsToCertificate`），只看资源标签的话就能接着删掉它们的其他标签。现在模板不给安全组和证书打标签，它们只带栈标签 `Project`，够用；以后要给这两类资源加别的标签（如 `Name`），须先在本策略里放开该键，否则删它（含更新失败的回滚）会被拒绝，栈可能停在 `UPDATE_ROLLBACK_FAILED`。
 
 边界策略与 CI 角色补 CloudFormation 处理器需要的权限（协调者 2026-12-25 同意；**不是 owner 批准**，贴策略前请 owner 看下面的对照表）。CI 角色写同样的权限，资源用本站的确切 ARN：
 
@@ -193,20 +194,20 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 
 **这个权限上限目前不成立**：用户 `curryxu` 还挂着托管策略 `mysecretary-4-iam-roles-OPTIONAL`，它允许建 `mysecretary-*` 角色、写任意内联策略和信任关系、不要求权限边界，等于有通向管理员的路径（读策略文档得出，没有实际操作验证）。owner 在控制台贴这两个策略时应把它从用户上摘掉，前提是秘书项目那边确认不再需要。
 
-**与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署，改后的策略也没有再跑 Access Analyzer。
+**与 owner 批准版（提交 `9e41a29` 的本节两段 JSON）的对照**：逐项比较两版 JSON 得出，只列新增和放宽的。「确认」指 AWS 文档或服务授权清单写明需要，「疑似」指只有处理器 schema 列出或属推断；都没有实际试部署。改后的两份最终文件已重新用 IAM Access Analyzer `ValidatePolicy` 检查（2026-12-25，`IDENTITY_POLICY`）：无错误、无警告，各有一条 `REDUNDANT_RESOURCE` 建议（S3 语句的桶 ARN 与对象 ARN 被通配符重复覆盖，保留）。
 
 | 权限 | 策略 | 为什么 | 确认/疑似 | 能碰到谁的资源 |
 |---|---|---|---|---|
 | `acm:RequestCertificate` 资源由 `certificate/*` 改为 `*`，加域名条件 | 部署 | 该动作不支持资源级授权，原写法匹配不到 | 确认 | 账号内可新申请证书，域名只能是 `curryxu.com`；碰不到已有证书 |
-| `cloudfront:CreateDistribution` 资源由 `distribution/*` 改为 `*` | 部署 | 按不支持资源级授权处理 | 疑似 | 账号内可新建分发；不因此改到别人已有的分发 |
+| `cloudfront:CreateDistribution` 资源由 `distribution/*` 改为 `*` | 部署 | 该动作不支持资源级授权（服务授权清单没有列资源类型） | 确认 | 账号内可新建分发；不因此改到别人已有的分发 |
 | `budgets:TagResource`、`UntagResource`、`ListTagsForResource` | 部署 | 栈标签传到预算 | 疑似 | 只有 `curryxu-com-*` 预算 |
 | `cloudformation:*TagResource`（即 `TagResource`、`UntagResource`） | 部署 | 部署带栈标签 | 疑似（依据弱） | 只有 `curryxu-com-*` 栈 |
 | `cloudfront:*TagResource` 扩到 `function/curryxu-com-*` | 部署 | 栈标签传到函数 | 确认 | 只有本站函数。同一语句里的 `*Invalidation`、`*Distribution*`、`UpdateDomainAssociation`、`AssociateAlias` 也写到了函数 ARN 上，它们不作用于函数，没有实际效果 |
 | `s3:*Tag*Resource`（`TagResource`、`UntagResource`、`ListTagsForResource`） | 部署 | 建带标签的桶 | 确认（处理器在建桶时带标签为推断） | 名为 `curryxu-com-*` 的桶与对象，**包含旧站桶 `curryxu-com-site-*`** |
 | `s3:Get*Configuration` | 部署 | 读处理器读桶配置 | 缺这些动作为确认；被拒时是否失败为疑似 | 同上，只读 |
 | `cloudwatch:*Tag*Resource`（比原来多 `UntagResource`） | 部署 | 栈标签变化时删标签 | 确认 | 只有 `curryxu-com-*` 告警 |
-| `acm:RemoveTagsFromCertificate` | 部署 | 删证书或改标签（含首次建 `base` 失败回滚） | 疑似 | 带 `Project=curryxu-com` 标签的证书 |
-| `ec2:DeleteTags` | 部署 | 栈标签变化时删标签 | 确认 | 带 `Project=curryxu-com` 标签的 EC2 资源 |
+| `acm:RemoveTagsFromCertificate` | 部署 | 删证书或改标签（含首次建 `base` 失败回滚） | 疑似 | 带 `Project=curryxu-com` 标签的证书，只能删键 `Project`。本机身份能先给别站证书打上该标签，所以别站证书的 `Project` 标签仍可能被改掉并删除，其他键删不了 |
+| `ec2:DeleteTags` | 部署 | 栈标签变化时删标签 | 确认 | 带 `Project=curryxu-com` 标签的 EC2 资源，只能删键 `Project`。本机身份能先给本区域别站的资源打上该标签（原有的 `ec2:CreateTags`），所以它们的 `Project` 标签仍可能被改掉并删除，其他键删不了 |
 | `route53:ListHostedZones*`（比原来多 `ListHostedZones`、`ListHostedZonesByVPC` 等列举） | 部署 | 导入根域名记录时处理器列托管区 | 疑似 | **账号内全部托管区**的名称与 ID，只读，改不了记录 |
 | `ecs:ListServiceDeployments` | 边界、CI 角色 | `ECS::Service` 创建、更新处理器 | 疑似 | 只有本站服务 |
 | `ecs:DescribeServiceDeployments` | 边界、CI 角色 | 同上 | 疑似 | 只有本站服务的部署记录 |
@@ -267,7 +268,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 {"Effect":"Allow","Action":"secretsmanager:DescribeSecret","Resource":"arn:aws:secretsmanager:ap-southeast-1:*:secret:curryxu/db-*"},
 {"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:ap-southeast-1:*:log-group:/ecs/curryxu-com/*"},
 {"Effect":"Allow","Action":["cloudwatch:PutMetricAlarm","cloudwatch:DeleteAlarms","cloudwatch:SetAlarmState","cloudwatch:*Tag*Resource"],"Resource":"arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"},
-{"Effect":"Allow","Action":["acm:RemoveTagsFromCertificate","ec2:DeleteTags"],"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Project":"curryxu-com"}}},
+{"Effect":"Allow","Action":["acm:RemoveTagsFromCertificate","ec2:DeleteTags"],"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Project":"curryxu-com"},"ForAllValues:StringEquals":{"aws:TagKeys":"Project"},"Null":{"aws:TagKeys":"false"}}},
 {"Effect":"Allow","Action":["budgets:ViewBudget","budgets:ModifyBudget","budgets:TagResource","budgets:UntagResource","budgets:ListTagsForResource"],"Resource":"arn:aws:budgets::*:budget/curryxu-com-*"},
 {"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:DeleteRolePolicy","iam:DeleteRole","iam:UpdateAssumeRolePolicy"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"],"Condition":{"ArnEquals":{"iam:PermissionsBoundary":"arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"}}},
 {"Effect":"Allow","Action":["iam:GetRole","iam:GetRolePolicy","iam:List*RolePolicies","iam:TagRole","iam:UntagRole"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"]},
