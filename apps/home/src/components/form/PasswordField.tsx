@@ -8,6 +8,7 @@ export function PasswordField({
   value,
   onChange,
   error,
+  errorKey,
   autoComplete,
 }: {
   /** 同时用作 name，提交时按它找到出错的框 */
@@ -16,6 +17,8 @@ export function PasswordField({
   value: string
   onChange(value: string): void
   error?: string
+  /** 每次提交都换值：同样的错误再次出现也换成新节点，读屏才会再念 */
+  errorKey?: number
   autoComplete: 'current-password' | 'new-password'
 }) {
   const { t } = useI18n()
@@ -47,7 +50,7 @@ export function PasswordField({
         </button>
       </div>
       {error && (
-        <span id={errorId} role="alert" className={styles.error}>
+        <span key={errorKey} id={errorId} role="alert" className={styles.error}>
           {error}
         </span>
       )}

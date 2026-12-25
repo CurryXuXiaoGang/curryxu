@@ -7,6 +7,7 @@ export function CodeField({
   value,
   onChange,
   error,
+  errorKey,
   sending,
   secondsLeft,
   disabled,
@@ -15,6 +16,7 @@ export function CodeField({
   value: string
   onChange(value: string): void
   error?: string
+  errorKey?: number
   sending: boolean
   secondsLeft: number
   /** 表单正在提交：新验证码会让正在提交的那个作废 */
@@ -35,6 +37,7 @@ export function CodeField({
       inputMode="numeric"
       autoComplete="one-time-code"
       error={error}
+      errorKey={errorKey}
       action={
         <button
           type="button"

@@ -495,3 +495,30 @@ describe('页面语言跟随浏览器 / 注册页', () => {
     expect(await screen.findByRole('button', { name: 'Resend in 60s' })).toBeInTheDocument()
   })
 })
+
+describe('失败提示在操作处可见 / 注册页字段错误再次通知读屏', () => {
+  it.each([
+    ['昵称', { nickname: '' }],
+    ['密码', { password: 'abc' }],
+  ])('焦点在%s框连续按两次回车：第二次的 alert 是新节点', async (label, values) => {
+    open()
+    await fill(values)
+    await userEvent.type(screen.getByLabelText(label), '{Enter}')
+    const first = screen.getByRole('alert')
+
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('alert')).toHaveTextContent(first.textContent)
+    expect(screen.getByRole('alert')).not.toBe(first)
+  })
+
+  it('连点两次「获取验证码」，邮箱都不合格：第二次的 alert 是新节点', async () => {
+    open()
+    await ready()
+    await userEvent.click(checkbox())
+    await userEvent.click(codeButton())
+    const first = screen.getByRole('alert')
+
+    await userEvent.click(codeButton())
+    expect(screen.getByRole('alert')).not.toBe(first)
+  })
+})

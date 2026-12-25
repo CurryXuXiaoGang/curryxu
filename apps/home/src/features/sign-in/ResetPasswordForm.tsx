@@ -17,7 +17,11 @@ type Field = 'email' | 'code' | 'password'
 export function ResetPasswordForm({ api, destination }: { api: AuthApi; destination: string }) {
   const { t } = useI18n()
   const [values, setValues] = useState({ email: '', code: '', password: '' })
-  const [fieldError, setFieldError] = useState<{ field: Field; text: string } | null>(null)
+  const [fieldError, setFieldError] = useState<{ field: Field; text: string; seq: number } | null>(
+    null,
+  )
+  // 同样的字段错误再次出现也要换节点
+  const errorSeq = useRef(0)
   // 两个按钮各有各的提示，一个请求的结果不会盖掉另一个的
   const [codeFailure, setCodeFailure] = useState<string | null>(null)
   const [submitFailure, setSubmitFailure] = useState<string | null>(null)
@@ -37,7 +41,8 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
   useRevealOnChange(submitGroup, submitFailures)
 
   function failField(field: Field, text: string) {
-    setFieldError({ field, text })
+    errorSeq.current += 1
+    setFieldError({ field, text, seq: errorSeq.current })
     formElement.current?.querySelector<HTMLInputElement>(`[name=${field}]`)?.focus()
   }
 
@@ -108,11 +113,13 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
         type="email"
         autoComplete="email"
         error={errorOf('email')}
+        errorKey={fieldError?.seq}
       />
       <div ref={codeGroup} className={form.actions}>
         <CodeField
           {...bind('code')}
           error={errorOf('code')}
+          errorKey={fieldError?.seq}
           sending={sender.sending}
           secondsLeft={sender.secondsLeft}
           disabled={submitting}
@@ -133,6 +140,7 @@ export function ResetPasswordForm({ api, destination }: { api: AuthApi; destinat
         label={t.newPassword}
         autoComplete="new-password"
         error={errorOf('password')}
+        errorKey={fieldError?.seq}
       />
       <div ref={submitGroup} className={form.actions}>
         {submitFailure && <FormAlert tone="danger">{submitFailure}</FormAlert>}
