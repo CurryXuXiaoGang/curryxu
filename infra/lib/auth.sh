@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034  # 变量跨文件使用：本文件与 lib/auth.sh
 # release-auth.sh 与 rollback-auth.sh 共用，须在 common.sh 之后 source。
 # 这两个脚本在 CI 里用 curryxu-com-ci 角色运行：共用资源的值只从 base 栈输出取，不查别的栈。
-# Actions 日志是公开的：不打印 ARN 和仓库地址（带账号号码）。
+# 仓库可能公开，Actions 日志随之公开：不打印 ARN 和仓库地址（带账号号码）。
 
 BASE_STACK=curryxu-com-base
 MIGRATE_STACK=curryxu-com-migrate
