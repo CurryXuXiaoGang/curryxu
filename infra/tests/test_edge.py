@@ -1,6 +1,8 @@
 """curryxu-com-edge 模板的断言。"""
 
 import fnmatch
+import json
+import os
 import re
 import unittest
 
@@ -11,11 +13,7 @@ CACHING_DISABLED = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
 CACHING_OPTIMIZED = "658327ea-f89d-4fab-a63d-7e88639e58f6"
 ALL_VIEWER = "216adef6-5c7f-47e4-b989-5492eafa07d3"
 
-# openspec/changes/archive/2026-12-25-add-home-site/design.md「给部署 change 的约束」第 4 条
-CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
-)
+HOME_EDGE = os.path.join(os.path.dirname(cfn.CFN_DIR), os.pardir, "apps", "home", "edge")
 HSTS = {"AccessControlMaxAgeSec": 31536000, "IncludeSubdomains": False, "Preload": False, "Override": True}
 
 
@@ -42,6 +40,15 @@ class EdgeTest(unittest.TestCase):
         behaviors = self.config()["CacheBehaviors"]
         self.assertEqual([b["PathPattern"] for b in behaviors], ["/api/*"])
         return behaviors[0]
+
+    def function_of(self, behavior):
+        """行为上唯一挂着的函数：(逻辑名, 属性)。"""
+        associations = behavior["FunctionAssociations"]
+        self.assertEqual([a["EventType"] for a in associations], ["viewer-request"])
+        name, attribute = associations[0]["FunctionARN"]["Fn::GetAtt"]
+        self.assertEqual(attribute, "FunctionMetadata.FunctionARN")
+        self.assertEqual(self.resources[name]["Type"], "AWS::CloudFront::Function")
+        return name, self.resources[name]["Properties"]
 
     def headers_policy(self, behavior):
         name = behavior["ResponseHeadersPolicyId"]["Ref"]
@@ -207,7 +214,7 @@ class DistributionTest(EdgeTest):
         )
 
     def test_api_function_rewrites_origin_host(self):
-        name, function = self.one("AWS::CloudFront::Function")
+        _, function = self.function_of(self.api_behavior())
         self.assertEqual(function["FunctionConfig"]["Runtime"], "cloudfront-js-2.0")
         self.assertTrue(function["AutoPublish"])
         code = function["FunctionCode"]
@@ -215,34 +222,62 @@ class DistributionTest(EdgeTest):
         self.assertIn("hostHeader: 'curryxu.com'", code)
         # viewer-request 里 Host 只读，赋值会 502
         self.assertIsNone(re.search(r"headers(\.host|\['host'\])\s*=", code))
-        self.assertEqual(
-            self.api_behavior()["FunctionAssociations"],
-            [
-                {
-                    "EventType": "viewer-request",
-                    "FunctionARN": {"Fn::GetAtt": [name, "FunctionMetadata.FunctionARN"]},
-                }
-            ],
-        )
 
     def test_api_response_headers_only_hsts(self):
         config = self.headers_policy(self.api_behavior())
         self.assertEqual(set(config), {"Name", "SecurityHeadersConfig"})
         self.assertEqual(config["SecurityHeadersConfig"], {"StrictTransportSecurity": HSTS})
 
-    def test_page_response_headers(self):
+    def test_page_response_headers_match_headers_json(self):
         config = self.headers_policy(self.config()["DefaultCacheBehavior"])
         self.assertEqual(set(config), {"Name", "SecurityHeadersConfig"})
-        self.assertEqual(
-            config["SecurityHeadersConfig"],
-            {
-                "ContentSecurityPolicy": {"ContentSecurityPolicy": CSP, "Override": True},
-                "StrictTransportSecurity": HSTS,
-                "ContentTypeOptions": {"Override": True},
-                "FrameOptions": {"FrameOption": "DENY", "Override": True},
-                "ReferrerPolicy": {"ReferrerPolicy": "strict-origin-when-cross-origin", "Override": True},
-            },
-        )
+        with open(os.path.join(HOME_EDGE, "headers.json"), encoding="utf-8") as f:
+            headers = json.load(f)
+        # 策略配置还原成 HTTP 头再比：headers.json 增删改任何一项都会对不上
+        security = dict(config["SecurityHeadersConfig"])
+        actual = {}
+        csp = security.pop("ContentSecurityPolicy")
+        actual["Content-Security-Policy"] = csp["ContentSecurityPolicy"]
+        hsts = security.pop("StrictTransportSecurity")
+        self.assertEqual(hsts, HSTS)
+        actual["Strict-Transport-Security"] = f"max-age={hsts['AccessControlMaxAgeSec']}"
+        nosniff = security.pop("ContentTypeOptions")
+        actual["X-Content-Type-Options"] = "nosniff"
+        frame = security.pop("FrameOptions")
+        actual["X-Frame-Options"] = frame["FrameOption"]
+        referrer = security.pop("ReferrerPolicy")
+        actual["Referrer-Policy"] = referrer["ReferrerPolicy"]
+        self.assertEqual(security, {})
+        for item in (csp, hsts, nosniff, frame, referrer):
+            self.assertIs(item["Override"], True)
+        self.assertEqual(actual, headers)
+
+
+class PageFunctionTest(EdgeTest):
+    def function(self):
+        return self.function_of(self.config()["DefaultCacheBehavior"])[1]
+
+    def test_inlined_code_is_byte_identical_to_source(self):
+        with open(os.path.join(HOME_EDGE, "viewer-request.js"), "rb") as f:
+            source = f.read()
+        self.assertEqual(self.function()["FunctionCode"].encode("utf-8"), source)
+
+    def test_published_with_runtime_2_and_deployable_name(self):
+        function = self.function()
+        # 源码用了 const 和模板字符串
+        self.assertEqual(function["FunctionConfig"]["Runtime"], "cloudfront-js-2.0")
+        self.assertTrue(function["AutoPublish"])
+        # 部署角色只管得到这个前缀的函数
+        self.assertTrue(function["Name"].startswith("curryxu-com-"), function["Name"])
+
+    def test_code_within_cloudfront_size_quota(self):
+        # 不可调的 10 KB 配额；超了只有部署时才知道
+        self.assertLessEqual(len(self.function()["FunctionCode"].encode("utf-8")), 10 * 1024)
+
+    def test_only_on_default_behavior(self):
+        name, _ = self.function_of(self.config()["DefaultCacheBehavior"])
+        api, _ = self.function_of(self.api_behavior())
+        self.assertNotEqual(name, api)
 
 
 class DnsRecordTest(EdgeTest):
