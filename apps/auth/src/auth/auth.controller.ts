@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common'
 import type { Request, Response } from 'express'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
 import { apiError } from '../http/api-exception.filter'
+import { AuthThrottlerGuard } from '../http/auth-throttle'
 import { isApp } from '../sessions/client'
 import {
   clearAccessCookie,
@@ -22,12 +23,14 @@ export class AuthController {
   ) {}
 
   @Post('email/send-code')
+  @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)
   sendCode(@Body() dto: SendCodeDto) {
     return this.auth.sendCode(dto.email, dto.purpose)
   }
 
   @Post('register')
+  @UseGuards(AuthThrottlerGuard)
   async register(
     @Body() dto: RegisterDto,
     @Req() req: Request,
@@ -37,6 +40,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)
   async login(
     @Body() dto: LoginDto,
@@ -92,6 +96,7 @@ export class AuthController {
   }
 
   @Post('password/reset')
+  @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)
   async resetPassword(@Body() dto: ResetPasswordDto) {
     await this.auth.resetPassword(dto)

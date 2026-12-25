@@ -40,6 +40,11 @@ export function apiError(
   return new ApiError(body(status, key, params, retryAfterSeconds), status)
 }
 
+// 普通 Express 中间件里的错误到不了过滤器，用这个保持同样的格式和语言
+export function sendApiError(res: Response, status: number, key: MessageKey): void {
+  res.status(status).json(body(status, key))
+}
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
