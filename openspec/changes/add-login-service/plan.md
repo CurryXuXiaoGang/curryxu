@@ -78,10 +78,10 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `check-auth-image.sh [IMAGE]`：断言 `Config.User` 为 `node`、根证书存在且非空、镜像里 `/app` 下（不含 `node_modules`）没有 `.env`、`*.ts` 源码（`*.d.ts` 除外）和含 `PRIVATE KEY` 的文件；任一不符退出 1。
 - Verify: `pnpm --dir apps/auth exec vitest run` 通过；`make check` 通过。
 
-- [ ] 写 `harness.ts` 与 `health.test.ts`，运行确认按预期失败
-- [ ] 实现应用与健康检查，测试转绿
-- [ ] 接入 Makefile、CI、Dockerfile、镜像检查；`make check` 通过
-- [ ] 提交 `feat(auth): 登录服务骨架与健康检查`
+- [x] 写 `harness.ts` 与 `health.test.ts`，运行确认按预期失败
+- [x] 实现应用与健康检查，测试转绿
+- [x] 接入 Makefile、CI、Dockerfile、镜像检查；`make check` 通过
+- [x] 提交 `feat(auth): 登录服务骨架与健康检查`
 
 ### Task 2: 启动配置校验与四张表的迁移
 

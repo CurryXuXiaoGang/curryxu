@@ -1,0 +1,88 @@
+import { randomBytes } from 'node:crypto'
+import type { Server } from 'node:http'
+import type { NestExpressApplication } from '@nestjs/platform-express'
+import { Client } from 'pg'
+import supertest from 'supertest'
+import { DataSource } from 'typeorm'
+import { inject } from 'vitest'
+import { createApp } from '../../src/app.setup'
+import type { Clock } from '../../src/clock'
+import type { AuthConfig } from '../../src/config'
+
+export class TestClock implements Clock {
+  private time = Date.now()
+
+  now(): Date {
+    return new Date(this.time)
+  }
+
+  advance(ms: number): void {
+    this.time += ms
+  }
+}
+
+export interface TestAppOptions {
+  /** 覆盖连库参数；用于模拟数据库不可达，此时不等连接建立 */
+  db?: Partial<AuthConfig['db']>
+}
+
+export interface TestApp {
+  app: NestExpressApplication
+  http: ReturnType<typeof supertest>
+  clock: TestClock
+  dataSource: DataSource
+  close(): Promise<void>
+}
+
+async function createDatabase(): Promise<string> {
+  const { host, port, user, password, database } = inject('postgres')
+  const name = `auth_test_${randomBytes(8).toString('hex')}`
+  const client = new Client({ host, port, user, password, database })
+  await client.connect()
+  try {
+    await client.query(`CREATE DATABASE ${name}`)
+  } finally {
+    await client.end()
+  }
+  return name
+}
+
+function testConfig(name: string, db: Partial<AuthConfig['db']> = {}): AuthConfig {
+  const { host, port, user, password } = inject('postgres')
+  return {
+    appEnv: 'local',
+    port: 0,
+    siteOrigin: 'http://localhost:5174',
+    secretaryOrigin: 'http://localhost:5173',
+    blogOrigin: 'http://localhost:3001',
+    db: { host, port, user, password, name, ssl: false, ...db },
+    emailProvider: 'mock',
+    emailDailyLimit: 200,
+    extraPublicKeys: [],
+    codeHmacSecret: randomBytes(32).toString('hex'),
+    originSecrets: [],
+  }
+}
+
+async function waitForDatabase(dataSource: DataSource): Promise<void> {
+  const deadline = Date.now() + 30_000
+  while (!dataSource.isInitialized) {
+    if (Date.now() > deadline) throw new Error('测试数据库 30 秒内没有连上')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> {
+  const clock = new TestClock()
+  const app = await createApp(testConfig(await createDatabase(), opts.db), { clock })
+  await app.init()
+  const dataSource = app.get(DataSource)
+  if (!opts.db) await waitForDatabase(dataSource)
+  return {
+    app,
+    http: supertest(app.getHttpServer() as Server),
+    clock,
+    dataSource,
+    close: () => app.close(),
+  }
+}

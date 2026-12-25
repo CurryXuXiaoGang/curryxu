@@ -2,8 +2,8 @@
 
 ## 1. 工程与数据库
 
-- [ ] 1.1 建立 `apps/auth` 工程与健康检查接口（Req: 健康检查；Verify: 集成测试覆盖两个 Scenario）
-- [ ] 1.2 接入 `make` 各目标、`ci.yml` 安装步骤、Dockerfile 与镜像检查脚本（Req: 健康检查；Verify: `make check` 通过）
+- [x] 1.1 建立 `apps/auth` 工程与健康检查接口（Req: 健康检查；Verify: 集成测试覆盖两个 Scenario）
+- [x] 1.2 接入 `make` 各目标、`ci.yml` 安装步骤、Dockerfile 与镜像检查脚本（Req: 健康检查；Verify: `make check` 通过）
 - [ ] 1.3 建立含四项站点地址配置的启动校验与四张表的显式迁移（Req: 启动时校验密钥与配置、账号表接收迁入的账号；Verify: 单元与迁移集成测试）
 
 ## 2. 基础接口行为
