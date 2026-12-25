@@ -95,6 +95,23 @@ export class AuthController {
     return result
   }
 
+  // 只给网页用。不续期、不发令牌：同意之后由页面自己调续期
+  @Post('terms/agree')
+  @HttpCode(200)
+  async agreeTerms(
+    @Body('version') version: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = app ? undefined : readCookie(req, 'cx_refresh')
+    if (!(await this.auth.agreeTermsBySession(token, version))) {
+      if (!app) clearSessionCookies(res, this.config)
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    return { success: true }
+  }
+
   @Post('password/reset')
   @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)
