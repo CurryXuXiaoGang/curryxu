@@ -1,0 +1,202 @@
+# Spec Delta
+
+## Purpose
+
+三个站点和 App 共用一份用户协议与一份隐私政策，任何人不登录就能读到。本能力规定这两份文件中英文正文必须载明什么、不得声称什么，以及版本号怎样保持一致。
+
+## ADDED Requirements
+
+### Requirement: 正文版本号一致
+用户协议与隐私政策的中文版和英文版（共四份）MUST 在正文里载明同一个版本号和生效日期，版本号是发布当天（与「我的秘书」切换账号同一天）的日期，且与版本查询返回的 `termsVersion`、`privacyVersion` 相同。
+
+#### Scenario: 四份正文与接口版本号相同
+- **GIVEN** 服务已启动，发布日期为 D（`YYYY-MM-DD`）
+- **WHEN** 读取两种语言的两份协议全文和版本查询结果
+- **THEN** 查询结果的两个版本号与每份响应的 `version` 都是 D
+- **AND** 中文正文含「版本号：D」和 D 对应的中文生效日期，英文正文含 `Version: D` 和 D 对应的英文生效日期
+
+#### Scenario: 旧版本号不再被接受
+- **GIVEN** 访客持有正确的验证码
+- **WHEN** 以 `termsVersion` 为 `2026-12-23` 注册
+- **THEN** 响应 400，没有账号被创建
+
+### Requirement: 中英文结构一致
+每份文件的英文版 MUST 与中文版有相同数量的一级标题、段落、表格行和加粗段，英文版 MUST NOT 含汉字或全角标点。
+
+#### Scenario: 结构数量相同
+- **GIVEN** 同一份文件的中英文正文
+- **WHEN** 分别统计 `h1`、`p`、`tr`、`strong` 元素个数
+- **THEN** 四项个数两两相等
+
+#### Scenario: 英文版没有中文字符
+- **WHEN** 检查两份英文正文
+- **THEN** 其中没有任何汉字、中文标点或全角字符
+
+### Requirement: 正文只用约定的标记
+协议正文 MUST 只使用 `html`、`head`、`meta`、`title`、`style`、`body`、`h1`、`p`、`strong`、`table`、`tr`、`th`、`td` 元素，除 `lang` 与 `charset` 外 MUST NOT 带任何属性。
+
+#### Scenario: 元素在清单内
+- **WHEN** 解析四份正文
+- **THEN** 出现的元素都在上述清单内
+
+#### Scenario: 没有脚本和链接属性
+- **WHEN** 解析四份正文
+- **THEN** 没有 `script`、`img`、`a`、`iframe` 元素，也没有 `href`、`src` 或以 `on` 开头的属性
+
+### Requirement: 载明运营者与产品名
+四份正文 MUST 载明运营者是个人开发者徐小刚（英文 `Xiaogang Xu`）和邮箱 `support@curryxu.com`，MUST 用 curryxu.com、我的秘书、博客（英文 curryxu.com、mysecretary、blog）称呼三个产品。
+
+#### Scenario: 载明主体与产品
+- **WHEN** 读取四份正文
+- **THEN** 每份都含运营者姓名、`support@curryxu.com` 和三个产品名
+
+#### Scenario: 不出现旧称呼和占位信息
+- **WHEN** 读取四份正文
+- **THEN** 不含「智能日程助手」「工作室」「统一社会信用代码」`400-000-0000`、`Smart Schedule Assistant`、`Studio`
+
+### Requirement: 载明接收方与所在地
+两种语言的隐私政策 MUST 用表格列出亚马逊云科技、DeepSeek、飞书、Tavily、支付宝、Apple、GitHub，每行含处理目的、涉及的数据和所在地；MUST 写明 DeepSeek 在中国境内处理、数据存储在新加坡。
+
+#### Scenario: 接收方表完整
+- **WHEN** 读取中文和英文隐私政策的接收方表
+- **THEN** 七个接收方各占一行，每行四个单元格都不为空
+- **AND** DeepSeek 行的所在地含「中国境内」或 `mainland China`
+- **AND** 英文飞书行含 `Beijing Feishu Technology Co., Ltd.`
+
+#### Scenario: Tavily 的说明完整
+- **WHEN** 读取两种语言的隐私政策
+- **THEN** 含 `AlphaAI Technologies Inc.`、`https://tavily.com/privacy`、`support@tavily.com`
+
+### Requirement: 保留日历语音和反馈的披露
+两种语言的隐私政策 MUST 载明日历内容不上传服务器、按住说话的音频由 Amazon Transcribe 转写且不保存录音、意见反馈匿名公开到 GitHub 且不因注销撤回；用户协议 MUST 载明提交反馈即同意匿名公开。
+
+#### Scenario: 隐私政策含三项说明
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「不会把日历内容上传到服务器」「Amazon Transcribe」「不保存录音」「匿名公开到 GitHub」
+- **AND** 英文含 `does not upload calendar content`、`Amazon Transcribe`、`do not store recordings`、`anonymously published on GitHub`
+
+#### Scenario: 协议含公开同意
+- **WHEN** 读取中文和英文用户协议
+- **THEN** 中文含「即视为您同意其内容被匿名公开」，英文含 `consent to its anonymous publication`
+
+### Requirement: 保留支付年龄权利和法律适用
+用户协议 MUST 载明两个月内未消耗订单可退款、年满 16 周岁、适用中华人民共和国法律且不剥夺所在地不可放弃的消费者权利、应用商店条款；隐私政策 MUST 列出查询、更正、删除、导出、撤回同意、反对和投诉的权利及 30 天答复。
+
+#### Scenario: 条款存在
+- **WHEN** 读取中文和英文两份文件
+- **THEN** 协议含「两个月内」`within two months`、「16周岁」`16 years`、「中华人民共和国法律」`laws of the People's Republic of China`、`Apple`
+- **AND** 隐私政策含七项权利和「30天内」`within 30 days`
+
+#### Scenario: 不含错误的管辖和时限
+- **WHEN** 读取四份正文
+- **THEN** 不含「被告住所地」「15 个工作日」「十四周岁」`under 14`
+
+### Requirement: 载明公开 Issue 里的标识
+两种语言的隐私政策 MUST 写明公开的反馈 Issue 不含邮箱、昵称和用户编号，公开的错误 Issue 不含邮箱但可能带内部用户编号，两者都不因注销撤回；MUST NOT 声称错误 Issue 不含用户编号。
+
+#### Scenario: 分别说明两类 Issue
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「可能带内部用户编号」，英文含 `may carry your internal user ID`
+- **AND** 接收方表的 GitHub 行含「反馈编号」或 `feedback number`
+
+#### Scenario: 不作相反的声称
+- **WHEN** 读取保存期限表和 GitHub 行
+- **THEN** 不含「错误 Issue，不含您的邮箱、昵称和用户编号」「错误信息；不含邮箱、昵称和用户编号」
+- **AND** 英文不含 `redacted error information; no email, nickname, or user ID`
+
+### Requirement: 载明账号通用和登录数据
+四份正文 MUST 载明一个账号在三个站通用、登录数据由 curryxu.com 保存；两种语言的隐私政策 MUST 列出登录数据包括邮箱、密码摘要、昵称、协议同意记录和登录会话记录。
+
+#### Scenario: 账号说明
+- **WHEN** 读取四份正文
+- **THEN** 中文含「三个站通用」和「登录数据由 curryxu.com 保存」
+- **AND** 英文含 `works on all three sites` 和 `kept by curryxu.com`
+
+#### Scenario: 不声称收集没有收集的账号信息
+- **WHEN** 读取隐私政策的账号部分
+- **THEN** 写明不收集年龄、出生日期、证件号码，没有任何一处声称收集它们
+
+### Requirement: 载明两个登录 Cookie
+两种语言的隐私政策 MUST 用表格给出 `cx_access` 与 `cx_refresh` 的用途、发给哪些站和保存时长，时长与实际下发的 Cookie 一致。
+
+#### Scenario: Cookie 表完整
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** `cx_access` 行含三个站的域名和「15分钟」或 `15 minutes`
+- **AND** `cx_refresh` 行含「400天」「30天」或 `400 days`、`30 days`
+
+#### Scenario: 时长与实际一致
+- **GIVEN** 网页用户登录成功
+- **WHEN** 比较响应里两个 Cookie 的 `Max-Age` 与隐私政策
+- **THEN** `cx_access` 为 900 秒，`cx_refresh` 为 34560000 秒
+
+### Requirement: 载明注销与保存期限
+两种语言的隐私政策和用户协议 MUST 载明注销后账号立即停用并清除三个站的个人数据、秘书数据在收到通知后清除且通知重试到成功、充值订单和点数流水匿名保留、备份最长再留 7 天；隐私政策 MUST 载明服务日志 14 天、访问日志 30 天、备份 7 天、验证码超过 24 小时后清理。
+
+#### Scenario: 注销说明
+- **WHEN** 读取四份正文
+- **THEN** 中文含「立即停用」「三个站的个人数据」「重试到成功」「匿名保留」
+- **AND** 英文含 `stops working immediately`、`all three sites`、`retried until it succeeds`、`kept anonymously`
+
+#### Scenario: 注销后保留的设置
+- **WHEN** 读取四份正文的注销说明
+- **THEN** 中文含「随不含身份信息的记录保留」，英文含 `record that contains no identity information`
+
+#### Scenario: 会话、发信记录、每日卡片和排期记录
+- **WHEN** 读取两种语言隐私政策的保存期限表
+- **THEN** 中文含「失效后在每天一次的清理中删除」「发送验证码邮件的时间记录」「夜间排期运行记录」「每日卡片内容：保存到您卸载或删除插件」
+- **AND** 英文含 `removed by a daily cleanup`、`when verification emails were sent`、`nightly scheduling run records`、`daily card content: kept until you uninstall or delete the plugin`
+
+#### Scenario: 保存期限数字
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 含「14天」「30天」「7天」「24小时」，英文含 `14 days`、`30 days`、`7 days`、`24 hours`
+
+### Requirement: 载明飞书笔记的数据
+两种语言的隐私政策 MUST 载明飞书笔记保存加密的飞书令牌和笔记表位置、把笔记写进用户自己的飞书、聊天里查到的笔记发给 DeepSeek、断开和卸载各删什么、已写进飞书的内容不随注销删除。
+
+#### Scenario: 五项说明齐全
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「加密后的飞书访问令牌和刷新令牌」「您自己飞书」「前200字」「断开飞书连接时」「不会删除它」
+- **AND** 英文含 `access token and refresh token in encrypted form`、`your own Feishu`、`first 200 characters`、`When you disconnect Feishu`
+
+#### Scenario: 不声称断开即撤销授权
+- **WHEN** 读取隐私政策的飞书部分
+- **THEN** 写明断开不会通知飞书撤销授权
+
+### Requirement: 载明插件记录与健康信息
+两种语言的隐私政策 MUST 载明自建插件保存插件定义、记录和每日卡片，记录可能含热量、睡眠、体重等健康信息，哪些内容发给 DeepSeek，卸载与删除的区别；MUST 载明目标计划类插件生成的任务在卸载后保留。用户协议 MUST 就健康信息取得单独同意。
+
+#### Scenario: 自建插件与健康信息
+- **WHEN** 读取中文和英文两份文件
+- **THEN** 隐私政策含「热量、睡眠、体重」「最多50条记录」，英文含 `calories, sleep, or weight`、`up to 50 records`
+- **AND** 协议含「单独同意」或 `separately consent`
+
+#### Scenario: 聊天和试写时发送的内容
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「随每次聊天发送给 DeepSeek」「试写结果不保存」
+- **AND** 英文含 `sent to DeepSeek with every chat message`、`trial result is not saved`
+
+#### Scenario: 卸载后保留的部分
+- **WHEN** 读取隐私政策的插件部分
+- **THEN** 写明自建插件卸载后定义保留、目标计划类插件卸载后任务保留
+
+### Requirement: 载明博客不收集个人数据
+两种语言的隐私政策 MUST 载明博客目前不收集个人数据、增加评论等功能前先更新政策，并 MUST 写明访问日志照常记录。
+
+#### Scenario: 博客说明
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「博客目前不收集个人数据」「先更新本政策」，英文含 `blog currently collects no personal data`、`update this Policy first`
+
+#### Scenario: 不隐瞒访问日志和 Cookie
+- **WHEN** 读取博客部分
+- **THEN** 写明访问日志仍会记录、已登录时浏览器会把 `cx_access` 发给博客
+
+### Requirement: 不声称没有的功能
+四份正文 MUST NOT 声称系统具备：选择年龄档位、未成年人使用时长提醒或连续使用限制、对 AI 内容做标识、对输入输出做内容审查、开具电子发票、评论功能。
+
+#### Scenario: 中文版不含
+- **WHEN** 读取两份中文正文
+- **THEN** 不含「年龄档位」「使用时长提醒」「连续使用限制」「内容审查」「电子发票」
+
+#### Scenario: 英文版不含
+- **WHEN** 读取两份英文正文
+- **THEN** 不含 `age bracket`、`usage time reminders`、`invoice`、`content moderation`
