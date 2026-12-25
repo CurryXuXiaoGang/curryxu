@@ -7,11 +7,8 @@
 > 引用本文件时写到条款编号，例如「prod.md §4 BR-2」。遗留事项见文末。
 
 ## 1. 产品定位
-curryxu 是 curry 的个人网站，由两部分组成：
-- **内容站**：博客，公开阅读。
-- **工具集**：curry 自己做的个人工具，**注册用户**可以使用。
-
-简体中文为主，不做多语言。这是个人项目，不追求商业化，优先保证：内容能被检索、工具好用、成本可控、可长期维护。
+curryxu 是 curry 的个人网站，分三个站：`curryxu.com`（个人主页与账号登录）、`blog.curryxu.com`（博客，公开阅读）、`mysecretary.curryxu.com`（我的秘书，代码在另一个仓库）。一个账号三站通用，用户协议与隐私政策共用一份，归 curryxu.com。
+内容以简体中文为主；curryxu.com 的登录、注册、找回密码、账号和协议页支持中文与英文、跟随浏览器语言，其余页面不做多语言。这是个人项目，不追求商业化，优先保证：内容能被检索、工具好用、成本可控、可长期维护。
 
 ## 2. 用户角色与权限边界
 | 角色 | 如何成为 | 可以 | 不可以 |
@@ -33,6 +30,10 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 
 | 域 | 能力 | 说明 |
 |---|---|---|
+| 主页 | `home-page` | curryxu.com 的公开主页、地址访问与外观 |
+| 账号 | `sign-in-pages` | 三站通用的登录、注册、找回密码、账号、协议页面与登录跳转 |
+| 账号 | `auth-service` | 账号、会话、令牌 |
+| 账号 | `legal-documents` | 协议查询 |
 | 内容站 | `post-content` | 文章的内容与发布状态：标题、slug、摘要、正文、草稿 / 已发布 / 下线、发布时间 |
 | 内容站 | `post-authoring` | 作者写作：编辑、预览、发布、修改、下线 |
 | 内容站 | `post-reading` | 文章页的阅读体验：Markdown 渲染、代码高亮、阅读辅助信息 |
@@ -45,7 +46,7 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 | 内容站 | `media` | 图片上传与托管 |
 | 运维 | `site-deployment` | 站点 `blog.curryxu.com` 的线上地址与 HTTPS、与「我的秘书」共用 ALB（不影响其正常访问）、一段式发布与镜像标签回滚、`curryxu-blog/auth-service-key` 密钥管理 |
 | 运维 | `curryxu-com-deployment` | `curryxu.com` 的线上地址与 HTTPS、接口与页面同源且只经 CDN、手动发布与回滚、切换与回退、密钥更换、故障告警（`add-curryxu-com-deployment`） |
-| 账号 | `account` | 注册、登录、重置密码、会话、账号资料、数据导出与注销 |
+| 账号 | `account` | 注册、登录、重置密码、会话、账号资料、数据导出与注销；博客旧账号页面，随博客代码迁出移除 |
 | 工具 | `tool-hub` | 工具集的入口：工具列表、按角色显示、统一的权限与用量入口 |
 | 工具 | 各个工具 | 以工具的功能命名，例如 `vocab-trainer`（命名示例，不代表已确定要做） |
 | 工具 | 各个集成 | 命名为 `integration-<对象>`，例如 `integration-secretary`（命名示例） |
