@@ -2,7 +2,7 @@
 
 ## 1. 准备
 
-- [ ] 1.1 合入含已归档 `add-login-service` 的 `main`，把两条改动需求与 `openspec/specs/auth-service/spec.md` 逐字比对，有出入先用 `/openspec-update-change` 更新 delta（Req: 网页写请求的来源校验、跨域访问只开放给续期、退出与注销；Verify: `openspec validate add-login-consent-and-deletion --strict` 通过且无归档提示）
+- [x] 1.1 合入含已归档 `add-login-service` 的 `main`，把两条改动需求与 `openspec/specs/auth-service/spec.md` 逐字比对，有出入先用 `/openspec-update-change` 更新 delta（Req: 网页写请求的来源校验、跨域访问只开放给续期、退出与注销；Verify: `openspec validate add-login-consent-and-deletion --strict` 通过且无归档提示）
 
 ## 2. 重新确认协议
 
