@@ -141,6 +141,94 @@ b28464d 的失败：`reset-password.test.ts`「重置后旧会话失效：与旧
 
 ## OpenSpec Verify
 
+记录时间：2026-12-25 21:35（本机时间）｜提交：`6965914`｜新上下文：是（未参与实施；先对照 specs 与代码判断，最后才读本文件的证据）
+
+全量检查以 GitHub 为准：`6965914` 的 check、e2e、security 全部通过（草稿 PR #13），https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51790876789 。本机没有跑 `make check` / `make e2e`。
+
+| 维度 | 结果 |
+|---|---|
+| Completeness | tasks 14/14；30 条需求都有实现 |
+| Correctness | 77 个场景都有具名测试；「每天清理」的调度没有测试（W2） |
+| Coherence | 与 design 一致；基线有两处未声明的偏离或缺项（W3、W4） |
+
+**结论：CRITICAL 0，WARNING 4，SUGGESTION 10，另有已知待修 2 项。修完已知两项和 WARNING 后再合并。**
+
+契约 `docs/contracts/login.md` 逐节核对：本 change 应有的接口和行为都在；注销与重新同意协议的三个接口按计划缺席。主页、秘书后端 / 网页 / App 的调用方字段与本实现兼容。迁移脚本 `db-split.js` 写的列与 `users` 表一致。
+
+### 已知，待修（协调者 2026-12-25 指出，本次不再复查）
+
+1. keep-alive 65 秒小于共用 ALB 的空闲超时 120 秒：`apps/auth/src/app.setup.ts:49-50`，`apps/auth/test/integration/health.test.ts:45-47`，`design.md:175`、`design.md:186`。处理：待修。
+2. 生产缺 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASSWORD` 仍能启动：`apps/auth/src/config.ts:100-104`。处理：待修。
+
+### CRITICAL
+
+无。
+
+### WARNING
+
+- **W1 迁移测试在本机超时**：`apps/auth/test/unit/config.test.ts:301` 用默认 5 秒超时，但要建库并起两个 Node 进程。触发：本机 `pnpm exec vitest run`，412 过 1 败（6536ms）；单独重跑仍败（7974ms）。GitHub 通过。后果：本机 `make check` 可能过不了。建议：像相邻用例一样加 `20_000`。处理：待修。
+- **W2 每天清理的调度没有测试**：`apps/auth/src/codes/verification-code.service.ts:59`。触发：注释掉 `@Cron(...)`，相关 49 个测试仍全过。后果：定时任务丢了没人知道，过期的邮箱与会话一直留着，违反「系统 MUST 每天清理一次」。建议：加一个测试，断言调度器里注册了这个每天 3 点的任务。处理：待修。
+- **W3 会话仓储偏离 arch §3，未声明**：`apps/auth/src/sessions/session.repository.ts:30-47` 的查找、续期、删除、清理不接收也不校验 `user_id`，而 `docs/baseline/arch.md:140` 要求个人数据表的仓储方法必须如此。design 的合规表只说明了该表有 `user_id` 列。按令牌哈希查找是合理的，没有发现越权；问题是偏离没有批准记录。建议：在 design.md 记偏离并请 owner 批准（带日期），同时在 arch.md §3 写明例外。处理：待 owner。
+- **W4 proposal 的影响清单没有按 arch §10 回答**：`proposal.md` Impact 写「其余（含清单追加项）：无」，实际有新表与迁移、新接口契约、部署所需的 IAM 与 AWS 成本、新依赖；design.md 合规表却把 §10 记为「否（不偏离），影响清单见 proposal」。后果：owner 看不到月度成本变化。建议：按 §10 六项补齐。处理：待修。
+
+### SUGGESTION
+
+- S1 重置发码能区分邮箱是否注册：发信延迟 300ms 时已注册 335ms、未注册 18ms；发信故障时已注册 503、未注册 200（与场景「重置用途不泄露邮箱是否注册」不符，仅限故障期）。`auth/auth.service.ts:173-180`、`codes/verification-code.service.ts:80`。注册用途本来就按约定返回 409「该邮箱已注册」，所以额外泄露很小。建议异步发信或在 design 里写明接受。
+- S2 密码错误时已注册邮箱多一次写库（中位 37.0ms 对 34.4ms）：`auth/auth.service.ts:152-154`。
+- S3 `health.controller.ts:7` 直接用仓储，跳过 service；D22 是 Agent 自定，没有批准日期。
+- S4 没有任何检查启动过镜像：`scripts/check-auth-image.sh` 只查文件。建议起容器探一次 `/healthz`。
+- S5 限流 60 秒后恢复没有测试（本次临时测试确认行为正确）。
+- S6 封禁不删会话，解封后旧会话复活；做封禁功能时一并处理。
+- S7 `design.md:185` 的环境变量没有 `TZ`，清理会按 UTC 3 点跑（`apps/auth/README.md:90` 已说明；秘书设的是 Asia/Shanghai）。
+- S8 `design.md:184` 应写明：RDS 安全组现在只放行秘书任务（mysecretary `base.yaml` 的 `DbSecurityGroup`），部署须给它加一条登录服务的入站规则；`curryxu/db` 密钥只有账号和口令，`DB_HOST` 要取栈导出。
+- S9 `design.md:190` 没提 SES 与秘书共用账号额度、模板里没有退信 / 投诉用的 configuration set、生产访问（脱离沙盒）是否已开通未核实。
+- S10 滚动发布时会短暂并存两个任务，内存限流和进程内串行队列不共享（design D8、D18 按单任务设计）；部署 change 应写明接受或改发布参数。
+
+### 共用 AWS 资源假设对照（mysecretary `deploy/cfn/`，只读，未调用 AWS）
+
+- 对不上：ALB 空闲超时（已知 1）。
+- 需补充：RDS 安全组与 `DB_HOST`（S8）、时区（S7）、SES（S9）、双任务并存（S10）。
+- 一致：ALB 默认动作指向秘书且没有主机名条件，所以 design 要求的 403 规则是必要的；ALB 对公网开放，与 D8 一致；库名与账号 `curryxu` / `curryxu_app` 一致；SES 身份是 `curryxu.com`。
+- 不在这些模板里：CloudFront 尚无配置；us-east-1 证书的说法只与本仓库归档设计一致，未查 AWS。RDS 小版本模板没有固定为 16.16。
+
+### 临时改坏代码（均已恢复，未提交）
+
+| 改动 | 结果 |
+|---|---|
+| 建会话时去掉密码摘要、状态复核与行锁 | 发现（5 败） |
+| 验证码去掉尝试次数上限 | 发现（3 败） |
+| 登录去掉同邮箱串行 | 发现（1 败） |
+| `X-Forwarded-For` 改取最左一项 | 发现（4 败） |
+| 所有写路径都放行三个来源 | 发现（10 败） |
+| 追加：重置密码不删会话 | 发现（4 败） |
+| 追加：会话忽略封禁状态 | 发现（1 败） |
+| 追加：去掉每天清理的 `@Cron` | **没发现**（W2） |
+
+### 对本文件已有证据的核对
+
+- 上表 9 次 GitHub 运行的提交号与结论属实（b62e475 为第 2 次尝试）。`88909b9` 当时无结果，其后的 `6965914` 只改了 `plan.md` 与本文件，已通过（链接见上）。
+- 77 个场景、未改 `apps/web` / `apps/api` / `deploy/`、无 `any`、`new Date()` 仅 `clock.ts`、无 PEM、`openspec validate --strict` 通过：属实。
+- 「413 个测试通过」：本机本次 412 过 1 败（W1）。
+- 「keep-alive 短于 ALB 空闲超时已修复」：不成立（已知 1）。
+
 ## Baseline Compliance
+
+核对提交 `6965914`。`docs/baseline/design.md`（界面规范）不适用：本 change 没有界面。
+
+| 条款（arch.md） | 结果 |
+|---|---|
+| §2 绿灯含 `apps/auth` | 符合（GitHub 通过；本机见 W1） |
+| §3 目录、分层、手写 SQL 位置 | 基本符合；健康检查跳过 service（S3） |
+| §3 个人数据表的 `user_id` 与仓储规则 | **偏离未声明**（W3） |
+| §3 路径、错误格式、自增编号、命名与时间列、迁移 | 符合或已批准偏离（owner 2026-12-25） |
+| §4 strict、无 `any`、配置校验、超时、结构化脱敏日志 | 符合；生产 `DB_*` 校验缺（已知 2） |
+| §4 依赖锁版本、基础镜像不用 `latest` | 符合 |
+| §5 测试分层、真实 PostgreSQL、Scenario 可追溯 | 符合；调度缺测试（W2） |
+| §7 密钥不进仓库与镜像、SQL 参数化、CORS、依赖说明 | 符合；作者 TOTP 为已批准偏离（owner 2026-12-25） |
+| §8 `/healthz`、`/readyz`、迁移独立步骤 | 符合；日志保留与告警归部署 change |
+| §9 工具链排除项 | 符合 |
+| §10 影响清单追加项 | **不符合**（W4） |
+
+没有批准日期的偏离：W3、S3、W4（缺项）。design 里其余列出的偏离都带 owner 2026-12-25 的批准。
 
 ## Human Acceptance
