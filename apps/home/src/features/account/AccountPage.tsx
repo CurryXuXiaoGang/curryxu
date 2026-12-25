@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Delayed } from '../../components/Delayed'
+import { FormAlert } from '../../components/form/FormAlert'
+import form from '../../components/form/form.module.css'
+import { useBackCacheRestore } from '../../components/useBackCacheRestore'
+import { createAuthApi, type AuthApi } from '../../lib/auth-api'
+import { origins } from '../../lib/config/origins'
+import { useI18n } from '../../lib/i18n'
+import { navigate } from '../../lib/navigate'
+import { withNext } from '../../lib/next-url'
+import { AccountPanel } from './AccountPanel'
+import styles from './account.module.css'
+
+const LOGIN_HREF = withNext('/login', `${origins.home}/account`)
+
+type Loaded = Awaited<ReturnType<AuthApi['session']>>
+
+export function AccountPage() {
+  const { lang, t } = useI18n()
+  const api = useMemo(() => createAuthApi({ lang }), [lang])
+  const [attempt, setAttempt] = useState(0)
+  const [result, setResult] = useState<Loaded | null>(null)
+
+  useEffect(() => {
+    let current = true
+    void api.session().then((loaded) => {
+      if (!current) return
+      setResult(loaded)
+      if (loaded.ok && loaded.value.status === 'anonymous') navigate.replace(LOGIN_HREF)
+    })
+    return () => {
+      current = false
+    }
+  }, [api, attempt])
+
+  const restart = useCallback(() => {
+    setResult(null)
+    setAttempt((n) => n + 1)
+  }, [])
+  useBackCacheRestore(restart)
+
+  let content = (
+    <Delayed>
+      <p role="status" className={styles.checking}>
+        {t.checkingSignIn}
+      </p>
+    </Delayed>
+  )
+  if (result && !result.ok) {
+    content = (
+      <>
+        <FormAlert tone="danger">{t.serviceUnavailable}</FormAlert>
+        <button type="button" className={form.secondaryButton} onClick={restart}>
+          {t.retry}
+        </button>
+      </>
+    )
+  } else if (result?.ok && result.value.status !== 'anonymous') {
+    // 未登录时保持「正在检查」的样子，直到跳走
+    content = <AccountPanel api={api} user={result.value.user} loginHref={LOGIN_HREF} />
+  }
+
+  return (
+    <div className={styles.page}>
+      <h1 className={styles.title}>{t.account}</h1>
+      {content}
+    </div>
+  )
+}

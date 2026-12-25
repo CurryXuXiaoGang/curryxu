@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ReactNode } from 'react'
+import { AccountPage } from '../features/account'
 import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
+import type { MessageKey } from '../lib/i18n'
 import { LocalizedShell } from './LocalizedShell'
 import { Shell } from './Shell'
 
@@ -17,13 +19,13 @@ const legal = (kind: 'terms' | 'privacy') => (
 )
 
 // 账号与协议页面，语言跟随浏览器
-const localized: { path: string; element: ReactNode }[] = [
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/account', element: <h1>账号</h1> },
-  { path: '/legal/terms', element: legal('terms') },
-  { path: '/legal/privacy', element: legal('privacy') },
+const localized: { path: string; title: MessageKey; element: ReactNode }[] = [
+  { path: '/login', title: 'signIn', element: <LoginPage /> },
+  { path: '/register', title: 'register', element: <RegisterPage /> },
+  { path: '/forgot-password', title: 'resetPassword', element: <ForgotPasswordPage /> },
+  { path: '/account', title: 'account', element: <AccountPage /> },
+  { path: '/legal/terms', title: 'termsTitle', element: legal('terms') },
+  { path: '/legal/privacy', title: 'privacyTitle', element: legal('privacy') },
 ]
 
 export const routes = [
@@ -36,8 +38,8 @@ export const routes = [
       </Shell>
     ),
   },
-  ...localized.map(({ path, element }) => ({
+  ...localized.map(({ path, title, element }) => ({
     path,
-    element: <LocalizedShell>{element}</LocalizedShell>,
+    element: <LocalizedShell title={title}>{element}</LocalizedShell>,
   })),
 ]

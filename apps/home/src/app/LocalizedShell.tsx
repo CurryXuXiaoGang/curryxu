@@ -1,17 +1,27 @@
-import type { ReactNode } from 'react'
-import { I18nProvider, useI18n } from '../lib/i18n'
+import { useLayoutEffect, type ReactNode } from 'react'
+import { I18nProvider, useI18n, type MessageKey } from '../lib/i18n'
 import { Shell } from './Shell'
 
-function TranslatedShell({ children }: { children: ReactNode }) {
+type Props = {
+  /** 页面名字，用在标签页标题里 */
+  title: MessageKey
+  children: ReactNode
+}
+
+function TranslatedShell({ title, children }: Props) {
   const { t } = useI18n()
+  const name = t[title]
+  useLayoutEffect(() => {
+    document.title = `${name} - curryxu`
+  }, [name])
   return <Shell skipLabel={t.skipToContent}>{children}</Shell>
 }
 
 /** 账号与协议页面的外壳：语言跟随浏览器 */
-export function LocalizedShell({ children }: { children: ReactNode }) {
+export function LocalizedShell({ title, children }: Props) {
   return (
     <I18nProvider>
-      <TranslatedShell>{children}</TranslatedShell>
+      <TranslatedShell title={title}>{children}</TranslatedShell>
     </I18nProvider>
   )
 }

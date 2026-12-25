@@ -1,4 +1,5 @@
 import { origins } from '../../lib/config/origins'
+import { AccountDeletedNotice } from './AccountDeletedNotice'
 import styles from './HomePage.module.css'
 
 const ENTRIES = [
@@ -11,6 +12,7 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <h1>curryxu</h1>
+      <AccountDeletedNotice />
       <nav aria-label="入口">
         <ul className={styles.list}>
           {ENTRIES.map(({ label, href }) => (

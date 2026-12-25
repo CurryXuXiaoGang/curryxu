@@ -9,6 +9,8 @@ test('地址可直接打开：直接打开和刷新登录页', async ({ page }) 
   expect(first?.status()).toBe(200)
   await expect(page.locator('h1')).toHaveText('登录')
 
+  await expect(page).toHaveTitle('登录 - curryxu')
+
   const second = await page.reload()
   expect(second?.status()).toBe(200)
   await expect(page.locator('h1')).toHaveText('登录')

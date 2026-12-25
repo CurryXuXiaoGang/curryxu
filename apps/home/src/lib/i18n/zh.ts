@@ -60,6 +60,17 @@ export const zh = {
   newPassword: '新密码',
   codeSentIfRegistered: '如果该邮箱已注册，验证码已发送，请查收邮件（可能在垃圾邮件里）',
   backToSignIn: '返回登录',
+  account: '账号',
+  changePassword: '修改密码',
+  deleteAccount: '注销账号',
+  deleteConfirmTitle: '确认注销账号',
+  deleteConfirmBody:
+    '这个账号在 curryxu.com、我的秘书和博客通用。注销后账号立即停用，三个站的个人数据都会清除，包括「我的秘书」里的聊天记录、任务和日历数据，此操作不可逆。充值订单和点数流水会匿名保留。',
+  cancel: '取消',
+  deleteConfirm: '确认注销',
+  deleting: '注销中…',
+  deleteFailed: '注销失败，请稍后重试',
+  accountDeleted: '账号已注销。',
 }
 
 export type MessageKey = keyof typeof zh
