@@ -68,7 +68,7 @@
 ## 8. 登录跳转
 
 - 没登录就跳到 `https://curryxu.com/login?next=<完整网址>`。`next` 的协议、域名和端口必须和三个站的地址之一完全一致，不能带用户名；其他一律忽略，登录后回主页。
-- 登录页打开时先调 `GET /api/auth/session`：
+- 登录页打开时先调 `GET /api/auth/session`（刚重置完密码回到登录页时除外：地址带 `reset=1`，直接显示重置成功的提示和登录表单）：
   - `active`：先续期拿到新的访问令牌，再跳到 `next`，不用输密码。
   - `terms_required`：显示协议确认，同意后续期，再跳到 `next`。
   - `anonymous`：显示登录表单。
