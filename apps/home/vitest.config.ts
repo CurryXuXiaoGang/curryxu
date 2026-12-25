@@ -7,9 +7,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'edge/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'edge/**/*.test.ts', 'e2e/support/**/*.test.ts'],
     exclude: [
-      'e2e/**',
       'node_modules/**',
       'dist/**',
       'coverage/**',
