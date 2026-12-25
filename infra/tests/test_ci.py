@@ -111,7 +111,7 @@ class CiTest(unittest.TestCase):
 
     def test_no_iam_write_secret_read_elb_or_object_delete(self):
         actions = {a for a, _, _ in self.grants()}
-        self.assertEqual({a for a in actions if a.startswith("iam:")}, {"iam:PassRole"})
+        self.assertEqual({a for a in actions if a.startswith("iam:")}, {"iam:GetRole", "iam:PassRole"})
         for action in actions:
             self.assertFalse(action.startswith(("secretsmanager:", "elasticloadbalancing:", "sts:")), action)
         self.assertNotIn("s3:DeleteObject", actions)
@@ -148,6 +148,30 @@ class CiTest(unittest.TestCase):
             self.resources_of("cloudfront:CreateInvalidation"),
             [f"arn:aws:cloudfront::{ACCOUNT}:distribution/E111"],
         )
+
+    def test_handler_permissions_on_exact_resources(self):
+        # CloudFormation 的 ECS 处理器用调用者的权限做这些事
+        ecs = f"arn:aws:ecs:{REGION}:{ACCOUNT}:"
+        service = ecs + "service/mysecretary/curryxu-com-auth"
+        deployment = ecs + "service-deployment/mysecretary/curryxu-com-auth/*"
+        # 服务授权清单里 ListServiceDeployments 只认 service 这一种资源
+        self.assertEqual(self.resources_of("ecs:ListServiceDeployments"), [service])
+        self.assertEqual(self.resources_of("ecs:DescribeServiceDeployments"), sorted([service, deployment]))
+        self.assertIn(deployment, self.resources_of("ecs:StopServiceDeployment"))
+        self.assertEqual(
+            self.resources_of("ecs:ListTagsForResource"),
+            sorted([service, ecs + "task-definition/curryxu-com-*:*"]),
+        )
+        self.assertEqual(
+            self.resources_of("iam:GetRole"),
+            [f"arn:aws:iam::{ACCOUNT}:role/curryxu-com-execution", f"arn:aws:iam::{ACCOUNT}:role/curryxu-com-task"],
+        )
+        stacks = f"arn:aws:cloudformation:{REGION}:{ACCOUNT}:stack/"
+        self.assertEqual(
+            self.resources_of("cloudformation:TagResource"),
+            [stacks + "curryxu-com-app/*", stacks + "curryxu-com-migrate/*"],
+        )
+        self.assertNotIn("ecs:UntagResource", {a for a, _, _ in self.grants()})
 
     def test_covers_what_the_release_scripts_call(self):
         actions = {a for a, _, _ in self.grants()}

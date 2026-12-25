@@ -65,6 +65,7 @@ Resources:
                   - cloudformation:ExecuteChangeSet
                   - cloudformation:DeleteChangeSet
                   - cloudformation:DeleteStack
+                  - cloudformation:TagResource
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/curryxu-com-app/*'
                   - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/curryxu-com-migrate/*'
@@ -81,6 +82,27 @@ Resources:
                   - ecs:DescribeServices
                   - ecs:StopServiceDeployment
                 Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${ClusterName}/curryxu-com-auth'
+              # 以下几项是 CloudFormation 的 ECS 处理器用调用者权限做的事
+              - Effect: Allow
+                Action: ecs:ListServiceDeployments
+                Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${ClusterName}/curryxu-com-auth'
+              - Effect: Allow
+                Action:
+                  - ecs:DescribeServiceDeployments
+                  - ecs:StopServiceDeployment
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${ClusterName}/curryxu-com-auth'
+                  - !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service-deployment/${ClusterName}/curryxu-com-auth/*'
+              - Effect: Allow
+                Action: ecs:ListTagsForResource
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${ClusterName}/curryxu-com-auth'
+                  - !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/curryxu-com-*:*'
+              - Effect: Allow
+                Action: iam:GetRole
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/curryxu-com-execution'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/curryxu-com-task'
               - Effect: Allow
                 Action: ecs:RunTask
                 Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/curryxu-com-migrate:*'

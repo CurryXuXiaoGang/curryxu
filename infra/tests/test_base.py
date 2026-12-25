@@ -367,6 +367,46 @@ class PolicyFileTest(unittest.TestCase):
             self.assertLessEqual(len(re.sub(r"\s", "", text)), 6144, name)
 
 
+class BoundaryPolicyTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(IAM_DIR, "curryxu-com-boundary.json"), encoding="utf-8") as f:
+            self.statements = json.load(f)["Statement"]
+
+    def resources_for(self, action):
+        return sorted(
+            r
+            for s in self.statements
+            if any(fnmatch.fnmatchcase(action, a) for a in as_list(s["Action"]))
+            for r in as_list(s["Resource"])
+        )
+
+    def test_handler_permissions_only_on_site_resources(self):
+        ecs = "arn:aws:ecs:ap-southeast-1:*:"
+        service = ecs + "service/mysecretary/curryxu-com-auth"
+        deployment = ecs + "service-deployment/mysecretary/curryxu-com-auth/*"
+        self.assertEqual(self.resources_for("ecs:ListServiceDeployments"), [service])
+        self.assertEqual(self.resources_for("ecs:DescribeServiceDeployments"), sorted([service, deployment]))
+        self.assertIn(deployment, self.resources_for("ecs:StopServiceDeployment"))
+        self.assertEqual(
+            self.resources_for("ecs:ListTagsForResource"),
+            sorted([service, ecs + "task-definition/curryxu-com-*:*"]),
+        )
+        self.assertEqual(
+            self.resources_for("iam:GetRole"),
+            ["arn:aws:iam::*:role/curryxu-com-execution", "arn:aws:iam::*:role/curryxu-com-task"],
+        )
+        stacks = "arn:aws:cloudformation:ap-southeast-1:*:stack/"
+        self.assertEqual(
+            self.resources_for("cloudformation:TagResource"),
+            [stacks + "curryxu-com-app/*", stacks + "curryxu-com-migrate/*"],
+        )
+        self.assertEqual(self.resources_for("ecs:UntagResource"), [])
+
+    def test_only_iam_reads_and_pass_role(self):
+        actions = {a for s in self.statements for a in as_list(s["Action"]) if a.startswith("iam:")}
+        self.assertEqual(actions, {"iam:GetRole", "iam:PassRole"})
+
+
 class DeployPolicyTest(unittest.TestCase):
     def setUp(self):
         with open(os.path.join(IAM_DIR, "curryxu-com-deploy.json"), encoding="utf-8") as f:
@@ -403,6 +443,11 @@ class DeployPolicyTest(unittest.TestCase):
         for name in ("Accelerate", "Analytics", "IntelligentTiering", "Inventory", "Lifecycle", "Metrics", "Replication"):
             action = f"s3:Get{name}Configuration"
             self.assertIn("arn:aws:s3:::curryxu-com-*", self.resources_for(action), action)
+
+    def test_hosted_zone_listing(self):
+        for action in ("route53:ListHostedZones", "route53:ListHostedZonesByName"):
+            self.assertEqual(self.resources_for(action), ["*"], action)
+        self.assertEqual(self.resources_for("billing:GetBillingViewData"), [])
 
     def test_tag_removal_limited_to_site_resources(self):
         for action in ("acm:RemoveTagsFromCertificate", "ec2:DeleteTags"):
