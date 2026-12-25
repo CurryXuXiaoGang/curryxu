@@ -1,5 +1,7 @@
 import { type DynamicModule, Global, Module, type Type } from '@nestjs/common'
 import { ScheduleModule } from '@nestjs/schedule'
+import type { AccountEventSender } from './account-events/account-event-sender'
+import { AccountEventsModule } from './account-events/account-events.module'
 import { AuthModule } from './auth/auth.module'
 import { CLOCK, type Clock } from './clock'
 import { AUTH_CONFIG, type AuthConfig } from './config'
@@ -33,6 +35,7 @@ export class AppModule {
     clock: Clock,
     extraModules: Type[] = [],
     emailSender?: EmailSender,
+    eventSender?: AccountEventSender,
   ): DynamicModule {
     return {
       module: AppModule,
@@ -41,6 +44,7 @@ export class AppModule {
         DatabaseModule,
         ScheduleModule.forRoot(),
         EmailModule.forRoot(emailSender),
+        AccountEventsModule.forRoot(eventSender),
         AuthModule,
         LegalModule,
         TokensModule,
