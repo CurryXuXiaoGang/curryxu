@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 生成和更换登录服务的密钥（Secrets Manager：curryxu-com/auth），owner 在本机运行。
 # 用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac
-# 每步一条命令，上一步检查通过再做下一步。某一步中途失败，重跑同一步或直接做下一步
-# （下一步会先确认上一步已经生效）；origin 1、signing 1 写入后不能重跑。
+# 每步一条命令，上一步检查通过再做下一步。中途失败时按报错里写的命令继续
+# （下一步会先确认上一步已经生效）。
 # 密钥值只经临时目录里的文件传递：不进参数、变量和输出。
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -13,9 +13,13 @@ CLUSTER=mysecretary
 SERVICE=curryxu-com-auth
 # 访问令牌 15 分钟加 30 秒时钟偏差
 OLD_KEY_SECONDS=930
+POLL_SECONDS="${SECRETS_POLL_SECONDS:-10}"
+POLL_TRIES="${SECRETS_POLL_TRIES:-30}"
 BASE_SH="${BASE_SH:-$(dirname "$0")/base.sh}"
 EDGE_SH="${EDGE_SH:-$(dirname "$0")/edge.sh}"
 DIR=""
+# 等待中失败时告诉 owner 接着运行什么
+NEXT=""
 
 usage() {
   die "用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac"
@@ -70,6 +74,20 @@ upload() {
   rm -f "$DIR"/*
 }
 
+# 长时间等待前删掉读出来的明文：等待后要重读，留着只会被当成新值写回去
+forget_secret() {
+  rm -f "$DIR/current.json"
+}
+
+# 参数：判断状态的函数、应有的状态。等待期间别处可能换过密钥，拿旧内容写回会把它撤销
+reread_secret() {
+  local state
+  read_secret
+  state="$("$1")"
+  [ "$state" = "$2" ] ||
+    die "等待期间密钥被别处改过（状态从 $2 变成 ${state}），没有写入。查清后按当前状态运行 infra/secrets.sh"
+}
+
 # ---------------------------------------------------------------- 让新值生效
 
 # 当前部署：id、状态、发起时间、最后更新时间
@@ -90,32 +108,43 @@ service_exists() {
 
 # 任务启动时才读密钥，所以要换一批任务
 restart_service() {
+  forget_secret
   if ! service_exists; then
     log "服务 ${SERVICE} 还不存在，跳过重启"
     return 0
   fi
   log "重启服务 ${SERVICE}"
-  local id line now_id state
+  local id line now_id state try=1
   id="$(aws_cli ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment \
-    --query "service.deployments[?status=='PRIMARY'].id | [0]" --output text)" || die "重启服务失败"
-  aws_cli ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" || die "等服务稳定超时或失败"
+    --query "service.deployments[?status=='PRIMARY'].id | [0]" --output text)" || die "重启服务失败。查清原因后${NEXT}"
+  aws_cli ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" ||
+    die "等服务稳定超时或失败。查清原因后${NEXT}"
   # 断路器回滚后服务一样是「稳定」的，但跑的还是旧任务、旧密钥
-  line="$(deployment)" || die "查询服务 ${SERVICE} 失败"
-  read -r now_id state _ <<<"$line"
-  [ "$now_id" = "$id" ] && [ "$state" = COMPLETED ] ||
-    die "这次重启没有完成（可能已被回滚），服务可能还在用旧密钥。查清原因后重跑"
+  while :; do
+    line="$(deployment)" || die "查询服务 ${SERVICE} 失败。之后${NEXT}"
+    read -r now_id state _ <<<"$line"
+    [ "$now_id" = "$id" ] || break
+    [ "$state" != COMPLETED ] || return 0
+    # 服务稳定后 rolloutState 可能稍晚才变
+    [ "$state" = IN_PROGRESS ] && [ "$try" -lt "$POLL_TRIES" ] || break
+    try=$((try + 1))
+    sleep "$POLL_SECONDS"
+  done
+  die "这次重启没有完成（可能已被回滚），服务可能还在用旧密钥。查清原因后${NEXT}"
 }
 
 apply_base() {
-  bash "$BASE_SH" || die "base 栈部署失败"
+  forget_secret
+  bash "$BASE_SH" || die "base 栈部署失败。查清原因后${NEXT}"
 }
 
 apply_edge() {
-  bash "$EDGE_SH" || die "edge 栈部署失败"
+  forget_secret
+  bash "$EDGE_SH" || die "edge 栈部署失败。查清原因后${NEXT}"
   local id
   id="$(stack_output curryxu-com-edge DistributionId)"
   log "等分发 ${id} 部署完成"
-  aws_cli cloudfront wait distribution-deployed --id "$id" || die "分发没有部署完成"
+  aws_cli cloudfront wait distribution-deployed --id "$id" || die "分发没有部署完成。查清原因后${NEXT}"
 }
 
 # ---------------------------------------------------------------- 子命令
@@ -160,10 +189,12 @@ else:
 
 origin() {
   local step="$1" state
+  NEXT="重跑 infra/secrets.sh origin ${step}"
   read_secret
   state="$(origin_state)"
   case "$step:$state" in
     1:idle)
+      NEXT="运行 infra/secrets.sh origin 2（origin 1 已经写入，不能重跑；origin 2 会先重做重启和 base 部署）"
       gen_hex new
       edit 'd["ORIGIN_ALT"] = f("new")
 d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
@@ -175,6 +206,7 @@ d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
       # 分发一旦发新值，服务和负载均衡必须已经认得它
       restart_service
       apply_base
+      reread_secret origin_state added
       edit 'd["ORIGIN_SEND"], d["ORIGIN_ALT"] = d["ORIGIN_ALT"], d["ORIGIN_SEND"]'
       upload
       apply_edge
@@ -183,6 +215,7 @@ d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
     3:swapped)
       # 分发还在发旧值时去掉它，全部请求都会 403
       apply_edge
+      reread_secret origin_state swapped
       edit 'd["ORIGIN_ALT"] = d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"]'
       upload
       apply_base
@@ -235,10 +268,12 @@ if left > 0:
 
 signing() {
   local step="$1" state
+  NEXT="重跑 infra/secrets.sh signing ${step}"
   read_secret
   state="$(signing_state)"
   case "$step:$state" in
     1:idle)
+      NEXT="运行 infra/secrets.sh signing 2（signing 1 已经写入，不能重跑；signing 2 会先重做重启）"
       gen_key new.pem
       public_of new.pem new.pub
       edit 'd["AUTH_EXTRA_PUBLIC_KEYS"] = f("new.pub")
@@ -249,6 +284,7 @@ d["AUTH_NEXT_PRIVATE_KEY"] = f("new.pem")'
     2:prepared)
       # 换私钥前，所有任务都要已经公开新公钥
       restart_service
+      reread_secret signing_state prepared
       py 'open(os.path.join(folder, "old.pem"), "w").write(d["AUTH_SIGNING_PRIVATE_KEY"] + "\n")' ||
         die "读不出当前私钥"
       public_of old.pem old.pub
@@ -274,6 +310,7 @@ d["AUTH_EXTRA_PUBLIC_KEYS"] = f("old.pub")'
 
 # 私钥泄露：不保留旧公钥，现有访问令牌立刻失效
 signing_leaked() {
+  NEXT="重跑 infra/secrets.sh signing-leaked（会再换一把新私钥后重启）"
   read_secret
   gen_key new.pem
   edit 'd["AUTH_SIGNING_PRIVATE_KEY"] = f("new.pem")
@@ -284,6 +321,7 @@ d.pop("AUTH_NEXT_PRIVATE_KEY", None)'
 }
 
 code_hmac() {
+  NEXT="重跑 infra/secrets.sh code-hmac（会再换一次值后重启）"
   read_secret
   gen_hex new
   edit 'd["AUTH_CODE_HMAC_SECRET"] = f("new")'

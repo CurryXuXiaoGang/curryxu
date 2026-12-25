@@ -5,8 +5,21 @@ _SEC_SH="$INFRA_DIR/secrets.sh"
 _SEC="$_RUN_DIR/secrets"
 mkdir "$_SEC"
 for _n in base edge; do
-  printf 'echo %s.sh >>"$FAKE_LOG"\nexit "${FAKE_%s_RC:-0}"\n' "$_n" "$_n" >"$_SEC/$_n.sh"
+  {
+    printf 'echo %s.sh >>"$FAKE_LOG"\n' "$_n"
+    # 部署要等很久，这期间不该有读出来的密钥躺在磁盘上
+    printf 'for f in "$TMPDIR"/secrets.*/*; do [ ! -f "$f" ] || echo plaintext-on-disk >>"$FAKE_LOG"; done\n'
+    printf 'exit "${FAKE_%s_RC:-0}"\n' "$_n"
+  } >"$_SEC/$_n.sh"
 done
+# 只给要查「等服务稳定时磁盘上有没有明文」的用例用：查完转给原来的假 aws
+mkdir "$_SEC/bin"
+{
+  printf '#!/bin/bash\n'
+  printf 'case "$*" in *"wait services-stable"*) for f in "$TMPDIR"/secrets.*/*; do [ ! -f "$f" ] || echo plaintext-on-disk >>"$FAKE_LOG"; done ;; esac\n'
+  printf 'exec "%s/fakes/aws" "$@"\n' "$TESTS_DIR"
+} >"$_SEC/bin/aws"
+chmod +x "$_SEC/bin/aws"
 
 # 旧、新两把真私钥，和各个步骤状态下的密钥 JSON；整个文件只建一次
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$_SEC/old.pem" 2>/dev/null
@@ -28,6 +41,12 @@ states = {
     "prepared": {"AUTH_EXTRA_PUBLIC_KEYS": read("next.pub"), "AUTH_NEXT_PRIVATE_KEY": read("next.pem")},
     "switched": {"AUTH_SIGNING_PRIVATE_KEY": read("next.pem"), "AUTH_EXTRA_PUBLIC_KEYS": read("old.pub")},
 }
+# 长时间等待期间别的终端改过密钥：步骤状态没变，但无关的值变了
+for name in ("added", "swapped", "prepared"):
+    other = {"AUTH_CODE_HMAC_SECRET": "4" * 64}
+    if name != "prepared":
+        other["AUTH_SIGNING_PRIVATE_KEY"] = read("next.pem")
+    states[name + "_other"] = dict(states[name], **other)
 for name, change in states.items():
     json.dump(dict(base, **change), open(f"{d}/{name}.json", "w"))
 # 「不够 930 秒」的时间留足余量：整个文件在慢机器上要跑几分钟
@@ -40,6 +59,12 @@ PY
 _sec_state() {
   _slurp "$_SEC/$1.json"
   set_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth' "$_DATA"
+}
+
+# 参数：状态名。追加为下一次读到的内容
+_sec_then() {
+  _slurp "$_SEC/$1.json"
+  add_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth' "$_DATA"
 }
 
 # 服务当前部署：发起时间、最后更新时间（文件名）
@@ -74,7 +99,8 @@ _sec_begin() {
 }
 
 _sec_run() {
-  run_cmd env BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" "$@"
+  run_cmd env BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" \
+    SECRETS_POLL_SECONDS=0 SECRETS_POLL_TRIES=3 bash "$_SEC_SH" "$@"
 }
 
 # 参数：python 表达式。d 是最后一次上传的 JSON，r(名) 读夹具文件
@@ -292,7 +318,86 @@ assert_line_order "$_PUT" "$_RESTART"
 _sec_no_leak
 end_case
 
+# ---------------------------------------------------------------- 等待期间的并发改动
+
+# 命令、起始状态、上传的 JSON 应满足的条件
+for _row in \
+  'origin 2|added|d["AUTH_CODE_HMAC_SECRET"] == "4" * 64 and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem") and d["ORIGIN_SEND"] == new' \
+  'origin 3|swapped|d["AUTH_CODE_HMAC_SECRET"] == "4" * 64 and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem") and d["ORIGIN_ALT"] == new' \
+  'signing 2|prepared|d["AUTH_CODE_HMAC_SECRET"] == "4" * 64 and d["AUTH_SIGNING_PRIVATE_KEY"] == r("next.pem")'; do
+  IFS='|' read -r _cmd _state _expr <<<"$_row"
+  _sec_begin "${_cmd}：等待期间别处改过的值保留" "$_state"
+  _sec_then "${_state}_other"
+  run_cmd env PATH="$_SEC/bin:$PATH" BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" $_cmd
+  assert_exit "$RC" 0
+  _sec_uploaded "$_expr"
+  assert_not_called plaintext-on-disk
+  end_case
+
+  _sec_begin "${_cmd}：等待期间步骤状态变了就不写" "$_state"
+  _sec_then idle
+  _sec_run $_cmd
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "infra/secrets.sh"
+  assert_not_called "$_PUT"
+  end_case
+done
+
+# ---------------------------------------------------------------- 失败后的提示
+
+_sec_begin "origin 1 写入后 base 失败：提示做 origin 2" idle
+export FAKE_base_RC=1
+_sec_run origin 1
+unset FAKE_base_RC
+assert_exit "$RC" 1
+assert_contains "$OUT" '运行 infra/secrets.sh origin 2'
+end_case
+
+# 命令、起始状态、提示
+for _row in 'origin 1|idle|运行 infra/secrets.sh origin 2' 'signing 1|idle|运行 infra/secrets.sh signing 2' \
+  'signing-leaked|idle|重跑 infra/secrets.sh signing-leaked' 'code-hmac|idle|重跑 infra/secrets.sh code-hmac'; do
+  IFS='|' read -r _cmd _state _hint <<<"$_row"
+  _sec_begin "${_cmd} 写入后重启失败：提示下一条命令" "$_state"
+  set_resp 'aws ecs wait services-stable' 'Waiter ServicesStable failed' 255
+  _sec_run $_cmd
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_hint"
+  end_case
+done
+
 # ---------------------------------------------------------------- 顺序与服务
+
+_STATE_QUERY='aws ecs describe-services*rolloutState*'
+
+# 结果放 $_sec_polls
+_sec_count_polls() {
+  local line
+  _sec_polls=0
+  while IFS= read -r line; do
+    case "$line" in *rolloutState*) _sec_polls=$((_sec_polls + 1)) ;; esac
+  done <"$FAKE_LOG"
+}
+
+_sec_begin "重启后仍在 IN_PROGRESS 时再查" idle
+set_resp "$_STATE_QUERY" "ecs-svc/2	IN_PROGRESS	x	x"
+add_resp "$_STATE_QUERY" "ecs-svc/2	COMPLETED	x	x"
+_sec_run origin 1
+assert_exit "$RC" 0
+assert_called base.sh
+end_case
+
+# 部署 id、状态、应查的次数
+for _row in "ecs-svc/2 IN_PROGRESS 3" "ecs-svc/2 FAILED 1" "ecs-svc/1 IN_PROGRESS 1"; do
+  read -r _id _state _times <<<"$_row"
+  _sec_begin "重启没完成时非零：$_id $_state" idle
+  set_resp "$_STATE_QUERY" "$_id	$_state	x	x"
+  _sec_run origin 1
+  assert_exit "$RC" 1
+  assert_not_called base.sh
+  _sec_count_polls
+  [ "$_sec_polls" -eq "$_times" ] || _fail "查了 $_sec_polls 次，应为 $_times"
+  end_case
+done
 
 for _row in "idle origin 2" "added origin 1" "swapped origin 1" "added origin 3" \
   "idle signing 2" "prepared signing 1" "switched signing 1" "prepared signing 3"; do
