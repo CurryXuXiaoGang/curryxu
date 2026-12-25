@@ -42,3 +42,17 @@ export class RegisterDto {
   @IsString()
   termsVersion?: string
 }
+
+export class ResetPasswordDto {
+  @IsString()
+  @MaxLength(320)
+  email!: string
+
+  @IsString()
+  @MaxLength(16)
+  code!: string
+
+  @IsString()
+  @MaxLength(256)
+  newPassword!: string
+}

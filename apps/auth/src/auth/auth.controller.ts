@@ -1,11 +1,18 @@
-import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
+import { apiError } from '../http/api-exception.filter'
 import { isApp } from '../sessions/client'
-import { clearAccessCookie, setAccessCookie, setRefreshCookie } from '../sessions/cookies'
+import {
+  clearAccessCookie,
+  clearSessionCookies,
+  readCookie,
+  setAccessCookie,
+  setRefreshCookie,
+} from '../sessions/cookies'
 import type { SessionTokens } from '../sessions/session.service'
 import { AuthService } from './auth.service'
-import { LoginDto, RegisterDto, SendCodeDto } from './dto'
+import { LoginDto, RegisterDto, ResetPasswordDto, SendCodeDto } from './dto'
 
 @Controller('api/auth')
 export class AuthController {
@@ -38,6 +45,62 @@ export class AuthController {
   ) {
     const { tokens, termsCurrent } = await this.auth.login(dto)
     return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
+  }
+
+  // 续期和退出的请求体不走 DTO：类型不对的令牌和没带一样处理，退出对无效令牌也要返回成功
+  @Post('refresh')
+  @HttpCode(200)
+  async refresh(
+    @Body('refreshToken') bodyToken: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = this.refreshTokenOf(req, bodyToken)
+    const result = await this.auth.refresh(token, !app)
+    if (result.status !== 'active') {
+      if (!app) {
+        if (result.status === 'invalid') clearSessionCookies(res, this.config)
+        else clearAccessCookie(res, this.config)
+      }
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    if (app) return { accessToken: result.accessToken, refreshToken: token }
+    setAccessCookie(res, result.accessToken, this.config)
+    return { success: true }
+  }
+
+  @Post('logout')
+  @HttpCode(200)
+  async logout(
+    @Body('refreshToken') bodyToken: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.logout(this.refreshTokenOf(req, bodyToken))
+    if (!isApp(req)) clearSessionCookies(res, this.config)
+    return { success: true }
+  }
+
+  // 只给网页用：按两种客户端的约定，App 请求不读 Cookie
+  @Get('session')
+  async session(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const token = isApp(req) ? undefined : readCookie(req, 'cx_refresh')
+    const result = await this.auth.sessionStatus(token)
+    if (result.status === 'anonymous' && token) clearSessionCookies(res, this.config)
+    return result
+  }
+
+  @Post('password/reset')
+  @HttpCode(200)
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    await this.auth.resetPassword(dto)
+    return { success: true }
+  }
+
+  private refreshTokenOf(req: Request, bodyToken: unknown): string | undefined {
+    if (!isApp(req)) return readCookie(req, 'cx_refresh')
+    return typeof bodyToken === 'string' && bodyToken ? bodyToken : undefined
   }
 
   // App 只从响应体拿令牌，网页只从 Cookie 拿

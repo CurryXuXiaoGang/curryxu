@@ -3,12 +3,13 @@ import { CLOCK, type Clock } from '../clock'
 import { EmailQuotaRepository } from '../codes/email-quota.repository'
 import { VerificationCodeService } from '../codes/verification-code.service'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
+import type { User } from '../entities/user.entity'
 import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
-import type { LoginDto, RegisterDto } from './dto'
+import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
 import { assertValidPassword } from './password-rules'
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util'
@@ -19,6 +20,14 @@ const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
 const LOCK_MS = 15 * 60 * 1000
 
 type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
+
+// invalid：会话不存在、过期或账号非正常；terms_required：只有网页会得到
+type RefreshResult =
+  { status: 'invalid' | 'terms_required' } | { status: 'active'; accessToken: string }
+
+type SessionStatus =
+  | { status: 'anonymous' }
+  | { status: 'active' | 'terms_required'; user: Pick<User, 'id' | 'email' | 'nickname'> }
 
 @Injectable()
 export class AuthService {
@@ -83,6 +92,42 @@ export class AuthService {
     if (!email) return this.loginNow(null, dto.password)
     // 锁定状态要在耗时的密码核对之前读，同一邮箱不排队，并发请求就全都能试密码
     return this.logins.run(email, () => this.loginNow(email, dto.password))
+  }
+
+  async refresh(token: string | undefined, checkTerms: boolean): Promise<RefreshResult> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return { status: 'invalid' }
+    // 网页没同意新版协议时不续命
+    if (checkTerms && found.user.termsVersion !== LEGAL_VERSION) return { status: 'terms_required' }
+    if (!(await this.sessions.extend(found.session.id))) return { status: 'invalid' }
+    return { status: 'active', accessToken: await this.sessions.signAccessToken(found.user) }
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    if (token) await this.sessions.revoke(token)
+  }
+
+  async sessionStatus(token: string | undefined): Promise<SessionStatus> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return { status: 'anonymous' }
+    const { id, email, nickname, termsVersion } = found.user
+    const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
+    return { status, user: { id, email, nickname } }
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const email = normalizeEmail(dto.email)
+    assertValidPassword(dto.newPassword)
+    await this.codes.verify(email, 'reset_password', dto.code)
+
+    const user = await this.users.findByEmail(email)
+    if (!user || user.status !== 1) throw apiError(400, 'auth.codeInvalid')
+
+    await this.users.resetPasswordAndRevokeSessions(
+      user.id,
+      await hashPassword(dto.newPassword),
+      this.clock.now(),
+    )
   }
 
   private async loginNow(email: string | null, password: string): Promise<LoginResult> {
