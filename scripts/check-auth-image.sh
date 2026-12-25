@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 检查登录服务镜像：以非 root 运行、带 RDS 根证书、不含 .env、私钥与源码
+# 检查登录服务镜像：以非 root 运行、带 RDS 根证书与协议原文、不含 .env、私钥与源码
 #
 # Usage: scripts/check-auth-image.sh [IMAGE]    （默认 curryxu-auth:local，须先构建好）
 
@@ -46,5 +46,13 @@ PRUNE="find /app -name node_modules -prune -o -type f"
 check_absent "③没有 .env" "$PRUNE \\( -name .env -o -name '.env.*' \\) -print"
 check_absent "④没有 TypeScript 源码" "$PRUNE -name '*.ts' ! -name '*.d.ts' -print"
 check_absent "⑤没有私钥" "$PRUNE -exec grep -l 'PRIVATE KEY' {} +; true"
+
+CONTENT=/app/dist/legal/content
+if docker run --rm --network none --entrypoint sh "$IMAGE" -c \
+  "for f in terms.zh terms.en privacy.zh privacy.en; do test -s $CONTENT/\$f.html || exit 1; done"; then
+  pass "⑥协议原文"
+else
+  fail "⑥协议原文" "$CONTENT 下四份 HTML 不全"
+fi
 
 exit "$FAIL"

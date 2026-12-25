@@ -1,8 +1,9 @@
-import { type DynamicModule, Global, Module } from '@nestjs/common'
+import { type DynamicModule, Global, Module, type Type } from '@nestjs/common'
 import { CLOCK, type Clock } from './clock'
 import { AUTH_CONFIG, type AuthConfig } from './config'
 import { DatabaseModule } from './database'
 import { HealthController } from './health.controller'
+import { LegalModule } from './legal/legal.module'
 
 @Global()
 @Module({})
@@ -21,10 +22,10 @@ class CoreModule {
 
 @Module({})
 export class AppModule {
-  static forRoot(config: AuthConfig, clock: Clock): DynamicModule {
+  static forRoot(config: AuthConfig, clock: Clock, extraModules: Type[] = []): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.forRoot(config, clock), DatabaseModule],
+      imports: [CoreModule.forRoot(config, clock), DatabaseModule, LegalModule, ...extraModules],
       controllers: [HealthController],
     }
   }

@@ -143,9 +143,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 镜像检查加断言：四份 HTML 在 `/app/dist/legal/content/`。
 - Verify: 上述测试通过；`make check`。
 
-- [ ] 写测试并确认按预期失败
-- [ ] 实现错误、语言、日志；测试转绿
-- [ ] 放入协议并实现接口；测试转绿
+- [x] 写测试并确认按预期失败
+- [x] 实现错误、语言、日志；测试转绿
+- [x] 放入协议并实现接口；测试转绿
 - [ ] `make check` 通过后提交 `feat(auth): 统一错误与多语言、协议查询接口`
 
 ### Task 4: 签名密钥、访问令牌与公钥接口
