@@ -8,6 +8,7 @@ _SHA=0a1b2c3d4e5f60718293a4b5c6d7e8f901234567
 _git_on() {
   set_resp 'git *symbolic-ref' "$1"
   set_resp 'git *rev-parse' "$_SHA"
+  set_resp 'git *ls-remote origin refs/heads/main' "$_SHA"$'\trefs/heads/main'
 }
 
 begin_case "main 上当前提交号通过"
@@ -42,6 +43,26 @@ for _v in "" 0a1b2c3 0a1b2c3d4 HEAD; do
   assert_exit "$RC" 1
 done
 assert_not_called 'git '
+end_case
+
+# 重跑旧的发布任务时检出的是旧提交，本地 HEAD 看不出 main 已经前进
+begin_case "远端 main 已经前进时拒绝"
+_git_on refs/heads/main
+set_resp 'git *ls-remote' $'ffffffffffffffffffffffffffffffffffffffff\trefs/heads/main'
+run_cmd bash "$CHECK_VERSION" 0a1b2c3d
+assert_exit "$RC" 1
+assert_contains "$OUT" "ffffffff"
+end_case
+
+begin_case "读不到远端 main 时拒绝"
+_git_on refs/heads/main
+set_resp 'git *ls-remote' 'fatal: unable to access' 128
+run_cmd bash "$CHECK_VERSION" 0a1b2c3d
+assert_exit "$RC" 1
+assert_contains "$OUT" "远端"
+set_resp 'git *ls-remote' ''
+run_cmd bash "$CHECK_VERSION" 0a1b2c3d
+assert_exit "$RC" 1
 end_case
 
 _ci_output() {

@@ -109,6 +109,15 @@ class WorkflowTest(unittest.TestCase):
             creds = job["steps"][position(job, "configure-aws-credentials@")]["with"]
             self.assertEqual(creds["role-to-assume"], "${{ secrets.AWS_ROLE_ARN }}")
 
+    def test_account_id_masked_in_public_logs(self):
+        for name in ("release", "rollback"):
+            job = self.jobs[name]
+            creds = job["steps"][position(job, "configure-aws-credentials@")]["with"]
+            self.assertIs(creds["mask-aws-account-id"], True, name)
+
+    def test_rollback_is_not_limited_to_current_main(self):
+        self.assertNotIn("check-version", runs(self.jobs["rollback"]))
+
     def test_rollback_scripts_and_smoke(self):
         job = self.jobs["rollback"]
         steps = job["steps"]
