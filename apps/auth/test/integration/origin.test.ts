@@ -132,9 +132,37 @@ describe('网页写请求的来源校验', () => {
   it('App 不带 Origin', async () => {
     await login().set('X-Client', 'app').unset('Origin').expect(200)
   })
+
+  it('博客不能注销账号', async () => {
+    const token = await newToken()
+
+    for (const origin of [BLOG, EVIL]) {
+      expectRejected(
+        await testApp.http
+          .post('/api/auth/account/delete')
+          .set('Origin', origin)
+          .set('Cookie', `cx_refresh=${token}`),
+      )
+    }
+
+    await login().expect(200)
+    await webPost('refresh', token).expect(200)
+  })
 })
 
-describe('跨域访问只开放给续期与退出', () => {
+describe('跨域访问只开放给续期、退出与注销', () => {
+  it('注销接口对秘书开放对博客关闭', async () => {
+    const path = '/api/auth/account/delete'
+
+    const allowed = await preflight(online, path, ONLINE.secretaryOrigin).expect(204)
+    expect(allowed.headers['access-control-allow-origin']).toBe(ONLINE.secretaryOrigin)
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true')
+    expect(allowed.headers['access-control-allow-headers']).toBe('Content-Type')
+
+    const blocked = await preflight(online, path, ONLINE.blogOrigin)
+    expect(blocked.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
   it.each(['/api/auth/refresh', '/api/auth/logout'])('秘书站的预检：%s', async (path) => {
     const res = await preflight(online, path, ONLINE.secretaryOrigin).expect(204)
 

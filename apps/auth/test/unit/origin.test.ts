@@ -37,6 +37,13 @@ describe('网页写请求的来源校验', () => {
     expect(allowedOrigins(path, config)).toEqual([config.siteOrigin])
   })
 
+  it.each(['/api/auth/account/delete', '/API/Auth/Account/Delete', '/api/auth/account/delete/'])(
+    '博客不能注销账号：%s 只接受自己和秘书的地址',
+    (path) => {
+      expect(allowedOrigins(path, config)).toEqual([config.siteOrigin, config.secretaryOrigin])
+    },
+  )
+
   it('名单随配置变化：路径判定忽略大小写与结尾斜杠', () => {
     expect(isAuthPath('/API/AUTH/REFRESH/', 'refresh')).toBe(true)
     expect(isAuthPath('/api/auth/logout', 'refresh')).toBe(false)

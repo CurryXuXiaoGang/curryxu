@@ -262,9 +262,14 @@ describe('purgeOld', () => {
 
     await service.issue(EMAIL, 'register')
     at(25 * 3600)
+    const lastStep = vi.spyOn(testApp.app.get(SessionService), 'purgeExpired')
     await jobs[0].fireOnTick()
 
     await expect.poll(rows).toHaveLength(0)
+    // fireOnTick 不等任务跑完；剩下的步骤会撞进下一条用例装的替身里
+    await expect.poll(() => lastStep.mock.calls.length).toBe(1)
+    await lastStep.mock.results[0].value
+    lastStep.mockRestore()
   })
 
   it.each(['codes', 'quota', 'sessions'])('%s 清理失败不影响另外两项', async (failing) => {
