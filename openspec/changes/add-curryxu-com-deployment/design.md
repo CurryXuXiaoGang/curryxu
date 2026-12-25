@@ -316,7 +316,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - 任务：健康检查 30 秒间隔、5 秒超时、3 次、启动宽限 60 秒，服务宽限 60 秒，停止超时 30 秒；不设 `AUTH_EMAIL_DAILY_LIMIT`（缺省 200）。发布后最多查 30 次、间隔 10 秒确认部署结果。
 - `AUTH_EXTRA_PUBLIC_KEYS` 为空串时照常注入，按 ECS agent 源码判断可行，Fargate 上未实测；首次发布时确认。
 - 回滚作业不构建镜像，回滚后也跑线上检查；预检模式仍查秘书与博客的健康。
-- 版本参数只收 8 位小写十六进制；`migrate`、`app` 栈遇 `ROLLBACK_COMPLETE` 删掉重建；迁移失败只打印任务号与日志流名（Actions 日志公开）。
+- 版本参数只收 8 位小写十六进制；`migrate`、`app` 栈遇 `ROLLBACK_COMPLETE` 删掉重建；迁移失败只打印任务号与日志流名（仓库可能公开，Actions 日志随之公开）。
 - `rollback-auth` 只检查 ECR 里有该标签，迁移失败过的版本也有标签：只回滚到发布运行成功过的版本。
 - 发布与回滚后的线上检查用工作流的 `url` 输入，切换前的首发填新分发默认域名。
 - `check-version.sh` 另用 `git ls-remote` 确认远端 `main` 没有前进；线上检查把命中 CDN 缓存的接口响应判失败。
@@ -335,7 +335,7 @@ SES 两项是整个账号的比率（含秘书的邮件）。静态页与 CloudF
 - **放宽 D3 的备用条件**：回退时，`update-domain-association` 报 `AccessDenied` 以外的任何错误都改用 `associate-alias`；切换时仍只限 `IllegalUpdate` 或含 `disabl` 的报错。另有 `--associate-alias` 直接走备用办法。
 - `update-domain-association` 带 `--if-match <目标分发 ETag>`；移完读回确认别名在目标上；目标分发未启用时拒绝。
 - `cleanup-old.sh --delete` 只在终端里接受确认词；确认后和每次写之前复查别名、记录与旧分发配置；旧桶开过版本控制时拒绝（本机删不掉对象版本）。
-- `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方时切换和改 DNS 都拒绝；`dns.sh import` 只执行恰好两条记录导入的变更集。
+- `dns.sh point-new` 要求分发部署完成且 `AttachDomain=true`；根记录指向认不出的地方或读不到时，`cutover.sh`（`new` 与 `old`）和改 DNS 都在任何写操作之前拒绝；`dns.sh import` 只执行恰好两条记录导入的变更集。
 - `cleanup-old.sh` 检查整个托管区（忽略 TXT），旧分发的源站、OAC 或桶名前缀不符即拒绝；删分发前把桶名记到本机，中断后可续跑。
 - 旧分发配置等本机备份放 `~/.curryxu-com-backup`（`CURRYXU_BACKUP_DIR` 可改），含账号号码，不进仓库。
 

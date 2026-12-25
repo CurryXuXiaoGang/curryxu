@@ -224,7 +224,16 @@ gh run watch
 
 首次发布 `url` **必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
 
-首次发布时要盯一项没实测过的行为：`AUTH_EXTRA_PUBLIC_KEYS` 平时是空串，Fargate 上注入空值没试过。如果任务起不来、报 `ResourceInitializationError` 并指向这个键，需要改 `infra/secrets.sh`（不让它为空）再发布。
+首次发布时要盯一项没实测过的行为：`AUTH_EXTRA_PUBLIC_KEYS` 平时是空串，Fargate 上注入空值没试过。如果任务起不来、报 `ResourceInitializationError` 并指向这个键：**停下，不要改密钥**。这一步在切换域名之前，访客不受影响。要先改代码再发布：`app.yaml` 按发布脚本传入的参数决定注不注入这个键；参数从哪里来还需要先做设计决定。
+
+首次发布成功后查一次仓库里的镜像条目数，应为 1：
+
+```bash
+# 【curryxu】
+aws ecr describe-images --region ap-southeast-1 --repository-name curryxu-com-auth --query 'length(imageDetails)' --output text
+```
+
+多于 1 说明一次发布产生了不止一个条目，「只保留最近 10 个」实际留下的版本会更少：给 `infra/release-auth.sh` 的 `docker build` 加上 `--provenance=false`。
 
 再单独跑一次预检（发布作业里已经跑过一次；**一分钟内重跑，第一次登录会得 429**，隔一分钟）：
 
@@ -273,6 +282,17 @@ done
 ```
 
 最后一组：任何一个响应都不能是文件列表（`<ListBucketResult`），也不能取到 `releases/` 里的文件。五个安全头是 `Content-Security-Policy`、`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`。
+
+再查静态桶不能匿名直读，以及线上分发的 TLS 设置。第一条取桶名（`WebBucketName`）和分发 ID（`DistributionId`），`curl` 不带任何凭证：
+
+```bash
+# 【curryxu】
+aws cloudformation describe-stacks --region ap-southeast-1 --stack-name curryxu-com-edge --query 'Stacks[0].Outputs' --output table
+curl -sS -o /dev/null -w '%{http_code}\n' 'https://<桶名>.s3.ap-southeast-1.amazonaws.com/site/index.html'
+aws cloudfront get-distribution-config --region ap-southeast-1 --id <分发 ID> --output json --query 'DistributionConfig.{viewer: ViewerCertificate.MinimumProtocolVersion, origin: Origins.Items[?Id==`api`].CustomOriginConfig | [0].{policy: OriginProtocolPolicy, protocols: OriginSslProtocols.Items}}'
+```
+
+`curl` 应打印 `403`。最后一条应显示 `viewer` 为 `TLSv1.2_2021`，`origin` 的 `policy` 为 `https-only`、`protocols` 只有 `TLSv1.2`。
 
 ### 第二次授权：切换域名
 
@@ -343,6 +363,8 @@ infra/cutover.sh old
 
 | 现象 | 做法 |
 |---|---|
+| `记录指向 …，既不是旧分发也不是新分发`、`记录不是唯一一条别名记录` | `new`、`old` 都在改任何东西之前停下。到 Route 53 查清 `curryxu.com` 的 A、AAAA 是谁改的，改回指向两个分发之一后重跑 |
+| `读不到 curryxu.com 的 A 记录`（或 AAAA） | 什么都没改。确认身份和网络后重跑 |
 | `移别名之前的部署失败，别名没有动` | 修掉原因，重跑 `infra/cutover.sh new` |
 | `两个分发现在都没有别名` | **现在**运行 `infra/cutover.sh old` |
 | `别名不在新分发上了（回滚摘掉了它）` | **马上** `infra/cutover.sh old`，查清原因之前不要再切 |
@@ -465,7 +487,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 ```
 
 - `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
-- `rollback-web`（`infra/rollback-web.sh`）把 `releases/<版本>/` 换回线上并清缓存。旧的 `assets/` 从不删除，发布前打开的页面仍可用。
+- `rollback-web`（`infra/rollback-web.sh`）把 `releases/<版本>/` 换回线上并清缓存。**同样只回滚到发布运行成功过的版本**：发布中途失败也可能已经存下这个目录。旧的 `assets/` 从不删除，发布前打开的页面仍可用。
 - 版本不存在时什么都不改。
 
 ```text
@@ -557,6 +579,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-app
 aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-app
 aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-migrate
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-migrate
 ```
 
 2. 删 CI 角色与仓库 secrets：
@@ -564,6 +587,7 @@ aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com
 ```bash
 # 【curryxu】
 aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-ci
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-ci
 # 【GitHub】
 gh secret delete AWS_ROLE_ARN
 gh secret delete EXPECTED_ACCOUNT_ID
@@ -577,6 +601,7 @@ gh secret delete EXPECTED_ACCOUNT_ID
 # 【curryxu】
 aws s3 rm s3://<桶名> --recursive --region ap-southeast-1
 aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-edge
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-edge
 ```
 
 根域名记录会保留，【管理员】在 Route 53 控制台手工删或改指别处。
@@ -585,6 +610,7 @@ aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com
 ```bash
 # 【curryxu】
 aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-base
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-base
 ```
 
 5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。

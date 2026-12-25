@@ -42,13 +42,13 @@ def statements(document, effect):
 
 
 def grants_iam_write(pattern):
-    """动作写法（可带通配）是否够得着任何 iam:Create*、Put*、Attach*。"""
+    """动作写法（可带通配）是否够得着任何 iam:Create*、Put*、Attach*、Update*。"""
     service, colon, name = pattern.lower().partition(":")
     if not fnmatch.fnmatchcase("iam", service):
         return False
     head = re.split(r"[*?]", name)[0]
     wild = head != name or not colon
-    return any(head.startswith(verb) or (wild and verb.startswith(head)) for verb in ("create", "put", "attach"))
+    return any(head.startswith(verb) or (wild and verb.startswith(head)) for verb in ("create", "put", "attach", "update"))
 
 
 class ReadmeTest(unittest.TestCase):

@@ -77,7 +77,7 @@ assert_line_order "docker login --username AWS --password-stdin ${_REPO%%/*}" \
   "ecs wait services-stable --cluster mysecretary --services curryxu-com-auth" \
   "ecs describe-services --cluster mysecretary --services curryxu-com-auth"
 assert_called 'subnets=[subnet-a,subnet-b],securityGroups=[sg-task],assignPublicIp=ENABLED'
-# 公开仓库的 Actions 日志：输出里不带账号号码
+# 仓库可能公开，Actions 日志随之公开：输出里不带账号号码
 assert_output_lacks "$OUT" 123456789012
 end_case
 

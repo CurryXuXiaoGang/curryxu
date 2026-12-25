@@ -127,10 +127,26 @@ attach_domain() {
   die "别名不在新分发上了（回滚摘掉了它），${DOMAIN} 现在可能打不开。马上运行 infra/cutover.sh old 切回旧站；查清原因之前不要再切换"
 }
 
+# 根域名记录只许指向这两个分发之一，读不到或认不出时在任何写操作之前停下。
+# ROOTS_ON_NEW=1 表示有记录指向新分发
+check_roots() {
+  local type target
+  ROOTS_ON_NEW=0
+  for type in A AAAA; do
+    target="$(root_target "$type")"
+    case "$target" in
+      "$OLD_DOMAIN") ;;
+      "$NEW_DOMAIN") ROOTS_ON_NEW=1 ;;
+      *) die "${DOMAIN} 的 ${type} 记录指向 ${target}，既不是旧分发也不是新分发，什么都没改" ;;
+    esac
+  done
+}
+
 cutover_new() {
   local old_aliases new_aliases aliases dir file
   old_aliases="$(dist_aliases "$OLD_DIST_ID")"
   new_aliases="$(dist_aliases "$NEW_ID")"
+  check_roots
 
   if has_domain "$new_aliases"; then
     local attach
@@ -172,22 +188,13 @@ cutover_new() {
 }
 
 cutover_old() {
-  local old_aliases new_aliases a aaaa type target changed=0 attach
+  local old_aliases new_aliases attach
   old_aliases="$(dist_aliases "$OLD_DIST_ID")"
   new_aliases="$(dist_aliases "$NEW_ID")"
   require_enabled "$OLD_DIST_ID"
-  a="$(root_target A)"
-  aaaa="$(root_target AAAA)"
-  for type in A AAAA; do
-    if [ "$type" = A ]; then target="$a"; else target="$aaaa"; fi
-    case "$target" in
-      "$OLD_DOMAIN") ;;
-      "$NEW_DOMAIN") changed=1 ;;
-      *) die "${DOMAIN} 的 ${type} 记录指向 ${target}，既不是旧分发也不是新分发，什么都没改" ;;
-    esac
-  done
+  check_roots
   # 先改回 DNS，再移别名
-  if [ "$changed" = 1 ]; then
+  if [ "$ROOTS_ON_NEW" = 1 ]; then
     point_roots "$OLD_DOMAIN"
   fi
 

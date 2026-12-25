@@ -260,6 +260,39 @@ assert_exit "$RC" 1
 assert_contains "$OUT" '马上运行 infra/cutover.sh old'
 end_case
 
+begin_case "new：根记录指向认不出的地方时拒绝，什么都不写"
+_cut_before_new
+_cut_record AAAA other.example.com.
+run_cmd bash "$CUTOVER" new --associate-alias
+assert_exit "$RC" 1
+assert_contains "$OUT" 'AAAA'
+assert_contains "$OUT" '什么都没改'
+assert_not_called 'change-resource-record-sets'
+assert_not_called 'associate-alias'
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "new：读不到根记录时拒绝，补栈参数的部署也不做"
+_cut_fixture
+_cut_aliases E111 curryxu.com
+_cut_aliases "$_OLD" None
+set_resp "aws route53 list-resource-record-sets --hosted-zone-id $_ZONE*Type=='A'*" 'An error occurred (AccessDenied)' 254
+run_cmd bash "$CUTOVER" new
+assert_exit "$RC" 1
+assert_contains "$OUT" '读不到 curryxu.com 的 A 记录'
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+# point-new 之后、或部分失败后重跑时，记录可能已经指向新分发
+begin_case "new：根记录已指新分发时照常运行且不改记录"
+_cut_before_new
+_cut_records "$_NEW_DOMAIN"
+run_cmd bash "$CUTOVER" new
+assert_exit "$RC" 0
+assert_called "$_UDA"
+assert_not_called 'change-resource-record-sets'
+end_case
+
 begin_case "old：根域名还指旧分发时只移别名并把栈改回 false"
 _cut_before_old
 run_cmd bash "$CUTOVER" old
