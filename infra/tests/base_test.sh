@@ -6,9 +6,12 @@ _ARN=arn:aws:elasticloadbalancing:ap-southeast-1:123456789012
 _LISTENER="$_ARN:listener/app/mysecretary-alb/abc/def"
 _RULE="$_ARN:listener-rule/app/mysecretary-alb/abc/def"
 _T=$'\t'
-_DEFAULT='[{"Type":"forward","TargetGroupArn":"secretary-tg"}]'
-_BLOG="100${_T}${_RULE}/blog${_T}[blog-host]${_T}[blog-forward]"
-_R110="110${_T}${_RULE}/r110${_T}[host+secret-value-9f9f]${_T}[forward]"
+_TG_SECRETARY="$_ARN:targetgroup/secretary-api/aaa1"
+_TG_BLOG="$_ARN:targetgroup/blog-web/bbb2"
+_TG_OWN="$_ARN:targetgroup/curryxu-com-auth/ccc3"
+_DEFAULT="[{\"Type\":\"forward\",\"TargetGroupArn\":\"$_TG_SECRETARY\"}]"
+_BLOG="100${_T}${_RULE}/blog${_T}[blog-host]${_T}[{\"Type\":\"forward\",\"TargetGroupArn\":\"$_TG_BLOG\"}]"
+_R110="110${_T}${_RULE}/r110${_T}[host+secret-value-9f9f]${_T}[{\"Type\":\"forward\",\"TargetGroupArn\":\"$_TG_OWN\"}]"
 _R111="111${_T}${_RULE}/r111${_T}[host]${_T}[403]"
 _CERTS=$'arn:cert/secretary\tTrue\narn:cert/blog\tFalse'
 _CERTS_AFTER="$_CERTS"$'\narn:cert/curryxu\tFalse'
@@ -23,6 +26,15 @@ _base_secret() {
 
 _base_output() {
   set_resp "aws cloudformation describe-stacks --stack-name mysecretary-base*OutputKey==*'$1'*" "$2"
+}
+
+# 参数：目标组、健康实例数
+_base_healthy() {
+  set_resp "aws elbv2 describe-target-health --target-group-arn $1" "$2"
+}
+
+_base_then_healthy() {
+  add_resp "aws elbv2 describe-target-health --target-group-arn $1" "$2"
 }
 
 # 首次部署且一切正常；各用例覆盖其中一项
@@ -57,8 +69,8 @@ _base_responses() {
   set_resp 'aws cloudformation deploy' ''
   set_resp 'aws cloudformation describe-stack-resources --stack-name curryxu-com-base' \
     "$_RULE/r110${_T}$_RULE/r111"
-  set_resp 'curl *https://mysecretary.curryxu.com/health' 200
-  set_resp 'curl *https://blog.curryxu.com/healthz' 200
+  _base_healthy "$_TG_SECRETARY" 1
+  _base_healthy "$_TG_BLOG" 1
 }
 
 # 本站栈已经部署过：部署前后都有本站的规则与证书
@@ -74,9 +86,11 @@ base_fixture
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 0
 assert_line_order 'aws elbv2 describe-rules' 'aws cloudformation deploy --stack-name curryxu-com-base' \
-  'aws elbv2 describe-rules' 'https://mysecretary.curryxu.com/health'
-assert_called 'https://blog.curryxu.com/healthz'
-assert_called '--max-time 10'
+  'aws elbv2 describe-rules' "describe-target-health --target-group-arn $_TG_SECRETARY"
+assert_line_order "describe-target-health --target-group-arn $_TG_BLOG" 'aws cloudformation deploy' \
+  "describe-target-health --target-group-arn $_TG_BLOG"
+# owner 的电脑访问不了 *.curryxu.com
+assert_not_called 'curl '
 assert_not_called 'aws cloudformation describe-stack-resources'
 assert_not_called 'delete-stack'
 assert_output_lacks "$OUT" 'secret-value-9f9f'
@@ -99,7 +113,7 @@ for _p in DomainName=curryxu.com VpcId=vpc-1 SubnetIds=subnet-a,subnet-b "Listen
   DbHost=db.example.internal DbSecurityGroupId=sg-db DbSecretArn=arn:secret:curryxu/db-x \
   AuthSecretArn=arn:secret:curryxu-com/auth-x AuthSecretVersionId=version-1 \
   SesIdentityArn=arn:ses:identity/curryxu.com AlertTopicArn=arn:sns:alerts \
-  MonthlyBudgetUsd=20 BudgetEmail=owner@example.com OriginAltDiffers=false; do
+  DbInstanceId=db MonthlyBudgetUsd=20 BudgetEmail=owner@example.com OriginAltDiffers=false; do
   assert_contains "$_deploy_line " " $_p "
 done
 assert_contains "$_deploy_line" '--template-file '
@@ -143,6 +157,7 @@ _base_after_case() {
   assert_called 'aws cloudformation deploy'
   # 手删规则后重跑是空变更集、不会重建，所以首次部署只建议删整个栈
   assert_contains "$OUT" 'delete-stack --stack-name curryxu-com-base'
+  assert_contains "$OUT" 'ECR'
   assert_output_lacks "$OUT" 'delete-rule'
   assert_output_lacks "$OUT" 'secret-value-9f9f'
   end_case
@@ -152,7 +167,7 @@ _AFTER_OK="$_BLOG"$'\n'"$_R110"$'\n'"$_R111"
 _base_after_case "默认动作变了" "aws elbv2 describe-listeners --listener-arns $_LISTENER*DefaultActions*" \
   "$_DEFAULT" '[{"Type":"forward","TargetGroupArn":"other-tg"}]'
 _base_after_case "博客规则变了" 'aws elbv2 describe-rules' "$_BLOG" \
-  "${_BLOG/blog-forward/elsewhere}"$'\n'"$_R110"$'\n'"$_R111"
+  "${_BLOG/blog-web/elsewhere}"$'\n'"$_R110"$'\n'"$_R111"
 _base_after_case "博客规则没了" 'aws elbv2 describe-rules' "$_BLOG" "$_R110"$'\n'"$_R111"
 _base_after_case "多出第三条规则" 'aws elbv2 describe-rules' "$_BLOG" \
   "$_AFTER_OK"$'\n'"120${_T}$_RULE/other${_T}[x]${_T}[y]"
@@ -162,22 +177,65 @@ _base_after_case "原有证书换了" 'aws elbv2 describe-listener-certificates'
 _base_after_case "多出两张证书" 'aws elbv2 describe-listener-certificates' "$_CERTS" \
   "$_CERTS_AFTER"$'\narn:cert/x\tFalse'
 
-for _url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
-  begin_case "不影响秘书与博客 / 首次部署后：$_url 不是 200 时非零"
+for _tg in "$_TG_SECRETARY" "$_TG_BLOG"; do
+  begin_case "不影响秘书与博客 / 首次部署后：目标组 ${_tg##*:} 没有健康实例时非零"
   base_fixture
-  set_resp "curl *$_url" 503
+  _base_healthy "$_tg" 1
+  _base_then_healthy "$_tg" 0
   run_cmd bash "$BASE_SH"
   assert_exit "$RC" 1
-  assert_contains "$OUT" "$_url"
+  assert_called 'aws cloudformation deploy'
+  _name="${_tg#*:targetgroup/}"
+  assert_contains "$OUT" "${_name%/*}"
   end_case
 done
 
-begin_case "不影响秘书与博客：健康检查连不上时非零"
+begin_case "不影响秘书与博客 / 首次部署后：健康实例比部署前少时非零"
 base_fixture
-set_resp 'curl *https://blog.curryxu.com/healthz' 'curl: (28) timed out' 28
+_base_healthy "$_TG_BLOG" 2
+_base_then_healthy "$_TG_BLOG" 1
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 1
-assert_contains "$OUT" 'https://blog.curryxu.com/healthz'
+assert_contains "$OUT" 'blog-web'
+end_case
+
+begin_case "不影响秘书与博客 / 首次部署后：健康实例变多算成功"
+base_fixture
+_base_healthy "$_TG_BLOG" 1
+_base_then_healthy "$_TG_BLOG" 2
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 0
+end_case
+
+begin_case "不影响秘书与博客：查不到目标组健康状态时不部署"
+base_fixture
+set_resp "aws elbv2 describe-target-health --target-group-arn $_TG_BLOG" 'An error occurred (Throttling)' 254
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" 'blog-web'
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "不影响秘书与博客：按权重转发的每个目标组都查，重复的只查一次"
+base_fixture
+_TG_GREEN="$_ARN:targetgroup/blog-green/ddd4"
+_weighted="100${_T}${_RULE}/blog${_T}[h]${_T}[{\"ForwardConfig\":{\"TargetGroups\":[{\"TargetGroupArn\":\"$_TG_BLOG\"},{\"TargetGroupArn\":\"$_TG_GREEN\"}]},\"TargetGroupArn\":\"$_TG_BLOG\"}]"
+set_resp 'aws elbv2 describe-rules' "$_weighted"
+_base_healthy "$_TG_GREEN" 0
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" 'blog-green'
+[ "$(grep -c "describe-target-health --target-group-arn $_TG_BLOG" "$FAKE_LOG")" -eq 1 ] || _fail "次数不对"
+assert_not_called 'aws cloudformation deploy'
+end_case
+
+begin_case "不影响秘书与博客：监听器上认不出任何别站目标组时停下"
+base_fixture
+set_resp "aws elbv2 describe-listeners --listener-arns $_LISTENER*DefaultActions*" '[{"Type":"fixed-response"}]'
+set_resp 'aws elbv2 describe-rules' ''
+run_cmd bash "$BASE_SH"
+assert_exit "$RC" 1
+assert_not_called 'aws cloudformation deploy'
 end_case
 
 begin_case "密钥还没生成时不部署"
@@ -229,7 +287,7 @@ done
 
 begin_case "不影响秘书与博客：重跑时监听器不符，不建议删规则或删栈"
 base_rerun_fixture
-add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-forward/elsewhere}"$'\n'"$_R110"$'\n'"$_R111"
+add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-web/elsewhere}"$'\n'"$_R110"$'\n'"$_R111"
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 1
 assert_contains "$OUT" 'describe-rules'
@@ -250,36 +308,37 @@ for _case in "110 $_R111" "111 $_R110"; do
   end_case
 done
 
-for _url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
-  begin_case "不影响秘书与博客：改动之前 $_url 不是 200 就停"
+for _tg in "$_TG_SECRETARY" "$_TG_BLOG"; do
+  begin_case "不影响秘书与博客：改动之前目标组 ${_tg##*:} 没有健康实例就停"
   base_fixture
   set_resp 'aws cloudformation describe-stacks --stack-name curryxu-com-base' ROLLBACK_COMPLETE
-  set_resp "curl *$_url" 503
+  _base_healthy "$_tg" 0
   run_cmd bash "$BASE_SH"
   assert_exit "$RC" 1
-  assert_contains "$OUT" "$_url"
+  _name="${_tg#*:targetgroup/}"
+  assert_contains "$OUT" "${_name%/*}"
   assert_not_called 'aws cloudformation deploy'
   assert_not_called 'delete-stack'
   end_case
 done
 
-begin_case "不影响秘书与博客 / 首次部署后：健康检查短暂失败后恢复算成功"
+begin_case "不影响秘书与博客 / 首次部署后：短暂不健康后恢复算成功"
 base_fixture
-set_resp 'curl *https://blog.curryxu.com/healthz' 200
-add_resp 'curl *https://blog.curryxu.com/healthz' 503
-add_resp 'curl *https://blog.curryxu.com/healthz' 200
+_base_healthy "$_TG_BLOG" 1
+_base_then_healthy "$_TG_BLOG" 0
+_base_then_healthy "$_TG_BLOG" 1
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 0
 end_case
 
-begin_case "不影响秘书与博客 / 首次部署后：健康检查一直失败时重试有上限"
+begin_case "不影响秘书与博客 / 首次部署后：一直不健康时重试有上限"
 base_fixture
-set_resp 'curl *https://blog.curryxu.com/healthz' 200
-add_resp 'curl *https://blog.curryxu.com/healthz' 503
+_base_healthy "$_TG_BLOG" 1
+_base_then_healthy "$_TG_BLOG" 0
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 1
 # 部署前 1 次，部署后 3 次
-[ "$(grep -c 'https://blog.curryxu.com/healthz' "$FAKE_LOG")" -eq 4 ] || _fail "次数不对"
+[ "$(grep -c "describe-target-health --target-group-arn $_TG_BLOG" "$FAKE_LOG")" -eq 4 ] || _fail "次数不对"
 end_case
 
 begin_case "部署失败时仍比对监听器：原有项没变"
@@ -298,7 +357,7 @@ begin_case "部署失败时仍比对监听器：发现原有项变了"
 base_fixture
 set_resp 'aws cloudformation deploy' 'boom' 255
 set_resp 'aws elbv2 describe-rules' "$_BLOG"
-add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-forward/elsewhere}"
+add_resp 'aws elbv2 describe-rules' "${_BLOG/blog-web/elsewhere}"
 run_cmd bash "$BASE_SH"
 assert_exit "$RC" 1
 assert_contains "$OUT" '部署失败'

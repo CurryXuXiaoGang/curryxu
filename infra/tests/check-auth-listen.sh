@@ -44,12 +44,14 @@ fi
 CONTAINER="curryxu-auth-listen-$$"
 trap 'limit 30 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
 
+# 额外公钥给一个空格：线上平时就存这个值，登录服务不去掉空白的话会拒绝启动
 # 用默认的 bridge 网络：--network none 下主机名可能解析到回环地址，只听主机名的服务也会通过
 limit 60 docker run -d --pull=never --name "$CONTAINER" --hostname ip-10-0-0-1.internal \
   -e APP_ENV=local -e PORT=4000 -e EMAIL_PROVIDER=mock \
   -e AUTH_SITE_ORIGIN=https://curryxu.com \
   -e AUTH_SECRETARY_ORIGIN=https://mysecretary.curryxu.com \
   -e AUTH_BLOG_ORIGIN=https://blog.curryxu.com \
+  -e AUTH_EXTRA_PUBLIC_KEYS=' ' \
   "$IMAGE" "$@" >/dev/null
 
 deadline=$((SECONDS + 30))

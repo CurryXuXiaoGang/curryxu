@@ -5,7 +5,10 @@
 ### 结论
 
 - Task 1–10 的代码与手册已提交，逐个 Task 评审通过；整分支终审一轮修复后复审通过。
-- **全量检查 `make check`：还没通过。** 唯一一次 GitHub 结果（提交 `7d292d9`）：`check`、`e2e` 通过，`security` 未通过（见下）。之后的 `dcbbd8e`、`2f830e1` 及本文件的提交还没有 GitHub 结果。`make check` 从未在本机跑过。
+- **全量检查 `make check`：还没通过。** GitHub 上有两次结果：
+  - `7d292d9`：`check`、`e2e` 通过，`security` 未通过（见下）。
+  - `b5e78bb`（运行 51814712931）：`e2e`、`security` 通过，`check` 未通过——停在 `apps/api` 的 `test_gitleaks_config.py`（放行字面量正上方缺说明注释），没有跑到 `infra-check`。
+  - 之后合入 `origin/main` 的 `eb2df31` 和 verify 后的修复提交**还没有在 GitHub 上跑过**。`make check` 从未在本机跑过；修复后本机跑过的命令见末尾「Verify 处理记录」。
 - 没有运行过任何改 AWS 的命令；基础设施脚本只在假命令下运行。没有实际部署。
 
 ### 各 Task 的提交
@@ -27,7 +30,7 @@
 
 合入 `origin/main`：`c3518ae`；基线版本号与归档路径：`02428b1`。
 
-### 本机检查（2026-12-26，在 `2f830e1` 上，工作区无代码改动）
+### 本机检查（2026-12-26，在 `2f830e1` 上，工作区无代码改动；verify 修复后的结果见「Verify 处理记录」）
 
 | 命令 | 结果 |
 |---|---|
@@ -62,7 +65,7 @@
 | 接口与页面同源且只经 CDN / 经 CDN 访问接口 | test_edge.py::test_api_behavior_uncached_forwards_everything、test_api_function_rewrites_origin_host；smoke_test.sh::接口被缓存判失败 | 实际 200、公钥带 kid、x-cache 未命中、CloudFront 函数运行时改写源站与 Host |
 | 接口与页面同源且只经 CDN / 绕过 CDN | test_base.py::test_bypass_cdn_110_requires_host_and_origin_secret、test_bypass_cdn_111_is_host_only_fixed_403；smoke_test.sh::直连得 200 判失败 | 直连负载均衡实际返回 403、不含公钥 |
 | 接口与页面同源且只经 CDN / 伪造来源地址 | smoke_test.sh::第 11 次得 401 判失败、第 10 次就被限流判失败 | 整条行为。这两个用例只证明线上检查能发现不符，不证明限流按真实来源地址计数（取决于登录服务与 CloudFront、ALB 追加 X-Forwarded-For），须上线跑 smoke.sh |
-| 不影响秘书与博客 / 首次部署后 | base_test.sh::不影响秘书与博客 / 首次部署后（多个用例） | 真实监听器部署前后比对、两个健康检查实际 200 |
+| 不影响秘书与博客 / 首次部署后 | base_test.sh::不影响秘书与博客 / 首次部署后（多个用例；脚本查目标组健康实例，不访问网址） | 真实监听器部署前后比对；两个健康检查实际 200（Actions 里的线上检查与手机） |
 | 不影响秘书与博客 / 优先级已被占用 | base_test.sh::不影响秘书与博客 / 优先级已被占用（110、111、栈存在但规则不是它的） | 真实监听器的返回格式是否与测试假数据一致 |
 | 只有 owner 手动从 main 能发布 / 合并不发布 | test_workflow.py::test_merge_does_not_release | 合并后线上页面确实不变 |
 | 只有 owner 手动从 main 能发布 / 其他分支或提交号不符 | ci_test.sh::其他分支或提交号不符（功能分支、不是分支、版本不是 HEAD） | GitHub 上流程实际失败；AWS 拒绝非 main 分支取凭证（信任策略由 test_ci.py::test_only_main_branch_of_this_repository 断言） |
@@ -82,18 +85,19 @@
 | 删除旧资源前检查 / 条件满足 | cleanup_test.sh::条件满足：列出旧资源与请求数，不写任何东西 | 真实旧资源清单 |
 | 线上检查在 GitHub Actions 里运行 / 全部通过 | smoke_test.sh::全部通过（工作流不带凭证见 test_workflow.py::test_no_environment_and_credentials_only_for_release_and_rollback） | 在 GitHub Actions 里对健康线上环境跑通 |
 | 线上检查在 GitHub Actions 里运行 / 响应头缺失 | smoke_test.sh::响应头缺失 | 无实质部分 |
-| 故障告警发给 owner / 服务没有健康实例 | test_base.py::test_no_healthy_instance、test_five_alarms_notify_alert_topic | 指标实际进入报警、邮件送达 |
-| 故障告警发给 owner / 注销通知送不到 | test_base.py::test_account_event_stuck、test_five_alarms_notify_alert_topic | 日志过滤器匹配真实日志、1 小时内报警、邮件送达 |
+| 故障告警发给 owner / 服务没有健康实例 | test_base.py::test_no_healthy_instance、test_alarms_notify_alert_topic | 指标实际进入报警、邮件送达 |
+| 故障告警发给 owner / 注销通知送不到 | test_base.py::test_account_event_stuck、test_stuck_filter_matches_the_line_auth_really_prints、test_alarms_notify_alert_topic | 日志真的进了日志组、1 小时内报警、邮件送达（手册「第三次授权」有确认步骤） |
+| 故障告警发给 owner / 共用数据库快满 | test_base.py::test_shared_database_nearly_full、test_alarms_notify_alert_topic | 告警取到数据点（状态是 OK 而不是 INSUFFICIENT_DATA） |
 
 ### 只能上线后确认
 
 - 上表第三列。
 - 两份权限策略是否够用（只做过 `ValidatePolicy` 语法检查，没有试部署）。
-- CloudFront 移别名在源分发启用时的实际表现、根域名记录导入栈的资源标识、S3 对不存在文件返回 404、CloudFront 函数的语法与中文内容。
-- 手册里的预检、建库、紧急恢复步骤没有实跑过。
-- 空的 `AUTH_EXTRA_PUBLIC_KEYS` 能否被 Fargate 接受；被拒时需要改代码（手册已写明）。
+- CloudFront 移别名在源分发启用时的实际表现、S3 对不存在文件返回 404、CloudFront 函数的语法与中文内容。
+- 手册里的预检、紧急恢复步骤没有实跑过。建库第一步（`db-split.sh step1`）已于 2026-12-25 22:48 完成（协调者告知）。
 - 首次发布会是 `make check` 第一次在 GitHub 的 arm 机器上运行。
-- 上线前提：主页构建产物对真实登录服务联调过重新同意协议与注销账号（协调者安排）。
+
+上线前提「主页构建产物对真实登录服务联调过重新同意协议与注销账号」**已完成**：2026-12-25，提交 `2b473f7`，通过，记录在归档的 `add-login-consent-and-deletion/verification.md`「主页与真实登录服务联调」。
 
 ### 实施阶段的基线自查（正式的 Baseline Compliance 由 verify 会话做）
 
@@ -238,3 +242,51 @@ CRITICAL 2，WARNING 6，SUGGESTION 8。**现在不可合并，也不可上线�
 | §9 排除目录 | 符合 |
 
 没有批准日期的偏离：D19 两处偏离 D3（S8，是偏离本 change 的设计而非基线）；D16 的权限补充（见上）。
+
+## Verify 处理记录
+
+2026-12-26，由实施方在 `eb2df31`（已合入 `origin/main`，含 `add-login-consent-and-deletion`）之上修复，一个提交。上面 checker 的结论与「均未修」的标注保持原样，处理结果以本节为准。没有运行过任何改 AWS 或 GitHub 的命令，没有推送。
+
+### 逐条处理
+
+| 编号 | 处理 |
+|---|---|
+| C1 | 已修。手册删掉「验收通过后：发布秘书」，改为一句：本站上线到此结束，之后的切换按约定 §13、由协调者安排 |
+| C2 | 本机已修：说明注释移到该字面量正上方，`test_gitleaks_config.py` 通过。**GitHub 还没跑**，所以「`make check` 通过」仍未达成 |
+| W1 | 已合入 `origin/main`（`eb2df31`），并核对合并后的组合：见下 |
+| W2 | 已修。`base.sh` 不再访问秘书和博客的网址，改查它们目标组的健康实例；`cutover.sh` 的提示和手册改为用手机流量或 Actions |
+| W3、S4 | 已修（改为不做）。根域名 A、AAAA 永远留在栈外；删掉 `dns.sh import`、`dns-import.json`、`ManageDnsRecords` 与 `HostedZoneId` 参数、两条记录资源和对应测试；理由在 design D12 |
+| W4 | 已修。手册、design 和本文件「Implementation Evidence」改为已完成 |
+| W5 | 已修。`base` 栈加 `curryxu-com-db-free-storage`、`curryxu-com-db-connections` 两个告警；design 的偏离说明改掉；费用表加约 0.2 美元/月 |
+| W6 | 已修（手册）。「第三次授权」加两步：确认 `unhealthy` 有数据点且从 ALARM 回到 OK；用测试账号的注销通知确认 `account-event-stuck` 真的发邮件。实际结果要上线后才有 |
+| S1 | 没改策略。design D16 写明这台电脑的身份能改共用负载均衡上别站的规则和整个域名的 DNS 记录，owner 粘贴策略前会被告知 |
+| S2 | 已修。`cutover.sh new` 没有要做的时，打印分发状态；不是 `Deployed` 时说明还没全部生效 |
+| S3 | 已修。工作流 `url` 去掉默认值、改为必填；手册的发布、回滚、检查命令都带上 `url` |
+| S5 | 已修。写明身份与命令（`deploy/db-split.sh move-users`），并说明验收时账号还没搬、通常不用重跑 |
+| S6 | 已修。`base.sh` 的删栈提示写明 ECR 镜像会一起删掉 |
+| S7 | 已修。「不带边界建角色应被拒绝」列为第一次授权的第 3 步 |
+| S8 | D19 两处偏离 D3 记为「协调者 2026-12-26 同意，会列给 owner」，**不是 owner 批准** |
+| 协调者 9 | `AUTH_EXTRA_PUBLIC_KEYS` 平时存一个空格；`secrets.sh` 判断有没有值前先去空白；手册删掉空值没实测的一段 |
+| 协调者 10 | 部署策略 `logs:DescribeLogGroups` 改为 `logs:Describe*`；另把只为记录导入放宽的 `route53:ListHostedZones*` 改回 `route53:ListHostedZonesByName`（实施方自定）。三处 JSON 解析后一致，6059 个非空白字符 |
+
+「待线上确认」Q1–Q7 由协调者侧另行只读查询，不在本节。
+
+### 合并后的核对（W1）
+
+- 环境变量：登录服务读的变量只在 `config.ts` 解析；`app.yaml` 与它逐个对上（`AUTH_EMAIL_DAILY_LIMIT` 用缺省值）。注销通知用的是已有的 `AUTH_SECRETARY_ORIGIN`、`AUTH_SITE_ORIGIN` 和签名私钥，没有新变量。迁移任务带齐数据库变量。测试：test_app.py::test_every_variable_the_code_reads_is_set、test_every_database_variable_the_code_reads_is_set。
+- 第二个迁移（`account-events`）登记在 `database.ts` 里，由同一个迁移任务执行。测试：test_app.py::test_one_task_runs_every_migration。
+- `account_event_stuck`：测试直接运行 `apps/auth/src/account-events/stuck-log.ts`，用它打印出的行核对过滤器字段。另用 AWS 的只读接口 `logs:TestMetricFilter` 试过同格式的一行：匹配；`event` 嵌在 `message` 里的一行：不匹配（代码不这样写）。
+
+### 本机检查（修复后，2026-12-26）
+
+| 命令 | 结果 |
+|---|---|
+| `make infra-check` | 退出 0。模板与工作流断言 102 个（跳过 1）；脚本测试 250 通过、0 失败、1527 条断言；cfn-lint、`bash -n`、shellcheck、actionlint、镜像主机名检查（带一个空格的 `AUTH_EXTRA_PUBLIC_KEYS`）通过 |
+| `cd apps/api && uv run pytest tests/unit/test_gitleaks_config.py` | 2 passed |
+| `openspec validate add-curryxu-com-deployment --strict` | 通过 |
+| gitleaks v8.30.1 历史扫描（容器 `--network none`，临时克隆加上本次改动，命令同 `ci.yml`） | 492 个提交，无命中；对照：往同一测试文件放一个临时生成的私钥，报出 1 条。克隆与密钥已删 |
+| IAM Access Analyzer `ValidatePolicy`（只读），部署策略里改过的那一条语句 | 无发现 |
+
+- 脚本测试比修复前少，是因为记录导入的用例随功能删除。
+- 改坏试验（临时副本，已删除）：把日志的 `event` 改名、去掉第二个迁移的登记、让 `config.ts` 多读一个变量，对应的三个测试分别变红。`AUTH_EXTRA_PUBLIC_KEYS` 给一个非空白的无效值时，镜像拒绝启动。
+- 镜像检查用的是本机已有的 `curryxu-auth:local`，构建于合并 `add-login-consent-and-deletion` 之前；合并后的镜像由 GitHub 上的 `make check` 重新构建检查，还没有结果。

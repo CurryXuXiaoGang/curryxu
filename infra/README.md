@@ -75,7 +75,7 @@ done
 {"Version":"2012-10-17","Statement":[
 {"Effect":"Allow","Action":["cloudformation:*ChangeSet","cloudformation:DeleteStack","cloudformation:DescribeStack*","cloudformation:GetTemplate","cloudformation:ContinueUpdateRollback","cloudformation:*TagResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/curryxu-com-*/*"},
 {"Effect":"Allow","Action":["cloudformation:DescribeStacks","cloudformation:DescribeStackResource"],"Resource":"arn:aws:cloudformation:ap-southeast-1:*:stack/mysecretary-base/*"},
-{"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:DescribeLogGroups","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZones*","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
+{"Effect":"Allow","Action":["cloudformation:GetTemplateSummary","cloudformation:ValidateTemplate","ec2:Describe*","elasticloadbalancing:Describe*","ecs:Describe*","ecs:ListTasks","logs:Describe*","cloudwatch:DescribeAlarms","cloudwatch:GetMetricStatistics","acm:ListCertificates","route53:ListHostedZonesByName","iam:ListOpenIDConnectProviders","ecr:GetAuthorizationToken","cloudfront:GetCachePolicy","cloudfront:GetOriginRequestPolicy","ce:ListCostAllocationTags","cloudfront:List*","cloudfront:CreateDistribution"],"Resource":"*"},
 {"Effect":"Allow","Action":["cloudfront:GetDistribution*","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:UpdateDomainAssociation","cloudfront:AssociateAlias","cloudfront:*TagResource","cloudfront:*Invalidation"],"Resource":["arn:aws:cloudfront::*:distribution/*","arn:aws:cloudfront::*:function/curryxu-com-*"]},
 {"Effect":"Allow","Action":["cloudfront:*Function","cloudfront:*OriginAccessControl*","cloudfront:*ResponseHeadersPolicy*"],"Resource":"*"},
 {"Effect":"Allow","Action":["s3:*Bucket*","s3:*EncryptionConfiguration","s3:GetObject","s3:PutObject","s3:DeleteObject","s3:Get*Configuration","s3:*Tag*Resource"],"Resource":["arn:aws:s3:::curryxu-com-*","arn:aws:s3:::curryxu-com-*/*"]},
@@ -101,7 +101,7 @@ done
 ]}
 ```
 
-上线时顺带验证「不带边界建角色被拒绝」。下面这条应当报 `AccessDenied`；如果成功了，说明上限没生效：停下来查，并由【管理员】删掉这个角色：
+验证「不带边界建角色被拒绝」：**在部署 `base` 之前做**（「上线」第一次授权第 3 步），之后这个角色名已存在，会报 `EntityAlreadyExists`，说明不了问题。下面这条应当报 `AccessDenied`；如果成功了，说明上限没生效：停下来查，并由【管理员】删掉这个角色：
 
 ```bash
 # 【curryxu】预期失败
@@ -109,28 +109,23 @@ aws iam create-role --region ap-southeast-1 --role-name curryxu-com-task --assum
   '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ecs-tasks.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
 ```
 
-（要在部署 `base` 之前做；之后这个角色名已存在，会报 `EntityAlreadyExists`，说明不了问题。）
-
 ## 上线
 
 ### 前提
 
 - 三个代码 change 已合并（含 `add-login-consent-and-deletion`），发布工作流在 `main` 上。
-- 主页的构建产物对**真实的登录服务**联调过 `POST /api/auth/terms/agree`（重新同意新版协议）和 `POST /api/auth/account/delete`（注销账号）。联调由协调者安排，没有脚本。
+- 主页的构建产物对真实登录服务的联调（重新同意新版协议、注销账号）**已于 2026-12-25 做完并通过**：提交 `2b473f7`，记录在归档的 `add-login-consent-and-deletion/verification.md`。
 - 「权限」一节做完。
 - AWS CLI 升级到认识 `cloudfront update-domain-association` 的版本（`cutover.sh` 第一步会检查）。
-- 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；**建库那一步还没跑**。
+- 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；建库第一步（`db-split.sh step1`）**已于 2026-12-25 22:48 完成**。
 
 所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
 
+**这台电脑访问不了 `*.curryxu.com`**（公司网络会断开连接）；AWS 接口、`*.cloudfront.net` 和 S3 可以访问。脚本不依赖前者。要看 `curryxu.com`、秘书或博客的页面，用手机流量打开，或在 Actions 里运行 `action=smoke`。
+
 ### 第一次授权：上线准备
 
-**1. 建库**（【管理员】，在秘书仓库做，照它手册「拆三库和搬账号」一节）：
-
-1. 带 `db-split.sh` 的分支合进秘书的 `main`，确认后端镜像发布成功。
-2. `mysecretary-base` 的更新**已经做完，不用再跑**。如果之后它的模板又有改动、需要重跑 `deploy/deploy.sh infra`：`deploy.local.env` 里的两项预算设置必须与线上一致，先用 `--no-execute-changeset` 看变更集，数据库实例不能替换或重启。
-3. 在已发布过的提交上运行 `deploy/db-split.sh step1`。
-4. 不运行 `step2`、`move-users`，它们属于切换窗口。
+**1. 建库：已完成（2026-12-25 22:48），不用再跑。** `step2`、`move-users` 不在本站上线里做。
 
 **2. 生成密钥**：
 
@@ -145,7 +140,9 @@ infra/secrets.sh init
 
 已经存在时输出 `密钥 curryxu-com/auth 已经存在，保持原值`。
 
-**3. 部署 `base`**（改共用 ALB：加 2 条规则、1 张证书；给数据库安全组加 1 条入站规则）。脚本自己记下监听器和秘书、博客的健康状态，部署后比对：
+**3. 确认权限上限生效**：运行「权限」一节末尾的 `aws iam create-role`，应当报 `AccessDenied`。必须在下一步之前做。
+
+**4. 部署 `base`**（改共用 ALB：加 2 条规则、1 张证书；给数据库安全组加 1 条入站规则）。脚本自己记下监听器，并经 AWS 接口查秘书、博客目标组里的健康实例数；部署前每个目标组至少要有 1 个，部署后不能变少：
 
 ```bash
 # 【curryxu】
@@ -153,29 +150,30 @@ infra/base.sh
 ```
 
 ```text
-[10:00:00] https://mysecretary.curryxu.com/health 200
-[10:00:00] https://blog.curryxu.com/healthz 200
+[10:00:00] 目标组 blog-web 健康实例 1
+[10:00:00] 目标组 secretary-api 健康实例 1
 [10:00:00] 部署栈 curryxu-com-base
-[10:00:00] https://mysecretary.curryxu.com/health 200
-[10:00:00] https://blog.curryxu.com/healthz 200
+[10:00:00] 目标组 blog-web 健康实例 1
+[10:00:00] 目标组 secretary-api 健康实例 1
 [10:00:00] 栈 curryxu-com-base 部署完成，监听器原有项未变
 ```
+
+部署后再用手机流量打开 `https://mysecretary.curryxu.com/health` 和 `https://blog.curryxu.com/healthz`，都应正常返回（之后的线上检查也会查这两个地址是 200）。
 
 失败时照它打印的提示做：
 
 - 部署失败但监听器原有项未变：脚本只让你看 `describe-stack-events`。修掉原因后重跑；首次创建失败留下的栈，脚本自己删掉重建。
+- `目标组健康实例不够`：部署前报的，什么都没改，先让秘书或博客恢复；部署后报的，看那个服务的事件，确认是不是它自己正在发布，恢复后重跑。
 - 监听器比对不符：首次部署提示删整个栈（不要手工删规则）；已经部署过的提示**不要删规则或栈**，先查清差异。
 - **删 `base` 栈会一起删掉 ECR 仓库里的全部镜像和 ALB 证书。**
 
 优先级 110、111 被别人占了会在改任何东西之前停下：
 
 ```text
-[10:00:00] https://mysecretary.curryxu.com/health 200
-[10:00:00] https://blog.curryxu.com/healthz 200
 [错误] 优先级 110 被别的规则占用：arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:listener-rule/app/mysecretary-alb/abc/def/other。先查清是谁加的，没有做任何改动。
 ```
 
-**4. 部署 `edge`**（首次 `AttachDomain=false`，不挂域名）：
+**5. 部署 `edge`**（首次 `AttachDomain=false`，不挂域名）：
 
 ```bash
 # 【curryxu】
@@ -189,7 +187,7 @@ infra/edge.sh
 
 记下最后一行的默认域名，下面叫 `<默认域名>`。
 
-**5. 部署 `ci`**（要用分发 ID，所以在 `edge` 之后；本机 `gh` 要已登录）：
+**6. 部署 `ci`**（要用分发 ID，所以在 `edge` 之后；本机 `gh` 要已登录）：
 
 ```bash
 # 【curryxu】+【GitHub】
@@ -222,9 +220,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f vers
 gh run watch
 ```
 
-首次发布 `url` **必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
-
-首次发布时要盯一项没实测过的行为：`AUTH_EXTRA_PUBLIC_KEYS` 平时是空串，Fargate 上注入空值没试过。如果任务起不来、报 `ResourceInitializationError` 并指向这个键：**停下，不要改密钥**。这一步在切换域名之前，访客不受影响。要先改代码再发布：`app.yaml` 按发布脚本传入的参数决定注不注入这个键；参数从哪里来还需要先做设计决定。
+首次发布 `url` 必填，没有默认值，这次**必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
 
 首次发布成功后查一次仓库里的镜像条目数，应为 1：
 
@@ -264,7 +260,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 
 ### 预检：挂域名之前必须做
 
-这些只能在线上确认（CloudFront Function 的语法、非 ASCII 内容、S3 的实际行为）。网络不通就换一个网络。
+这些只能在线上确认（CloudFront Function 的语法、非 ASCII 内容、S3 的实际行为）。都走 `*.cloudfront.net` 和 S3，本机可以访问。
 
 ```bash
 D=https://<默认域名>
@@ -323,21 +319,10 @@ infra/cutover.sh new
 gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https://curryxu.com
 ```
 
-手机验收：主页；用**不在秘书里的**邮箱注册（收得到验证码信，昵称正确）；不勾协议直接点按钮，看得到提示；登录、退出、协议页、`next` 跳转。
+手机验收（用手机流量，不要连公司网络）：主页；用**不在秘书里的**邮箱注册（收得到验证码信，昵称正确）；不勾协议直接点按钮，看得到提示；登录、退出、协议页、`next` 跳转。
 
-- 误用了秘书里的邮箱：在账号页注销那个账号，再跑一次搬账号脚本。
-- 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期。
-
-#### 验收通过后：发布秘书
-
-线上检查和手机验收都通过后，当天还要做这一步（没通过先看下面的「回退」）。秘书 PR 122 改了它 `app.yaml` 里的两个角色，它的 CI 角色没有 IAM 写权限：**【管理员】**在秘书仓库运行它的 `deploy/release.sh`。
-
-做完**马上把身份切回 `curryxu`** 并确认，输出应以 `user/curryxu` 结尾：
-
-```bash
-export AWS_PROFILE=<本机里 curryxu 的 profile 名>
-aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
-```
+- 误用了秘书里的邮箱：在账号页注销那个账号。账号这时还没搬，不用做别的；以后搬账号时如果因为这个邮箱停下（它遇到冲突一行都不写），注销后由【管理员】在秘书仓库重跑 `deploy/db-split.sh move-users`。
+- 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期；下面「第三次授权」用它确认告警真的能送到，所以验收时**一定要注销一次测试账号**。
 
 #### 回退
 
@@ -366,6 +351,7 @@ infra/cutover.sh old
 | `记录指向 …，既不是旧分发也不是新分发`、`记录不是唯一一条别名记录` | `new`、`old` 都在改任何东西之前停下。到 Route 53 查清 `curryxu.com` 的 A、AAAA 是谁改的，改回指向两个分发之一后重跑 |
 | `读不到 curryxu.com 的 A 记录`（或 AAAA） | 什么都没改。确认身份和网络后重跑 |
 | `移别名之前的部署失败，别名没有动` | 修掉原因，重跑 `infra/cutover.sh new` |
+| `现在读不到别名在哪里` | 用手机流量打开 `https://curryxu.com`，或在 Actions 里运行 `smoke`：打不开就马上 `infra/cutover.sh old`；正常就等栈不再是 `*_IN_PROGRESS` 后重跑 `infra/cutover.sh new` |
 | `两个分发现在都没有别名` | **现在**运行 `infra/cutover.sh old` |
 | `别名不在新分发上了（回滚摘掉了它）` | **马上** `infra/cutover.sh old`，查清原因之前不要再切 |
 | `别名仍在新分发上` | 站点正常。修掉原因后重跑 `infra/cutover.sh new`，或 `old` 回退 |
@@ -402,7 +388,27 @@ aws cloudwatch set-alarm-state --region ap-southeast-1 --alarm-name curryxu-com-
 aws cloudwatch set-alarm-state --region ap-southeast-1 --alarm-name curryxu-com-auth-5xx --state-value OK --state-reason "test done"
 ```
 
-首次部署 `base` 到服务起来之间，`curryxu-com-auth-unhealthy` 会报一次，属预期。
+上面只证明邮件送得到，不证明告警取到了数据。再查两件事：
+
+**1. `unhealthy` 有数据点，并且从 ALARM 回到了 OK。** 首次部署 `base` 到服务起来之间它会报一次并发邮件，属预期；服务起来几分钟后应变成 `OK`。它把缺数据当作报警，所以能到 `OK` 就说明取到了数据点。两项数据库告警也应是 `OK`；`INSUFFICIENT_DATA` 说明没取到数据，核对实例标识：
+
+```bash
+# 【curryxu】
+aws cloudwatch describe-alarms --region ap-southeast-1 --alarm-name-prefix curryxu-com- --query 'MetricAlarms[].[AlarmName,StateValue,StateUpdatedTimestamp,StateReason]' --output table
+```
+
+服务正常而 `curryxu-com-auth-unhealthy` 一直是 `ALARM`：核对告警里 `TargetGroup`、`LoadBalancer` 两个维度。
+
+**2. `account-event-stuck` 真的发了邮件。** 手机验收时注销过测试账号，它的通知送不到秘书；注销满 1 小时后的下一次重试（再等最多 50 分钟）会记一行日志，随后应收到这个告警的邮件。没收到就先看日志有没有，再看过滤器：
+
+```bash
+# 【curryxu】应至少有一行，event 在最外层
+aws logs filter-log-events --region ap-southeast-1 --log-group-name /ecs/curryxu-com/auth --filter-pattern '{ $.event = "account_event_stuck" }' --query 'events[].message' --output text
+# 【curryxu】过滤器的 filterPattern 应与上面引号里的一致
+aws logs describe-metric-filters --region ap-southeast-1 --log-group-name /ecs/curryxu-com/auth
+```
+
+有日志、过滤器也一致却没有邮件：看上面表里这个告警的状态。没有日志：确认注销成功，且已过 2 小时。
 
 ### 第四次授权：切换 7 天后删旧资源
 
@@ -435,19 +441,9 @@ infra/cleanup-old.sh --delete
 
 用过备用办法的话，【管理员】在 Route 53 控制台删掉 TXT 记录 `_.curryxu.com`。
 
-最后把根域名记录收进 `edge` 栈。**导入的资源标识没有实测过**（清单里没有 `SetIdentifier`）：先用【curryxu】建一条临时记录和一个临时栈（名字用 `curryxu-com-` 开头），照 `infra/cfn/dns-import.json` 走一遍 `create-change-set --change-set-type IMPORT`（带 `--region ap-southeast-1`），试完同样用【curryxu】删掉临时栈和临时记录。试不通就不要运行下面这条，两条记录一直留在栈外，站点不受影响。
+根域名的 A、AAAA 记录一直留在 CloudFormation 之外，只由 `infra/dns.sh point-new` 和 `infra/cutover.sh old` 改。
 
-运行前提：`infra/dns.sh point-new` 已做过；本地 `infra/cfn/edge.yaml` 与线上栈不一致时导入会被拒绝，先运行一次 `infra/edge.sh`。
-
-```bash
-# 【curryxu】
-infra/dns.sh import
-```
-
-```text
-[10:00:00] 注意：RecordSet 的导入标识符未验证。应当先在一条临时记录上试过导入；没试过的话下面的导入可能失败；失败时记录不动、仍在栈外，站点不受影响
-[10:00:00] 两条记录已收进栈 curryxu-com-edge（删栈或移出栈都保留记录）
-```
+到这里本站上线结束。之后博客和秘书按约定 §13 另外切换，顺序是博客切换上线、`db-split.sh step2`、`move-users`、三站共用协议、秘书 PR 122（管理员跑它的 `release.sh`）、新 App，步骤在各自的手册里，由协调者安排。
 
 ## 发布与回滚
 
@@ -458,10 +454,10 @@ infra/dns.sh import
 # 版本号取下面两条的输出
 git fetch origin
 git rev-parse --short=8 origin/main
-gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位>
+gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位> -f url=https://curryxu.com
 ```
 
-版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 默认 `https://curryxu.com`，切换前要填默认域名）。
+版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 
@@ -482,8 +478,8 @@ gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f vers
 # 【GitHub】
 # 找以前成功的发布
 gh run list --workflow curryxu-com-release.yml
-gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本>
-gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f version=<旧版本>
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本> -f url=https://curryxu.com
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f version=<旧版本> -f url=https://curryxu.com
 ```
 
 - `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
@@ -507,7 +503,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 | 签名私钥泄露 | `infra/secrets.sh signing-leaked` | 直接换，现有访问令牌立刻失效 |
 | 验证码密钥 | `infra/secrets.sh code-hmac` | 未用的验证码失效，重新获取即可 |
 
-每一步做完看一次线上检查（`action=smoke`）。`signing 3` 做早了会拒绝：
+每一步做完看一次线上检查（`-f action=smoke -f url=https://curryxu.com`）。`signing 3` 做早了会拒绝：
 
 ```text
 旧私钥签的令牌可能还没过期：要满 930 秒，还差 309 秒
@@ -548,7 +544,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 | 登录服务 keep-alive 必须大于共用 ALB 空闲超时，否则偶发 502 | **手动**：现在是 125 秒（`apps/auth/src/app.setup.ts`）对 120 秒（秘书仓库 `deploy/cfn/base.yaml`，2026-12-25 只读查线上也是 120）。改一边要同时改另一边 |
 | CI 角色缺隐含权限，首发 `AccessDenied` | 按 CloudTrail 的动作名补；CI 的栈不含 IAM 资源，不会因回滚卡死 |
 | OIDC `sub` 格式不符被 STS 拒绝 | `ci.sh` 用 `gh api` 取数字 ID；首发失败看 CloudTrail 里实际的 `sub` |
-| 本机或公司网络访问不了域名、`aws` 报 SSL 错 | 线上检查只在 Actions 跑；本机换网络 |
+| 本机访问不了 `*.curryxu.com`（公司网络断开连接） | 线上检查只在 Actions 跑，人看页面用手机流量；`base.sh` 经 AWS 接口查秘书和博客。`aws` 自己报 SSL 错时换网络 |
 | 上游接口变了、注册全挂 | 手机验收走一遍真实注册 |
 | 提示出现在屏幕外 | 手机验收：不勾协议点按钮，看得到提示 |
 | 改了 `apps/home/edge/` 忘了同步模板 | 自动：函数与响应头逐字比对 |
@@ -562,7 +558,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 | Fargate ARM 0.25 vCPU + 0.5 GB | 9.0 |
 | 任务公网 IPv4 | 3.65 |
 | Secrets Manager 2 个（`curryxu-com/auth`、`curryxu/db`） | 0.8 |
-| CloudWatch 告警、自定义指标、日志 | 约 0.6 |
+| CloudWatch 告警（7 个，其中数据库 2 个约 0.2）、自定义指标、日志 | 约 0.8 |
 | ECR、S3 | 约 0.1 |
 | **合计** | **约 14–15** |
 
@@ -638,6 +634,6 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 ```
 
 3. 【curryxu】运行 `infra/base.sh`。
-4. 【GitHub】重新发布登录服务（`action=release-auth`，版本是 `main` 当前提交）。
+4. 【GitHub】重新发布登录服务（`action=release-auth`，版本是 `main` 当前提交，`url` 填 `https://curryxu.com`）。
 
 删 `base` 时 ECR 里的镜像全部丢失，**之前的版本不能再用 `rollback-auth` 回滚**。

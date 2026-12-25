@@ -3,6 +3,7 @@
 # 用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac
 # 每步一条命令，上一步检查通过再做下一步。中途失败时按报错里写的命令继续
 # （下一步会先确认上一步已经生效）。
+# 没有额外公钥时 AUTH_EXTRA_PUBLIC_KEYS 存一个空格：Fargate 能否注入空值没有把握，登录服务会去掉空白。
 # 密钥值只经临时目录里的文件传递：不进参数、变量和输出。
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -165,7 +166,7 @@ init() {
   gen_hex hmac
   gen_hex origin
   edit 'origin = f("origin")
-d = {"AUTH_SIGNING_PRIVATE_KEY": f("key.pem"), "AUTH_EXTRA_PUBLIC_KEYS": "",
+d = {"AUTH_SIGNING_PRIVATE_KEY": f("key.pem"), "AUTH_EXTRA_PUBLIC_KEYS": " ",
      "AUTH_CODE_HMAC_SECRET": f("hmac"), "AUTH_ORIGIN_SECRETS": origin,
      "ORIGIN_SEND": origin, "ORIGIN_ALT": origin}'
   aws_cli secretsmanager create-secret --name "$SECRET" --secret-string "file://$DIR/next.json" \
@@ -234,7 +235,7 @@ signing_state() {
   py 'if "AUTH_NEXT_PRIVATE_KEY" in d:
     print("prepared")
 else:
-    print("switched" if d["AUTH_EXTRA_PUBLIC_KEYS"] else "idle")' || die "读不懂密钥 ${SECRET} 的内容"
+    print("switched" if d["AUTH_EXTRA_PUBLIC_KEYS"].strip() else "idle")' || die "读不懂密钥 ${SECRET} 的内容"
 }
 
 # 旧任务停掉之前一直用旧私钥签发，所以要从换任务完成时算起，不能只看写密钥的时间
@@ -296,7 +297,7 @@ d["AUTH_EXTRA_PUBLIC_KEYS"] = f("old.pub")'
     2:switched) restart_service ;;
     3:switched)
       check_old_key_expired
-      edit 'd["AUTH_EXTRA_PUBLIC_KEYS"] = ""'
+      edit 'd["AUTH_EXTRA_PUBLIC_KEYS"] = " "'
       upload
       restart_service
       ;;
@@ -314,7 +315,7 @@ signing_leaked() {
   read_secret
   gen_key new.pem
   edit 'd["AUTH_SIGNING_PRIVATE_KEY"] = f("new.pem")
-d["AUTH_EXTRA_PUBLIC_KEYS"] = ""
+d["AUTH_EXTRA_PUBLIC_KEYS"] = " "
 d.pop("AUTH_NEXT_PRIVATE_KEY", None)'
   upload
   restart_service

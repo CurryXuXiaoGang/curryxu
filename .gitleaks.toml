@@ -57,9 +57,6 @@ regexes = [
 ]
 
 [[allowlists]]
-# infra/tests/secrets_test.sh 用断言比对生成结果是否以 PEM 起始标记开头，里面只有标记、没有密钥；提交 0411dfc 起就在历史里，
-# 改测试抹不掉。private-key 规则会从第一处比较一直匹配到下一个标记（公钥那处比较），所以正则首尾两端都锁定比较代码：
-# 这中间多出一个真私钥时，匹配会停在它的起始标记上，结尾对不上，仍然报出来。写成 -{5} 是为了本文件自己不被扫中
 description = "PEM marker comparisons in the secrets script test (markers only, no key material)"
 targetRules = ["private-key"]
 condition = "AND"
@@ -68,5 +65,9 @@ paths = [
 ]
 regexTarget = "secret"
 regexes = [
-  '''^-{5}BEGIN PRIVATE KEY-{5}"\) and d\["AUTH_EXTRA_PUBLIC_KEYS"\] == "" and [\s\S]*d\["AUTH_EXTRA_PUBLIC_KEYS"\]\.startswith\("-{5}BEGIN PUBLIC KEY-{5}$''',
+  # infra/tests/secrets_test.sh 用断言比对生成结果是否以 PEM 起始标记开头，里面只有标记、没有密钥；提交 0411dfc 起就在历史里，
+  # 改测试抹不掉。private-key 规则会从第一处比较一直匹配到下一个标记（公钥那处比较），所以正则首尾两端都锁定比较代码：
+  # 这中间多出一个真私钥时，匹配会停在它的起始标记上，结尾对不上，仍然报出来。写成 -{5} 是为了本文件自己不被扫中。
+  # `" ?"`：没有额外公钥时原来存空串，后来改存一个空格，历史里两种都有
+  '''^-{5}BEGIN PRIVATE KEY-{5}"\) and d\["AUTH_EXTRA_PUBLIC_KEYS"\] == " ?" and [\s\S]*d\["AUTH_EXTRA_PUBLIC_KEYS"\]\.startswith\("-{5}BEGIN PUBLIC KEY-{5}$''',
 ]

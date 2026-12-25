@@ -15,16 +15,9 @@ Parameters:
     Type: String
     AllowedValues: ['true', 'false']
     Description: 分发是否带 curryxu.com 别名；切换前为 false
-  HostedZoneId:
-    Type: AWS::Route53::HostedZone::Id
-  ManageDnsRecords:
-    Type: String
-    AllowedValues: ['true', 'false']
-    Description: 根域名记录是否在本栈里；只能经 dns.sh import 打开，记录早已存在，直接新建会失败
 
 Conditions:
   HasDomain: !Equals [!Ref AttachDomain, 'true']
-  ManageDns: !Equals [!Ref ManageDnsRecords, 'true']
 
 Resources:
   WebBucket:
@@ -267,34 +260,6 @@ Resources:
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt ApiOriginFunction.FunctionMetadata.FunctionARN
-
-  RootRecordA:
-    Type: AWS::Route53::RecordSet
-    Condition: ManageDns
-    # 线上根域名：移出栈或删栈都只是不再管，记录不能删
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      HostedZoneId: !Ref HostedZoneId
-      Name: curryxu.com.
-      Type: A
-      AliasTarget:
-        DNSName: !GetAtt Distribution.DomainName
-        HostedZoneId: Z2FDTNDATAQYW2
-
-  RootRecordAAAA:
-    Type: AWS::Route53::RecordSet
-    Condition: ManageDns
-    # 线上根域名：移出栈或删栈都只是不再管，记录不能删
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      HostedZoneId: !Ref HostedZoneId
-      Name: curryxu.com.
-      Type: AAAA
-      AliasTarget:
-        DNSName: !GetAtt Distribution.DomainName
-        HostedZoneId: Z2FDTNDATAQYW2
 
 Outputs:
   DistributionId:

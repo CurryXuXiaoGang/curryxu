@@ -36,7 +36,6 @@ edge_live_fixture() {
   set_resp "aws cloudformation describe-stacks --stack-name curryxu-com-edge*ParameterKey=='AttachDomain'*" "$1"
   _edge_output curryxu-com-edge DistributionDomainName d111.cloudfront.net
   _edge_output curryxu-com-edge DistributionId E111
-  set_resp "aws cloudformation describe-stacks --stack-name curryxu-com-edge*ParameterKey=='ManageDnsRecords'*" false
   set_resp 'aws cloudfront get-distribution-config --id E111' "${2:-None}"
 }
 
@@ -58,8 +57,7 @@ for _p in $_params; do
   assert_contains "$_deploy_line" " $_p="
 done
 for _p in AlbDnsName=alb.example.internal AuthSecretArn=arn:secret:curryxu-com/auth-x \
-  AuthSecretVersionId=version-7 "CertificateArn=$_CERT" AttachDomain=false \
-  HostedZoneId=Z08695444PTHE3MWTCGD ManageDnsRecords=false; do
+  AuthSecretVersionId=version-7 "CertificateArn=$_CERT" AttachDomain=false; do
   assert_contains "$_deploy_line " " $_p "
 done
 assert_contains "$_deploy_line" '--stack-name curryxu-com-edge '
@@ -130,41 +128,6 @@ end_case
 
 begin_case "线上的 AttachDomain 读不出时不部署"
 edge_live_fixture None
-run_cmd bash "$EDGE_SH_UNDER_TEST"
-assert_exit "$RC" 1
-assert_not_called 'aws cloudformation deploy'
-end_case
-
-_MANAGE="aws cloudformation describe-stacks --stack-name curryxu-com-edge*ParameterKey=='ManageDnsRecords'*"
-
-begin_case "栈已管 DNS 记录时沿用"
-edge_live_fixture true curryxu.com
-set_resp "$_MANAGE" true
-run_cmd bash "$EDGE_SH_UNDER_TEST"
-assert_exit "$RC" 0
-_assert_deploy_has ManageDnsRecords=true
-end_case
-
-# 记录留在区里（Retain）、移出栈；不然再次切换时栈会去新建已有的记录，回滚时连别名一起摘掉
-begin_case "按 false 部署时栈放开 DNS 记录"
-edge_live_fixture true
-set_resp "$_MANAGE" true
-run_cmd bash "$EDGE_SH_UNDER_TEST" --attach-domain false
-assert_exit "$RC" 0
-_assert_deploy_has ManageDnsRecords=false
-end_case
-
-begin_case "模板加参数之前部署的栈按没管记录处理"
-edge_live_fixture true curryxu.com
-set_resp "$_MANAGE" None
-run_cmd bash "$EDGE_SH_UNDER_TEST"
-assert_exit "$RC" 0
-_assert_deploy_has ManageDnsRecords=false
-end_case
-
-begin_case "读不出 ManageDnsRecords 时不部署"
-edge_live_fixture true curryxu.com
-set_resp "$_MANAGE" 'An error occurred (Throttling)' 254
 run_cmd bash "$EDGE_SH_UNDER_TEST"
 assert_exit "$RC" 1
 assert_not_called 'aws cloudformation deploy'
