@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # curryxu.com 基础设施的离线检查：不需要 AWS 凭证。由 `make infra-check` 调用，并入 `make check`。
-# cfn-lint、PyYAML 的版本与 scripts/deploy-check.sh 一致。
+# cfn-lint、PyYAML 的版本与 scripts/deploy-check.sh 一致；jmespath 与 AWS CLI 内置的版本一致。
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,7 +19,7 @@ fi
 
 if [ "${#tests[@]}" -gt 0 ]; then
   echo "--- 模板与工作流断言 ---"
-  uv run --with pyyaml==6.0.5 python -m unittest discover -s infra/tests -p 'test_*.py'
+  uv run --with pyyaml==6.0.5 --with jmespath==1.0.1 python -m unittest discover -s infra/tests -p 'test_*.py'
 else
   echo "--- 模板与工作流断言：没有用例，跳过 ---"
 fi
