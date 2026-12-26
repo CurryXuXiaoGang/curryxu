@@ -13,6 +13,10 @@
 - **WHEN** 任何人向 `support@curryxu.com` 发一封信
 - **THEN** 信被保存，并进入转发处理
 
+#### Scenario: 带标签的客服地址
+- **WHEN** 任何人向 `support+order@curryxu.com` 这类带 `+标签` 的地址发一封信
+- **THEN** 视同发给 `support@curryxu.com`，进入转发处理
+
 #### Scenario: 其他地址不收
 - **WHEN** 任何人向 `hello@curryxu.com` 发一封信
 - **THEN** 信不被接收，也不被转发

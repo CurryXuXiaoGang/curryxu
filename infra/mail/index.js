@@ -12,6 +12,16 @@ const KEEP_SECONDS = 30 * 86400;
 const ASCII = /^[\x00-\x7f]*$/;
 const ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
+// 收信规则的 support@ 条件也匹配 support+标签@，判定前要先去掉标签
+const unlabel = (address) => address.toLowerCase().replace(/^([^+@]*)\+[^@]*(@curryxu\.com)$/, '$1$2');
+
+// 正则 [\r\n]+$ 遇到长串裸 CR 会平方级回溯
+function stripEol(line) {
+  let end = line.length;
+  while (end && (line[end - 1] === '\r' || line[end - 1] === '\n')) end -= 1;
+  return line.slice(0, end);
+}
+
 // 邮件头按 latin1 处理，字节原样进出
 function splitMail(raw) {
   const cut = raw.length >= HEAD_BYTES;
@@ -24,7 +34,7 @@ function splitMail(raw) {
     // 被上限截断的半行不能当邮件头解析
     if (newline < 0 && cut) break;
     const next = newline < 0 ? text.length : newline + 1;
-    const line = text.slice(at, next).replace(/[\r\n]+$/, '');
+    const line = stripEol(text.slice(at, next));
     const start = /^([!-9;-~]+)[ \t]*:([\s\S]*)$/.exec(line);
     if (line === '') {
       end = next;
@@ -250,12 +260,12 @@ function isLoop(raw, config) {
   const own = [SUPPORT, config.fromAddress.toLowerCase()];
   return fields.some((f) => f.key === MARKER.toLowerCase()
       || (f.key === 'auto-submitted' && unfold(f).toLowerCase().startsWith('auto-replied')))
-    || describe(fields).senders.some((s) => own.includes(s.address.toLowerCase()));
+    || describe(fields).senders.some((s) => own.includes(unlabel(s.address)));
 }
 
 function createHandler(deps, config) {
   async function handle({ mail, receipt }) {
-    if (!receipt.recipients.some((r) => r.toLowerCase() === SUPPORT)) return;
+    if (!receipt.recipients.some((r) => unlabel(r) === SUPPORT)) return;
     const { messageId } = mail;
     const log = (reason, extra) => deps.log({ messageId, reason, ...extra });
     const alert = (reason) => deps.log({ alert: 'MAIL_ALERT', reason, messageId });

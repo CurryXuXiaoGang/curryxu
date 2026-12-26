@@ -152,6 +152,11 @@ class InboundTest(MailTest):
             {self.one("AWS::S3::BucketPolicy")[0], self.one("AWS::Lambda::Permission")[0]},
         )
 
+    def test_mail_is_routed_here_only_after_the_rule_exists(self):
+        """只收客服地址的来信 / 客服地址收信：规则就位后才把来信指过来"""
+        name, _ = self.one("AWS::Route53::RecordSet")
+        self.assertEqual(self.resources[name].get("DependsOn"), self.one("AWS::SES::ReceiptRule")[0])
+
     def test_only_one_mx_record_and_no_mail_authentication_records(self):
         """不影响现有发信 / 域名记录"""
         _, record = self.one("AWS::Route53::RecordSet")
@@ -331,6 +336,7 @@ class AlarmTest(MailTest):
             [
                 "curryxu-com-mail-alert", "curryxu-com-mail-bounce", "curryxu-com-mail-complaint",
                 "curryxu-com-mail-dropped", "curryxu-com-mail-errors",
+                "curryxu-com-mail-reject",
             ],
         )
         for alarm in self.alarms().values():
@@ -368,7 +374,7 @@ class AlarmTest(MailTest):
         self.assertEqual(destination["ConfigurationSetName"], {"Ref": config_set})
         event = destination["EventDestination"]
         self.assertIs(event["Enabled"], True)
-        self.assertEqual(event["MatchingEventTypes"], ["bounce", "complaint"])
+        self.assertEqual(event["MatchingEventTypes"], ["bounce", "complaint", "reject"])
         self.assertEqual(
             event["CloudWatchDestination"]["DimensionConfigurations"],
             [{"DimensionName": "mail-flow", "DimensionValueSource": "messageTag",
@@ -377,6 +383,7 @@ class AlarmTest(MailTest):
         dimensions = [{"Name": "mail-flow", "Value": "forward"}]
         self.check("curryxu-com-mail-bounce", "AWS/SES", "Bounce", dimensions)
         self.check("curryxu-com-mail-complaint", "AWS/SES", "Complaint", dimensions)
+        self.check("curryxu-com-mail-reject", "AWS/SES", "Reject", dimensions)
 
 
 if __name__ == "__main__":

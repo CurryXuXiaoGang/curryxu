@@ -99,6 +99,7 @@ Resources:
         MatchingEventTypes:
           - bounce
           - complaint
+          - reject
         CloudWatchDestination:
           DimensionConfigurations:
             - DimensionName: mail-flow
@@ -136,7 +137,7 @@ Resources:
                   - dynamodb:PutItem
                   - dynamodb:DeleteItem
                 Resource: !GetAtt StateTable.Arn
-              # 离线无法确认 v2 发原始邮件认哪个动作，两个都给，条件相同
+              # 服务授权参考里 v2 的 SendEmail 同时列了这两个动作
               - Effect: Allow
                 Action:
                   - ses:SendEmail
@@ -222,6 +223,7 @@ Resources:
   # 只加这一条：DKIM、DMARC、SPF 与验证码发信不动
   MailExchangeRecord:
     Type: AWS::Route53::RecordSet
+    DependsOn: SupportRule
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: curryxu.com.
@@ -317,6 +319,24 @@ Resources:
       AlarmName: curryxu-com-mail-complaint
       Namespace: AWS/SES
       MetricName: Complaint
+      Dimensions:
+        - Name: mail-flow
+          Value: forward
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  RejectAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-mail-reject
+      Namespace: AWS/SES
+      MetricName: Reject
       Dimensions:
         - Name: mail-flow
           Value: forward

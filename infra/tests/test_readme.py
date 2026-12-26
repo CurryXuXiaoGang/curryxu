@@ -147,9 +147,11 @@ class ReadmeTest(unittest.TestCase):
         for needle in (
             "infra/mail.sh", "infra/mail.sh off", "FORWARD_TO=", "aws s3 cp", "messageId",
             "get-suppressed-destination", "delete-suppressed-destination",
-            *(f"curryxu-com-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint")),
+            *(f"curryxu-com-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint", "reject")),
+            "6 个告警", "空桶",
         ):
             self.assertIn(needle, text)
+        self.assertRegex(text, "首次部署失败.*空桶.*控制台")
         for block in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S):
             self.assertNotRegex(block, r"(?<![\w-])rm(?![\w-])")
 

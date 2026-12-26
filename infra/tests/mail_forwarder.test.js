@@ -134,6 +134,33 @@ test('其他地址不收：不读信、不发送', async () => {
   assert.equal(t.reads.length, 0);
 });
 
+test('只收客服地址的来信 / 带标签的客服地址：support+标签 照常转发', async () => {
+  const t = setup();
+  await t.handle(event({ recipients: ['Support+Order.1@CurryXu.com'] }));
+  assert.equal(t.sent.length, 1);
+  for (const other of ['hello+support@curryxu.com', 'supportx+a@curryxu.com', 'support+a@example.com']) {
+    const u = setup();
+    await u.handle(event({ recipients: [other] }));
+    assert.equal(u.reads.length, 0, other);
+  }
+});
+
+test('不形成邮件循环 / 转发信又绕回来：本链路地址带标签也不转发', async () => {
+  for (const from of ['support+x@curryxu.com', 'Forwarder+a+b@CurryXu.com']) {
+    const t = setup({ raw: mail({ headers: [`From: ${from}`] }) });
+    await t.handle(event());
+    assert.equal(t.attempts.length, 0, from);
+    assert.equal(t.records.get('m1'), 'held');
+  }
+});
+
+test('异常邮件不丢信：邮件头里大量裸 CR 不拖慢解析', () => {
+  const raw = mail({ headers: ['From: zhang@example.com', `X-A: ${'\r'.repeat(65000)}x`] });
+  const started = process.hrtime.bigint();
+  forward(raw);
+  assert.ok(process.hrtime.bigint() - started < 500_000_000n);
+});
+
 test('带附件的信：发件人是本域名地址，回复原发件人，正文与附件逐字节一致', () => {
   const out = forward(mail());
   const from = out.get('from');
