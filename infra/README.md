@@ -1,6 +1,6 @@
 # curryxu.com 部署手册
 
-`curryxu.com`（主页 `apps/home` 与登录服务 `apps/auth`）的上线、发布、回滚、换密钥和拆除。设计与理由见 `openspec/changes/add-curryxu-com-deployment/design.md`（归档后在 `openspec/changes/archive/`），下文的 D 编号指它。博客是另一套部署（`blog` 仓库），不在这里。
+`curryxu.com`（主页 `apps/home` 与登录服务 `apps/auth`）的上线、发布、回滚、换密钥和拆除。设计与理由见 `openspec/changes/archive/2026-12-26-add-curryxu-com-deployment/design.md`，下文的 D 编号指它。博客是另一套部署（`blog` 仓库），不在这里。
 
 ## 先读：身份与授权
 
