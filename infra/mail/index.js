@@ -3,7 +3,10 @@
 
 const SUPPORT = 'support@curryxu.com';
 const MARKER = 'X-Curryxu-Forwarded';
-const HEAD_RANGE = 'bytes=0-65535';
+// 邮件头再大就不解析了：512 MB 的函数扛不住数 MB 的地址列表
+const HEAD_BYTES = 65536;
+const HEAD_RANGE = `bytes=0-${HEAD_BYTES - 1}`;
+const MAX_VALUE = 8192;
 const HOUR = 3_600_000;
 const KEEP_SECONDS = 30 * 86400;
 const ASCII = /^[\x00-\x7f]*$/;
@@ -11,15 +14,17 @@ const ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+
 
 // 邮件头按 latin1 处理，字节原样进出
 function splitMail(raw) {
-  const text = raw.toString('latin1');
+  const cut = raw.length >= HEAD_BYTES;
+  const text = raw.subarray(0, HEAD_BYTES).toString('latin1');
   const fields = [];
   let field = null;
-  let junk = text.length;
   let end = null;
   for (let at = 0; at < text.length && end === null;) {
     const newline = text.indexOf('\n', at);
+    // 被上限截断的半行不能当邮件头解析
+    if (newline < 0 && cut) break;
     const next = newline < 0 ? text.length : newline + 1;
-    const line = text.slice(at, next).replace(/\r?\n$/, '');
+    const line = text.slice(at, next).replace(/[\r\n]+$/, '');
     const start = /^([!-9;-~]+)[ \t]*:([\s\S]*)$/.exec(line);
     if (line === '') {
       end = next;
@@ -28,14 +33,15 @@ function splitMail(raw) {
       fields.push(field);
     } else if (field && /^[ \t]/.test(line)) {
       field.lines.push(line);
-    } else {
-      field = null;
-      junk = Math.min(junk, at);
+    } else if (field) {
+      // 漏了空行：从这里起就是正文，继续当邮件头解析会把它丢掉
+      end = at;
     }
     at = next;
   }
-  // 没有空行分隔时，从第一行不像邮件头的地方起当正文，免得正文丢失
-  return { fields, body: raw.subarray(end ?? junk) };
+  const body = raw.subarray(end ?? (fields.length ? raw.length : 0));
+  // opaque：分不出完整的头和正文，原样转发会丢内容
+  return { fields, body, opaque: end === null && (cut || body.length === 0) };
 }
 
 // 国内邮箱常直接写 GBK 字节
@@ -48,7 +54,7 @@ function decodeRaw(latin1) {
   }
 }
 
-const unfold = (field) => decodeRaw(field.lines.join('')).trim();
+const unfold = (field) => decodeRaw(field.lines.join('')).slice(0, MAX_VALUE).trim();
 
 function decodeWords(text) {
   let out = '';
@@ -86,7 +92,8 @@ function decodeWords(text) {
   return out + text.slice(last);
 }
 
-const clean = (text, max) => Array.from(text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ').trim()).slice(0, max).join('');
+const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const clean = (text, max) => Array.from(text.replace(BIDI, '').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ').trim()).slice(0, max).join('');
 
 function encodeWords(text) {
   const chunks = [''];
@@ -157,7 +164,10 @@ function parseAddresses(value) {
 }
 
 function describe(fields) {
-  const senders = fields.filter((f) => f.key === 'from').flatMap((f) => parseAddresses(unfold(f)));
+  const parsed = fields.filter((f) => f.key === 'from').flatMap((f) => parseAddresses(unfold(f)));
+  // 不带引号的「Zhang, San <…>」会多拆出一段没有地址的名字
+  const addressed = parsed.filter((s) => s.address.includes('@'));
+  const senders = addressed.length ? addressed : parsed;
   const address = senders[0]?.address ?? '';
   const name = senders.length > 1 ? '多个发件人' : clean(decodeWords(senders[0]?.name ?? ''), 100);
   const shown = clean(address, 254);
@@ -215,7 +225,7 @@ function buildForward(raw, addresses) {
 function buildNotice(raw, addresses, { size, location }) {
   const info = describe(splitMail(raw).fields);
   const text = [
-    '这封客服来信没能原样转发（超过大小上限，或被发信服务拒收）。原信保存 30 天。',
+    '这封客服来信没能原样转发（过大、格式异常，或被发信服务拒收）。原信保存 30 天。',
     '',
     `发件人：${info.label}`,
     `主题：${info.subject}`,
@@ -290,7 +300,7 @@ function createHandler(deps, config) {
         return;
       }
       notice = () => buildNotice(head.body, addresses, { size: head.size, location: `s3://${config.bucket}/${key}` });
-      forward = oversize ? null : buildForward(full.body, addresses);
+      forward = oversize || splitMail(full.body).opaque ? null : buildForward(full.body, addresses);
     } catch (err) {
       await release();
       throw err;
@@ -392,7 +402,8 @@ function awsHandler(env) {
   const s3 = new s3Sdk.S3Client(options);
   // SDK 自己重试发信可能发出两封
   const ses = new sesSdk.SESv2Client({ ...options, maxAttempts: 1 });
-  const number = (value, fallback) => Number(value) || fallback;
+  // 0 是有效值（停发），只有没填或不是数字才用默认值
+  const number = (value, fallback) => (value?.trim() && Number.isFinite(Number(value)) ? Number(value) : fallback);
   const deps = {
     async getMail(key, range) {
       const res = await s3.send(new s3Sdk.GetObjectCommand({ Bucket: env.BUCKET, Key: key, Range: range }));
@@ -414,7 +425,6 @@ function awsHandler(env) {
   };
   return createHandler(deps, {
     bucket: env.BUCKET,
-    forwardTo: env.FORWARD_TO,
     fromAddress: env.FROM_ADDRESS,
     maxBytes: number(env.MAX_FORWARD_BYTES, 10485760),
   });
