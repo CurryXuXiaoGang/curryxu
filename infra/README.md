@@ -645,6 +645,14 @@ aws sesv2 get-suppressed-destination --region ap-southeast-1 --email-address '<�
 aws sesv2 delete-suppressed-destination --region ap-southeast-1 --email-address '<你的邮箱>'
 ```
 
+### 每年清一次 QQ 邮箱
+
+隐私政策承诺：客服来信在 QQ 邮箱里的副本和我们的回信，处理完后 1 年内删除。每年清一次，两次之间不超过 12 个月（在日历里设提醒）。
+
+1. 在收件箱、「已发送」、「已删除」三处，找出所有客服来信和回信。
+2. 处理完的全部删除，不论处理完多久；未处理完的留着。
+3. 最后清「已删除」：刚删进来的和原先就在里面的，都彻底删除。
+
 ### 停用与撤销
 
 停用（只停收信规则集，栈和已存的信都留着）。停用期间发给 `support@` 的信会被退回。重新启用就重跑 `infra/mail.sh`。
