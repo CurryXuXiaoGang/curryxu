@@ -118,7 +118,26 @@ class ReadmeQueryTest(unittest.TestCase):
             "ReferencedGroupInfo": {"GroupId": "sg-task"},
         }
         data = {"SecurityGroupRules": [group("sgr-in", False), group("sgr-out", True)]}
-        self.assertEqual(self.search("SecurityGroupRules", data), [["sgr-in", 5432, 5433, "sg-task"]])
+        self.assertEqual(self.search("[SecurityGroupRuleId,FromPort", data), [["sgr-in", 5432, 5433, "sg-task"]])
+
+    def test_own_database_rule(self):
+        """撤临时规则前的守卫：只认任务安全组自己的 5432-5432 入站规则"""
+        def rule(name, **changes):
+            base = {
+                "SecurityGroupRuleId": name, "IsEgress": False, "IpProtocol": "tcp", "FromPort": 5432,
+                "ToPort": 5432, "ReferencedGroupInfo": {"GroupId": "VAR"},
+            }
+            return {**base, **changes}
+
+        data = {"SecurityGroupRules": [
+            rule("sgr-own"), rule("sgr-temp", ToPort=5433), rule("sgr-out", IsEgress=True),
+            rule("sgr-login", ReferencedGroupInfo={"GroupId": "sg-login"}),
+        ]}
+        self.assertEqual(self.search("GroupId=='VAR'", data), ["sgr-own"])
+
+    def test_change_set_rows(self):
+        data = {"Changes": [{"ResourceChange": {"Action": "Remove", "LogicalResourceId": "DbIngress"}}]}
+        self.assertEqual(self.search("ResourceChange", data), [["Remove", "DbIngress", None]])
 
     def test_old_certificate_excludes_new(self):
         arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/"
