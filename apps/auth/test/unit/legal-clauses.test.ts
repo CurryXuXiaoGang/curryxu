@@ -578,6 +578,20 @@ describe('载明注销与保存期限：保存期限数字', () => {
   })
 })
 
+// 表格之外，第一条（八）的正文段落也写了这两个数字，改一处漏一处要能发现
+describe('载明注销与保存期限：正文段落的日志保存期限', () => {
+  it.each([
+    ['zh', '（八）日志和网络信息', ['服务日志保留14天', '访问日志保留30天']],
+    [
+      'en',
+      '(8) Logs and network information',
+      ['Service logs are kept for 14 days and access logs for 30 days.'],
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
 describe('载明飞书笔记的数据：五项说明齐全', () => {
   it.each([
     [
