@@ -194,6 +194,13 @@ class QueryTest(unittest.TestCase):
     def test_imports(self):
         self.assertEqual(self.search("Imports", {"Imports": ["mysecretary-app"]}), ["mysecretary-app"])
 
+    def test_stack_state(self):
+        sample = {"Stacks": [{"StackStatus": "UPDATE_COMPLETE", "LastUpdatedTime": "t"}]}
+        self.assertEqual(self.search("LastUpdatedTime", sample), ["UPDATE_COMPLETE", "t"])
+        self.assertEqual(
+            self.search("LastUpdatedTime", {"Stacks": [{"StackStatus": "CREATE_COMPLETE"}]}), ["CREATE_COMPLETE", None]
+        )
+
     def test_change_rows(self):
         changes = [
             {"Action": "Add", "LogicalResourceId": "X", "Scope": [], "Details": []},

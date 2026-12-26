@@ -17,6 +17,7 @@ NEUTRAL="NeutralCertificate NeutralDnsRecord"
 SECRETARY_DOMAIN=mysecretary.curryxu.com
 # u4 移出的资源带走的导出
 LEAVING_EXPORTS="RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn"
+POLL_SECONDS=5
 WORK=""
 RELOCK=0
 PENDING="" # 建了还没执行的变更集
@@ -259,6 +260,58 @@ check_preconditions() { # 阶段键
   esac
 }
 
+# 打印“状态 LastUpdatedTime”
+stack_state() {
+  aws_cli cloudformation describe-stacks --stack-name "$STACK" \
+    --query 'Stacks[0].[StackStatus,LastUpdatedTime]' --output text
+}
+
+# 等本次更新结束：成功返回 0，回滚或失败返回 1，超时返回 2。超时不取消、不退回
+wait_update() { # 限时秒 执行前的LastUpdatedTime
+  local limit="$1" before="$2" start elapsed state status updated started=0
+  start="$(date +%s)"
+  while :; do
+    sleep "$POLL_SECONDS"
+    status="" updated=""
+    if state="$(stack_state)"; then
+      IFS=$'\t' read -r status updated <<<"$state"
+    fi
+    elapsed=$(($(date +%s) - start))
+    if [ -z "$status" ]; then
+      log "查询栈状态失败（已 ${elapsed} 秒），继续等"
+    else
+      log "栈状态 ${status}（已 ${elapsed} 秒）"
+      # 刚执行完可能还读到上一次更新的结果：时间变了或见过进行中，才算本次的
+      case "$status" in *_IN_PROGRESS) started=1 ;; esac
+      [ "$updated" = "$before" ] || started=1
+      if [ "$started" -eq 1 ]; then
+        case "$status" in
+          UPDATE_COMPLETE) return 0 ;;
+          *ROLLBACK* | *FAILED*)
+            printf '[错误] 更新失败，栈状态 %s\n' "$status" >&2
+            return 1
+            ;;
+        esac
+      fi
+    fi
+    [ "$elapsed" -lt "$limit" ] || return 2
+  done
+}
+
+# 超时后下一步怎么做。更新进行中建不了变更集
+timeout_advice() { # apply|rollback 阶段
+  printf '更新结束前建不了变更集。原因查：aws cloudformation describe-stack-events --stack-name %s --region %s\n' \
+    "$STACK" "$AWS_REGION"
+  case "$1-$2" in
+    apply-u2)
+      printf '二选一：等它结束后运行 infra/shared.sh rollback u2；或趁栈还是 UPDATE_IN_PROGRESS 运行 aws cloudformation cancel-update-stack --stack-name %s --region %s，CloudFormation 会自己退回上一份模板，那样不用再 rollback u2\n' \
+        "$STACK" "$AWS_REGION"
+      ;;
+    rollback-u2) printf '等它结束。不要取消这次更新：取消会退回 u2 的状态\n' ;;
+    *) printf '等它结束，看事件，再按结果重跑 %s %s 或退回\n' "$1" "$2" ;;
+  esac
+}
+
 confirm() { # 提示
   local answer=""
   printf '%s' "$1"
@@ -268,7 +321,7 @@ confirm() { # 提示
 
 update() { # apply|rollback 阶段 模板
   local verb="$1" stage="$2" template="$3"
-  local status resources keys key name rows reason before after policy
+  local status resources keys key name rows reason before after policy state updated limit rc
   local parameters=()
 
   status="$(stack_status "$STACK")"
@@ -342,13 +395,28 @@ update() { # apply|rollback 阶段 模板
 
   before="$(stack_resources)" || die "读不到栈里的资源"
   policy="$(get_policy)" || die "读不到栈策略"
+  state="$(stack_state)" || die "读不到栈状态"
+  IFS=$'\t' read -r status updated <<<"$state"
   case "$policy" in *'"Deny"'*) unlock ;; esac
   PENDING=""
   UPDATING=1
   aws_cli cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$name" ||
     die "执行变更集的命令失败"
-  aws_cli cloudformation wait stack-update-complete --stack-name "$STACK" ||
-    die "没有等到更新成功"
+  # 换监听器默认动作的两步直接影响线上，只等 3 分钟就要决定怎么办
+  case "$verb-$stage" in
+    apply-u2 | rollback-u2) limit=180 ;;
+    *) limit=1200 ;;
+  esac
+  rc=0
+  wait_update "$limit" "$updated" || rc=$?
+  case "$rc" in
+    0) ;;
+    2)
+      timeout_advice "$verb" "$stage" >&2
+      die "超过 ${limit} 秒还没结束，不再等。超时不等于失败"
+      ;;
+    *) die "原因看 aws cloudformation describe-stack-events --stack-name $STACK" ;;
+  esac
   UPDATING=0
   after="$(stack_resources)" || die "更新完成，但读不到资源，没有核对物理 ID"
   check_physical_ids "$before" "$after" || die "更新完成，但有资源的物理 ID 变了"
