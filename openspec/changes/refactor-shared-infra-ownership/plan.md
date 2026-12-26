@@ -83,6 +83,27 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Verify：`bash infra/tests/run.sh shared`、模板与查询断言、`shellcheck --shell=bash --severity=warning infra/shared.sh`、`bash -n`。
 - 提交：`feat(infra): 加共用栈部署脚本 shared.sh`
 
+### Task 2b: `shared.sh` 执行前检查前提
+- OpenSpec tasks: 2.2
+- Proves: shared-infrastructure / 共用资源防误改
+- Files: 改 `infra/shared.sh`、`infra/tests/shared_test.sh`、`infra/tests/test_shared.py`
+- Interfaces: 子命令和放行清单不变。变更清单合格不代表前提满足：顺序弄反时清单照样合格，线上却会断。下面的检查全用只读调用，放在建变更集**之前**；任一项不满足就说明缺哪项、非零退出、不建变更集。查询失败也算不满足。
+- 内容：
+  - `apply u2`（design.md「步 7 细节」）：
+    1. 监听器 ARN 取栈输出 `HttpsListenerArn`（用 `stack_output`）。
+    2. `elbv2 describe-listener-certificates`：**非默认**证书里至少有一张，`acm describe-certificate` 得 `Status=ISSUED` 且 `DomainName=mysecretary.curryxu.com`。
+    3. `elbv2 describe-rules`：有一条规则条件只有一项、是 `host-header` 且值含 `mysecretary.curryxu.com`、动作为 `forward`；它的目标组 `describe-target-health` 至少一个 `healthy`。
+    4. 栈资源 `NeutralCertificate` 的证书 `ISSUED`。
+    读规则的查询**只能取出目标组 ARN**，不得取出或打印任何条件的值（别的规则条件里有回源密钥）；出错时也不回显响应。
+  - `apply u3`：`ec2 describe-security-group-rules --filters Name=group-id,Values=<输出 DbSecurityGroupId>`，必须有一条入站规则：来源安全组是输出 `TaskSecurityGroupId`、协议 `tcp`、`FromPort<=5432<=ToPort`，且**不是** `5432-5432`（那条是内联的）。即临时规则在。
+  - `rollback u2`：栈资源 `Certificate`（旧证书）`ISSUED`。
+  - `apply u4`：`stack_status mysecretary-db-admin` 是 `NONE`；`mysecretary-base-RepositoryUri`、`-TargetGroupArn`、`-TaskSecurityGroupId`、`-AppDbSecretArn` 四个导出逐个 `cloudformation list-imports`：报错且含 `is not imported` 算通过；返回了栈名、或别的报错，都停下。
+  - `apply final`：清单逐项列出（已有）。清单里有 `Remove` 时，先单独问 `有删除项（移出后实物保留），输入 yes 确认删除：`，再问原来的 `输入 yes 执行：`，任一不是 `yes` 都不执行。补测试：`Modify` 的 `Replacement` 为 `-` 时 final 拒绝。
+- RED：每一项前提一个失败用例（缺证书、证书是默认那张、域名不对、未签发、没有主机名规则、目标不健康、中性证书未签发、没有临时规则、只有内联规则、旧证书失效、db-admin 还在、导出仍被引用、list-imports 别的报错、final 删除项没确认），断言没有 `create-change-set`；通过路径各一个；一个用例断言输出和假 aws 日志里不出现假的回源密钥值且规则查询里不含 `HttpHeaderConfig`。查询用真的 jmespath 对仿真响应求值（仿真规则里带 `http-header` 条件和假密钥，结果里不能出现它）。
+- GREEN：写实现。查询放进引号字面量，让 `test_query.py` 能解析。
+- Verify：`bash infra/tests/run.sh shared`、`test_shared.py` 与 `test_query.py`、shellcheck；提交前排队跑一遍全量 `run.sh`。
+- 提交：`feat(infra): shared.sh 建变更集前检查前提`
+
 ### Task 3: 线上检查不再依赖秘书域名（C1）
 - OpenSpec tasks: 2.1
 - Proves: curryxu-com-deployment / 线上检查在 GitHub Actions 里运行 / 全部通过、秘书已停
@@ -122,7 +143,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 | 1.2 | 本计划 |
 | 2.0 | 已合并 main `7ffb927`（提交 3b6187b）；修复分支合并后再合一次 |
 | 2.1 | Task 3 |
-| 2.2 | Task 1、2 |
+| 2.2 | Task 1、2、2b |
 | 2.3 | Task 4 |
 | 3.1 | 另一个会话（`feature/shared-rehearsal`） |
 | 4.x | 切换时段 |
