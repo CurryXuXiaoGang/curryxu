@@ -162,7 +162,10 @@ class ReadmeTest(unittest.TestCase):
     def test_mail_yearly_cleanup(self):
         """载明客服来信的处理：QQ 邮箱每年清理"""
         text = re.search(r"^## 收信转发$(.*?)(?=^## )", read(README), re.M | re.S)[1]
-        for needle in ("每年清一次", "已发送", "已删除", "垃圾箱", "1 年"):
+        for needle in (
+            "每年清一次", "已发送", "已删除", "垃圾箱", "1 年",
+            "收件箱", "草稿箱", "自建", "12 个月", "[未直接转发]", "forwarder@curryxu.com",
+        ):
             self.assertIn(needle, text)
 
     def test_teardown_removes_mail_before_shared_stack(self):
