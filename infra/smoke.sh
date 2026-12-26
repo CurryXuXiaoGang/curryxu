@@ -2,6 +2,7 @@
 # 线上检查。不需要 AWS 凭证，在 GitHub Actions 里跑（本机和公司网络可能访问不了域名）。
 # 用法：smoke.sh [https://域名]。默认 https://curryxu.com；其他地址是切换前的预检，
 # 跳过只对正式域名有意义的项（http 重定向、直连负载均衡）。
+# 秘书的健康检查不是 200 时只打印「提示」，不算失败；直连经 shared.curryxu.com，不依赖秘书的域名。
 # 每次运行会用掉当前出口地址一分钟内的登录额度，一分钟内重跑会失败。
 set -euo pipefail
 
@@ -116,7 +117,7 @@ login() {
 check_direct() {
   local name="$1"
   shift
-  fetch --connect-to curryxu.com:443:mysecretary.curryxu.com:443 "$@" "$SITE/api/auth/jwks.json"
+  fetch --connect-to curryxu.com:443:shared.curryxu.com:443 "$@" "$SITE/api/auth/jwks.json"
   case "$STATUS $BODY" in
     "403 "*'"kid"'*) fail "$name" "状态码 403 但响应体带公钥" ;;
     "403 "*) pass "$name" ;;
@@ -187,10 +188,14 @@ main() {
     check_direct "直连负载均衡、带错回源密钥得 403" -H 'X-Origin-Verify: wrong'
   fi
 
-  for url in https://mysecretary.curryxu.com/health https://blog.curryxu.com/healthz; do
-    fetch "$url"
-    expect_status "$url" 200
-  done
+  # 秘书可能是主动停掉的，只提示
+  url=https://mysecretary.curryxu.com/health
+  fetch "$url"
+  if [ "$STATUS" = 200 ]; then pass "$url"; else printf '提示 %s：应为 200，实际 %s\n' "$url" "$(actual)"; fi
+
+  url=https://blog.curryxu.com/healthz
+  fetch "$url"
+  expect_status "$url" 200
 
   [ "$FAILED" -eq 0 ] || {
     echo "线上检查没有通过"
