@@ -34,31 +34,42 @@ def shell_value(match):
     )
 
 
+def parse(name, text):
+    """一个脚本里的查询：(相对路径, 行号, 表达式)。"""
+    text = re.sub(r"(?m)^[ \t]*#.*$", "", text)
+    pattern = r"--query\b(?:[ \t=]|\\\n)*" + _WORD
+    all_matches = list(re.finditer(pattern, text))
+    # 漏解析的写法要报错，不能悄悄跳过
+    assert len(all_matches) == text.count("--query"), "%s：有解析不了的 --query" % name
+    matches = []
+    for match in all_matches:
+        # 单词后面紧跟别的字符，说明只读到了半截
+        rest = text[match.end() :]
+        assert re.match(r"[\s);|&<>]|$", rest), "%s：--query 的值只解析出一部分" % name
+        if re.fullmatch(r"\$\d", match[1] or ""):
+            assert name in WRAPPERS, "%s：查询由参数传入，要在 WRAPPERS 里登记" % name
+            continue
+        matches.append(match)
+    if name in WRAPPERS:
+        calls = list(re.finditer(r"\b%s[ \t]+%s" % (WRAPPERS[name], _WORD), text))
+        assert calls, "%s：找不到 %s 的调用" % (name, WRAPPERS[name])
+        matches += calls
+    found = []
+    for match in matches:
+        line = text.count("\n", 0, match.start()) + 1
+        found.append((name, line, shell_value(match)))
+    return found
+
+
 def queries():
-    """infra/ 下脚本里的查询：(相对路径, 行号, 表达式)。"""
+    """infra/ 下脚本里的全部查询。"""
     found = []
     for path in sorted(glob.glob(os.path.join(INFRA_DIR, "**", "*.sh"), recursive=True)):
         name = os.path.relpath(path, INFRA_DIR)
         if name.startswith("tests" + os.sep):
             continue
         with open(path, encoding="utf-8") as handle:
-            text = re.sub(r"(?m)^[ \t]*#.*$", "", handle.read())
-        matches = []
-        for match in re.finditer(r"--query\b(?:[ \t=]|\\\n)*" + _WORD, text):
-            if re.fullmatch(r"\$\d", match[1] or ""):
-                assert name in WRAPPERS, "%s：查询由参数传入，要在 WRAPPERS 里登记" % name
-                continue
-            matches.append(match)
-        # 漏解析的写法要报错，不能悄悄跳过
-        parsed = len(re.findall(r"--query\b(?:[ \t=]|\\\n)*" + _WORD, text))
-        assert parsed == text.count("--query"), "%s：有解析不了的 --query" % name
-        if name in WRAPPERS:
-            calls = list(re.finditer(r"\b%s[ \t]+%s" % (WRAPPERS[name], _WORD), text))
-            assert calls, "%s：找不到 %s 的调用" % (name, WRAPPERS[name])
-            matches += calls
-        for match in matches:
-            line = text.count("\n", 0, match.start()) + 1
-            found.append((name, line, shell_value(match)))
+            found += parse(name, handle.read())
     return found
 
 
@@ -98,6 +109,12 @@ class AllQueriesTest(unittest.TestCase):
     def test_no_not_directly_before_dotted_path(self):
         bad = ["%s:%d  %s" % q for q in queries() if not_before_path(q[2])]
         self.assertEqual(bad, [], "! 后面的路径要加括号")
+
+    def test_half_read_word_is_rejected(self):
+        for script in ("aws x --query length(@)", "aws x --query 'a[?'\"$b\"']'"):
+            with self.subTest(script=script), self.assertRaises(AssertionError):
+                parse("x.sh", script)
+        self.assertEqual(parse("x.sh", 'v="$(aws x --query A.B)"'), [("x.sh", 1, "A.B")])
 
     def test_rule_tells_the_two_forms_apart(self):
         for expression in ("a[?!Config.PrivateZone]", "a[?x && ! b[0].c]", '!"a".b'):
