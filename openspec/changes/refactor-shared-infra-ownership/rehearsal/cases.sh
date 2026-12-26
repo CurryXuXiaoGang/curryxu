@@ -274,10 +274,21 @@ cert_yaml() { # 逻辑ID 域名 是否写验证项 [保留]
   [ -z "$3" ] || printf '      DomainValidationOptions:\n        - DomainName: %s\n          HostedZoneId: %s\n' "$2" "$ZONE_ID"
 }
 
+# 这台电脑连不上任何 curryxu.com 的名字（公司网络按握手里的域名断开），
+# 所以 R3 用自签证书导入 ACM；证书签发和验证记录由 R4 单独试。结果放 CERT_ARN，一拿到就记下
+import_cert() { # 标签 域名
+  local key="$WORK/r3-$1-$RUN_ID.key" crt="$WORK/r3-$1-$RUN_ID.crt"
+  [[ $2 =~ ^rehearsal-[a-z0-9-]+\.example\.com$ ]] || die "拒绝：自签证书的名字不对：$2"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$2" -addext "subjectAltName=DNS:$2" \
+    -keyout "$key" -out "$crt" 2>/dev/null || die "自签证书生成失败"
+  CERT_ARN="$(aws_cli acm import-certificate --certificate "fileb://$crt" --private-key "fileb://$key" \
+    --tags Key=Project,Value=rehearsal --query CertificateArn --output text)"
+  record cert "$CERT_ARN"
+  : >"$key"
+}
+
 r3_shared() { # old|neutral
   tpl_head 0
-  cert_yaml OldCert "$R3_SITE" yes
-  cert_yaml NeutralCert "$R3_NEUTRAL" yes
   cat <<YAML
   Sg:
     Type: AWS::EC2::SecurityGroup
@@ -311,24 +322,23 @@ r3_shared() { # old|neutral
       SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
 YAML
   if [ "$1" = old ]; then
-    printf '      Certificates:\n        - CertificateArn: !Ref OldCert\n'
+    printf '      Certificates:\n        - CertificateArn: %s\n' "$R3_OLD"
     printf '      DefaultActions:\n        - Type: forward\n          TargetGroupArn: !Ref Tg\n'
   else
-    printf '      Certificates:\n        - CertificateArn: !Ref NeutralCert\n'
+    printf '      Certificates:\n        - CertificateArn: %s\n' "$R3_NEUTRAL_CERT"
     printf '      DefaultActions:\n        - Type: fixed-response\n          FixedResponseConfig: { StatusCode: "404" }\n'
   fi
 }
 
 r3_site() { # 监听器 目标组
   tpl_head 0
-  cert_yaml NewCert "$R3_SITE" ""
   cat <<YAML
   ListenerCert:
     Type: AWS::ElasticLoadBalancingV2::ListenerCertificate
     Properties:
       ListenerArn: $1
       Certificates:
-        - CertificateArn: !Ref NewCert
+        - CertificateArn: $R3_NEW
   Rule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
@@ -368,10 +378,10 @@ http_code() {
 settle() { # 预期 命令…
   local want="$1" got="" i
   shift
-  for i in 1 2 3 4 5 6; do
+  for ((i = 1; i <= 18; i++)); do
     got="$("$@")"
     [ "$got" = "$want" ] && break
-    [ "$i" -eq 6 ] || sleep "${REHEARSAL_RETRY_DELAY:-10}"
+    [ "$i" -eq 18 ] || sleep "${REHEARSAL_RETRY_DELAY:-10}"
   done
   printf '%s' "$got"
 }
@@ -380,9 +390,16 @@ case_r3() {
   default_vpc
   R3_SUBNETS="$(aws_cli ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" Name=default-for-az,Values=true \
     --query 'sort(Subnets[].SubnetId)[:2]' --output text | tr '\t' ',')"
-  R3_SITE="rehearsal-r3-site-$RUN_ID.$ZONE_NAME"
-  R3_NEUTRAL="rehearsal-r3-neutral-$RUN_ID.$ZONE_NAME"
-  local a="$WORK/r3-a.yaml" b="$WORK/r3-b.yaml" a_id b_id listener tg dns old neutral new arn
+  R3_SITE="rehearsal-a-$RUN_ID.example.com"
+  R3_NEUTRAL="rehearsal-neutral-$RUN_ID.example.com"
+  local a="$WORK/r3-a.yaml" b="$WORK/r3-b.yaml" a_id listener tg dns old neutral new
+  # 同一个秘书域名两张：原默认证书，和秘书新栈挂上去的那张
+  import_cert old "$R3_SITE"
+  R3_OLD="$CERT_ARN"
+  import_cert neutral "$R3_NEUTRAL"
+  R3_NEUTRAL_CERT="$CERT_ARN"
+  import_cert new "$R3_SITE"
+  R3_NEW="$CERT_ARN"
   r3_shared old >"$a"
   create_stack "rehearsal-r3-a-$RUN_ID" "$a"
   a_id="$STACK_ID"
@@ -392,13 +409,9 @@ case_r3() {
     --query 'LoadBalancers[0].DNSName' --output text)"
   r3_site "$listener" "$tg" >"$b"
   create_stack "rehearsal-r3-b-$RUN_ID" "$b"
-  b_id="$STACK_ID"
-  for arn in "$(physical "$a_id" OldCert)" "$(physical "$a_id" NeutralCert)" "$(physical "$b_id" NewCert)"; do
-    harvest_validation "$arn"
-  done
-  old="$(acm_serial "$(physical "$a_id" OldCert)")"
-  neutral="$(acm_serial "$(physical "$a_id" NeutralCert)")"
-  new="$(acm_serial "$(physical "$b_id" NewCert)")"
+  old="$(acm_serial "$R3_OLD")"
+  neutral="$(acm_serial "$R3_NEUTRAL_CERT")"
+  new="$(acm_serial "$R3_NEW")"
   expect "换之前不带 SNI 拿到原默认证书" "$old" "$(settle "$old" served_serial "$dns" "")"
 
   r3_shared neutral >"$a"
