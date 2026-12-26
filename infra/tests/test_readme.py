@@ -159,6 +159,12 @@ class ReadmeTest(unittest.TestCase):
         for block in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S):
             self.assertNotRegex(block, r"(?<![\w-])rm(?![\w-])")
 
+    def test_mail_yearly_cleanup(self):
+        """载明客服来信的处理：QQ 邮箱每年清理"""
+        text = re.search(r"^## 收信转发$(.*?)(?=^## )", read(README), re.M | re.S)[1]
+        for needle in ("每年清一次", "已发送", "已删除", "1 年"):
+            self.assertIn(needle, text)
+
     def test_teardown_removes_mail_before_shared_stack(self):
         """收信栈用着秘书的发信身份与告警主题"""
         section = re.search(r"^## 拆除顺序$(.*)", read(README), re.M | re.S)[1]
