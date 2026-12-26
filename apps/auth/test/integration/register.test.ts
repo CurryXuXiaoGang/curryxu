@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { VerificationCodeRepository } from '../../src/codes/verification-code.repository'
 import { User } from '../../src/entities/user.entity'
 import { SessionService } from '../../src/sessions/session.service'
@@ -8,7 +9,7 @@ import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
 const PASSWORD = 'abc12345'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const CODE_INVALID = { statusCode: 400, message: '验证码错误或已过期' }
 const INVALID_REQUEST = { statusCode: 400, message: '请求格式不正确' }
 const DAY_MS = 24 * 3600_000
@@ -277,6 +278,10 @@ describe('注册输入校验', () => {
     ['过期', '2026-01-01'],
   ])('协议版本缺失或过期：%s', async (_name, termsVersion) => {
     await rejects({ termsVersion }, '请先阅读并同意最新版用户协议')
+  })
+
+  it('正文版本号一致：旧版本号不再被接受', async () => {
+    await rejects({ termsVersion: '2026-12-23' }, '请先阅读并同意最新版用户协议')
   })
 
   it.each([

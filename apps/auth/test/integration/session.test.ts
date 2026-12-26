@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { hashPassword } from '../../src/auth/password.util'
 import { VerificationCodeService } from '../../src/codes/verification-code.service'
 import { SessionRepository } from '../../src/sessions/session.repository'
@@ -9,7 +10,7 @@ import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
 const PASSWORD = 'Passw0rd1'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const OLD_TERMS = '2026-01-01'
 const ORIGIN = 'http://localhost:5174'
 const REFRESH_EXPIRED = { statusCode: 401, message: 'refresh token 已过期，请重新登录' }
