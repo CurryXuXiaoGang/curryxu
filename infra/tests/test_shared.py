@@ -256,6 +256,16 @@ class QueryTest(unittest.TestCase):
         sample = {"StackResources": [{"LogicalResourceId": "Database", "PhysicalResourceId": "db-1"}]}
         self.assertEqual(self.search("StackResources", sample), [["Database", "db-1"]])
 
+    def test_removed_resources_do_not_count(self):
+        statuses = [
+            "CREATE_COMPLETE", "UPDATE_COMPLETE", "IMPORT_COMPLETE", "UPDATE_FAILED",
+            "DELETE_COMPLETE", "DELETE_SKIPPED",
+        ]
+        sample = {"StackResources": [
+            {"LogicalResourceId": s, "PhysicalResourceId": "p", "ResourceStatus": s} for s in statuses
+        ]}
+        self.assertEqual([row[0] for row in self.search("StackResources", sample)], statuses[:4])
+
     def test_parameters(self):
         sample = {"Parameters": [{"ParameterKey": "A"}, {"ParameterKey": "B", "NoEcho": True}]}
         self.assertIn("Parameters[].ParameterKey", shared_queries())
