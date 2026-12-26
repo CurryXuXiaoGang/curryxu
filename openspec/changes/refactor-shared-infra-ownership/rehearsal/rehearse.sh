@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# design.md「演练清单」R1–R6。要管理员身份；运行前必须得到 owner 当面同意。
+# 用法：
+#   rehearse.sh run [R1 … R6]   不带编号就全跑，六项同时跑
+#   rehearse.sh cleanup         按本地记录删掉建过的东西，可重复运行
+# 时间（估计，没有实跑过）：R1、R2、R5、R6 各约 5 分钟；R3 约 15 分钟；R4 约 10 分钟（证书签发慢时更久）。
+# 同时跑约 15–20 分钟，清理再要约 10 分钟。
+set -euo pipefail
+
+REHEARSAL_DIR="$(cd "$(dirname "$0")" && pwd)"
+# 要在 source common.sh（它会改写区域变量）之前记下调用方的区域
+REHEARSAL_CALLER_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-}}"
+# shellcheck source=../../../../infra/lib/common.sh
+. "$REHEARSAL_DIR/../../../../infra/lib/common.sh"
+# shellcheck source=lib.sh
+. "$REHEARSAL_DIR/lib.sh"
+# shellcheck source=cases.sh
+. "$REHEARSAL_DIR/cases.sh"
+
+run() {
+  [ $# -gt 0 ] || set -- R1 R2 R3 R4 R5 R6
+  local case_id pids="" ids="$*"
+  for case_id in "$@"; do
+    case "$case_id" in
+      R[1-6]) ;;
+      *) die "没有这一项：$case_id" ;;
+    esac
+  done
+  preflight
+  mkdir -p "$WORK"
+  RUN_ID="${REHEARSAL_RUN_ID:-$(date +%m%d%H%M%S)}"
+  RESULTS="$STATE_DIR/results-$RUN_ID.tsv"
+  : >"$RESULTS"
+  for case_id in "$@"; do
+    (
+      set -euo pipefail
+      CURRENT="$(printf '%s' "$case_id" | tr R r)"
+      "case_$CURRENT"
+    ) >"$WORK/$case_id-$RUN_ID.log" 2>&1 &
+    pids="$pids $!"
+  done
+  local pid failed=0
+  # shellcheck disable=SC2086
+  set -- $pids
+  for case_id in $ids; do
+    pid="$1"
+    shift
+    if ! wait "$pid"; then
+      printf '%s\t不过\t中途停下，见日志\n' "$(printf '%s' "$case_id" | tr R r)" >>"$RESULTS"
+    fi
+    printf '\n===== %s =====\n' "$case_id"
+    cat "$WORK/$case_id-$RUN_ID.log"
+  done
+  printf '\n===== 汇总 =====\n'
+  for case_id in $ids; do
+    local key verdict=通过
+    key="$(printf '%s' "$case_id" | tr R r)"
+    if ! grep -q "^$key$TAB" "$RESULTS" || grep -q "^$key${TAB}不过" "$RESULTS"; then
+      verdict=不过
+      failed=1
+    fi
+    printf '%s %s\n' "$case_id" "$verdict"
+  done
+  echo "临时资源还在。看完结果运行：$0 cleanup"
+  return "$failed"
+}
+
+main() {
+  require_cmd aws curl openssl awk
+  local cmd="${1:-}"
+  [ $# -gt 0 ] && shift
+  case "$cmd" in
+    run) run "$@" ;;
+    cleanup) cleanup ;;
+    *) die "用法：rehearse.sh run [R1 … R6] | cleanup" ;;
+  esac
+}
+
+main "$@"
