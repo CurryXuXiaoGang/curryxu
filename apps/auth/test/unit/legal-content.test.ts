@@ -53,9 +53,18 @@ describe.each(TYPES)('正文版本号一致：四份正文与接口版本号相�
   })
 })
 
+describe('正文版本号一致：四份正文与接口版本号相同（隐私政策附则）', () => {
+  it('附则的生效日期', () => {
+    expect(html('privacy', 'zh')).toContain(`本政策自${DATE_ZH}起生效`)
+    expect(html('privacy', 'en')).toContain(`takes effect on ${DATE_EN}`)
+  })
+})
+
 describe.each(TYPES)('中英文结构一致（%s）', (type) => {
   it.each(['h1', 'p', 'tr', 'strong'])('结构数量相同：%s', (name) => {
-    expect(count(html(type, 'zh'), name)).toBeGreaterThanOrEqual(name === 'tr' ? 0 : 1)
+    expect(count(html(type, 'zh'), name)).toBeGreaterThanOrEqual(
+      name === 'tr' && type === 'terms' ? 0 : 1,
+    )
     expect(count(html(type, 'en'), name)).toBe(count(html(type, 'zh'), name))
   })
 
