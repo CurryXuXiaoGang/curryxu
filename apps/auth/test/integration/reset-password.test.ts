@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { hashPassword } from '../../src/auth/password.util'
 import { UserRepository } from '../../src/auth/user.repository'
 import { SessionRepository } from '../../src/sessions/session.repository'
@@ -35,8 +36,8 @@ async function clear(): Promise<void> {
 
 async function insertUser(): Promise<void> {
   await testApp.dataSource.query(
-    `INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, '2026-12-23')`,
-    [EMAIL, passwordHash],
+    `INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, $3)`,
+    [EMAIL, passwordHash, LEGAL_VERSION],
   )
 }
 

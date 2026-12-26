@@ -1,5 +1,6 @@
 import { createPublicKey, randomBytes, scryptSync, verify } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { AuthService } from '../../src/auth/auth.service'
 import { hashPassword } from '../../src/auth/password.util'
 import { UserRepository } from '../../src/auth/user.repository'
@@ -12,7 +13,7 @@ import { startTestApp, type TestApp } from './harness'
 const EMAIL = 'alice@example.com'
 const PASSWORD = 'Passw0rd1'
 const WRONG_PASSWORD = 'wrong-Pass1'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const OLD_TERMS = '2026-01-01'
 const LOGIN_FAILED = { statusCode: 401, message: '邮箱或密码错误' }
 const INVALID_REQUEST = { statusCode: 400, message: '请求格式不正确' }
