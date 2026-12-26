@@ -3,7 +3,7 @@
 # 用法：shared.sh apply u1|u2|u3|u4|final    按阶段更新
 #       shared.sh rollback u1|u2|u3|u4       退回一步。u4：把 4 个资源导回本栈；证书和解析记录
 #                                            不支持导入，之后不能再往 u3、u2 退
-#       shared.sh compare [u0|u1|u2|u3|final] 比对线上模板与本地模板，默认 final
+#       shared.sh compare [u0|u1|u2|u3|u3r|final] 比对线上模板与本地模板，默认 final
 #       shared.sh lock                        挂拒绝一切更新的栈策略
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -11,7 +11,7 @@ set -euo pipefail
 
 STACK=mysecretary-base
 CFN_DIR="$(cd "$(dirname "$0")" && pwd)/cfn"
-USAGE="用法：shared.sh apply u1|u2|u3|u4|final | rollback u1|u2|u3|u4 | compare [u0|u1|u2|u3|final] | lock"
+USAGE="用法：shared.sh apply u1|u2|u3|u4|final | rollback u1|u2|u3|u4 | compare [u0|u1|u2|u3|u3r|final] | lock"
 # 离开本栈的资源；u1 给它们加 Retain，u4 移出
 LEAVING="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRecord"
 NEUTRAL="NeutralCertificate NeutralDnsRecord"
@@ -28,6 +28,7 @@ WORK=""
 RELOCK=0
 PENDING="" # 建了还没执行的变更集
 UPDATING=0 # 已发出执行、还没等到成功
+HALF_RESTORED=0 # rollback u4 的导入做完了，输出还没补回
 
 set_policy() { # Allow|Deny
   aws_cli cloudformation set-stack-policy --stack-name "$STACK" --stack-policy-body \
@@ -56,6 +57,9 @@ on_exit() {
     printf '[错误] 没有确认更新成功，更新可能仍在进行。先查栈状态：aws cloudformation describe-stacks --stack-name %s --region %s；原因看 aws cloudformation describe-stack-events --stack-name %s --region %s。上面若提示栈策略没有收回，运行 infra/shared.sh lock\n' \
       "$STACK" "$AWS_REGION" "$STACK" "$AWS_REGION" >&2
   fi
+  if [ "$HALF_RESTORED" -eq 1 ] && [ "$rc" -ne 0 ]; then
+    printf '[错误] 4 个资源已经导入本栈，输出还没有补回。查清上面的原因（更新还在进行就等它结束）后重跑 infra/shared.sh rollback u4\n' >&2
+  fi
   [ -z "$WORK" ] || rm -rf "$WORK"
   exit "$rc"
 }
@@ -73,9 +77,11 @@ template_of() {
   esac
 }
 
+# 删掉或移出（保留实物）的条目可能还列着，不算在栈里
 stack_resources() { # [栈名]
   aws_cli cloudformation describe-stack-resources --stack-name "${1:-$STACK}" \
-    --query 'StackResources[].[LogicalResourceId,PhysicalResourceId]' --output text
+    --query "StackResources[?ResourceStatus!='DELETE_COMPLETE' && ResourceStatus!='DELETE_SKIPPED'].[LogicalResourceId,PhysicalResourceId]" \
+    --output text
 }
 
 physical_of() { # 资源清单 逻辑ID
@@ -364,7 +370,9 @@ confirm() { # 提示
   local answer=""
   printf '%s' "$1"
   read -r answer || true
-  [ "$answer" = yes ] || die "没有输入 yes，什么都没改"
+  [ "$answer" != yes ] || return 0
+  [ "$HALF_RESTORED" -eq 0 ] || die "没有输入 yes，第 2 步没有执行"
+  die "没有输入 yes，什么都没改"
 }
 
 require_updatable() {
@@ -439,6 +447,7 @@ change_set() { # 阶段键 apply|rollback 阶段 模板 [导入清单文件]
       *) die "变更集生成失败：$reason" ;;
     esac
     echo "变更集为空，没有要改的"
+    HALF_RESTORED=0
     # 迁移完成后的验证：栈策略能放开也能收回
     if [ "$key_name" = apply-final ]; then
       policy="$(get_policy)" || die "读不到栈策略"
@@ -495,6 +504,8 @@ change_set() { # 阶段键 apply|rollback 阶段 模板 [导入清单文件]
     *) die "原因看 aws cloudformation describe-stack-events --stack-name $STACK --region $AWS_REGION" ;;
   esac
   UPDATING=0
+  # 导入那一步进来时本来就是 0
+  HALF_RESTORED=0
   after="$(stack_resources)" || die "更新完成，但读不到资源，没有核对物理 ID"
   check_physical_ids "$before" "$after" || die "更新完成，但有资源的物理 ID 变了"
   log "$done_message"
@@ -591,6 +602,7 @@ rollback_u4() {
   if [ "$present" -eq 4 ]; then
     check_found "$resources" || unmet "栈里的资源和实物对不上"
     echo "4 个资源已经在栈里，跳过第 1 步（导入）"
+    HALF_RESTORED=1
   else
     echo "第 1 步：导入 4 个资源"
     while IFS=$'\t' read -r logical physical; do
@@ -608,6 +620,7 @@ rollback_u4() {
     change_set import-u4 rollback u4 "$CFN_DIR/shared-u4i.yaml" "$import"
     after="$(stack_resources)" || die "导入完成，但读不到资源，没有核对物理 ID"
     check_found "$after" || die "导入完成，但物理 ID 和导入前查到的不一致。不要继续，联系协调方"
+    HALF_RESTORED=1
     # 两步之间不留着放开的栈策略
     if [ "$RELOCK" -eq 1 ]; then
       set_policy Deny || die "栈策略没有收回"
@@ -661,7 +674,7 @@ main() {
   case "$# ${1:-} ${2:-}" in
     "2 apply u1" | "2 apply u2" | "2 apply u3" | "2 apply u4" | "2 apply final") ;;
     "2 rollback u1" | "2 rollback u2" | "2 rollback u3" | "2 rollback u4") ;;
-    "1 compare " | "2 compare u0" | "2 compare u1" | "2 compare u2" | "2 compare u3" | "2 compare final") ;;
+    "1 compare " | "2 compare u0" | "2 compare u1" | "2 compare u2" | "2 compare u3" | "2 compare u3r" | "2 compare final") ;;
     "1 lock ") ;;
     *) die "$USAGE" ;;
   esac

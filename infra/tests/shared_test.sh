@@ -1355,6 +1355,74 @@ run_cmd bash "$SHARED_SH" rollback u2 <<<yes
 _unmet '到这里为止，联系协调方'
 _shared_end
 
+# 导入做完（或已经做过）之后第 2 步没成：说清停在哪、怎么接着做
+_HALF='4 个资源已经导入本栈，输出还没有补回'
+_half_done() {
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_HALF"
+  assert_contains "$OUT" '重跑 infra/shared.sh rollback u4'
+  assert_output_lacks "$OUT" '什么都没改'
+}
+
+begin_case "rollback u4 第 2 步没输入 yes：说明已经导入、重跑即可"
+for _answers in $'yes\nno' yes; do
+  _u4_case
+  run_cmd bash "$SHARED_SH" rollback u4 <<<"$_answers"
+  _half_done
+  _executed 1
+done
+_u4_imported_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<no
+_half_done
+_u4_imported_case
+run_cmd bash "$SHARED_SH" rollback u4 </dev/null
+_half_done
+_shared_end
+
+begin_case "rollback u4 第 2 步模板校验、建变更集、清单检查、执行失败都说明停在哪"
+for _step in validate create wait rows execute rollback; do
+  _u4_imported_case
+  case "$_step" in
+    validate) set_resp 'aws cloudformation validate-template' boom 255 ;;
+    create) set_resp 'aws cloudformation create-change-set' boom 255 ;;
+    wait)
+      set_resp 'aws cloudformation wait change-set-create-complete' 'Waiter failed' 255
+      set_resp "$_STATUS" $'FAILED\tboom'
+      ;;
+    rows) set_resp "$_CHANGES" "$(_row Modify HttpsListener False - Properties)" ;;
+    execute) set_resp 'aws cloudformation execute-change-set' boom 255 ;;
+    rollback) _states $'IMPORT_COMPLETE\tt0' $'UPDATE_ROLLBACK_COMPLETE\tt1' ;;
+  esac
+  run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+  _half_done
+done
+_shared_end
+
+begin_case "rollback u4 没走到第 2 步、或输出已经补回时不说停在半路"
+_u4_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<no
+assert_output_lacks "$OUT" "$_HALF"
+_u4_case
+_states $'UPDATE_COMPLETE\tt0' $'IMPORT_ROLLBACK_COMPLETE\tt1'
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+assert_output_lacks "$OUT" "$_HALF"
+# 第 2 步执行成功、之后核对物理 ID 失败
+_u4_imported_case
+_states $'IMPORT_COMPLETE\tt0' $'UPDATE_COMPLETE\tt1'
+add_resp "$_RES" "$_BACK"
+add_resp "$_RES" "${_BACK/sg-task/sg-new}"
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+assert_exit "$RC" 1
+assert_output_lacks "$OUT" "$_HALF"
+_shared_end
+
+begin_case "compare u3r 比对导回后的模板"
+set_resp 'aws cloudformation get-template' "$(_live_template "$INFRA_DIR/cfn/shared-u3r.yaml")"
+run_cmd bash "$SHARED_SH" compare u3r
+assert_exit "$RC" 0
+assert_contains "$OUT" '一致：线上模板与 shared-u3r.yaml'
+_shared_end
+
 begin_case "参数不对不调用 AWS"
 for _args in '' apply 'apply u0' 'apply u5' 'rollback u5' 'rollback final' 'compare u4' \
   'lock now' 'apply u2 extra' bogus; do
