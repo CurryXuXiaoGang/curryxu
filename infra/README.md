@@ -557,6 +557,8 @@ Successfully created/updated stack - curryxu-com-mail
 
 脚本在改任何东西之前停下的情形：身份是 `curryxu` 或 `curryxu-com-*` 角色、权限不够、配置文件缺失或格式不对、区域里正在生效的是别的收信规则集（一个区域只能生效一套，脚本不会顶掉别人的）。部署期间别人启用了另一套时，栈照常部署，但不启用本站的规则集，处理完再重跑。
 
+首次部署失败时会留下一个空桶（模板设了删栈保留），可以在控制台删掉。
+
 改了转发程序（`infra/mail/index.js`）、模板或收件邮箱后，重跑 `infra/mail.sh` 即可更新。
 
 ### 验证
@@ -581,6 +583,7 @@ aws sesv2 get-email-identity --region ap-southeast-1 --email-identity curryxu.co
 | `curryxu-com-mail-errors` | 函数出错或超时 | 查日志里的 `failed`，取原信 |
 | `curryxu-com-mail-dropped` | 重试用完，这封信的事件被丢弃 | 取原信；日志里没有时列出桶里的对象 |
 | `curryxu-com-mail-bounce` | 转发信被你的邮箱退回 | 取原信，再查抑制名单 |
+| `curryxu-com-mail-reject` | SES 拒发了转发信（例如检出病毒） | 取原信，**不要打开附件** |
 | `curryxu-com-mail-complaint` | 转发信被标成垃圾邮件 | 查抑制名单。**不要在邮箱里把转发信标为垃圾** |
 
 ### 查看没转发成的信
@@ -651,7 +654,7 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 
 ### 费用
 
-每月约 1 美元以内：5 个告警和 1 个自定义指标约 0.8；SES 收发每千封约 0.1；Lambda、DynamoDB、S3、日志在这个用量下接近 0。
+每月约 1 美元以内：6 个告警和 1 个自定义指标约 0.8；SES 收发每千封约 0.1；Lambda、DynamoDB、S3、日志在这个用量下接近 0。
 
 ## 踩坑检查
 
