@@ -58,6 +58,8 @@
 | 飞书笔记：聊天里发前 200 字 | 一致 | `feishu-notes.provider.ts:66` `slice(0, 200)` |
 | PR 122 网页改用登录 Cookie | 一致 | 令牌不再存浏览器本地存储（启动时删掉旧的），本地存储只剩语言、问候与测试模式记号；秘书不再发邮件，任务角色去掉 SES 权限 |
 
+补看（同日，回报前）：分支又到 `b411dba`，与 `17e6df6` 的差别只有 `frontend/SETUP.md` 的联调说明，结论不变。
+
 ### 不一致项（要改的是秘书，不是正文）
 
 PR 122 删掉了秘书的验证码服务和它的每日清理，但秘书库里的 `auth_verification_codes` 表（`backend/migrations/2026-11-30-email-password-login.sql`，含邮箱和验证码摘要）这一步没有删：迁移 `2026-12-27-login-split.sql` 和注销清除都不碰它。秘书计划在切换稳定后的下一个 PR 才删表（`openspec/changes/split-login-service/tasks.md` 7.5）。在那之前，切换时表里剩下的记录会留着，与隐私政策“超过 24 小时后在每天一次的清理中删除”和注销删除的说法不符。建议切换当天先清空该表（回退旧镜像时只影响未用完的验证码）。本 change 不改秘书仓库。
