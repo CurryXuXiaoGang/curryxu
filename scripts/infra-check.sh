@@ -24,6 +24,14 @@ else
   echo "--- 模板与工作流断言：没有用例，跳过 ---"
 fi
 
+node_tests=(infra/tests/*.test.js)
+if [ "${#node_tests[@]}" -gt 0 ]; then
+  echo "--- node --test ---"
+  node --test "${node_tests[@]}"
+else
+  echo "--- node --test：没有用例，跳过 ---"
+fi
+
 echo "--- infra/tests/run.sh ---"
 bash infra/tests/run.sh
 
