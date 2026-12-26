@@ -7,6 +7,7 @@ _STATUS='aws cloudformation describe-change-set*StatusReason*'
 _STACKS='aws cloudformation describe-stacks'
 _RES='aws cloudformation describe-stack-resources'
 _POLICY='aws cloudformation get-stack-policy'
+_STATE='aws cloudformation describe-stacks*LastUpdatedTime*'
 _DENY='{"Statement":[{"Effect":"Deny","Action":"Update:*","Principal":"*","Resource":"*"}]}'
 _ALLOW='{"Statement":[{"Effect":"Allow","Action":"Update:*","Principal":"*","Resource":"*"}]}'
 _SIX="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRecord"
@@ -21,6 +22,37 @@ _ACM='aws acm describe-certificate --certificate-arn'
 _TG=arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:targetgroup/mysecretary/1
 _RESOURCES=$'Database\tdb-1\nHttpsListener\tlsn-1\nNeutralCertificate\t'"$_ARN/neutral"$'\nCertificate\t'"$_ARN/old"
 _NOT_IMPORTED="An error occurred (ValidationError) when calling the ListImports operation: Export 'x' is not imported by any stack."
+
+_SAVED_PATH="$PATH"
+mkdir "$_RUN_DIR/clock"
+cat >"$_RUN_DIR/clock/sleep" <<'STUB'
+#!/bin/bash
+dir="${FAKE_LOG%/*}"
+now=0 step="$1"
+[ ! -f "$dir/clock" ] || read -r now <"$dir/clock"
+[ ! -f "$dir/step" ] || read -r step <"$dir/step"
+echo "$((now + step))" >"$dir/clock"
+echo "sleep $1" >>"$FAKE_LOG"
+STUB
+cat >"$_RUN_DIR/clock/date" <<'STUB'
+#!/bin/bash
+[ "$*" = +%s ] || exec /bin/date "$@"
+now=0
+[ ! -f "${FAKE_LOG%/*}/clock" ] || read -r now <"${FAKE_LOG%/*}/clock"
+echo "$((1000000 + now))"
+STUB
+chmod +x "$_RUN_DIR/clock/sleep" "$_RUN_DIR/clock/date"
+PATH="$_RUN_DIR/clock:$PATH"
+
+# 执行前后依次读到的“状态 LastUpdatedTime”，最后一个一直返回
+_states() {
+  local state
+  set_resp "$_STATE" "$1"
+  shift
+  for state in "$@"; do add_resp "$_STATE" "$state"; done
+}
+
+_succeeds() { _states $'UPDATE_COMPLETE\tt0' $'UPDATE_COMPLETE\tt1'; }
 
 # 变更清单的一行：动作 逻辑ID [Replacement PolicyAction Scope]
 _row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:--}" "${4:--}" "${5:--}"; }
@@ -48,8 +80,9 @@ _shared_case() {
   set_resp "$_POLICY" None
   set_resp 'aws cloudformation set-stack-policy' ''
   set_resp 'aws cloudformation execute-change-set' ''
-  set_resp 'aws cloudformation wait stack-update-complete' ''
+  rm -f "$CASE_DIR/clock" "$CASE_DIR/step"
   _preconditions_met
+  _succeeds
 }
 
 # 各阶段的前提都满足
@@ -109,8 +142,8 @@ assert_called '--change-set-type UPDATE'
 assert_called "--template-body file://$INFRA_DIR/cfn/shared-u2.yaml"
 assert_called '--change-set-name shared-u2-'
 assert_line_order 'create-change-set' 'wait change-set-create-complete' 'describe-change-set' \
-  'describe-stack-resources' 'get-stack-policy' 'execute-change-set' 'wait stack-update-complete' \
-  'describe-stack-resources'
+  'describe-stack-resources' 'get-stack-policy' 'LastUpdatedTime' 'execute-change-set' 'sleep 5' \
+  'LastUpdatedTime' 'describe-stack-resources'
 assert_not_called 'set-stack-policy'
 _shared_end
 
@@ -161,6 +194,7 @@ set_resp "$_CHANGES" "$(_row Modify DbSecurityGroup False - Properties)"
 run_cmd bash "$SHARED_SH" apply u3 <<<yes
 _passed
 _reset_log
+_succeeds
 run_cmd bash "$SHARED_SH" rollback u3 <<<yes
 _passed
 _shared_end
@@ -519,6 +553,7 @@ begin_case "可接受的栈状态"
 for _status in CREATE_COMPLETE UPDATE_ROLLBACK_COMPLETE IMPORT_COMPLETE IMPORT_ROLLBACK_COMPLETE; do
   _shared_case
   set_resp "$_STACKS" "$_status"
+  _succeeds
   run_cmd bash "$SHARED_SH" apply u2 <<<yes
   _passed
 done
@@ -605,14 +640,15 @@ set_resp "$_POLICY" "$_DENY"
 run_cmd bash "$SHARED_SH" apply u2 <<<yes
 _passed
 assert_line_order 'describe-stack-resources' 'get-stack-policy' "--stack-policy-body $_ALLOW" \
-  'execute-change-set' 'wait stack-update-complete' "--stack-policy-body $_DENY"
+  'execute-change-set' 'LastUpdatedTime' "--stack-policy-body $_DENY"
 _shared_end
 
 begin_case "执行失败也收回"
-for _step in 'aws cloudformation execute-change-set' 'aws cloudformation wait stack-update-complete'; do
+for _step in execute rollback; do
   _shared_case
   set_resp "$_POLICY" "$_DENY"
-  set_resp "$_step" 'boom' 255
+  [ "$_step" != execute ] || set_resp 'aws cloudformation execute-change-set' 'boom' 255
+  [ "$_step" != rollback ] || _states $'UPDATE_COMPLETE\tt0' $'UPDATE_ROLLBACK_IN_PROGRESS\tt1'
   run_cmd bash "$SHARED_SH" apply u2 <<<yes
   assert_exit "$RC" 1
   assert_contains "$OUT" 'describe-stack-events'
@@ -657,17 +693,20 @@ _interrupt_stub() {
   cat >"$CASE_DIR/bin/aws" <<STUB
 #!/bin/bash
 case "\$*" in
-  *"wait stack-update-complete"*)
-    "$TESTS_DIR/fakes/aws" "\$@"
-    trap 'exit 130' INT
-    : >"$CASE_DIR/waiting"
-    sleep 20
-    exit 0
+  *execute-change-set*) : >"$CASE_DIR/executed" ;;
+  *LastUpdatedTime*)
+    if [ -f "$CASE_DIR/executed" ]; then
+      "$TESTS_DIR/fakes/aws" "\$@"
+      trap 'exit 130' INT
+      : >"$CASE_DIR/waiting"
+      /bin/sleep 20
+      exit 0
+    fi
     ;;
   *set-stack-policy*'"Deny"'*)
     if [ -f "$CASE_DIR/slow" ]; then
       : >"$CASE_DIR/relocking"
-      sleep 2
+      /bin/sleep 2
     fi
     # 放在等待之后：终端收到 Ctrl-C 会丢掉还没读走的输出
     echo 'CLI warning' >&2
@@ -681,7 +720,7 @@ STUB
 _interrupted() { # 标记文件
   run_cmd env PATH="$CASE_DIR/bin:$PATH" python3 -c "$_CTRL_C" "$1" bash "$SHARED_SH" apply u2
   assert_exit "$RC" 1
-  assert_line_order "$_ALLOW" 'wait stack-update-complete' "$_DENY"
+  assert_line_order "$_ALLOW" 'execute-change-set' 'LastUpdatedTime' "$_DENY"
   assert_contains "$OUT" 'CLI warning'
   assert_contains "$OUT" '更新可能仍在进行'
 }
@@ -727,6 +766,131 @@ add_resp "$_RES" "$_RESOURCES"
 add_resp "$_RES" "$_RESOURCES"$'\nNewOne\tn-1'
 run_cmd bash "$SHARED_SH" apply u2 <<<yes
 assert_exit "$RC" 0
+_shared_end
+
+# 按调用次数数日志里含子串的行
+_count() {
+  local line n=0
+  while IFS= read -r line; do
+    case "$line" in *"$1"*) n=$((n + 1)) ;; esac
+  done <"$FAKE_LOG"
+  echo "$n"
+}
+
+begin_case "等更新：清理阶段继续等，完成才算成功，每次打一行进度"
+_shared_case
+_states $'UPDATE_COMPLETE\tt0' $'UPDATE_IN_PROGRESS\tt1' $'UPDATE_COMPLETE_CLEANUP_IN_PROGRESS\tt1' \
+  $'UPDATE_COMPLETE\tt1'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_passed
+assert_contains "$OUT" 'UPDATE_IN_PROGRESS（已 5 秒）'
+assert_contains "$OUT" 'UPDATE_COMPLETE_CLEANUP_IN_PROGRESS（已 10 秒）'
+assert_contains "$OUT" 'UPDATE_COMPLETE（已 15 秒）'
+assert_not_called 'wait stack-update-complete'
+assert_called 'Stacks[0].[StackStatus,LastUpdatedTime]'
+_shared_end
+
+begin_case "刚执行完读到的旧状态不算结果"
+for _old in UPDATE_COMPLETE UPDATE_ROLLBACK_COMPLETE IMPORT_COMPLETE; do
+  _shared_case
+  _states "$_old"$'\tt0' "$_old"$'\tt0' "$_old"$'\tt0' $'UPDATE_COMPLETE\tt1'
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _passed
+  [ "$(_count LastUpdatedTime)" -eq 4 ] || _fail "旧状态被当成了结果"
+done
+# 从没更新过的栈没有 LastUpdatedTime
+_shared_case
+_states $'CREATE_COMPLETE\tNone' $'CREATE_COMPLETE\tNone' $'UPDATE_COMPLETE\tt1'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_passed
+[ "$(_count LastUpdatedTime)" -eq 3 ] || _fail "旧状态被当成了结果"
+# 见过进行中就说明开始了，不再看时间
+_shared_case
+_states $'UPDATE_COMPLETE\tt0' $'UPDATE_IN_PROGRESS\tt0' $'UPDATE_COMPLETE\tt0'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_passed
+_shared_end
+
+begin_case "查状态失败不等于更新失败，继续等"
+_shared_case
+_states $'UPDATE_COMPLETE\tt0'
+add_resp "$_STATE" 'boom' 255
+add_resp "$_STATE" $'UPDATE_COMPLETE\tt1'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_passed
+assert_contains "$OUT" '查询栈状态失败'
+_shared_end
+
+begin_case "执行前读不到状态就不执行"
+_shared_case
+set_resp "$_STATE" 'boom' 255
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_refused
+_shared_end
+
+begin_case "回滚或失败状态立即判失败"
+for _status in UPDATE_ROLLBACK_IN_PROGRESS UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS \
+  UPDATE_ROLLBACK_COMPLETE UPDATE_ROLLBACK_FAILED UPDATE_FAILED; do
+  _shared_case
+  set_resp "$_POLICY" "$_DENY"
+  _states $'UPDATE_COMPLETE\tt0' "$_status"$'\tt1'
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "更新失败，栈状态 $_status"
+  assert_contains "$OUT" 'describe-stack-events'
+  assert_line_order 'execute-change-set' "$_DENY"
+  [ "$(_count LastUpdatedTime)" -eq 2 ] || _fail "没有立即停下"
+  assert_not_called 'cancel-update-stack'
+done
+_shared_end
+
+# 超时：只收回栈策略、报告，别的什么都不做。参数：动词 阶段 限时秒 变更清单
+_times_out() {
+  _shared_case
+  set_resp "$_CHANGES" "$4"
+  set_resp "$_POLICY" "$_DENY"
+  _states $'UPDATE_COMPLETE\tt0' $'UPDATE_IN_PROGRESS\tt1'
+  echo 60 >"$CASE_DIR/step"
+  run_cmd bash "$SHARED_SH" "$1" "$2" <<<$'yes\nyes'
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "UPDATE_IN_PROGRESS（已 $3 秒）"
+  assert_output_lacks "$OUT" "已 $(($3 + 60)) 秒"
+  assert_contains "$OUT" "超过 $3 秒"
+  assert_contains "$OUT" 'describe-stack-events'
+  assert_contains "$OUT" '更新可能仍在进行'
+  assert_contains "$OUT" '更新结束前建不了变更集'
+  assert_line_order "$_ALLOW" 'execute-change-set' 'sleep 5' "$_DENY"
+  [ "$(_count execute-change-set)" -eq 1 ] || _fail "超时后又执行了"
+  [ "$(_count create-change-set)" -eq 1 ] || _fail "超时后又建了变更集"
+  assert_not_called 'cancel-update-stack'
+  assert_not_called 'continue-update-rollback'
+  assert_not_called 'delete-change-set'
+}
+
+begin_case "apply u2 最多等 3 分钟，给出退回的两条路"
+_times_out apply u2 180 "$(_row Modify HttpsListener False - Properties)"
+assert_contains "$OUT" 'shared.sh rollback u2'
+assert_contains "$OUT" 'aws cloudformation cancel-update-stack --stack-name mysecretary-base --region ap-southeast-1'
+assert_contains "$OUT" '不用再 rollback u2'
+_shared_end
+
+begin_case "rollback u2 最多等 3 分钟，不建议取消"
+_times_out rollback u2 180 "$(_row Modify HttpsListener False - Properties)"
+assert_contains "$OUT" '不要取消'
+assert_output_lacks "$OUT" 'cancel-update-stack'
+_shared_end
+
+begin_case "其他阶段最多等 20 分钟"
+_times_out apply u1 1200 "$(_row Add NeutralCertificate
+  _row Add NeutralDnsRecord)"
+assert_output_lacks "$OUT" 'cancel-update-stack'
+_times_out apply u3 1200 "$(_row Modify DbSecurityGroup False - Properties)"
+_times_out apply u4 1200 "$(_six_rows Remove - Retain -)"
+_times_out apply final 1200 "$(_row Add Something)"
+_times_out rollback u1 1200 "$(_row Remove NeutralCertificate - Delete
+  _row Remove NeutralDnsRecord - Delete)"
+_times_out rollback u3 1200 "$(_row Modify DbSecurityGroup False - Properties)"
+assert_output_lacks "$OUT" 'cancel-update-stack'
 _shared_end
 
 begin_case "lock 设拒绝策略"
@@ -784,3 +948,5 @@ for _args in '' apply 'apply u0' 'apply u5' 'rollback u4' 'rollback final' 'comp
 done
 [ ! -s "$FAKE_LOG" ] || _fail "参数不对时调用了 AWS"
 _shared_end
+
+PATH="$_SAVED_PATH"
