@@ -46,6 +46,11 @@ recorded() {
   awk -F '\t' -v k="$1" '$1 == k {print $2}' "$RECORDS"
 }
 
+# 查到空或 None 不能拿来当“之前的值”：前后都空会被判成没变
+need() { # 是什么 值
+  [ -n "$2" ] && [ "$2" != None ] || die "查不到$1，本项停下"
+}
+
 is_done() { grep -qxF -- "$1$TAB$2" "$DONE_FILE" 2>/dev/null; }
 mark_done() { printf '%s\t%s\n' "$1" "$2" >>"$DONE_FILE"; }
 
@@ -86,20 +91,20 @@ find_zone() {
 leftovers() {
   local q
   aws_cli cloudformation describe-stacks \
-    --query "Stacks[?starts_with(StackName,'rehearsal-')].StackName" --output text || return 1
+    --query "Stacks[?starts_with(StackName || '','rehearsal-')].StackName" --output text || return 1
   aws_cli secretsmanager list-secrets --include-planned-deletion \
-    --query "SecretList[?starts_with(Name,'rehearsal-')].Name" --output text || return 1
+    --query "SecretList[?starts_with(Name || '','rehearsal-')].Name" --output text || return 1
   aws_cli ecr describe-repositories \
-    --query "repositories[?starts_with(repositoryName,'rehearsal-')].repositoryName" --output text || return 1
+    --query "repositories[?starts_with(repositoryName || '','rehearsal-')].repositoryName" --output text || return 1
   aws_cli elbv2 describe-target-groups \
-    --query "TargetGroups[?starts_with(TargetGroupName,'rehearsal-')].TargetGroupName" --output text || return 1
+    --query "TargetGroups[?starts_with(TargetGroupName || '','rehearsal-')].TargetGroupName" --output text || return 1
   aws_cli elbv2 describe-load-balancers \
-    --query "LoadBalancers[?starts_with(LoadBalancerName,'rehearsal-')].LoadBalancerName" --output text || return 1
+    --query "LoadBalancers[?starts_with(LoadBalancerName || '','rehearsal-')].LoadBalancerName" --output text || return 1
   aws_cli ec2 describe-security-groups --filters 'Name=group-name,Values=rehearsal-*' \
     --query 'SecurityGroups[].GroupName' --output text || return 1
   aws_cli acm list-certificates \
-    --query "CertificateSummaryList[?starts_with(DomainName,'rehearsal-')].DomainName" --output text || return 1
-  q="ResourceRecordSets[?starts_with(Name,'rehearsal-') || contains(Name,'.rehearsal-')].Name"
+    --query "CertificateSummaryList[?starts_with(DomainName || '','rehearsal-')].DomainName" --output text || return 1
+  q="ResourceRecordSets[?starts_with(Name || '','rehearsal-') || contains(Name || '','.rehearsal-')].Name"
   aws_cli route53 list-resource-record-sets --hosted-zone-id "$ZONE_ID" --query "$q" --output text || return 1
 }
 
@@ -116,6 +121,8 @@ $found"
 
 # ---------------------------------------------------------------- 栈操作
 
+PARAMS="" # 非空时是参数文件，建栈和建变更集都带上
+
 stack_state() {
   aws_cli cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].StackStatus' --output text
 }
@@ -124,8 +131,10 @@ stack_state() {
 create_stack() {
   guard_name "$1"
   guard_template "$2"
+  # 先记名字：请求到了 AWS 而回应丢了时，清理按名字找
+  record stackname "$1"
   STACK_ID="$(aws_cli cloudformation create-stack --stack-name "$1" --template-body "file://$2" \
-    --tags Key=Project,Value=rehearsal --query StackId --output text)"
+    ${PARAMS:+--parameters "file://$PARAMS"} --tags Key=Project,Value=rehearsal --query StackId --output text)"
   record stack "$STACK_ID"
   local rc=0
   ! grep -q 'AWS::CertificateManager::Certificate$' "$2" || watch_certs "$STACK_ID"
@@ -166,10 +175,11 @@ plan() {
   if [ "$type" = IMPORT ]; then
     CS="$(aws_cli cloudformation create-change-set --stack-name "$1" --change-set-name "$name" \
       --change-set-type IMPORT --template-body "file://$2" --resources-to-import "file://$4" \
+      ${PARAMS:+--parameters "file://$PARAMS"} \
       --query Id --output text)"
   else
     CS="$(aws_cli cloudformation create-change-set --stack-name "$1" --change-set-name "$name" \
-      --template-body "file://$2" --query Id --output text)"
+      --template-body "file://$2" ${PARAMS:+--parameters "file://$PARAMS"} --query Id --output text)"
   fi
   if ! aws_cli cloudformation wait change-set-create-complete --change-set-name "$CS"; then
     local reason
@@ -182,8 +192,11 @@ plan() {
     esac
     die "变更集没建成：$reason"
   fi
-  CHANGES="$(aws_cli cloudformation describe-change-set --change-set-name "$CS" \
-    --query "Changes[].ResourceChange.join(':',[Action,LogicalResourceId,Replacement||'-'])" --output text |
+  local raw
+  # 单独赋值：接在管道里的话，查询失败会被末尾的 || true 吞掉
+  raw="$(aws_cli cloudformation describe-change-set --change-set-name "$CS" \
+    --query "Changes[].join(':',[ResourceChange.Action||'?',ResourceChange.LogicalResourceId||'?',ResourceChange.Replacement||ResourceChange.PolicyAction||'-'])" --output text)"
+  CHANGES="$(printf '%s' "$raw" |
     tr '\t' '\n' | grep -v -e '^$' -e '^None$' | sort | tr '\n' ' ' || true)"
   CHANGES="${CHANGES% }"
 }
@@ -226,7 +239,7 @@ harvest_stack() {
 harvest_validation() {
   local name
   name="$(aws_cli acm describe-certificate --certificate-arn "$1" \
-    --query 'Certificate.DomainValidationOptions[0].ResourceRecord.Name' --output text)" || return 1
+    --query 'Certificate.DomainValidationOptions[0].ResourceRecord.Name' --output text)" || return 2
   [ -n "$name" ] && [ "$name" != None ] || return 1
   guard_record "$name"
   record record "$name|CNAME"
@@ -256,15 +269,67 @@ drop() {
   return 1
 }
 
+# ---- 删之前按名字或 ARN 再认一次，记录写错了也碰不到别人的东西
+
+own() { # 要匹配的通配模式 名字或ARN
+  # shellcheck disable=SC2254  # 第一个参数本来就是模式
+  case "$2" in
+    $1) return 0 ;;
+  esac
+  printf '拒绝删除，不是 rehearsal- 开头的：%s\n' "$2"
+  return 1
+}
+
+own_sg() {
+  local name
+  name="$(aws_cli ec2 describe-security-groups --group-ids "$1" --query 'SecurityGroups[0].GroupName' --output text)" || return 1
+  own 'rehearsal-*' "$name"
+}
+
 # 参数：安全组|规则编号
 revoke_rule() {
+  own_sg "${1%|*}" || return 1
   aws_cli ec2 revoke-security-group-ingress --group-id "${1%|*}" --security-group-rule-ids "${1#*|}"
 }
 
 delete_stack() {
-  aws_cli cloudformation update-termination-protection --stack-name "$1" --no-enable-termination-protection >/dev/null || true
+  own '*:stack/rehearsal-*' "$1" || return 1
+  # 这一步的报错不能混进删栈的结果：里面的 does not exist 会让删栈失败被当成“本来就没有”
+  aws_cli cloudformation update-termination-protection --stack-name "$1" --no-enable-termination-protection >/dev/null 2>&1 || true
   aws_cli cloudformation delete-stack --stack-name "$1" &&
     aws_cli cloudformation wait stack-delete-complete --stack-name "$1"
+}
+
+delete_alb() {
+  own '*:loadbalancer/app/rehearsal-*' "$1" || return 1
+  aws_cli elbv2 delete-load-balancer --load-balancer-arn "$1"
+}
+
+delete_tg() {
+  own '*:targetgroup/rehearsal-*' "$1" || return 1
+  aws_cli elbv2 delete-target-group --target-group-arn "$1"
+}
+
+delete_cert() {
+  local name
+  name="$(aws_cli acm describe-certificate --certificate-arn "$1" --query Certificate.DomainName --output text)" || return 1
+  own 'rehearsal-*' "$name" || return 1
+  aws_cli acm delete-certificate --certificate-arn "$1"
+}
+
+delete_sg() {
+  own_sg "$1" || return 1
+  aws_cli ec2 delete-security-group --group-id "$1"
+}
+
+delete_ecr() {
+  own 'rehearsal-*' "$1" || return 1
+  aws_cli ecr delete-repository --repository-name "$1" --force
+}
+
+delete_secret() {
+  own '*:secret:rehearsal-*' "$1" || return 1
+  aws_cli secretsmanager delete-secret --secret-id "$1" --force-delete-without-recovery
 }
 
 delete_record() {
@@ -277,45 +342,127 @@ delete_record() {
     --change-batch "{\"Changes\":[{\"Action\":\"DELETE\",\"ResourceRecordSet\":$set}]}"
 }
 
+# 只记了名字的（回应丢了），查出编号记下。任何一个查不出结果就返回 1
+resolve_names() {
+  local name status id arns arn failed=0
+  for name in $(recorded stackname); do
+    status="$(stack_status "$name")" || {
+      failed=1
+      continue
+    }
+    [ "$status" != NONE ] || continue
+    # 只认带本脚本标签的
+    id="$(aws_cli cloudformation describe-stacks --stack-name "$name" \
+      --query "Stacks[?Tags[?Key=='Project' && Value=='rehearsal']].StackId | [0]" --output text)" || {
+      failed=1
+      continue
+    }
+    [ -z "$id" ] || [ "$id" = None ] || record stack "$id"
+  done
+  for name in $(recorded certname); do
+    arns="$(aws_cli acm list-certificates \
+      --query "CertificateSummaryList[?DomainName=='$name'].CertificateArn" --output text)" || {
+      failed=1
+      continue
+    }
+    for arn in $arns; do
+      [ "$arn" = None ] || record cert "$arn"
+    done
+  done
+  return "$failed"
+}
+
+# 账号里还有 rehearsal- 的东西，或查不全，都返回 1
+check_left() {
+  local found
+  found="$(leftovers)" || {
+    echo "查不全账号里还剩什么。"
+    return 1
+  }
+  found="$(printf '%s' "$found" | tr '\t' '\n' | grep -v -e '^$' -e '^None$' || true)"
+  [ -z "$found" ] || {
+    printf '账号里还看得到（刚删的可能要几分钟才消失）：\n%s\n' "$found"
+    return 1
+  }
+}
+
+# 撤掉记录里的安全组之间互相引用的入站规则。被引用的组删不掉，它所在的栈会一直重试到很久以后
+unref_sgs() {
+  local id all rows rule ref failed=0
+  all=" $(recorded sg | tr '\n' ' ') "
+  for id in $(recorded sg); do
+    is_done sg "$id" && continue
+    rows="$(aws_cli ec2 describe-security-group-rules --filters "Name=group-id,Values=$id" \
+      --query 'SecurityGroupRules[?!IsEgress && ReferencedGroupInfo.GroupId].[SecurityGroupRuleId,ReferencedGroupInfo.GroupId]' \
+      --output text)" || {
+      failed=1
+      continue
+    }
+    while IFS="$TAB" read -r rule ref; do
+      [ -n "$ref" ] && [ "$ref" != "$id" ] || continue
+      case "$all" in *" $ref "*) drop sgrule "$id|$rule" revoke_rule "$id|$rule" || failed=1 ;; esac
+    done <<<"$rows"
+  done
+  return "$failed"
+}
+
+# 删一轮。有任何删不掉、查不全就返回 1
+sweep() {
+  local id out rc unlisted=" " failed=0
+  resolve_names || failed=1
+  # 删栈前先列全资源；列不出来的栈这一轮不删，否则它保留下来的东西就没人记得了
+  for id in $(recorded stack); do
+    is_done stack "$id" && continue
+    [[ $id == *:stack/rehearsal-* ]] || continue
+    out="$(harvest_stack "$id" 2>&1)" || gone "$out" || {
+      printf '  查不到栈里有什么 %s：%s\n' "$id" "$out" >&2
+      unlisted="$unlisted$id "
+      failed=1
+    }
+  done
+  for id in $(recorded cert); do
+    is_done cert "$id" && continue
+    rc=0
+    out="$(harvest_validation "$id" 2>&1)" || rc=$?
+    [ "$rc" -ne 2 ] || gone "$out" || failed=1
+  done
+  unref_sgs || failed=1
+  # 后建的栈先删：秘书角色的栈挂在前一个栈的监听器上
+  for id in $(recorded stack | awk '{a[NR]=$0} END {for (i=NR;i>0;i--) print a[i]}'); do
+    case "$unlisted" in *" $id "*) continue ;; esac
+    drop stack "$id" delete_stack "$id" || failed=1
+  done
+  for id in $(recorded sgrule); do drop sgrule "$id" revoke_rule "$id" || failed=1; done
+  for id in $(recorded alb); do drop alb "$id" delete_alb "$id" || failed=1; done
+  for id in $(recorded tg); do drop tg "$id" delete_tg "$id" || failed=1; done
+  for id in $(recorded cert); do drop cert "$id" delete_cert "$id" || failed=1; done
+  for id in $(recorded sg); do drop sg "$id" delete_sg "$id" || failed=1; done
+  for id in $(recorded ecr); do drop ecr "$id" delete_ecr "$id" || failed=1; done
+  for id in $(recorded secret); do drop secret "$id" delete_secret "$id" || failed=1; done
+  for id in $(recorded record); do drop record "$id" delete_record "$id" || failed=1; done
+  return "$failed"
+}
+
 cleanup() {
   check_identity_region
   find_zone
   [ -s "$RECORDS" ] || {
     echo "没有本地记录，没有东西可删。"
+    check_left || return 1
     return 0
   }
-  local id pass failed
-  for id in $(recorded stack); do
-    is_done stack "$id" || harvest_stack "$id" || true
-  done
-  for id in $(recorded cert); do
-    is_done cert "$id" || harvest_validation "$id" 2>/dev/null || true
-  done
-  # 后建的栈先删：秘书角色的栈挂在前一个栈的监听器上
-  for id in $(recorded stack | awk '{a[NR]=$0} END {for (i=NR;i>0;i--) print a[i]}'); do
-    drop stack "$id" delete_stack "$id" || true
-  done
+  local pass failed left
   # 安全组互相引用、负载均衡释放网卡要时间，所以多试几轮
   for pass in 1 2 3 4 5 6; do
     failed=0
-    for id in $(recorded sgrule); do drop sgrule "$id" revoke_rule "$id" || failed=1; done
-    for id in $(recorded alb); do drop alb "$id" aws_cli elbv2 delete-load-balancer --load-balancer-arn "$id" || failed=1; done
-    for id in $(recorded tg); do drop tg "$id" aws_cli elbv2 delete-target-group --target-group-arn "$id" || failed=1; done
-    for id in $(recorded cert); do drop cert "$id" aws_cli acm delete-certificate --certificate-arn "$id" || failed=1; done
-    for id in $(recorded sg); do drop sg "$id" aws_cli ec2 delete-security-group --group-id "$id" || failed=1; done
-    for id in $(recorded ecr); do drop ecr "$id" aws_cli ecr delete-repository --repository-name "$id" --force || failed=1; done
-    for id in $(recorded secret); do
-      drop secret "$id" aws_cli secretsmanager delete-secret --secret-id "$id" --force-delete-without-recovery || failed=1
-    done
-    for id in $(recorded record); do drop record "$id" delete_record "$id" || failed=1; done
+    sweep || failed=1
+    left="$(check_left)" || failed=1
     [ "$failed" -eq 0 ] && break
     [ "$pass" -lt 6 ] && sleep "${REHEARSAL_RETRY_DELAY:-30}"
   done
-  local left
-  left="$(leftovers | tr '\t' '\n' | grep -v '^$' || true)"
-  [ -z "$left" ] || printf '账号里还看得到（刚删的可能要几分钟才消失）：\n%s\n' "$left"
   [ "$failed" -eq 0 ] || {
-    echo "有删不掉的，记录保留着，过几分钟再运行一次 cleanup。"
+    [ -z "$left" ] || printf '%s\n' "$left"
+    echo "清理没有做完，记录保留着。过几分钟再运行一次 cleanup。"
     return 1
   }
   mv "$RECORDS" "$RECORDS.$(date +%m%d%H%M%S).done"
