@@ -1,0 +1,3 @@
+{"Version":"2012-10-17","Statement":[
+{"Effect":"Allow","Action":"logs:FilterLogEvents","Resource":"arn:aws:logs:ap-southeast-1:*:log-group:/aws/lambda/curryxu-com-mail:*"}
+]}
