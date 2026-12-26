@@ -154,3 +154,11 @@ W5 需要的动作：owner 批准两处 arch.md §1 偏离并在 design.md 注�
 - `make infra-check`（本机，退出码 0）：Python 131 个（跳过 1，为基类），node 52/52，脚本 282 通过 0 失败（1690 断言）；`actionlint` 未安装，跳过。
 - `openspec validate add-support-mail-forwarding --strict`：valid。
 - `make check` 没有在本机跑。
+
+## G2 验证评审
+
+- owner 2026-12-26 在待办里同意「改好并且检查都通过后合并」（经协调方转达）。部署未批准。
+- 协调方逐行看过 W1–W4、S5 的修改，没有问题。
+- 最新一次 OpenSpec Verify：CRITICAL 0；W1–W5 均有处理结论；Baseline Compliance 的两处偏离已于 2026-12-26 批准。
+- GitHub 全量检查：`00adb71` 的 `check`、`e2e`、`security` 全部通过（https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51941852639 ）。之后的提交以 PR 19 上最后一次检查为准。
+- 尚未做：部署后的人工验收（一次真实转发），部署由 owner 用管理员身份执行。
