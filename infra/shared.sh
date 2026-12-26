@@ -16,6 +16,8 @@ LEAVING="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRec
 NEUTRAL="NeutralCertificate NeutralDnsRecord"
 WORK=""
 RELOCK=0
+PENDING="" # 建了还没执行的变更集
+UPDATING=0 # 已发出执行、还没等到成功
 
 set_policy() { # Allow|Deny
   aws_cli cloudformation set-stack-policy --stack-name "$STACK" --stack-policy-body \
@@ -27,15 +29,21 @@ get_policy() {
   aws_cli cloudformation get-stack-policy --stack-name "$STACK" --query 'StackPolicyBody' --output text
 }
 
-# 栈策略收回和临时目录清理只能放在同一个 EXIT 陷阱里
+# 栈策略收回、删变更集、临时目录清理只能放在同一个 EXIT 陷阱里
 on_exit() {
   local rc=$?
+  # 清理期间再按 Ctrl-C 会杀掉收回命令。忽略的信号子进程也继承
+  trap '' INT TERM HUP
   if [ "$RELOCK" -eq 1 ]; then
     RELOCK=0
     if ! set_policy Deny; then
       printf '[错误] 栈策略没有收回，现在允许一切更新。查清原因后马上运行 infra/shared.sh lock\n' >&2
       rc=1
     fi
+  fi
+  [ -z "$PENDING" ] || delete_change_set "$PENDING"
+  if [ "$UPDATING" -eq 1 ]; then
+    printf '[错误] 没有确认更新成功，更新可能仍在进行。先查栈状态：aws cloudformation describe-stacks --stack-name %s；原因看 describe-stack-events。上面若提示栈策略没有收回，运行 infra/shared.sh lock\n' "$STACK" >&2
   fi
   [ -z "$WORK" ] || rm -rf "$WORK"
   exit "$rc"
@@ -72,7 +80,7 @@ has_word() { # 清单 单词
 # 参数：阶段键（如 apply-u2）、变更清单。不合规则时指出是哪一项并返回非零
 check_changes() {
   local key="$1" rows="$2" required="" optional="" seen="|" bad=0
-  local action id replacement policy scope item s ok
+  local action id replacement policy scope item s ok extra
   case "$key" in
     apply-u1) for id in $NEUTRAL; do required="$required Add:$id"; done ;;
     rollback-u1) for id in $NEUTRAL; do required="$required Remove:$id"; done ;;
@@ -89,9 +97,12 @@ check_changes() {
     item="$action:$id"
     seen="$seen$item|"
     ok=1
+    extra=0
+    ! has_word "$optional" "$item" || extra=1
     case "$action" in
       Add) ;;
-      Modify) [ "$replacement" = False ] || ok=0 ;;
+      # 只改策略的行可能不带 Replacement；下面再要求 Scope 只有策略
+      Modify) [ "$replacement" = False ] || [ "$extra:$replacement" = "1:-" ] || ok=0 ;;
       Remove)
         if [ "$key" != rollback-u1 ] || ! has_word "$NEUTRAL" "$id"; then
           [ "$policy" = Retain ] || ok=0
@@ -100,7 +111,7 @@ check_changes() {
       *) ok=0 ;;
     esac
     if [ "$key" != apply-final ] && ! has_word "$required" "$item"; then
-      if has_word "$optional" "$item"; then
+      if [ "$extra" -eq 1 ]; then
         # 可以有的改动只许是删除和替换策略
         for s in ${scope//,/ }; do
           case "$s" in DeletionPolicy | UpdateReplacePolicy) ;; *) ok=0 ;; esac
@@ -167,6 +178,8 @@ update() { # apply|rollback 阶段 模板
   done
 
   name="shared-$stage-$(date +%s)"
+  # 建之前就记下：建的途中被中断，服务端也可能已经有了
+  PENDING="$name"
   aws_cli cloudformation create-change-set --stack-name "$STACK" --change-set-name "$name" \
     --change-set-type UPDATE --tags Key=Project,Value=mysecretary \
     --template-body "file://$template" \
@@ -175,7 +188,6 @@ update() { # apply|rollback 阶段 模板
   if ! aws_cli cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$name"; then
     reason="$(aws_cli cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$name" \
       --query '[Status,StatusReason]' --output text)" || die "读不到变更集 $name 的状态"
-    delete_change_set "$name"
     case "$reason" in
       *"didn't contain changes"* | *"No updates are to be performed"*) ;;
       *) die "变更集生成失败：$reason" ;;
@@ -199,27 +211,28 @@ update() { # apply|rollback 阶段 模板
   rows="$(aws_cli cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$name" \
     --query 'Changes[].ResourceChange.[Action, LogicalResourceId, Replacement || `"-"`, PolicyAction || `"-"`, join(`","`, Scope || `[]`) || `"-"`]' \
     --output text)" || die "读不到变更清单"
+  [ "$rows" != None ] || rows=""
+  [ -n "$rows" ] || echo "没有资源变更：线上与模板只差输出（Outputs）一类不涉及资源的内容"
   printf '变更清单（动作 逻辑ID Replacement PolicyAction Scope）：\n%s\n' "$rows"
   if ! check_changes "$verb-$stage" "$rows"; then
-    delete_change_set "$name"
     die "变更清单超出 $verb $stage 允许的范围，没有执行"
   fi
 
   printf '输入 yes 执行：'
   answer=""
   read -r answer || true
-  if [ "$answer" != yes ]; then
-    delete_change_set "$name"
-    die "没有输入 yes，什么都没改"
-  fi
+  [ "$answer" = yes ] || die "没有输入 yes，什么都没改"
 
   before="$(stack_resources)" || die "读不到栈里的资源"
   policy="$(get_policy)" || die "读不到栈策略"
   case "$policy" in *'"Deny"'*) unlock ;; esac
+  PENDING=""
+  UPDATING=1
   aws_cli cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$name" ||
-    die "执行变更集失败，看 describe-stack-events"
+    die "执行变更集的命令失败"
   aws_cli cloudformation wait stack-update-complete --stack-name "$STACK" ||
-    die "更新没有成功，看 describe-stack-events"
+    die "没有等到更新成功"
+  UPDATING=0
   after="$(stack_resources)" || die "更新完成，但读不到资源，没有核对物理 ID"
   check_physical_ids "$before" "$after" || die "更新完成，但有资源的物理 ID 变了"
   log "$verb $stage 完成"

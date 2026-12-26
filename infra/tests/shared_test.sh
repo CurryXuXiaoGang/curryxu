@@ -19,7 +19,14 @@ _six_rows() { # 动作 Replacement PolicyAction Scope
   for id in $_SIX; do _row "$1" "$id" "$2" "$3" "$4"; done
 }
 
+# 循环的每一轮清掉日志，免得断言被上一轮满足；清之前先查删栈
+_reset_log() {
+  assert_not_called 'delete-stack '
+  : >"$FAKE_LOG"
+}
+
 _shared_case() {
+  _reset_log
   set_resp "$_STACKS" UPDATE_COMPLETE
   set_resp 'aws cloudformation validate-template' $'BudgetEmail\tHostedZoneId'
   set_resp 'aws cloudformation create-change-set' arn:fake:changeset
@@ -84,6 +91,7 @@ for _answer in no YES '' 'yes please'; do
   run_cmd bash "$SHARED_SH" apply u2 <<<"$_answer"
   _refused
 done
+_reset_log
 run_cmd bash "$SHARED_SH" apply u2 </dev/null
 _refused
 _shared_end
@@ -113,6 +121,7 @@ _shared_case
 set_resp "$_CHANGES" "$(_row Modify DbSecurityGroup False - Properties)"
 run_cmd bash "$SHARED_SH" apply u3 <<<yes
 _passed
+_reset_log
 run_cmd bash "$SHARED_SH" rollback u3 <<<yes
 _passed
 _shared_end
@@ -191,6 +200,34 @@ for _scope in Properties DeletionPolicy,Properties -; do
 done
 _shared_end
 
+begin_case "u1、rollback u1 的策略改动允许没有 Replacement"
+_shared_case
+set_resp "$_CHANGES" "$(_row Add NeutralCertificate
+  _row Add NeutralDnsRecord
+  _six_rows Modify - - DeletionPolicy,UpdateReplacePolicy)"
+run_cmd bash "$SHARED_SH" apply u1 <<<yes
+_passed
+_shared_case
+set_resp "$_CHANGES" "$(_row Remove NeutralCertificate - Delete
+  _row Remove NeutralDnsRecord - Delete
+  _six_rows Modify - - DeletionPolicy)"
+run_cmd bash "$SHARED_SH" rollback u1 <<<yes
+_passed
+_shared_end
+
+begin_case "u1 没有 Replacement 时 Scope 必须只有策略"
+for _stage in apply rollback; do
+  for _case in '- Properties' '- -' '- DeletionPolicy,Properties' 'True DeletionPolicy' 'Conditional DeletionPolicy'; do
+    set -- $_case
+    _shared_case
+    set_resp "$_CHANGES" "$(_row Modify DnsRecord "$1" - "$2")"
+    run_cmd bash "$SHARED_SH" "$_stage" u1 <<<yes
+    _refused
+    assert_contains "$OUT" '不允许的变更：Modify DnsRecord'
+  done
+done
+_shared_end
+
 begin_case "u1 改了六个之外的资源拒绝"
 _shared_case
 set_resp "$_CHANGES" "$(_row Add NeutralCertificate
@@ -246,7 +283,11 @@ for _status in ROLLBACK_COMPLETE UPDATE_ROLLBACK_FAILED UPDATE_IN_PROGRESS \
   run_cmd bash "$SHARED_SH" apply u2 <<<yes
   assert_exit "$RC" 1
   assert_contains "$OUT" "$_status"
+  assert_not_called 'create-change-set'
+  assert_not_called 'execute-change-set'
+  assert_not_called 'set-stack-policy'
 done
+_reset_log
 set_resp "$_STACKS" 'Stack with id mysecretary-base does not exist' 254
 run_cmd bash "$SHARED_SH" apply u2 <<<yes
 assert_exit "$RC" 1
@@ -275,9 +316,9 @@ for _reason in "The submitted information didn't contain changes. Submit differe
   assert_exit "$RC" 0
   assert_contains "$OUT" '变更集为空'
   assert_called 'delete-change-set'
+  assert_not_called 'execute-change-set'
+  assert_not_called 'set-stack-policy'
 done
-assert_not_called 'execute-change-set'
-assert_not_called 'set-stack-policy'
 _shared_end
 
 begin_case "变更集生成失败：打印理由，删掉，非零退出，邮箱被替换"
@@ -302,6 +343,41 @@ assert_line_order "--stack-policy-body $_ALLOW" "--stack-policy-body $_DENY"
 assert_not_called 'execute-change-set'
 _shared_end
 
+begin_case "建了变更集但没执行就退出：删掉"
+for _step in "$_RES" "$_POLICY"; do
+  _shared_case
+  set_resp "$_step" 'boom' 255
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _refused
+  assert_line_order 'create-change-set' 'delete-change-set --stack-name mysecretary-base --change-set-name shared-u2-'
+done
+_shared_case
+set_resp "$_CHANGES" 'boom' 255
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_refused
+_shared_end
+
+begin_case "执行过的变更集不删"
+_shared_case
+set_resp 'aws cloudformation execute-change-set' 'boom' 255
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+assert_exit "$RC" 1
+assert_not_called 'delete-change-set'
+_shared_end
+
+begin_case "资源变更清单为空时先说明再问"
+for _rows in '' None; do
+  _shared_case
+  set_resp "$_CHANGES" "$_rows"
+  run_cmd bash "$SHARED_SH" apply final <<<no
+  _refused
+  assert_contains "$OUT" '没有资源变更'
+  assert_contains "$OUT" '输出（Outputs）'
+  assert_contains "$OUT" '输入 yes 执行：'
+  assert_output_lacks "$OUT" '不允许的变更'
+done
+_shared_end
+
 begin_case "锁着时先放开、执行后收回"
 _shared_case
 set_resp "$_POLICY" "$_DENY"
@@ -319,11 +395,13 @@ for _step in 'aws cloudformation execute-change-set' 'aws cloudformation wait st
   run_cmd bash "$SHARED_SH" apply u2 <<<yes
   assert_exit "$RC" 1
   assert_contains "$OUT" 'describe-stack-events'
+  assert_contains "$OUT" '更新可能仍在进行'
+  assert_contains "$OUT" 'describe-stacks --stack-name mysecretary-base'
   assert_line_order "$_ALLOW" 'execute-change-set' "$_DENY"
 done
 _shared_end
 
-# 在伪终端里跑，等假 aws 进到等栈那一步再敲 Ctrl-C。参数：等待标记文件 命令…
+# 在伪终端里跑，每出现一个标记文件敲一次 Ctrl-C。参数：标记文件（多个用 : 隔开）命令…
 _CTRL_C='import os, pty, signal, sys, time
 pid, fd = pty.fork()
 if pid == 0:
@@ -331,11 +409,12 @@ if pid == 0:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 os.write(fd, b"yes\n")
-for _ in range(600):
-    if os.path.exists(sys.argv[1]):
-        break
-    time.sleep(0.1)
-os.write(fd, b"\x03")
+for marker in sys.argv[1].split(":"):
+    for _ in range(600):
+        if os.path.exists(marker):
+            break
+        time.sleep(0.1)
+    os.write(fd, b"\x03")
 out = b""
 try:
     while True:
@@ -349,13 +428,12 @@ status = os.waitpid(pid, 0)[1]
 sys.stdout.write(out.decode("utf-8", "replace"))
 sys.exit(0 if status == 0 else 1)'
 
-begin_case "中断也收回"
-_shared_case
-set_resp "$_POLICY" "$_DENY"
-mkdir "$CASE_DIR/bin"
 # 等栈时像 AWS CLI 那样接住 Ctrl-C 退出 130。收回时写一行 stderr：
-# 邮箱过滤器要是先被信号杀掉，写这一行会收到 SIGPIPE，收回就做不成
-cat >"$CASE_DIR/bin/aws" <<STUB
+# 邮箱过滤器要是先被信号杀掉，写这一行会收到 SIGPIPE，收回就做不成。
+# 有 $CASE_DIR/slow 时收回要花 2 秒，期间再来一次 Ctrl-C 会杀掉它（记不进日志）
+_interrupt_stub() {
+  mkdir "$CASE_DIR/bin"
+  cat >"$CASE_DIR/bin/aws" <<STUB
 #!/bin/bash
 case "\$*" in
   *"wait stack-update-complete"*)
@@ -365,15 +443,41 @@ case "\$*" in
     sleep 20
     exit 0
     ;;
-  *set-stack-policy*'"Deny"'*) echo 'CLI warning' >&2 ;;
+  *set-stack-policy*'"Deny"'*)
+    if [ -f "$CASE_DIR/slow" ]; then
+      : >"$CASE_DIR/relocking"
+      sleep 2
+    fi
+    # 放在等待之后：终端收到 Ctrl-C 会丢掉还没读走的输出
+    echo 'CLI warning' >&2
+    ;;
 esac
 exec "$TESTS_DIR/fakes/aws" "\$@"
 STUB
-chmod +x "$CASE_DIR/bin/aws"
-run_cmd env PATH="$CASE_DIR/bin:$PATH" python3 -c "$_CTRL_C" "$CASE_DIR/waiting" bash "$SHARED_SH" apply u2
-assert_exit "$RC" 1
-assert_line_order "$_ALLOW" 'wait stack-update-complete' "$_DENY"
-assert_contains "$OUT" 'CLI warning'
+  chmod +x "$CASE_DIR/bin/aws"
+}
+
+_interrupted() { # 标记文件
+  run_cmd env PATH="$CASE_DIR/bin:$PATH" python3 -c "$_CTRL_C" "$1" bash "$SHARED_SH" apply u2
+  assert_exit "$RC" 1
+  assert_line_order "$_ALLOW" 'wait stack-update-complete' "$_DENY"
+  assert_contains "$OUT" 'CLI warning'
+  assert_contains "$OUT" '更新可能仍在进行'
+}
+
+begin_case "中断也收回"
+_shared_case
+set_resp "$_POLICY" "$_DENY"
+_interrupt_stub
+_interrupted "$CASE_DIR/waiting"
+_shared_end
+
+begin_case "收回时再按一次 Ctrl-C 也收得回"
+_shared_case
+set_resp "$_POLICY" "$_DENY"
+_interrupt_stub
+: >"$CASE_DIR/slow"
+_interrupted "$CASE_DIR/waiting:$CASE_DIR/relocking"
 _shared_end
 
 begin_case "收不回栈策略时报出来并非零退出"
