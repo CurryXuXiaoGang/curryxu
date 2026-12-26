@@ -9,7 +9,7 @@
 
 ## 2. 发布前核对
 
-- [ ] 2.1 按合并后的收信代码和部署配置复核每一句，不符处改正并记录（Req: 载明客服来信的处理；Verify: verification.md 列出逐项结论）
+- [x] 2.1 按合并后的收信代码和部署配置复核每一句，不符处改正并记录（Req: 载明客服来信的处理；Verify: verification.md 列出逐项结论）
 
 ## Workflow follow-up
 
