@@ -7,6 +7,7 @@ import re
 import unittest
 
 import cfn
+import jmespath
 
 INFRA_DIR = os.path.dirname(cfn.CFN_DIR)
 REPO_ROOT = os.path.dirname(INFRA_DIR)
@@ -58,6 +59,88 @@ def grants_iam_write(pattern):
     head = re.split(r"[*?]", name)[0]
     wild = head != name or not colon
     return any(head.startswith(verb) or (wild and verb.startswith(head)) for verb in ("create", "put", "attach", "update"))
+
+
+def readme_queries():
+    """手册 bash 代码块里的 --query，按 shell 规则还原成 CLI 实际收到的表达式；变量换成占位值。"""
+    found = []
+    for block in re.findall(r"^```bash\n(.*?)^```$", read(README), re.M | re.S):
+        for single, double, bare in re.findall(r"""--query (?:'([^']*)'|"((?:\\.|[^"\\])*)"|([^\s'")]+))""", block):
+            single = single or bare
+            if double:
+                double = re.sub(r"(?<!\\)\$\{?\w+\}?", "VAR", double)
+                single = re.sub(r"\\([`\"$\\])", r"\1", double)
+            found.append(single)
+    return found
+
+
+class ReadmeQueryTest(unittest.TestCase):
+    """假 aws 不执行 --query：手册里照抄执行的表达式在这里用真的 jmespath 跑。"""
+
+    def search(self, needle, data):
+        matched = {q for q in readme_queries() if needle in q}
+        self.assertEqual(len(matched), 1, f"{needle}: {matched}")
+        return jmespath.search(matched.pop(), data)
+
+    def test_all_compile(self):
+        queries = readme_queries()
+        # 一条都不能漏抽
+        blocks = "".join(re.findall(r"^```bash\n(.*?)^```$", read(README), re.M | re.S))
+        self.assertEqual(len(queries), blocks.count("--query "))
+        for query in queries:
+            with self.subTest(query):
+                self.assertNotRegex(query, r"(?<![\w!])![A-Za-z_]\w*\.")
+                jmespath.compile(query)
+
+    def test_stack_outputs_and_exports(self):
+        stacks = {"Stacks": [{"Outputs": [{"OutputKey": "VAR", "OutputValue": "v"}]}]}
+        self.assertEqual(self.search("OutputKey=='VAR'", stacks), "v")
+        exports = {"Exports": [{"Name": "mysecretary-base-RepositoryUri"}, {"Name": "other"}]}
+        self.assertEqual(self.search("starts_with(Name", exports), ["mysecretary-base-RepositoryUri"])
+
+    def test_listener_and_rules(self):
+        rules = {"Rules": [
+            {"Priority": "120", "Conditions": [1], "Actions": [{"Type": "forward", "TargetGroupArn": "tg"}]},
+            {"Priority": "default", "Conditions": [], "Actions": [{"Type": "fixed-response"}]},
+        ]}
+        # 摘要不含默认动作（步 7 本来就要改它）
+        self.assertEqual(
+            self.search('Priority!=`"default"`', rules),
+            [["120", [1], [{"Type": "forward", "TargetGroupArn": "tg"}]]],
+        )
+        self.assertEqual(self.search("Priority=='120'", rules), ["tg"])
+        listeners = {"Listeners": [{"Certificates": [{"CertificateArn": "c"}], "DefaultActions": [{"Type": "forward"}]}]}
+        self.assertEqual(self.search("DefaultActions", listeners), [["c"], [{"Type": "forward"}]])
+
+    def test_database_rules(self):
+        group = lambda rule, egress: {
+            "SecurityGroupRuleId": rule, "IsEgress": egress, "FromPort": 5432, "ToPort": 5433,
+            "ReferencedGroupInfo": {"GroupId": "sg-task"},
+        }
+        data = {"SecurityGroupRules": [group("sgr-in", False), group("sgr-out", True)]}
+        self.assertEqual(self.search("SecurityGroupRules", data), [["sgr-in", 5432, 5433, "sg-task"]])
+
+    def test_old_certificate_excludes_new(self):
+        arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/"
+        data = {"CertificateSummaryList": [
+            {"DomainName": "mysecretary.curryxu.com", "CertificateArn": "VAR"},
+            {"DomainName": "mysecretary.curryxu.com", "CertificateArn": arn + "old"},
+            {"DomainName": "blog.curryxu.com", "CertificateArn": arn + "blog"},
+        ]}
+        self.assertEqual(self.search("CertificateSummaryList", data), [arn + "old"])
+
+    def test_records_and_secret_version(self):
+        records = {"ResourceRecordSets": [
+            {"Name": "mysecretary.curryxu.com.", "Type": "A"},
+            {"Name": "_abc.mysecretary.curryxu.com.", "Type": "CNAME"},
+        ]}
+        self.assertEqual(self.search("Type=='A'", records), [records["ResourceRecordSets"][0]])
+        self.assertEqual(self.search("Type=='CNAME'", records), ["_abc.mysecretary.curryxu.com."])
+        versions = {"Versions": [
+            {"VersionId": "old", "VersionStages": ["AWSPREVIOUS"]},
+            {"VersionId": "now", "VersionStages": ["AWSCURRENT"]},
+        ]}
+        self.assertEqual(self.search("AWSCURRENT", versions), ["now"])
 
 
 class ReadmeTest(unittest.TestCase):
