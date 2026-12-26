@@ -9,7 +9,7 @@
 - **WHEN** 读取中文和英文隐私政策
 - **THEN** 中文含「客服来信」「主题、正文和附件」「转发到我们的 QQ 邮箱」「收到后30天自动删除」
 - **AND** 英文含 `Support emails`、`subject, message body, and attachments`、`forwarded to our QQ Mail inbox`、`Deleted automatically 30 days after receipt`
-- **AND** 保存期限表里 QQ 邮箱副本一行有具体期限，全文不含「待定」「TO BE DECIDED」
+- **AND** 保存期限表里 QQ 邮箱副本一行，中文含「处理完您的来信后 1 年内删除（包括已发送和已删除邮件夹）」，英文含 `Deleted within 1 year after we finish handling your email (including the Sent and Deleted folders)`
 
 #### Scenario: 不发转发的信
 - **WHEN** 读取隐私政策的客服来信段落
