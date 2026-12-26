@@ -10,6 +10,17 @@ _POLICY='aws cloudformation get-stack-policy'
 _DENY='{"Statement":[{"Effect":"Deny","Action":"Update:*","Principal":"*","Resource":"*"}]}'
 _ALLOW='{"Statement":[{"Effect":"Allow","Action":"Update:*","Principal":"*","Resource":"*"}]}'
 _SIX="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRecord"
+_LCERTS='aws elbv2 describe-listener-certificates'
+_RULES_Q='aws elbv2 describe-rules'
+_HEALTH='aws elbv2 describe-target-health'
+_SGR='aws ec2 describe-security-group-rules'
+_IMPORTS='aws cloudformation list-imports'
+_ADMIN='aws cloudformation describe-stacks --stack-name mysecretary-db-admin'
+_ARN=arn:aws:acm:ap-southeast-1:123456789012:certificate
+_ACM='aws acm describe-certificate --certificate-arn'
+_TG=arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:targetgroup/mysecretary/1
+_RESOURCES=$'Database\tdb-1\nHttpsListener\tlsn-1\nNeutralCertificate\t'"$_ARN/neutral"$'\nCertificate\t'"$_ARN/old"
+_NOT_IMPORTED="An error occurred (ValidationError) when calling the ListImports operation: Export 'x' is not imported by any stack."
 
 # 变更清单的一行：动作 逻辑ID [Replacement PolicyAction Scope]
 _row() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:--}" "${4:--}" "${5:--}"; }
@@ -33,11 +44,39 @@ _shared_case() {
   set_resp 'aws cloudformation wait change-set-create-complete' ''
   set_resp "$_CHANGES" "$(_row Modify HttpsListener False - Properties)"
   set_resp 'aws cloudformation delete-change-set' ''
-  set_resp "$_RES" $'Database\tdb-1\nHttpsListener\tlsn-1'
+  set_resp "$_RES" "$_RESOURCES"
   set_resp "$_POLICY" None
   set_resp 'aws cloudformation set-stack-policy' ''
   set_resp 'aws cloudformation execute-change-set' ''
   set_resp 'aws cloudformation wait stack-update-complete' ''
+  _preconditions_met
+}
+
+# 各阶段的前提都满足
+_preconditions_met() {
+  set_resp "$_STACKS*HttpsListenerArn*" lsn-1
+  set_resp "$_STACKS*DbSecurityGroupId*" sg-db
+  set_resp "$_STACKS*TaskSecurityGroupId*" sg-task
+  set_resp "$_ADMIN" 'Stack with id mysecretary-db-admin does not exist' 254
+  set_resp "$_LCERTS" "$_ARN/blog"$'\t'"$_ARN/site"
+  set_resp "$_ACM $_ARN/blog" $'ISSUED\tblog.curryxu.com'
+  set_resp "$_ACM $_ARN/site" $'ISSUED\tmysecretary.curryxu.com'
+  set_resp "$_ACM $_ARN/neutral" $'ISSUED\tshared.curryxu.com'
+  set_resp "$_ACM $_ARN/old" $'ISSUED\tmysecretary.curryxu.com'
+  set_resp "$_RULES_Q" "$_TG"
+  set_resp "$_HEALTH" $'unhealthy\thealthy'
+  set_resp "$_SGR" $'sg-other\tsg-task'
+  set_resp "$_IMPORTS" "$_NOT_IMPORTED" 254
+}
+
+# 前提不满足：说明缺哪项，不建变更集
+_unmet() { # 输出里要有的话
+  assert_exit "$RC" 1
+  assert_contains "$OUT" '前提不满足'
+  assert_contains "$OUT" "$1"
+  assert_not_called 'create-change-set'
+  assert_not_called 'execute-change-set'
+  assert_not_called 'set-stack-policy'
 }
 
 # 任何用例都不许删栈
@@ -262,8 +301,187 @@ _shared_case
 set_resp "$_CHANGES" "$(_row Add Something
   _row Modify Database False - Properties
   _row Remove Old - Retain)"
+run_cmd bash "$SHARED_SH" apply final <<<$'yes\nyes'
+_passed
+assert_contains "$OUT" '有删除项（移出后实物保留），输入 yes 确认删除：'
+assert_contains "$OUT" '输入 yes 执行：'
+_shared_end
+
+begin_case "final 的删除项要单独确认，两问都是 yes 才执行"
+for _answers in no yes $'yes\nno' $'no\nyes' $'\nyes'; do
+  _shared_case
+  set_resp "$_CHANGES" "$(_row Remove Old - Retain)"
+  run_cmd bash "$SHARED_SH" apply final <<<"$_answers"
+  _refused
+  assert_contains "$OUT" '输入 yes 确认删除'
+done
+_shared_end
+
+begin_case "没有删除项时 final 只问一次"
+_shared_case
+set_resp "$_CHANGES" "$(_row Add Something)"
 run_cmd bash "$SHARED_SH" apply final <<<yes
 _passed
+assert_output_lacks "$OUT" '确认删除'
+_shared_end
+
+begin_case "u2 前提满足：只用只读查询，查完才建变更集"
+_shared_case
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_passed
+assert_line_order "describe-listener-certificates --listener-arn lsn-1" "$_ACM $_ARN/site" \
+  'describe-rules --listener-arn lsn-1' "describe-target-health --target-group-arn $_TG" \
+  "$_ACM $_ARN/neutral" 'create-change-set'
+assert_called 'Certificates[?IsDefault==`false`]'
+_shared_end
+
+begin_case "u2 证书列表里没有非默认证书（缺证书，或只有默认那张）"
+for _list in '' None; do
+  _shared_case
+  set_resp "$_LCERTS" "$_list"
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _unmet '证书列表里没有已签发的 mysecretary.curryxu.com 证书'
+done
+_shared_end
+
+begin_case "u2 秘书证书域名不对或未签发"
+for _info in $'ISSUED\tmysecretary.example.com' $'PENDING_VALIDATION\tmysecretary.curryxu.com'; do
+  _shared_case
+  set_resp "$_ACM $_ARN/site" "$_info"
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _unmet '证书列表里没有已签发的 mysecretary.curryxu.com 证书'
+done
+_shared_end
+
+begin_case "u2 没有秘书的主机名规则"
+for _groups in '' None; do
+  _shared_case
+  set_resp "$_RULES_Q" "$_groups"
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _unmet '主机名规则'
+done
+_shared_end
+
+begin_case "u2 目标不健康"
+for _states in '' None unhealthy $'initial\tdraining\tunhealthy'; do
+  _shared_case
+  set_resp "$_HEALTH" "$_states"
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _unmet '没有健康的目标'
+done
+_shared_end
+
+begin_case "u2 中性证书未签发或栈里没有"
+_shared_case
+set_resp "$_ACM $_ARN/neutral" $'PENDING_VALIDATION\tshared.curryxu.com'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_unmet '证书 NeutralCertificate 不是 ISSUED'
+_shared_case
+set_resp "$_RES" $'Database\tdb-1'
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_unmet '栈里没有资源 NeutralCertificate'
+_shared_end
+
+begin_case "u2 任一查询失败都算不满足"
+for _query in "$_STACKS*HttpsListenerArn*" "$_LCERTS" "$_ACM $_ARN/site" "$_HEALTH" "$_RES" "$_ACM $_ARN/neutral"; do
+  _shared_case
+  set_resp "$_query" 'boom' 255
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _unmet '读不到'
+done
+_shared_end
+
+begin_case "规则查询出错时不回显响应，不查别的条件"
+_shared_case
+set_resp "$_RULES_Q" 'fake-origin-secret' 255
+run_cmd bash "$SHARED_SH" apply u2 <<<yes
+_unmet '读不到监听器规则'
+assert_output_lacks "$OUT" 'fake-origin-secret'
+assert_not_called 'fake-origin-secret'
+assert_not_called 'HttpHeaderConfig'
+_shared_end
+
+begin_case "u3 临时规则在才执行"
+_shared_case
+set_resp "$_CHANGES" "$(_row Modify DbSecurityGroup False - Properties)"
+run_cmd bash "$SHARED_SH" apply u3 <<<yes
+_passed
+assert_line_order 'describe-security-group-rules --filters Name=group-id,Values=sg-db' 'create-change-set'
+_shared_end
+
+begin_case "u3 没有临时规则（含只有内联规则）"
+for _sources in '' None sg-other; do
+  _shared_case
+  set_resp "$_SGR" "$_sources"
+  run_cmd bash "$SHARED_SH" apply u3 <<<yes
+  _unmet '临时规则'
+done
+_shared_end
+
+begin_case "u3 查询失败算不满足"
+for _query in "$_STACKS*DbSecurityGroupId*" "$_STACKS*TaskSecurityGroupId*" "$_SGR"; do
+  _shared_case
+  set_resp "$_query" 'boom' 255
+  run_cmd bash "$SHARED_SH" apply u3 <<<yes
+  _unmet '读不到'
+done
+_shared_end
+
+begin_case "rollback u2 旧证书要还有效"
+_shared_case
+run_cmd bash "$SHARED_SH" rollback u2 <<<yes
+_passed
+assert_line_order "$_ACM $_ARN/old" 'create-change-set'
+_shared_case
+set_resp "$_ACM $_ARN/old" $'EXPIRED\tmysecretary.curryxu.com'
+run_cmd bash "$SHARED_SH" rollback u2 <<<yes
+_unmet '证书 Certificate 不是 ISSUED'
+_shared_case
+set_resp "$_ACM $_ARN/old" 'boom' 255
+run_cmd bash "$SHARED_SH" rollback u2 <<<yes
+_unmet '读不到证书 Certificate'
+_shared_end
+
+begin_case "u4 db-admin 没了、四个导出没人引用才执行"
+_shared_case
+set_resp "$_CHANGES" "$(_six_rows Remove - Retain -)"
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_passed
+assert_line_order "$_ADMIN" \
+  'list-imports --export-name mysecretary-base-RepositoryUri' \
+  'list-imports --export-name mysecretary-base-TargetGroupArn' \
+  'list-imports --export-name mysecretary-base-TaskSecurityGroupId' \
+  'list-imports --export-name mysecretary-base-AppDbSecretArn' 'create-change-set'
+_shared_end
+
+begin_case "u4 db-admin 栈还在或查不到状态"
+_shared_case
+set_resp "$_ADMIN" CREATE_COMPLETE
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_unmet 'mysecretary-db-admin'
+_shared_case
+set_resp "$_ADMIN" 'boom' 255
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_unmet 'mysecretary-db-admin'
+_shared_end
+
+begin_case "u4 导出仍被引用、查询报别的错、或没有报错"
+for _name in RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn; do
+  _shared_case
+  set_resp "$_IMPORTS --export-name mysecretary-base-$_name" mysecretary-app
+  run_cmd bash "$SHARED_SH" apply u4 <<<yes
+  _unmet "mysecretary-base-$_name"
+  assert_contains "$OUT" 'mysecretary-app'
+done
+_shared_case
+set_resp "$_IMPORTS" 'AccessDenied owner@example.com' 254
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_unmet 'AccessDenied ***'
+assert_output_lacks "$OUT" 'owner@example.com'
+_shared_case
+set_resp "$_IMPORTS" ''
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_unmet 'mysecretary-base-RepositoryUri'
 _shared_end
 
 begin_case "final 在栈里还有 TargetGroup 时不建变更集"
@@ -346,7 +564,10 @@ _shared_end
 begin_case "建了变更集但没执行就退出：删掉"
 for _step in "$_RES" "$_POLICY"; do
   _shared_case
-  set_resp "$_step" 'boom' 255
+  # 前提检查先读过一次资源，让建变更集之后的那次失败
+  [ "$_step" != "$_RES" ] || set_resp "$_step" "$_RESOURCES"
+  [ "$_step" != "$_RES" ] || add_resp "$_step" 'boom' 255
+  [ "$_step" = "$_RES" ] || set_resp "$_step" 'boom' 255
   run_cmd bash "$SHARED_SH" apply u2 <<<yes
   _refused
   assert_line_order 'create-change-set' 'delete-change-set --stack-name mysecretary-base --change-set-name shared-u2-'
@@ -491,6 +712,7 @@ _shared_end
 
 begin_case "物理 ID 变了报错"
 _shared_case
+add_resp "$_RES" "$_RESOURCES"
 add_resp "$_RES" $'Database\tdb-2\nHttpsListener\tlsn-1'
 run_cmd bash "$SHARED_SH" apply u2 <<<yes
 assert_exit "$RC" 1
@@ -501,7 +723,8 @@ _shared_end
 
 begin_case "增删的资源不算物理 ID 变化"
 _shared_case
-add_resp "$_RES" $'Database\tdb-1\nNewOne\tn-1'
+add_resp "$_RES" "$_RESOURCES"
+add_resp "$_RES" "$_RESOURCES"$'\nNewOne\tn-1'
 run_cmd bash "$SHARED_SH" apply u2 <<<yes
 assert_exit "$RC" 0
 _shared_end

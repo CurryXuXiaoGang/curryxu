@@ -14,6 +14,9 @@ USAGE="用法：shared.sh apply u1|u2|u3|u4|final | rollback u1|u2|u3 | compare 
 # 离开本栈的资源；u1 给它们加 Retain，u4 移出
 LEAVING="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRecord"
 NEUTRAL="NeutralCertificate NeutralDnsRecord"
+SECRETARY_DOMAIN=mysecretary.curryxu.com
+# u4 移出的资源带走的导出
+LEAVING_EXPORTS="RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn"
 WORK=""
 RELOCK=0
 PENDING="" # 建了还没执行的变更集
@@ -153,9 +156,119 @@ check_physical_ids() { # 之前 之后
   return "$bad"
 }
 
+# 以下是建变更集之前的前提检查：变更清单合格不代表前提满足，顺序弄反时线上照样会断。
+# 全用只读调用，查询失败也算不满足
+unmet() {
+  die "前提不满足：$1。没有建变更集"
+}
+
+# 打印证书的“状态 域名”
+certificate() { # ARN
+  aws_cli acm describe-certificate --certificate-arn "$1" \
+    --query 'Certificate.[Status,DomainName]' --output text
+}
+
+# 栈里的这个证书资源必须已签发
+require_issued() { # 逻辑ID
+  local resources arn info
+  resources="$(stack_resources)" || unmet "读不到栈里的资源"
+  arn="$(printf '%s\n' "$resources" | awk -F '\t' -v id="$1" '$1 == id { print $2 }')"
+  [ -n "$arn" ] || unmet "栈里没有资源 $1"
+  info="$(certificate "$arn")" || unmet "读不到证书 $1"
+  case "$info" in
+    ISSUED$'\t'*) ;;
+    *) unmet "证书 $1 不是 ISSUED" ;;
+  esac
+}
+
+# 默认证书和动作换掉之后，秘书的域名要靠证书列表和主机名规则接住
+check_listener_ready() {
+  local listener arns arn info targets target states state found=0
+  listener="$(stack_output "$STACK" HttpsListenerArn)" || unmet "读不到栈输出 HttpsListenerArn"
+  arns="$(aws_cli elbv2 describe-listener-certificates --listener-arn "$listener" \
+    --query 'Certificates[?IsDefault==`false`].CertificateArn' --output text)" || unmet "读不到监听器的证书列表"
+  for arn in $arns; do
+    [ "$arn" != None ] || continue
+    info="$(certificate "$arn")" || unmet "读不到证书列表里的证书"
+    [ "$info" != "ISSUED"$'\t'"$SECRETARY_DOMAIN" ] || found=1
+  done
+  [ "$found" -eq 1 ] || unmet "监听器证书列表里没有已签发的 $SECRETARY_DOMAIN 证书（默认证书不算）"
+
+  # 别的规则条件里有回源密钥：查询只取目标组 ARN，出错时也不回显响应
+  targets="$(aws_cli elbv2 describe-rules --listener-arn "$listener" \
+    --query 'Rules[?length(Conditions)==`1` && Conditions[0].Field==`"host-header"` && contains(Conditions[0].Values || `[]`, `"mysecretary.curryxu.com"`)].Actions[] | [?Type==`"forward"`].TargetGroupArn' \
+    --output text 2>/dev/null)" || unmet "读不到监听器规则"
+  found=0
+  for target in $targets; do
+    [ "$target" != None ] || continue
+    states="$(aws_cli elbv2 describe-target-health --target-group-arn "$target" \
+      --query 'TargetHealthDescriptions[].TargetHealth.State' --output text)" || unmet "读不到目标健康状态"
+    for state in $states; do
+      [ "$state" != healthy ] || found=1
+    done
+  done
+  case "$targets" in
+    "" | None) unmet "监听器上没有只按 $SECRETARY_DOMAIN 主机名转发的主机名规则" ;;
+  esac
+  [ "$found" -eq 1 ] || unmet "主机名规则的目标组里没有健康的目标"
+}
+
+# 去掉内联规则之前，要有另一条规则（临时的 5432-5433）放行秘书的任务
+check_temporary_db_rule() {
+  local database task sources source
+  database="$(stack_output "$STACK" DbSecurityGroupId)" || unmet "读不到栈输出 DbSecurityGroupId"
+  task="$(stack_output "$STACK" TaskSecurityGroupId)" || unmet "读不到栈输出 TaskSecurityGroupId"
+  sources="$(aws_cli ec2 describe-security-group-rules --filters "Name=group-id,Values=$database" \
+    --query 'SecurityGroupRules[?IsEgress==`false` && IpProtocol==`"tcp"` && FromPort<=`5432` && ToPort>=`5432` && !(FromPort==`5432` && ToPort==`5432`)].ReferencedGroupInfo.GroupId' \
+    --output text)" || unmet "读不到数据库安全组的规则"
+  for source in $sources; do
+    [ "$source" != "$task" ] || return 0
+  done
+  unmet "数据库安全组里没有放行任务安全组 $task 到 5432 的临时规则"
+}
+
+# 导出还被别的栈引用时，CloudFormation 删不掉它
+check_leaving_unused() {
+  local status name export_name out
+  status="$(stack_status mysecretary-db-admin)" || unmet "读不到栈 mysecretary-db-admin 的状态"
+  [ "$status" = NONE ] || unmet "栈 mysecretary-db-admin 还在（${status}）"
+  for name in $LEAVING_EXPORTS; do
+    export_name="mysecretary-base-$name"
+    # 没人引用时 CLI 是报错退出的
+    if out="$(aws_cli cloudformation list-imports --export-name "$export_name" \
+      --query 'Imports' --output text 2>&1)"; then
+      unmet "导出 $export_name 仍被引用：$out"
+    fi
+    case "$out" in
+      *"is not imported"*) ;;
+      *) unmet "查不到导出 $export_name 有没有被引用：$out" ;;
+    esac
+  done
+}
+
+check_preconditions() { # 阶段键
+  case "$1" in
+    apply-u2)
+      check_listener_ready
+      require_issued NeutralCertificate
+      ;;
+    apply-u3) check_temporary_db_rule ;;
+    apply-u4) check_leaving_unused ;;
+    # 退回后默认证书是旧证书
+    rollback-u2) require_issued Certificate ;;
+  esac
+}
+
+confirm() { # 提示
+  local answer=""
+  printf '%s' "$1"
+  read -r answer || true
+  [ "$answer" = yes ] || die "没有输入 yes，什么都没改"
+}
+
 update() { # apply|rollback 阶段 模板
   local verb="$1" stage="$2" template="$3"
-  local status resources keys key name rows reason before after policy answer
+  local status resources keys key name rows reason before after policy
   local parameters=()
 
   status="$(stack_status "$STACK")"
@@ -169,6 +282,8 @@ update() { # apply|rollback 阶段 模板
       die "栈 $STACK 里还有秘书的 TargetGroup，先做完迁移（apply u4）。没有做任何改动"
     fi
   fi
+
+  check_preconditions "$verb-$stage"
 
   # 只取参数名，值一律沿用，脚本不读
   keys="$(aws_cli cloudformation validate-template --template-body "file://$template" \
@@ -218,10 +333,12 @@ update() { # apply|rollback 阶段 模板
     die "变更清单超出 $verb $stage 允许的范围，没有执行"
   fi
 
-  printf '输入 yes 执行：'
-  answer=""
-  read -r answer || true
-  [ "$answer" = yes ] || die "没有输入 yes，什么都没改"
+  if [ "$verb-$stage" = apply-final ]; then
+    case $'\n'"$rows" in
+      *$'\n'Remove$'\t'*) confirm "有删除项（移出后实物保留），输入 yes 确认删除：" ;;
+    esac
+  fi
+  confirm "输入 yes 执行："
 
   before="$(stack_resources)" || die "读不到栈里的资源"
   policy="$(get_policy)" || die "读不到栈策略"
