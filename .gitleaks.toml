@@ -54,6 +54,11 @@ regexes = [
   # （提交 65d1d85），改测试里的值抹不掉历史，只能精确放行这一个字符串；用 ^ 与 $ 锁定整串，
   # 放行的是这一个字面量而不是一类密钥，它不是任何真实服务的密钥。
   '''^s3cr3t_k3y_v4lue_xyz$''',
+  # 演练 R1 临时密钥的名字（带 Secrets Manager 自动加的 6 位后缀），出现在 refactor-shared-infra-ownership 的
+  # verification.md 记录的密钥 ARN 里（提交 ec25974）。它是资源名、不是密钥内容，那个临时密钥清理时已删除；
+  # generic-api-key 规则把 `secret:<这个字面量>` 当成密钥。已经在 git 历史里，改文件抹不掉，
+  # 用 ^ 与 $ 锁定整串，只放行这一个字面量。
+  '''^rehearsal-r1-secret-1226211610-dKb2PH$''',
 ]
 
 [[allowlists]]
