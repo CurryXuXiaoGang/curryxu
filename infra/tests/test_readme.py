@@ -157,7 +157,8 @@ class ReadmeQueryTest(unittest.TestCase):
             {"LogicalResourceId": "Repository", "ResourceStatus": "DELETE_SKIPPED"},
             {"LogicalResourceId": "TargetGroup", "ResourceStatus": "DELETE_COMPLETE"},
         ]}
-        self.assertEqual(self.search("DELETE_SKIPPED", data), ["HostRule"])
+        self.assertEqual(self.search("'DELETE_SKIPPED'].LogicalResourceId", data), ["HostRule"])
+        self.assertEqual(self.search("'DELETE_SKIPPED'].[", data), [["HostRule", "CREATE_COMPLETE"]])
 
     def test_old_certificate_excludes_new(self):
         arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/"
@@ -232,6 +233,21 @@ class CutoverEnvTest(unittest.TestCase):
     def test_no_stops_the_script(self):
         self.bash("ask job bash ~/asking.sh")
         self.assertRegex(self.bash("answer job no"), r"什么都没改\n\n退出码 1\n")
+
+    def test_dead_script_is_not_waiting(self):
+        self.bash("ask job bash ~/asking.sh")
+        # 整个进程组一起停掉，日志里没有退出码
+        self.bash('pkill -P "$(cat "$ST/job.pid")"; kill "$(cat "$ST/job.pid")"; sleep 1')
+        self.assertIn("没在等回答", self.bash("answer job"))
+        self.assertIn("在等回答", self.bash("ask job bash ~/asking.sh"))
+        self.bash("answer job no")
+
+    def test_alarm_counts_from_the_end(self):
+        self.bash("ask job true")
+        self.assertIn(int(self.bash("left job 300")), range(290, 301))
+        self.assertIn("到点了", self.bash("alarm job 1"))
+        # 没有结束时间就当作到点，不能一直等
+        self.assertIn("到点了", self.bash("alarm other 300"))
 
     def test_failed_lookup_prints_nothing(self):
         for reply in ("exit 1", "echo '[]'", "exit 0"):

@@ -336,3 +336,11 @@ R7 通过
 - 步 9 退回用的模板：`site-step8.yaml` 的 5 个参数在步 9 的两份模板里都有；4 个资源在步 9 的两份模板里都带 `Retain`；步 8 与步 9 导入模板的其他资源相同。
 - 脚本的提问次数按源码数过：`apply u2`、`u3`、`u4` 各 1，`step8`、`step9-import`、`step9` 各 1，`check` 不问，`infra.sh` 有 `DbIngress` 误报时 2、没有变更时 0，`apply final` 没有变更时 0，`rollback u4` 2（导入做过后重跑是 1）。
 - 看过清单再回答 `yes` 的办法：在系统自带的 bash 3.2 下用假脚本试过，也用假 `aws` 跑过秘书的 `site-migrate.sh step8`（1 问）和 `infra.sh`（2 问），后台进程跨两次调用还在。没有对真实 AWS 试。
+
+### 步 9 退回的前提（协调会话 2026-12-27 报告，只读，没有建变更集；写本记录的 Agent 没有重跑）
+
+- 对真实账号运行了 `find_importable`、`check_found`、`check_site_released` 三段代码：4 个实物各恰好查到一个，编号与共用栈里的一致，`mysecretary-site` 里没有它们。
+- 导入会更新 `LastUpdatedTime`：演练栈 `rehearsal-r1-a-1226211610` 最后一次操作是导入，`LastUpdatedTime` 等于 `IMPORT_IN_PROGRESS` 的时间，约 5 秒后 `IMPORT_COMPLETE`。所以 `wait_update` 靠它判断“是不是本次更新”成立。
+- 导入清单的写法与 R1、R7 成功用过的一致。
+- `ask`、`answer` 在协调会话里跨几次调用试过：停在提问处，能回答，没在等时不发。
+- 导入本身没有在真实的栈上试过。
