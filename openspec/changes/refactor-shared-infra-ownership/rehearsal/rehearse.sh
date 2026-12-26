@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# design.md「演练清单」R1–R6。要管理员身份；运行前必须得到 owner 当面同意。
+# design.md「演练清单」R1–R6，外加 R7（秘书新栈的步 6–10）。要管理员身份；运行前必须得到 owner 当面同意。
 # 用法：
-#   rehearse.sh run [R1 … R6]   不带编号就全跑，六项同时跑
+#   rehearse.sh run [R1 … R7]   不带编号跑 R1–R6，同时跑；R7 要单独点名
 #   rehearse.sh cleanup         按本地记录删掉建过的东西，可重复运行
 # 时间（估计，没有实跑过）：R1、R2、R5、R6 各约 5 分钟；R3 约 10 分钟；R4 约 10 分钟（证书签发慢时更久）。
-# 同时跑约 15–20 分钟，清理再要约 10 分钟。
+# R1–R6 实跑约 12 分钟，清理约 10 分钟。R7 估计 15 分钟，清理另计。
 set -euo pipefail
 
 REHEARSAL_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -16,6 +16,8 @@ REHEARSAL_CALLER_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-}}"
 . "$REHEARSAL_DIR/lib.sh"
 # shellcheck source=cases.sh
 . "$REHEARSAL_DIR/cases.sh"
+# shellcheck source=r7.sh
+. "$REHEARSAL_DIR/r7.sh"
 
 RUN_PIDS=""
 
@@ -36,7 +38,7 @@ run() {
   local case_id ids="$*"
   for case_id in "$@"; do
     case "$case_id" in
-      R[1-6]) ;;
+      R[1-7]) ;;
       *) die "没有这一项：$case_id" ;;
     esac
   done
@@ -89,7 +91,7 @@ main() {
   case "$cmd" in
     run) run "$@" ;;
     cleanup) cleanup ;;
-    *) die "用法：rehearse.sh run [R1 … R6] | cleanup" ;;
+    *) die "用法：rehearse.sh run [R1 … R7] | cleanup" ;;
   esac
 }
 

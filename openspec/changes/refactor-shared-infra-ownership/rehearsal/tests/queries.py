@@ -65,7 +65,9 @@ STACK = {
     "Tags": [{"Key": "Project", "Value": "rehearsal"}],
     "Outputs": [{"OutputKey": "SgId", "OutputValue": "sg-1"}],
 }
-CHANGE = lambda **kw: {"ResourceChange": kw}  # noqa: E731
+DETAILS = [{"Target": {"Name": "P", "Attribute": "Properties", "RequiresRecreation": "Always"},
+            "Evaluation": "Static", "ChangeSource": "ResourceReference"}]
+CHANGE = lambda **kw: {"ResourceChange": {"Details": DETAILS, **kw}}  # noqa: E731
 
 # 命令 -> 样本
 SAMPLES = {
@@ -113,6 +115,9 @@ SAMPLES = {
             {"IsEgress": True, "FromPort": -1, "ToPort": -1},
         ]},
     "ec2 authorize-security-group-ingress": {"SecurityGroupRules": [{"SecurityGroupRuleId": "sgr-1"}]},
+    "elbv2 describe-rules": {"Rules": [
+        {"Priority": "120", "RuleArn": "arn:rule", "Actions": [{"TargetGroupArn": "arn:tg"}]},
+        {"Priority": "default", "Actions": [{}]}]},
     "ec2 describe-vpcs": {"Vpcs": [{"VpcId": "vpc-1"}]},
     "ec2 describe-subnets": {"Subnets": [{"SubnetId": "subnet-b"}, {"SubnetId": "subnet-a"}]},
     "acm list-certificates": named("CertificateSummaryList", "DomainName", {"CertificateArn": "arn:c"}),
@@ -133,6 +138,9 @@ EXPECT = {
     ("secretsmanager list-secret-version-ids", "AWSCURRENT"): "v1",
     ("ec2 describe-security-group-rules", "join"): ["5432-5433"],
     ("ec2 describe-security-group-rules", "].ReferencedGroupInfo"): ["x"],
+    ("elbv2 describe-rules", "Priority"): ["arn:rule arn:tg"],
+    ("cloudformation describe-change-set", "Details[]"): [],
+    ("cloudformation describe-stacks", "OutputKey, "): "SgId",
     ("ec2 describe-subnets", "sort"): ["subnet-a", "subnet-b"],
     ("route53 list-resource-record-sets", "contains"):
         ["rehearsal-x.curryxu.com.", "_a.rehearsal-y.curryxu.com."],
