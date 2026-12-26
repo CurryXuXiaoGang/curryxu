@@ -1,52 +1,48 @@
 # 给 mysecretary-PM 和 blog 核对的清单
 
-现状按各仓库 `origin/main` 与秘书 PR 128 核对（2026-12-26）。两边各由自己的 worker 改自己的仓库。
+方案见 design.md（走乙）。按秘书 PR 129、130 上线后的样子核对（2026-12-26）。各仓库由自己的 worker 改。S1、B1、C1、C2 写代码互不依赖，批准后可同时开工；合并时机见 design.md。
 
-## 一、推荐方案（只加固）
+## 共用栈 `mysecretary-base` 的读者
 
-### mysecretary
-
-| 顺序 | 文件或操作 | 做什么 |
+| 读者 | 读什么 | 要改吗 |
 |---|---|---|
-| 1 | PR 128 | 等 owner 合并；之后所有 worktree 更新到 main 才能运行 `teardown.sh`、`infra.sh` |
-| 2 | 线上 `mysecretary-base` | 开终止保护（本机权限不够就请管理员开一次） |
-| 3 | `deploy/cfn/base.yaml` | 19 个资源加 `DeletionPolicy` 与 `UpdateReplacePolicy: Retain`（清单见 design.md「逐个资源」里标「保」的）；负载均衡加 `deletion_protection.enabled` |
-| 3 | `deploy/infra.sh` | 部署后补开终止保护，重建时不漏 |
-| 3 | `deploy/README.md` | 整套关停要先关终止保护、去掉 `Retain` 再拆；否则删栈被拒，或停在 `DELETE_FAILED`（保留的监听器占着证书和目标组） |
-| 3 | `deploy/tests/` | 跟着改；现有拆除测试应仍通过 |
+| curryxu `infra/base.sh`、`edge.sh` | 输出若干、参数 `BudgetEmail` | 不用 |
+| 博客 `deploy/lib/common.sh`、`infra.sh`、`status.sh` | 监听器、安全组、负载均衡、集群名、告警主题、秘书目标组 | 要（B1） |
+| 客服收信 `infra/mail.sh`（栈 `support-mail`，未部署） | `SesIdentityArn`、`AlertTopicArn` | 不用 |
+| 秘书各脚本与模板 | 共用值和自己的值 | 要（S1、S2） |
+| ai-daily | 集群名、秘书任务安全组 ID | 不用（ID 不变） |
 
-顺序：不用等 7.5（删身份列、撤授权、删 JWT 密钥），两者先后部署、不并行。7.6（本次搬迁）按 owner 决定关闭或改写。
+## mysecretary
 
-请核对：秘书权限能否开终止保护、改负载均衡属性。
+**S1（搬之前合并，搬前搬后都能用）**
 
-### blog、ai-daily
+- `cfn/app.yaml`、`cfn/ops.yaml`：`ImportValue` 全部改参数。
+- `lib/common.sh`、`release.sh`、`ops.sh`、`db-split.sh`、一次性任务：自己的值（镜像仓库、目标组、任务安全组、应用库密钥）先读 `mysecretary-site`，没有再读 `mysecretary-base`；共用值读 `mysecretary-base` 的输出。按“输出里有没有”判断，不按栈是否存在：新栈刚建时还没有这几个值。
+- `infra.sh`：`mysecretary-site` 存在时拒绝更新 `mysecretary-base`。
+- `teardown.sh`、`lib/common.sh`：不再删 `mysecretary/db`、不关数据库删除保护、不清访问日志桶、不删 `mysecretary-base`。
+- CI 角色模板：`DescribeStacks` 加 `mysecretary-site`。**合并前先由管理员生效。**
 
-不用改。
+**S2（上线时段内合并）**
 
-## 二、仅当 owner 仍选择搬时
+- 新模板：镜像仓库、任务安全组（`AlbSecurityGroupId` 参数）、目标组、应用库密钥；证书（不写 `DomainValidationOptions`）、证书挂载、优先级 120 的主机名规则、数据库独立规则；输出上述 4 个值。
+- `infra.sh`：部署它；用 `change-resource-record-sets` 维护 `mysecretary.curryxu.com`。
+- `teardown.sh`：删 `-ops`、`-app`、`-site` 和那条解析记录。
+- 删 `cfn/base.yaml`；`backend/src/app.setup.spec.ts` 不再读它（负载均衡空闲超时 120 秒以后在 curryxu 的模板里，两边要一起改）。
+- `tests/`（含加固测试）、规格、文档跟着改。
 
-步骤见 design.md「若 owner 仍选择搬」。以下在第一部分之后。
+请核对：有没有漏掉读 `mysecretary-base` 的地方；上线时段能否不发版。
 
-### mysecretary（3 个 PR）
+## blog（B1）
 
-- 换参数：`cfn/base.yaml` 加约 12 个参数，任务安全组、DNS 记录、导出与输出改用参数，加输出 `CertificateArn`；`infra.sh` 首次传现值。
-- 删掉搬走的资源：`cfn/base.yaml` 必须与线上一致；`infra.sh` 不再查数据库版本。
-- 收尾：
-  - 脚本：`teardown.sh`（保留 PR 128 的拦截并加 `curryxu-shared`，不再清日志桶、不再做数据库快照，改确认提示）、`lib/common.sh`、`deploy.sh` 帮助文字、`infra.sh` 头注释。
-  - 测试：`tests/test_teardown.sh`、`test_infra.sh`、`helpers.sh`；`backend/src/app.setup.spec.ts`、`app.setup.ts`（不再读 `base.yaml`）。
-  - 模板注释：`cfn/app.yaml:262`。
-  - 规格与文档：`openspec/specs/deploy/aws-hosting/spec.md`、`deploy-scripts/spec.md`、`openspec/arch.md`、`deploy/README.md`、`docs/architecture.md`、`docs/aws-deployment.md`。
-- 不用改：`cfn/db-admin.yaml`、`cfn/ops.yaml`、`release.sh`、CI 部署角色模板。
+- `lookup_shared_alb` 改按输出名读（`HttpsListenerArn`、`AlbSecurityGroupId`、`ClusterName`、`AlertTopicArn`），和另两站一样。
+- `infra.sh` 删掉「443 默认目标组必须等于秘书目标组」的检查；改为检查秘书域名的访问部署前后不变（监听器快照比对已覆盖）。
+- `status.sh` 不再用 `TargetGroupArn` 输出（步 9 之后没有了）。
+- `tests/run.sh` 假响应按调用顺序编号，改读法会整体后移。
 
-### blog
+## curryxu（本仓库，C1、C2）
 
-- 改查法：`deploy/lib/common.sh` 的 `lookup_shared_alb` 改读输出与监听器，不按逻辑 ID 查。
-- `is_stack_ready` 只认四种完成状态；演练得到别的状态就一起放宽，否则 `infra.sh`、`status.sh` 直接退出。
-- `status.sh` 也调用 `lookup_shared_alb`，改查法和改读新栈时都要一起测。
-- `tests/run.sh` 的假响应按调用顺序编号，多读两个输出会整体后移，改动量比看起来大。
-- 改读新栈：监听器、安全组、集群名从 `curryxu-shared`；目标组与告警主题仍从 `mysecretary-base`；更新 `deploy/README.md`。
-- 暂停 `infra.sh` 与发版约 30 分钟。
+见 tasks.md 第 2 组。
 
-### ai-daily
+## ai-daily
 
-不用改：集群名与任务安全组都不变。
+不用改。注意：它借用秘书的任务安全组，以后删秘书的栈会影响它。
