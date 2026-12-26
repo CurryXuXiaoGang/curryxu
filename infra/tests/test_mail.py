@@ -1,7 +1,11 @@
 """curryxu-com-mail 收信模板的离线断言。"""
 
+import importlib.util
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -10,25 +14,20 @@ import cfn
 
 SOURCE = os.path.join(os.path.dirname(cfn.CFN_DIR), "mail", "index.js")
 TEMPLATE = os.path.join(cfn.CFN_DIR, "mail.yaml")
-PLACEHOLDER = re.compile(r"(?m)^( *)ZipFile: __FORWARDER_SOURCE__$")
 RULE_ARN = {
     "Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:"
     "receipt-rule-set/curryxu-com-mail:receipt-rule/support"
 }
 ALERT_TOPIC = [{"Ref": "AlertTopicArn"}]
+RENDERER = os.path.join(os.path.dirname(SOURCE), "render.py")
+NODE_SUITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mail_forwarder.test.js")
 
 
-def render(template: str, source: str) -> str:
-    """与 infra/mail.sh 同法：整行换成块标量，源码每行比键多缩进两格。"""
-
-    def block(match):
-        pad = match[1] + "  "
-        body = "".join(f"{pad}{line}\n" for line in source.removesuffix("\n").split("\n"))
-        return f"{match[1]}ZipFile: |\n{body}".removesuffix("\n")
-
-    rendered, count = PLACEHOLDER.subn(block, template)
-    assert count == 1, f"占位行应当恰好一处，实际 {count}"
-    return rendered
+def load_renderer():
+    spec = importlib.util.spec_from_file_location("render", RENDERER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def read(path):
@@ -70,15 +69,54 @@ class TemplateTest(MailTest):
             set(self.template["Outputs"]), {"MailBucket", "RuleSetName", "FunctionName", "LogGroupName"}
         )
 
-    def test_rendered_source_round_trips_and_fits_template_body_limit(self):
-        """失败可知且可找回：部署的就是测过的那份程序"""
-        source = read(SOURCE)
-        rendered = render(read(TEMPLATE), source)
-        # 超过 51200 字节时 --template-file 不带桶就部署不了
-        self.assertLessEqual(len(rendered.encode("utf-8")), 51200)
+
+
+class RenderTest(MailTest):
+    """失败可知且可找回：部署的程序与测过的那份行为一致"""
+
+    def setUp(self):
+        self.renderer = load_renderer()
+
+    def code(self):
+        rendered = self.renderer.render(read(TEMPLATE), read(SOURCE))
         document = yaml.load(rendered, Loader=cfn._Loader)
         name, _ = self.one("AWS::Lambda::Function")
-        self.assertEqual(document["Resources"][name]["Properties"]["Code"], {"ZipFile": source})
+        return rendered, document["Resources"][name]["Properties"]["Code"]["ZipFile"]
+
+    def test_non_ascii_is_escaped_as_utf16_code_units(self):
+        self.assertEqual(self.renderer.ascii_js("a中\U0001f600\n"), "a\\u4e2d\\ud83d\\ude00\n")
+
+    def test_zipfile_is_pure_ascii_and_fits_template_body_limit(self):
+        rendered, code = self.code()
+        code.encode("ascii")
+        self.assertEqual(code, self.renderer.ascii_js(read(SOURCE)))
+        # 超过 51200 字节时 --template-file 不带桶就部署不了
+        self.assertLessEqual(len(rendered.encode("utf-8")), 51200)
+
+    def test_only_comments_of_the_template_are_non_ascii(self):
+        for line in read(TEMPLATE).splitlines():
+            if not line.lstrip().startswith("#"):
+                line.encode("ascii")
+
+    def test_command_line_output_equals_render(self):
+        out = subprocess.run(
+            ["python3", "-I", RENDERER, TEMPLATE, SOURCE], check=True, stdout=subprocess.PIPE
+        ).stdout
+        self.assertEqual(out.decode("utf-8"), self.code()[0])
+
+    def test_rendered_source_passes_the_forwarder_suite(self):
+        """中文发件人名与通知正文不能因转义而改变"""
+        _, code = self.code()
+        with tempfile.TemporaryDirectory() as tmp:
+            for part in ("mail", "tests"):
+                os.mkdir(os.path.join(tmp, part))
+            with open(os.path.join(tmp, "mail", "index.js"), "w", encoding="ascii") as f:
+                f.write(code)
+            suite = shutil.copy(NODE_SUITE, os.path.join(tmp, "tests"))
+            result = subprocess.run(
+                ["node", "--test", suite], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+            )
+        self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace"))
 
 
 class InboundTest(MailTest):

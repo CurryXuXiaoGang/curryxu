@@ -7,13 +7,13 @@
 
 ## 2. 基础设施
 
-- [ ] 2.1 写 `curryxu-com-mail` 模板（Req: 只收客服地址的来信、来信保存期限、不影响现有发信；Verify: 模板断言与 cfn-lint）
-- [ ] 2.2 把 node 测试接入 `make infra-check`（Req: 失败可知且可找回；Verify: make infra-check 输出含 node 测试）
+- [x] 2.1 写 `curryxu-com-mail` 模板（Req: 只收客服地址的来信、来信保存期限、不影响现有发信；Verify: 模板断言与 cfn-lint）
+- [x] 2.2 把 node 测试接入 `make infra-check`（Req: 失败可知且可找回；Verify: make infra-check 输出含 node 测试）
 
 ## 3. 部署与手册
 
-- [ ] 3.1 写 `infra/mail.sh`（Req: 部署前的保护；Verify: 脚本测试）
-- [ ] 3.2 写手册一节并登记能力（Req: 失败可知且可找回；Verify: 手册断言）
+- [x] 3.1 写 `infra/mail.sh`（Req: 部署前的保护；Verify: 脚本测试）
+- [x] 3.2 写手册一节并登记能力（Req: 失败可知且可找回；Verify: 手册断言）
 
 ## Workflow follow-up
 
