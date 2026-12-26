@@ -57,12 +57,25 @@ const retention = (language: Language) =>
 const cookies = (language: Language) =>
   table(html('privacy', language), language === 'zh' ? '名称' : 'Name')
 
+// 两份文件里讲注销账号的那一段。必须在这一段里找，别处的同样字句不算数
+const deletionClauses = (language: Language) =>
+  language === 'zh'
+    ? [
+        paragraph(html('privacy', 'zh'), '（四）注销账号'),
+        paragraph(html('terms', 'zh'), '（二）您可随时在 curryxu.com'),
+      ]
+    : [
+        paragraph(html('privacy', 'en'), '(4) Deleting your account'),
+        paragraph(html('terms', 'en'), '(2) You may delete your account'),
+      ]
+
 function contains(source: string, expected: string[]) {
   for (const text of expected) expect(source).toContain(text)
 }
 
 function lacks(source: string, forbidden: string[]) {
-  for (const text of forbidden) expect(source).not.toContain(text)
+  const haystack = source.toLowerCase()
+  for (const text of forbidden) expect(haystack).not.toContain(text.toLowerCase())
 }
 
 describe('载明运营者与产品名：载明主体与产品', () => {
@@ -185,27 +198,61 @@ describe('保留支付年龄权利和法律适用：条款存在', () => {
   })
 
   it.each([
+    ['zh', '（五）退款：', ['两个月内', '尚未被消耗']],
+    ['en', '(5) Refunds:', ['within two months', 'none of the points', 'have been consumed']],
+  ] as const)('两个月内未消耗的订单可退款：%s', (language, marker, expected) => {
+    contains(paragraph(html('terms', language), marker), [...expected])
+  })
+
+  it.each([
+    ['zh', '中华人民共和国法律', ['不剥夺您所在地法律赋予您且不可放弃的消费者权利']],
+    [
+      'en',
+      "laws of the People's Republic of China",
+      ['does not deprive you of any consumer protection rights', 'cannot be waived'],
+    ],
+  ] as const)('不剥夺所在地不可放弃的消费者权利：%s', (language, marker, expected) => {
+    contains(paragraph(html('terms', language), marker), [...expected])
+  })
+
+  it.each([
     [
       'zh',
       '五、',
-      ['查询和复制', '更正', '删除', '导出', '撤回同意', '反对或限制处理', '投诉', '30天内'],
+      [
+        ['（一）查询和复制：', '查询并取得'],
+        ['（二）更正：', '要求更正'],
+        ['（三）删除：', '要求我们删除'],
+        ['（四）导出：', '常用的电子格式'],
+        ['（五）撤回同意：', '随时撤回'],
+        ['（六）反对或限制处理：', '提出反对'],
+        ['（七）投诉：', '数据保护机构投诉'],
+        ['（九）其他请求：', '30天内'],
+      ],
     ],
     [
       'en',
       'Section 5 ',
       [
-        'Access and copy',
-        'Correction',
-        'Deletion',
-        'Export',
-        'Withdrawing consent',
-        'Objection or restriction',
-        'Complaints',
-        'within 30 days',
+        ['(1) Access and copy:', 'obtain a copy'],
+        ['(2) Correction:', 'correct or complete'],
+        ['(3) Deletion:', 'delete your personal information'],
+        ['(4) Export:', 'commonly used electronic format'],
+        ['(5) Withdrawing consent:', 'withdraw your consent'],
+        ['(6) Objection or restriction:', 'object to processing'],
+        ['(7) Complaints:', 'lodge a complaint'],
+        ['(9) Other requests:', 'within 30 days'],
       ],
     ],
-  ] as const)('隐私政策的七项权利和答复时限：%s', (language, heading, expected) => {
-    contains(section(html('privacy', language), heading), [...expected])
+  ] as const)('隐私政策的七项权利和答复时限：%s', (language, heading, items) => {
+    const rights = paragraphs(section(html('privacy', language), heading))
+    for (const [marker, expected] of items) {
+      const item = only(
+        rights.filter((p) => p.startsWith(marker)),
+        marker,
+      )
+      expect(item).toContain(expected)
+    }
   })
 })
 
@@ -232,7 +279,7 @@ describe('保留支付年龄权利和法律适用：自助清除习惯文字', (
 describe('保留支付年龄权利和法律适用：不含错误的管辖和时限', () => {
   it.each(LANGUAGES)('%s', (language) => {
     for (const doc of all(language)) {
-      lacks(doc, ['被告住所地', '15 个工作日', '十四周岁', 'under 14'])
+      lacks(doc, ['被告住所地', '15 个工作日', '15个工作日', '十四周岁', 'under 14'])
     }
   })
 })
@@ -334,7 +381,10 @@ describe('载明账号通用和登录数据：账号说明', () => {
       ],
     ],
   ] as const)('隐私政策列出登录数据：%s', (language, marker, expected) => {
-    contains(paragraph(html('privacy', language), marker), [...expected])
+    const list = paragraph(html('privacy', language), marker)
+    contains(list, [...expected])
+    lacks(list, ['年龄', '出生日期', '证件号码', 'date of birth', 'identity document'])
+    expect(list).not.toMatch(/\bage\b/i)
   })
 })
 
@@ -368,37 +418,78 @@ describe('载明账号通用和登录数据：不声称收集没有收集的账�
 })
 
 describe('载明两个登录 Cookie：Cookie 表完整', () => {
-  const sites = ['curryxu.com', 'mysecretary.curryxu.com', 'blog.curryxu.com']
-
   it.each([
-    ['zh', ['15分钟'], ['400天', '30天']],
-    ['en', ['15 minutes'], ['400 days', '30 days']],
-  ] as const)('%s', (language, access, refresh) => {
+    [
+      'zh',
+      'curryxu.com 及其子域名，即 curryxu.com、mysecretary.curryxu.com 和 blog.curryxu.com 三个站',
+      '15分钟',
+      ['400天', '30天'],
+    ],
+    [
+      'en',
+      'curryxu.com and its subdomains, that is, the three sites curryxu.com, mysecretary.curryxu.com, and blog.curryxu.com',
+      '15 minutes',
+      ['400 days', '30 days'],
+    ],
+  ] as const)('%s', (language, sites, access, refresh) => {
     const rows = cookies(language)
     expect(rows).toHaveLength(2)
     for (const cells of rows) {
       expect(cells).toHaveLength(4)
       expect(cells.filter((cell) => cell === '')).toEqual([])
     }
-    contains(row(rows, 'cx_access'), [...sites, ...access])
+    const accessRow = only(
+      rows.filter((cells) => cells[0] === 'cx_access'),
+      'cx_access',
+    )
+    expect(accessRow[2]).toBe(sites)
+    expect(accessRow[3]).toBe(access)
     contains(row(rows, 'cx_refresh'), [...refresh])
   })
 })
 
 describe('载明注销与保存期限：注销说明', () => {
   it.each([
-    ['zh', ['立即停用', '三个站的个人数据', '重试到成功', '匿名保留']],
+    [
+      'zh',
+      [
+        '立即停用',
+        '三个站的个人数据',
+        '我的秘书的数据',
+        '在收到通知后清除',
+        '重试到成功',
+        '匿名保留',
+      ],
+    ],
     [
       'en',
       [
         'stops working immediately',
         'all three sites',
+        'mysecretary data',
+        'is cleared when it receives the notice',
         'retried until it succeeds',
         'kept anonymously',
       ],
     ],
   ] as const)('%s', (language, expected) => {
-    for (const doc of all(language)) contains(doc, [...expected])
+    for (const clause of deletionClauses(language)) contains(clause, [...expected])
+  })
+
+  // 两份中文文件措辞不同：隐私政策写“再留”，协议写“再保留”
+  it.each([
+    ['zh', ['备份最长再留7天', '备份最长再保留7天']],
+    [
+      'en',
+      [
+        'backups may keep deleted data for up to another 7 days',
+        'backups may keep deleted data for up to another 7 days',
+      ],
+    ],
+  ] as const)('备份最长再留 7 天：%s', (language, [privacy, terms]) => {
+    const [privacyClause, termsClause] = deletionClauses(language)
+    expect(privacyClause).toContain(privacy)
+    expect(termsClause).toContain(terms)
   })
 })
 
@@ -411,7 +502,7 @@ describe('载明注销与保存期限：注销通知里的用户编号', () => {
       'Account deletion notice record (user ID only)',
     ],
   ] as const)('%s', (language, statement, record) => {
-    for (const doc of all(language)) expect(doc).toContain(statement)
+    for (const clause of deletionClauses(language)) expect(clause).toContain(statement)
     row(retention(language), record)
   })
 })
@@ -421,7 +512,7 @@ describe('载明注销与保存期限：注销后保留的设置', () => {
     ['zh', '随不含身份信息的记录保留'],
     ['en', 'record that contains no identity information'],
   ] as const)('%s', (language, expected) => {
-    for (const doc of all(language)) expect(doc).toContain(expected)
+    for (const clause of deletionClauses(language)) expect(clause).toContain(expected)
   })
 })
 
@@ -456,28 +547,33 @@ describe('载明注销与保存期限：会话、发信记录、每日卡片和�
 })
 
 describe('载明注销与保存期限：保存期限数字', () => {
+  // 按“期限”那一格的开头比对：备份那格后面还有一处 7 天，不能让它顶替
   it.each([
     [
       'zh',
       [
-        ['服务日志', '14天'],
-        ['负载均衡器访问日志', '30天'],
-        ['数据库备份', '7天'],
-        ['注册和重置密码的验证码', '24小时'],
+        ['服务日志', /^14天$/],
+        ['负载均衡器访问日志', /^30天$/],
+        ['数据库备份', /^7天；/],
+        ['注册和重置密码的验证码', /^超过24小时后/],
       ],
     ],
     [
       'en',
       [
-        ['Service logs', '14 days'],
-        ['Load balancer access logs', '30 days'],
-        ['Database backups', '7 days'],
-        ['Verification codes', '24 hours'],
+        ['Service logs', /^14 days$/],
+        ['Load balancer access logs', /^30 days$/],
+        ['Database backups', /^7 days;/],
+        ['Verification codes', /more than 24 hours old$/],
       ],
     ],
   ] as const)('%s', (language, expected) => {
     for (const [name, period] of expected) {
-      expect(row(retention(language), name)).toContain(period)
+      const cells = only(
+        retention(language).filter((c) => c[0].startsWith(name)),
+        name,
+      )
+      expect(cells[1]).toMatch(period)
     }
   })
 })
