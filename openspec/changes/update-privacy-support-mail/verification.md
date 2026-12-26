@@ -113,3 +113,42 @@
 - Important「看完即删除取出的副本」是对人工操作的承诺，不是系统行为：保留（协调方任务指定，手册本来就要求删），提请 owner 确认。
 - Minor 手册漏移的直接来信可能搜不到：已在清理第 1 步补半句。仍靠人认出这类信。
 - Minor 通知不带发送时间，腾讯行的「发送时间」只对转发信成立：不改，表里列的是可能涉及的数据。
+
+## OpenSpec Verify
+
+时间：2026-12-26；commit：05e8be3（已合入 main `393da05`）加本次记录提交里的 `design.md`、`tasks.md`、`infra/README.md` 改动。新上下文：是（执行者未参与实施；先对照规格、草稿和代码下结论，之后才读上面的证据）。
+
+| 维度 | 结果 |
+|---|---|
+| Completeness | 任务 7/7（3.2 为 owner 2026-12-26 22:50 批准）；需求 3 条（新增 1、修改 2）均有实现；delta 未丢主规格场景 |
+| Correctness | 3/3；场景均有对应测试。正文与 `index.js`、`mail.yaml` 一致；四份正文与 `drafts/` 逐个 `diff` 无差异；中英文意思一致 |
+| Coherence | 遵循 D1 至 D23 |
+
+- CRITICAL：0 条。
+- WARNING：0 条。
+- SUGGESTION：1 条。退回上一版镜像时，网页上已同意 `2026-12-27` 版的账号会被要求同意旧版，同意版本和时间被覆盖（`auth.service.ts` 按版本号相等判断，`user.repository.ts` 只存一份），重新发布后再同意一次。处理：不改代码，写进 design.md Migration Plan 和运维手册。
+
+重新同意：网页登录、续期、会话查询对版本号不等的账号返回 `terms_required`；App 续期不看版本（`auth.controller.ts` 传 `!app`）。
+
+本次检查（经 `lockf` 排队）：
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth lint`、`exec tsc --noEmit`、`build` | 退出 0 |
+| `pnpm --dir apps/auth exec vitest run` | 退出 0，36 个文件、664 条通过 |
+| `make infra-check` | 退出 0（脚本测试通过 282、失败 0；actionlint 未安装，跳过） |
+| `openspec validate update-privacy-support-mail --strict` | valid |
+
+`make check` 全量未在本机跑，看 GitHub。
+
+**G2：通过**（2026-12-26）：CRITICAL 0、WARNING 0，Baseline Compliance 无未批准的偏离。
+
+## Baseline Compliance
+
+| 基线条款 | 结论 |
+|---|---|
+| arch.md §5 测试 | 符合：条款单元测试和重新同意集成测试 |
+| arch.md §7 个人数据 | 符合：只改披露 |
+| prod.md BR-8、§8 AC-5 | 偏离已批准：没有自助导出删除，按协议第五条发邮件办理 |
+| prod.md BR-9 | 符合：收信日志不含邮箱、主题、正文 |
+| docs/baseline/design.md §9 文案 | 偏离已记录：中英文间空格沿用上一版 |
