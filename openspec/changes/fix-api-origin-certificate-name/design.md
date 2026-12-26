@@ -9,7 +9,7 @@
 - 负载均衡 443 上三张证书均已签发：`mysecretary.curryxu.com`（默认）、`blog.curryxu.com`、`curryxu.com`。
 - 源站域名是负载均衡的 DNS 名，函数 `curryxu-com-api-origin` 只改了 `hostHeader`。
 
-推测（**未证实**）：只改 `hostHeader` 时，CloudFront 仍按负载均衡的域名校验源站证书，与证书对不上。AWS 文档写明未指定 `sni` 时沿用 `hostHeader`，但没有写清未指定 `allowedCertificateNames` 时按哪个名称校验，要上线试过才算证实。
+原因判断（2026-12-26 线上验证后更新）：只改 `hostHeader` 时回源的 TLS 握手失败；同时指定 `sni` 与 `allowedCertificateNames` 后恢复，原因在 SNI 和证书名这一处。两项是一起加的，没有分别验证是哪一项起作用。验证结果见 verification.md「线上验证」。
 
 ## Goals / Non-Goals
 
@@ -29,13 +29,14 @@
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
 |---|---|---|
 | arch.md §1 基础设施即代码 | 改 `infra/cfn/edge.yaml` | 否 |
-| arch.md §2 绿灯 = `make check` | 按任务指令跑 `make infra-check`、`openspec validate --all --strict`、`check.sh`，没有跑 `make check` | 偏离基线：arch.md §2（改动只涉及 `infra/`，协调者指定了检查范围；未经基线维护人批准） |
+| arch.md §2 绿灯 = `make check` | 实施时本机跑 `make infra-check`、`openspec validate --all --strict`、`check.sh`；`make check` 由 GitHub 在 56d3195 上通过（[run 51875819206](https://github.com/CurryXuXiaoGang/curryxu/actions/runs/51875819206)） | 否 |
 | arch.md §2 测试不访问真实 AWS | 离线模板断言 | 否 |
 | arch.md §7 全程 HTTPS | 回源仍为 `https-only`、TLSv1.2 | 否 |
 
 ## Risks / Trade-offs
 
-- [推测不成立，502 仍在] → 切换域名前先在默认域名上试；仍失败则继续排查或改用备选方案。
+- [改后 502 仍在] → 已在默认域名上试过，`/api` 不再 502。
+- [限流没有验证] → 留给正式发布时测。
 
 ## Migration Plan
 
