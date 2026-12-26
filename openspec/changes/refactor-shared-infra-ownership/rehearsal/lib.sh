@@ -386,6 +386,26 @@ check_left() {
   }
 }
 
+# 撤掉记录里的安全组之间互相引用的入站规则。被引用的组删不掉，它所在的栈会一直重试到很久以后
+unref_sgs() {
+  local id all rows rule ref failed=0
+  all=" $(recorded sg | tr '\n' ' ') "
+  for id in $(recorded sg); do
+    is_done sg "$id" && continue
+    rows="$(aws_cli ec2 describe-security-group-rules --filters "Name=group-id,Values=$id" \
+      --query 'SecurityGroupRules[?!IsEgress && ReferencedGroupInfo.GroupId].[SecurityGroupRuleId,ReferencedGroupInfo.GroupId]' \
+      --output text)" || {
+      failed=1
+      continue
+    }
+    while IFS="$TAB" read -r rule ref; do
+      [ -n "$ref" ] && [ "$ref" != "$id" ] || continue
+      case "$all" in *" $ref "*) drop sgrule "$id|$rule" revoke_rule "$id|$rule" || failed=1 ;; esac
+    done <<<"$rows"
+  done
+  return "$failed"
+}
+
 # 删一轮。有任何删不掉、查不全就返回 1
 sweep() {
   local id out rc unlisted=" " failed=0
@@ -406,6 +426,7 @@ sweep() {
     out="$(harvest_validation "$id" 2>&1)" || rc=$?
     [ "$rc" -ne 2 ] || gone "$out" || failed=1
   done
+  unref_sgs || failed=1
   # 后建的栈先删：秘书角色的栈挂在前一个栈的监听器上
   for id in $(recorded stack | awk '{a[NR]=$0} END {for (i=NR;i>0;i--) print a[i]}'); do
     case "$unlisted" in *" $id "*) continue ;; esac

@@ -665,6 +665,43 @@ assert_contains "$OUT" "[不过] 步 10：变更集有变更可执行"
 assert_contains "$OUT" "退回：密钥当前版本不变"
 end_case
 
+# ---------------------------------------------------------------- 安全组互相引用
+
+# TaskSg 保留下来后仍引用 AlbSg：不先撤规则，删 AlbSg 所在的栈会一直重试
+begin_case "清理 / 删栈之前先撤记录里安全组互相引用的规则"
+setup
+mine
+records stack arn:stack/rehearsal-a sg sg-alb sg sg-task
+set_resp 'aws ec2 describe-security-group-rules*Values=sg-task' "sgr-9${T}sg-alb${T}"$'\n'"sgr-8${T}sg-other"
+run_cmd bash "$SH" cleanup
+assert_exit "$RC" 0
+assert_line_order 'revoke-security-group-ingress --group-id sg-task --security-group-rule-ids sgr-9' 'delete-stack'
+assert_not_called 'sgr-8'
+end_case
+
+begin_case "清理 / 查引用关系抖了一次：下一轮重查再撤"
+setup
+mine
+records sg sg-alb sg sg-task
+set_resp 'aws ec2 describe-security-group-rules*Values=sg-task' 'Throttling' 254
+add_resp 'aws ec2 describe-security-group-rules*Values=sg-task' "sgr-9${T}sg-alb"
+set_resp 'aws ec2 delete-security-group --group-id sg-task' 'DependencyViolation' 254
+add_resp 'aws ec2 delete-security-group --group-id sg-task' ''
+run_cmd bash "$SH" cleanup
+assert_exit "$RC" 0
+assert_called 'revoke-security-group-ingress --group-id sg-task --security-group-rule-ids sgr-9'
+end_case
+
+begin_case "清理 / 引用规则所在的安全组不是自己的：不撤"
+setup
+records sg sg-alb sg sg-prod
+set_resp 'aws ec2 describe-security-groups*--group-ids' mysecretary-db
+set_resp 'aws ec2 describe-security-group-rules*Values=sg-prod' "sgr-9${T}sg-alb"
+run_cmd bash "$SH" cleanup
+assert_exit "$RC" 1
+assert_not_called 'revoke-'
+end_case
+
 # ---------------------------------------------------------------- 查询
 
 begin_case "查询 / 每条 --query 用真 jmespath 跑过空值和缺字段"
