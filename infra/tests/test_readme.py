@@ -165,6 +165,7 @@ class ReadmeTest(unittest.TestCase):
         for needle in (
             "每年清一次", "已发送", "已删除", "垃圾箱", "1 年",
             "收件箱", "草稿箱", "自建", "12 个月", "[未直接转发]", "forwarder@curryxu.com",
+            "「客服」文件夹", "移进去",
         ):
             self.assertIn(needle, text)
 

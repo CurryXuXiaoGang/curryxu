@@ -13,8 +13,19 @@
 
 #### Scenario: 不发转发的信
 - **WHEN** 读取隐私政策的客服来信段落
-- **THEN** 中文写明扫描未通过的信不转发，过大的信只转发一封通知
+- **THEN** 中文写明扫描未通过的信不转发，过大的信通常只转发一封通知
 - **AND** 英文含 `not forwarded` 和 `only a notice`
+
+#### Scenario: 例外、日志和取出的副本如实说明
+- **WHEN** 读取隐私政策的客服来信段落
+- **THEN** 中文含「能识别出的退信和自动回复」「通常只向 QQ 邮箱发一封」「少数信因为发送失败或超过上限，可能既没有转发也没有通知，原信仍按 30 天保存」「看完即删除取出的副本」「原因代号、错误类型和运行信息，不含邮箱地址、主题和正文」
+- **AND** 英文含 `bounces or automatic replies that we can identify`、`usually only a notice`、`because sending fails or a limit is exceeded, an email may be neither forwarded nor announced by a notice; the original is still kept for 30 days`、`delete the retrieved copy after reading it`、`a reason code, error types, and runtime information, not email addresses, subjects, or message bodies`
+
+#### Scenario: 腾讯行和直接发到 QQ 邮箱的后续来信
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 腾讯行中文含「发件人名字和邮箱地址、发送时间、主题」，英文含 `The sender name and email address, time sent, subject`
+- **AND** 存储地点段落中文含「您直接回到该邮箱的后续来信」，英文含 `any follow-up you send directly to that inbox`
+- **AND** 保存期限表 QQ 邮箱副本一行中文含「含您直接回到该邮箱的后续来信」，英文含 `including follow-ups you send directly to that inbox`
 
 #### Scenario: 注销账号与回信
 - **WHEN** 读取四份正文
