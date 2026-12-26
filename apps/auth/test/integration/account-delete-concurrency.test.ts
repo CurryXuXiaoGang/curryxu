@@ -1,5 +1,6 @@
 import type { Response } from 'supertest'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { AccountDeletionRepository } from '../../src/auth/account-deletion.repository'
 import { hashPassword } from '../../src/auth/password.util'
@@ -10,7 +11,7 @@ import { startTestApp, type TestApp } from './harness'
 const EMAIL = 'alice@example.com'
 const PASSWORD = 'Passw0rd1'
 const NEW_PASSWORD = 'newpass123'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const DAY_MS = 24 * 3600_000
 // 注销在最后一步插事件时等在这把锁上：账号和会话已经删掉，但还没提交
 const BEFORE_COMMIT = 'LOCK TABLE account_events IN EXCLUSIVE MODE'

@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { hashPassword } from '../../src/auth/password.util'
 import { startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
 const PASSWORD = 'Passw0rd1'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const OLD_TERMS = '2026-01-01'
 const ORIGIN = 'http://localhost:5174'
 const SECRETARY_ORIGIN = 'http://localhost:5173'
@@ -163,6 +164,23 @@ describe('网页确认新版协议', () => {
     await agree(token).expect(200)
 
     expect(await consent()).toEqual({ version: TERMS, agreedAt: AGREED_AT.getTime() })
+  })
+})
+
+describe('换协议版本后的续期', () => {
+  it('换版本后：网页续期被拦，同意后恢复，App 续期照常', async () => {
+    // 上一版写死，发布日期改动时本例不用改
+    await insertUser({ terms: '2026-12-23' })
+    const token = await newToken()
+
+    await webPost('refresh', token).expect(401)
+    await testApp.http
+      .post('/api/auth/refresh')
+      .set('X-Client', 'app')
+      .send({ refreshToken: token })
+      .expect(200)
+    await agree(token).expect(200)
+    await webPost('refresh', token).expect(200)
   })
 })
 
