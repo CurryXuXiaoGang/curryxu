@@ -1,6 +1,6 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.3 ｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.4 ｜ 作用于：design、tasks、plan、apply、verify
 >
 > 技术栈：React + Python FastAPI + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
@@ -29,9 +29,9 @@
 |---|---|---|
 | CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入**。`curryxu.com`（`add-curryxu-com-deployment`）经 CloudFront：静态页来自私有 S3 桶，`/api` 回源到共用 ALB 且**不缓存** |
 | 域名与证书 | Route 53 + ACM | 域名由维护人提供；当前站点域名 `blog.curryxu.com` |
-| 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change**。另有登录服务 auth（独立的 ARM64 Fargate 任务，起步 1 个任务），由 `add-curryxu-com-deployment` 部署在同一 ALB 与集群上（`infra/`） |
+| 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change**。另有登录服务 auth（独立的 ARM64 Fargate 任务，起步 1 个任务），由 `add-curryxu-com-deployment` 部署在同一 ALB 与集群上（`infra/`）。共用 ALB、集群的模板与脚本在本仓库（`infra/cfn/shared.yaml`、`infra/shared.sh`），物理名字与栈名仍是 `mysecretary-*`（`refactor-shared-infra-ownership`） |
 | 任务队列 | SQS（含死信队列） | 长任务与重计算经队列交给 worker |
-| 数据库 | RDS for PostgreSQL 16.16（与「我的秘书」共用实例） | 登录服务用库 `curryxu`、账号 `curryxu_app`、密钥 `curryxu/db`（`docs/contracts/login.md` §12）；起步单可用区；开启加密、自动备份与时间点恢复 |
+| 数据库 | RDS for PostgreSQL 16.16（与「我的秘书」共用实例） | 登录服务用库 `curryxu`、账号 `curryxu_app`、密钥 `curryxu/db`（`docs/contracts/login.md` §12）；起步单可用区；开启加密、自动备份与时间点恢复。实例的模板与脚本在本仓库（`infra/cfn/shared.yaml`、`infra/shared.sh`），物理名字与栈名仍是 `mysecretary-*`（`refactor-shared-infra-ownership`） |
 | 对象存储 | S3 | 媒体与用户导出文件；桶私有，经 CloudFront OAC 或预签名链接访问；IaC 状态另用独立桶 |
 | 邮件 | Amazon SES | 使用方：登录服务（账号验证码邮件）。博客后端不发邮件。退信与投诉要监控（由部署 change 接入） |
 | 镜像仓库 | ECR | |
@@ -270,7 +270,7 @@ proposal 的 Impact 在 sdd-standard §3.1 与 prod.md §7 的清单之外，还
 - **依赖与供应链**：新增依赖的用途、许可证与体积。
 
 ## 已确认的默认值
-以下条款由维护人 curry 于 2026-12-11 确认采用默认值：Next.js、ECS Fargate（web、api、worker）加 ALB、SQS、本地加生产两个环境、§1 的工具链与版本、模块化单体、账号体系（邮箱加密码并验证邮箱；2026-12-19 起由「我的秘书」账号服务提供，2026-12-25 owner 确认改由本仓库的登录服务提供，见 §7）、容量假设（百级注册用户，并发低于 50）、维护人（curry）。Region 为新加坡，由维护人确认。IaC 由 owner 2026-12-22 确认改为 CloudFormation（`add-site-deployment`，偏离原定 Terraform）。站点域名 `blog.curryxu.com`（owner 2026-12-22 确认）。月度成本上限 20 美元，只统计博客，按标签 `Project=curryxu-blog`（owner 2026-12-22 确认）。`curryxu.com` 单独建预算，上限 20 美元，按标签 `Project=curryxu-com`（`add-curryxu-com-deployment`，owner 2026-12-25 确认）。
+以下条款由维护人 curry 于 2026-12-11 确认采用默认值：Next.js、ECS Fargate（web、api、worker）加 ALB、SQS、本地加生产两个环境、§1 的工具链与版本、模块化单体、账号体系（邮箱加密码并验证邮箱；2026-12-19 起由「我的秘书」账号服务提供，2026-12-25 owner 确认改由本仓库的登录服务提供，见 §7）、容量假设（百级注册用户，并发低于 50）、维护人（curry）。Region 为新加坡，由维护人确认。IaC 由 owner 2026-12-22 确认改为 CloudFormation（`add-site-deployment`，偏离原定 Terraform）。站点域名 `blog.curryxu.com`（owner 2026-12-22 确认）。月度成本上限 20 美元，只统计博客，按标签 `Project=curryxu-blog`（owner 2026-12-22 确认）。`curryxu.com` 单独建预算，上限 20 美元，按标签 `Project=curryxu-com`（`add-curryxu-com-deployment`，owner 2026-12-25 确认）。共用栈 `mysecretary-base` 的模板与脚本归本仓库、名字不改（`refactor-shared-infra-ownership`，owner 2026-12-26 批准）。
 
 ## 遗留事项（不影响本文件使用）
 - **AI 供应商**：未定，由第一个使用 AI 的 change 决定（Amazon Bedrock 或第三方 API），并需同时考虑 prod.md 的合规遗留事项。

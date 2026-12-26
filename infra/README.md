@@ -158,7 +158,7 @@ infra/base.sh
 [10:00:00] 栈 curryxu-com-base 部署完成，监听器原有项未变
 ```
 
-部署后再用手机流量打开 `https://mysecretary.curryxu.com/health` 和 `https://blog.curryxu.com/healthz`，都应正常返回（之后的线上检查也会查这两个地址是 200）。
+部署后再用手机流量打开 `https://mysecretary.curryxu.com/health` 和 `https://blog.curryxu.com/healthz`，都应正常返回（之后的线上检查也会查这两个地址：博客不是 200 算失败，秘书不是 200 只打印「提示」）。
 
 失败时照它打印的提示做：
 
@@ -257,6 +257,8 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 通过 https://blog.curryxu.com/healthz
 线上检查全部通过
 ```
+
+秘书的健康检查不是 200 时只打印一行 `提示 …`，不算失败（秘书可能是主动停掉的）。
 
 ### 预检：挂域名之前必须做
 
@@ -530,6 +532,105 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 怀疑回源密钥泄露时按上面的三步换。
 
+## 共用栈
+
+ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/refactor-shared-infra-ownership/design.md`（归档后在 `openspec/changes/archive/` 下）。
+
+**切换完成之前，不要在下面的切换步骤之外运行 `apply`。** 合并顺序：本仓库的 PR 21（新 `smoke.sh` 与 `shared.sh`）按 design.md 在步 10 合并，**步 5 建好 `shared.curryxu.com` 解析记录之前绝对不能合并**：发布工作流发布后跑的线上检查直连这个名字，主页和登录服务的发布检查都会失败。合并之前要运行 `shared.sh`，用这个 PR 分支的检出。
+
+### shared.sh
+
+【管理员】运行，本机要有 `aws` 和 `python3`，区域固定 `ap-southeast-1`。
+
+| 子命令 | 做什么 |
+|---|---|
+| `bash infra/shared.sh apply u1\|u2\|u3\|u4\|final` | 按阶段更新：检查前提 → 建变更集 → 按该阶段的清单检查 → 输入 `yes` 才执行这一份。`final` 是切换完成后的日常更新（有删除项时多问一次；秘书目标组还在栈里时拒绝） |
+| `bash infra/shared.sh rollback u1\|u2\|u3` | 用上一阶段的模板退回一步，同样先看变更清单再输入 `yes` |
+| `bash infra/shared.sh compare [u0\|u1\|u2\|u3\|final]` | 只读，比对线上模板与本地模板，默认 `final` |
+| `bash infra/shared.sh lock` | 挂拒绝一切更新的栈策略。之后 `apply`、`rollback` 执行时临时放开，结束收回 |
+
+切换开始前先运行 `bash infra/shared.sh compare u0`，不一致就停下查清。`infra/cfn/shared-u*.yaml` 只供迁移用，切换完成后可删（要连同用它们的子命令和测试一起改）。
+
+### 阶段
+
+步号同 design.md「步骤」。
+
+| 步 | 命令 | 改什么 | 之前要做到 | 退回 |
+|---|---|---|---|---|
+| 5 | `apply u1` | 给要搬走的 6 个资源加 `Retain`；新增中性证书和 `shared.curryxu.com` 记录 | 手动快照数据库 | `rollback u1` |
+| 7 | `apply u2` | 443 默认证书换成中性证书，默认动作改为固定 404 | **步 6 秘书的新栈（`mysecretary-site`）已建好**，见下 | `rollback u2` |
+| 8 | `apply u3` | 数据库安全组去掉内联的秘书规则 | 已加临时的 5432–5433 规则（脚本会查）；整套顺序见 design.md「步 8 细节」 | 临时规则在（撤了先加回）→ 删秘书新栈的规则 → `rollback u3` → 撤临时规则 |
+| 9 | `apply u4` | 移出秘书的 6 个资源和 4 个导出（用的是最终模板） | **S1 已部署**（没有栈再引用这 4 个导出），**`mysecretary-db-admin` 栈已删**（脚本两项都查） | **没有脚本退回**：从秘书新栈移出（保留）后导回 |
+| 11 | `lock` | 挂栈策略 | 步 10 做完 | 栈策略换成全部允许 |
+
+步 5 的模板另外多两个输出 `LoadBalancerDnsName`、`LoadBalancerZoneId`。输出不出现在变更清单里，比对模板时看到它们不要停下。
+
+脚本超过限时（`apply u2`、`rollback u2` 3 分钟，其他 20 分钟）就不再等。**超时不等于失败**：不取消、不退回，更新可能仍在进行，更新结束前建不了变更集；按它打印的提示做。中途被打断或失败时它会说明怎样查栈状态；提示栈策略没有收回时马上 `bash infra/shared.sh lock`。
+
+### 步 7：换默认证书和默认动作
+
+开始前（缺一不做；避开上海时间 02:00 和 04:00）：
+
+| 前提 | 谁查 |
+|---|---|
+| 步 6 的秘书证书 `ISSUED` 且在监听器证书列表里（默认证书不算） | 脚本 |
+| 监听器有只按 `mysecretary.curryxu.com` 主机名转发的规则，其目标组有健康目标 | 脚本 |
+| 中性证书 `ISSUED`；变更集恰好一项：修改 `HttpsListener`（`Replacement=False`） | 脚本 |
+| 那条规则的优先级是 120 | 人（脚本不看优先级） |
+| B1（博客）已合并 | 人 |
+| 博客目标组健康 | 人（脚本只看秘书的） |
+| GitHub 上没有正在跑的发布 | 人：`gh run list --workflow curryxu-com-release.yml` |
+| 退回命令备好；当前检出里有 `infra/cfn/shared-u1.yaml` | 人 |
+| owner 在线，手机能用流量 | 人 |
+
+执行前记下监听器现状，执行后再查一次比对（【接口】）：
+
+```bash
+# 【管理员】规则条件里有回源密钥：只比较摘要，不要打印条件
+L=$(aws cloudformation describe-stacks --region ap-southeast-1 --stack-name mysecretary-base --query "Stacks[0].Outputs[?OutputKey=='HttpsListenerArn'].OutputValue | [0]" --output text)
+# 默认证书与默认动作
+aws elbv2 describe-listeners --region ap-southeast-1 --listener-arns "$L" --query 'Listeners[0].[Certificates[].CertificateArn, DefaultActions]'
+# 证书列表
+aws elbv2 describe-listener-certificates --region ap-southeast-1 --listener-arn "$L" --query 'Certificates[].[CertificateArn,IsDefault]' --output table
+# 默认以外的规则：摘要前后应相同
+aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query 'Rules[?Priority!=`"default"`].[Priority,Conditions,Actions]' --output json | shasum -a 256
+# 规则与目标组
+aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query 'Rules[].[Priority,Actions[].TargetGroupArn | [0]]' --output text
+# 对秘书、博客、本站三个目标组各运行一次
+aws elbv2 describe-target-health --region ap-southeast-1 --target-group-arn <目标组 ARN> --query 'TargetHealthDescriptions[].TargetHealth.State' --output text
+```
+
+执行 `bash infra/shared.sh apply u2`。**从变更集执行完起最多 5 分钟**，三件事同时做：
+
+| 谁 | 做什么 | 通过 |
+|---|---|---|
+| 【管理员】 | 上面的【接口】查询 | 默认证书是中性证书、默认动作是固定 404；证书列表里有秘书的新证书和博客、本站的证书；规则 100、110、111、120 与换之前一致；三个目标组健康 |
+| 【GitHub】 | `gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https://curryxu.com` | 线上检查全部通过，没有秘书的「提示」行 |
+| 【手机】owner | 用手机流量打开三个站 | 都正常 |
+
+**任何一项不过，立即退回；5 分钟到了还有任何一项没有结果（GitHub 排队、owner 没回），也先退回**，查清再做。
+
+```bash
+# 【管理员】看完变更清单输入 yes；退回后再跑一次【接口】查询和 smoke
+bash infra/shared.sh rollback u2
+```
+
+`apply u2` 等了 3 分钟超时（更新还在进行），按脚本提示二选一：
+
+- 等它结束，再运行 `bash infra/shared.sh rollback u2`；
+- 趁栈还是 `UPDATE_IN_PROGRESS` 取消，CloudFormation 会自己退回上一份模板，之后不用再 `rollback u2`：
+
+```bash
+# 【管理员】只用于 apply u2 超时
+aws cloudformation cancel-update-stack --stack-name mysecretary-base --region ap-southeast-1
+```
+
+`rollback u2` 自己超时：等它结束，**不要取消**（取消会退回 u2 的状态）。
+
+### 演练记录
+
+R1–R6 于 2026-12-26 全部通过。记录在分支 `feature/shared-rehearsal` 的 `openspec/changes/refactor-shared-infra-ownership/verification.md`（提交 `ec25974`），还没合并到这里。另加了 R7，写本节时还没运行。
+
 ## 收信转发
 
 发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，规格见 `openspec/specs/support-mail/spec.md`，设计见 `openspec/changes/archive/2026-12-26-add-support-mail-forwarding/design.md`。**本节的 AWS 命令除查处理日志外都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
@@ -706,7 +807,7 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 | 改模板默认值不生效 | 自动：断言脚本传了模板的每个参数 |
 | 首次创建失败的栈不能更新 | 自动：脚本处理 `ROLLBACK_COMPLETE`（删掉重建） |
 | 文档里的脚本不存在或不可执行 | 自动：测试检查本手册 |
-| 登录服务 keep-alive 必须大于共用 ALB 空闲超时，否则偶发 502 | **手动**：现在是 125 秒（`apps/auth/src/app.setup.ts`）对 120 秒（秘书仓库 `deploy/cfn/base.yaml`，2026-12-25 只读查线上也是 120）。改一边要同时改另一边 |
+| 登录服务 keep-alive 必须大于共用 ALB 空闲超时，否则偶发 502 | **手动**：现在是 125 秒（`apps/auth/src/app.setup.ts`）对 120 秒（本仓库 `infra/cfn/shared.yaml`，2026-12-25 只读查线上也是 120）。改一边要同时改另一边 |
 | CI 角色缺隐含权限，首发 `AccessDenied` | 按 CloudTrail 的动作名补；CI 的栈不含 IAM 资源，不会因回滚卡死 |
 | OIDC `sub` 格式不符被 STS 拒绝 | `ci.sh` 用 `gh api` 取数字 ID；首发失败看 CloudTrail 里实际的 `sub` |
 | 本机访问不了 `*.curryxu.com`（公司网络断开连接） | 线上检查只在 Actions 跑，人看页面用手机流量；`base.sh` 经 AWS 接口查秘书和博客。`aws` 自己报 SSL 错时换网络 |
@@ -731,9 +832,9 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 
 ## 拆除顺序
 
-先问 owner。共用的 ALB、集群、数据库在秘书的栈里：**秘书删栈会连带本站**，删秘书之前先做完这里。
+先问 owner。共用的 ALB、集群、数据库在栈 `mysecretary-base` 里（见「共用栈」）。**切换完成之前，删秘书的栈会连带本站**，删秘书之前先做完这里；切换完成之后删秘书自己的栈不影响本站，但**删 `mysecretary-base` 仍会连带本站**。
 
-收信栈 `support-mail` 用着秘书栈的 SES 身份和告警主题：删秘书栈之前，【管理员】先按「收信转发」的「停用与撤销」停用并删掉它。
+收信栈 `support-mail` 用着 `mysecretary-base` 的 SES 身份和告警主题：删那个栈之前，【管理员】先按「收信转发」的「停用与撤销」停用并删掉它。
 
 1. 【curryxu】删 `curryxu-com-app`，等删完；再删 `curryxu-com-migrate`：
 
@@ -780,7 +881,7 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 
 ### 监听器出问题时紧急止损
 
-删掉优先级 110、111 两条规则，秘书和博客回到原状；发往 `curryxu.com` 的请求（含 `/api`）会落到监听器的默认动作，也就是秘书，本站接口不可用。
+删掉优先级 110、111 两条规则，秘书和博客回到原状；发往 `curryxu.com` 的请求（含 `/api`）会落到监听器的默认动作（切换步 7 之前是秘书，之后是固定 404），本站接口不可用。
 
 ```bash
 # 【curryxu】先取两条规则的 ARN
