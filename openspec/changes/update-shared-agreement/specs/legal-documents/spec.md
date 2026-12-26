@@ -1,13 +1,9 @@
 # Spec Delta
 
-## Purpose
-
-三个站点和 App 共用一份用户协议与一份隐私政策，任何人不登录就能读到。本能力规定这两份文件中英文正文必须载明什么、不得声称什么，以及版本号怎样保持一致。
-
 ## ADDED Requirements
 
 ### Requirement: 正文版本号一致
-用户协议与隐私政策的中文版和英文版（共四份）MUST 在正文里载明同一个版本号和生效日期，版本号是发布当天（与「我的秘书」切换账号同一天）的日期，且与版本查询返回的 `termsVersion`、`privacyVersion` 相同。
+用户协议与隐私政策的中文版和英文版（共四份）MUST 在正文里载明同一个版本号和生效日期，版本号是发布当天（与「我的秘书」切换账号同一天）的日期，等于登录服务当前的版本号，且与全文响应的 `version`、版本查询返回的 `termsVersion`、`privacyVersion` 相同。
 
 #### Scenario: 四份正文与接口版本号相同
 - **GIVEN** 服务已启动，发布日期为 D（`YYYY-MM-DD`）
@@ -253,3 +249,36 @@
 #### Scenario: 不含回复片段日志
 - **WHEN** 读取两种语言的隐私政策
 - **THEN** 不含「最多40个字」「回复片段」，英文不含 `first 40 characters`、`part of a reply`
+
+## MODIFIED Requirements
+
+### Requirement: 获取协议全文
+系统 MUST 让任何人（无需认证）通过 `GET /api/legal/terms` 与 `GET /api/legal/privacy` 取得当前版本的协议，响应含 `version`、`html`、`language`。语言按 `Accept-Language` 首项取 `zh` 或 `en`，缺省或其他语言取 `zh`。`version` MUST 等于登录服务当前的版本号。`html` MUST 与仓库中对应语言的协议原文逐字一致，只有原文里标记发布日期的占位换成当前版本号对应的日期。
+
+#### Scenario: 默认返回中文用户协议
+- **GIVEN** 请求不带 `Accept-Language`，也没有任何登录信息
+- **WHEN** 请求 `GET /api/legal/terms`
+- **THEN** 响应 200，`version` 为当前版本号，`language` 为 `zh`，`html` 与换上当前日期的中文用户协议原文逐字一致，不含任何占位
+
+#### Scenario: 英文请求返回英文隐私政策
+- **GIVEN** 请求头 `Accept-Language: en-US,en;q=0.9`
+- **WHEN** 请求 `GET /api/legal/privacy`
+- **THEN** 响应 200，`language` 为 `en`，`html` 与换上当前日期的英文隐私政策原文逐字一致
+
+#### Scenario: 不支持的语言回退中文
+- **GIVEN** 请求头 `Accept-Language: fr-FR`
+- **WHEN** 请求 `GET /api/legal/terms`
+- **THEN** 响应 200，`language` 为 `zh`
+
+### Requirement: 查询协议当前版本
+系统 MUST 让任何人（无需认证）通过 `GET /api/legal/version` 取得 `termsVersion` 与 `privacyVersion`。中英文共用同一个版本号，版本号与请求语言无关，且 MUST 等于登录服务当前的版本号。
+
+#### Scenario: 返回当前版本号
+- **GIVEN** 请求没有任何登录信息
+- **WHEN** 请求 `GET /api/legal/version`
+- **THEN** 响应 200，`termsVersion` 与 `privacyVersion` 都是当前版本号，响应体没有其他字段
+
+#### Scenario: 版本号与语言无关且与全文一致
+- **GIVEN** 两个请求分别带 `Accept-Language: zh` 与 `en`
+- **WHEN** 分别请求版本与两份协议全文
+- **THEN** 所有响应里的版本号都是当前版本号，四份正文里写的版本号也是它

@@ -2,9 +2,10 @@
 
 ## 1. 换上文案与版本号
 
-- [ ] 1.1 合入含两个登录服务 change 的 main，给写死旧版本号的两条需求补 MODIFIED delta（Req: 正文版本号一致；Verify: `openspec validate update-shared-agreement --strict` 通过且 delta 经 owner 批准）
-- [ ] 1.2 写版本号与结构检查的失败测试，再把四份定稿放进正文目录，把正文日期和版本常量一起改为发布当天（秘书切换日）的日期（Req: 正文版本号一致、中英文结构一致、正文只用约定的标记；Verify: 单元与集成测试通过）
-- [ ] 1.3 更新写死旧版本号的现有测试与 `apps/auth/README.md` 的改文案步骤（Req: 正文版本号一致；Verify: `make check` 通过）
+- [ ] 1.1 合入 origin/main，给写死旧版本号的需求补 MODIFIED delta（Req: 获取协议全文、查询协议当前版本、邮箱验证码注册；Verify: `openspec validate update-shared-agreement --strict` 通过）
+- [ ] 1.2 写版本号与结构检查的失败测试，再把四份定稿放进正文目录，日期改用占位、由版本常量换上，常量先填 `2026-12-31`（Req: 正文版本号一致、中英文结构一致、正文只用约定的标记；Verify: 单元与集成测试通过）
+- [ ] 1.3 把现有测试改为引用版本常量，写 `apps/auth/README.md` 的改日期步骤（Req: 正文版本号一致；Verify: 相关测试本机通过，GitHub 上 `make check` 通过）
+- [ ] 1.4 补换版本后网页续期被拦、同意后恢复、App 续期照常的测试，以及四份正文在主页净化后完整的测试（Req: 获取协议全文；Verify: 两组测试通过）
 
 ## 2. 内容检查
 
@@ -18,5 +19,6 @@
 
 ## Workflow follow-up
 
+- 发布当天：把 `LEGAL_VERSION` 改为当天日期，按 verification.md 的清单再核对秘书代码，跑检查后合并部署。
 - 秘书切换窗口部署后，读取线上两种语言的协议和版本号核对一次。
 - 归档后确认 `docs/baseline/prod.md` 能力地图里有 `legal-documents`。

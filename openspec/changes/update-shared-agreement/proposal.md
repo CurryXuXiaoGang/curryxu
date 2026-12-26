@@ -13,9 +13,10 @@ owner 定三站共用一份用户协议和隐私政策。现行文本只写「�
 ## Capabilities
 
 ### New Capabilities
-- `legal-documents`: 协议正文必须载明的内容（能力由 `add-login-service` 建立，本次只新增需求）。
-
 ### Modified Capabilities
+
+- `legal-documents`: 新增协议正文必须载明的内容；两条版本号需求不再写死日期。
+- `auth-service`: 注册需求的场景不再写死版本日期。
 
 ## Impact
 
