@@ -4,7 +4,7 @@
 # GNU Make 3.81 compatibility: no .ONESHELL, no $(file ...), no grouped targets.
 .NOTPARALLEL:
 
-.PHONY: _toolchain check test typecheck lint build dev auth-dev migrate auth-migrate api-client api-contract e2e web-image-check auth-image-check deploy-check
+.PHONY: _toolchain check test typecheck lint build dev auth-dev migrate auth-migrate api-client api-contract e2e web-image-check auth-image-check deploy-check infra-check
 
 # ---------------------------------------------------------------------------
 # Variables — override via environment; each is exported so recipes and
@@ -39,7 +39,7 @@ _toolchain:
 # ---------------------------------------------------------------------------
 # Green light: run all checks in order, sequentially (契约一致性检查在前).
 # ---------------------------------------------------------------------------
-check: _toolchain api-contract lint typecheck test build auth-image-check deploy-check
+check: _toolchain api-contract lint typecheck test build auth-image-check deploy-check infra-check
 
 # ---------------------------------------------------------------------------
 # Targets
@@ -83,6 +83,10 @@ auth-image-check:
 # requiring AWS credentials or Node/pnpm toolchain — only uv and Docker.
 deploy-check:
 	scripts/deploy-check.sh
+
+# Why: curryxu.com 的基础设施与博客的 deploy/ 分开检查，博客迁走时互不牵连。
+infra-check:
+	scripts/infra-check.sh
 
 dev: _toolchain
 	scripts/dev.sh
