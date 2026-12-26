@@ -1,0 +1,595 @@
+import { describe, expect, it } from 'vitest'
+import { LegalService, type LegalDocumentType } from '../../src/legal/legal.service'
+
+// 断言里的字符串照抄 specs/legal-documents/spec.md，改条款措辞时两边一起改
+const service = new LegalService()
+type Language = 'zh' | 'en'
+const LANGUAGES = ['zh', 'en'] as const
+const html = (type: LegalDocumentType, language: Language) =>
+  service.getDocument(type, language).html
+const all = (language: Language) => [html('terms', language), html('privacy', language)]
+
+const plain = (source: string) => source.replace(/<[^>]*>/g, '')
+const paragraphs = (source: string) =>
+  [...source.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => plain(m[1]))
+
+function only<T>(found: T[], what: string): T {
+  if (found.length !== 1) throw new Error(`${what}：应当恰好 1 处，实际 ${found.length} 处`)
+  return found[0]
+}
+
+const paragraph = (source: string, marker: string) =>
+  only(
+    paragraphs(source).filter((p) => p.includes(marker)),
+    marker,
+  )
+
+// 从以 heading 开头的一级标题到下一个一级标题
+const section = (source: string, heading: string) =>
+  only(
+    source.split('<h1>').filter((part) => part.startsWith(heading)),
+    heading,
+  )
+
+// 表头第一格为 header 的那张表的数据行，每行是单元格文字
+function table(source: string, header: string): string[][] {
+  const found = only(
+    [...source.matchAll(/<table>([\s\S]*?)<\/table>/g)]
+      .map((m) => m[1])
+      .filter((body) => body.includes(`<tr><th>${header}</th>`)),
+    header,
+  )
+  return [...found.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
+    .map((m) => [...m[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => plain(c[1]).trim()))
+    .filter((cells) => cells.length > 0)
+}
+
+const row = (rows: string[][], firstCell: string) =>
+  only(
+    rows.filter((cells) => cells[0].startsWith(firstCell)),
+    firstCell,
+  ).join('｜')
+
+const recipients = (language: Language) =>
+  table(html('privacy', language), language === 'zh' ? '接收方' : 'Recipient')
+const retention = (language: Language) =>
+  table(html('privacy', language), language === 'zh' ? '数据' : 'Data')
+const cookies = (language: Language) =>
+  table(html('privacy', language), language === 'zh' ? '名称' : 'Name')
+
+function contains(source: string, expected: string[]) {
+  for (const text of expected) expect(source).toContain(text)
+}
+
+function lacks(source: string, forbidden: string[]) {
+  for (const text of forbidden) expect(source).not.toContain(text)
+}
+
+describe('载明运营者与产品名：载明主体与产品', () => {
+  it.each([
+    ['zh', ['徐小刚', 'support@curryxu.com', 'curryxu.com', '我的秘书', '博客']],
+    ['en', ['Xiaogang Xu', 'support@curryxu.com', 'curryxu.com', 'mysecretary', 'blog']],
+  ] as const)('%s', (language, expected) => {
+    for (const doc of all(language)) contains(doc, [...expected])
+  })
+})
+
+describe('载明运营者与产品名：不出现旧称呼和占位信息', () => {
+  it.each(LANGUAGES)('%s', (language) => {
+    for (const doc of all(language)) {
+      lacks(doc, ['智能日程助手', '工作室', '统一社会信用代码', '400-000-0000'])
+      lacks(doc, ['Smart Schedule Assistant', 'Studio'])
+    }
+  })
+})
+
+describe('载明接收方与所在地：接收方表完整', () => {
+  it.each([
+    ['zh', ['亚马逊云科技', 'DeepSeek', '飞书', 'Tavily', '支付宝', 'Apple', 'GitHub']],
+    ['en', ['Amazon Web Services', 'DeepSeek', 'Feishu', 'Tavily', 'Alipay', 'Apple', 'GitHub']],
+  ] as const)('七个接收方各占一行且四格非空：%s', (language, names) => {
+    const rows = recipients(language)
+    expect(rows).toHaveLength(names.length)
+    for (const name of names) row(rows, name)
+    for (const cells of rows) {
+      expect(cells).toHaveLength(4)
+      expect(cells.filter((cell) => cell === '')).toEqual([])
+    }
+  })
+
+  it.each([
+    ['zh', '中国境内', '存储地点', '新加坡'],
+    ['en', 'mainland China', 'Storage location', 'Singapore'],
+  ] as const)('DeepSeek 行的所在地，数据存储在新加坡：%s', (language, place, storage, city) => {
+    const deepseek = only(
+      recipients(language).filter((cells) => cells[0].startsWith('DeepSeek')),
+      'DeepSeek',
+    )
+    expect(deepseek[3]).toContain(place)
+    expect(paragraph(html('privacy', language), storage)).toContain(city)
+  })
+
+  it('英文飞书行含公司全称', () => {
+    expect(row(recipients('en'), 'Feishu')).toContain('Beijing Feishu Technology Co., Ltd.')
+  })
+})
+
+describe('载明接收方与所在地：Tavily 的说明完整', () => {
+  it.each(LANGUAGES)('公司名、政策链接和邮箱：%s', (language) => {
+    contains(html('privacy', language), [
+      'AlphaAI Technologies Inc.',
+      'https://tavily.com/privacy',
+      'support@tavily.com',
+    ])
+  })
+
+  it.each([
+    ['zh', ['可能保存并用于改进其服务', '保存期限以对方隐私政策为准', '隐私咨询请发邮件到']],
+    [
+      'en',
+      [
+        'may retain and use them to improve its services',
+        "governed by Tavily's privacy policy",
+        'privacy inquiries',
+      ],
+    ],
+  ] as const)('保存与咨询：%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+})
+
+describe('保留日历语音和反馈的披露', () => {
+  it.each([
+    ['zh', ['不会把日历内容上传到服务器', 'Amazon Transcribe', '不保存录音', '匿名公开到 GitHub']],
+    [
+      'en',
+      [
+        'does not upload calendar content',
+        'Amazon Transcribe',
+        'do not store recordings',
+        'anonymously published on GitHub',
+      ],
+    ],
+  ] as const)('隐私政策含三项说明：%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+
+  it.each([
+    ['zh', ['由键盘或系统厂商按其隐私政策处理，不经过我们']],
+    ['en', ['keyboard or system vendor', 'does not go through us']],
+  ] as const)('键盘听写由厂商处理：%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+
+  it.each([
+    ['zh', ['随时在系统设置里关闭麦克风权限，关闭后不影响文字聊天']],
+    ['en', ['turn off microphone permission', 'does not affect text chat']],
+  ] as const)('麦克风权限可关闭：%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+
+  it.each([
+    ['zh', '即视为您同意其内容被匿名公开'],
+    ['en', 'consent to its anonymous publication'],
+  ] as const)('协议含公开同意：%s', (language, expected) => {
+    expect(html('terms', language)).toContain(expected)
+  })
+})
+
+describe('保留支付年龄权利和法律适用：条款存在', () => {
+  it.each([
+    ['zh', ['两个月内', '16周岁', '中华人民共和国法律', 'Apple']],
+    ['en', ['within two months', '16 years', "laws of the People's Republic of China", 'Apple']],
+  ] as const)('协议：%s', (language, expected) => {
+    contains(html('terms', language), [...expected])
+  })
+
+  it.each([
+    [
+      'zh',
+      '五、',
+      ['查询和复制', '更正', '删除', '导出', '撤回同意', '反对或限制处理', '投诉', '30天内'],
+    ],
+    [
+      'en',
+      'Section 5 ',
+      [
+        'Access and copy',
+        'Correction',
+        'Deletion',
+        'Export',
+        'Withdrawing consent',
+        'Objection or restriction',
+        'Complaints',
+        'within 30 days',
+      ],
+    ],
+  ] as const)('隐私政策的七项权利和答复时限：%s', (language, heading, expected) => {
+    contains(section(html('privacy', language), heading), [...expected])
+  })
+})
+
+describe('保留支付年龄权利和法律适用：未满年龄的处理', () => {
+  it.each([
+    ['terms', 'zh', '停止向其提供服务并删除其个人信息'],
+    ['privacy', 'zh', '停止提供服务并删除相关数据'],
+    ['terms', 'en', 'delete their personal information'],
+    ['privacy', 'en', 'delete the related data'],
+  ] as const)('%s.%s', (type, language, expected) => {
+    expect(html(type, language)).toContain(expected)
+  })
+})
+
+describe('保留支付年龄权利和法律适用：自助清除习惯文字', () => {
+  it.each([
+    ['zh', '五、', '查看并清除助手记住的习惯文字'],
+    ['en', 'Section 5 ', 'view and clear the habits the assistant remembers'],
+  ] as const)('%s', (language, heading, expected) => {
+    expect(section(html('privacy', language), heading)).toContain(expected)
+  })
+})
+
+describe('保留支付年龄权利和法律适用：不含错误的管辖和时限', () => {
+  it.each(LANGUAGES)('%s', (language) => {
+    for (const doc of all(language)) {
+      lacks(doc, ['被告住所地', '15 个工作日', '十四周岁', 'under 14'])
+    }
+  })
+})
+
+describe('载明不出售和不跟踪', () => {
+  it.each([
+    ['zh', ['我们不出售您的个人信息', '不含广告和第三方统计 SDK', '不做跨应用跟踪']],
+    [
+      'en',
+      [
+        'We do not sell your personal information',
+        'no advertising or third-party analytics SDKs',
+        'does not track you across other apps',
+      ],
+    ],
+  ] as const)('三项声明：%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+
+  it.each([
+    ['zh', '地区说明', '不为跨情境广告“共享”您的个人信息'],
+    ['en', 'Regional notes', 'for cross-context advertising'],
+  ] as const)('地区说明不相矛盾：%s', (language, marker, expected) => {
+    expect(paragraph(html('privacy', language), marker)).toContain(expected)
+  })
+})
+
+describe('载明点数退款和支付渠道：赠送点数和支付渠道', () => {
+  it.each([
+    ['zh', ['不可退款，也不计入可退款金额', '可用的支付渠道和价格以 App 内充值页展示为准']],
+    [
+      'en',
+      [
+        'not refundable and do not count toward the refundable amount',
+        'as shown on the in-app top-up page',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(html('terms', language), [...expected])
+  })
+})
+
+describe('载明点数退款和支付渠道：到账时间不承诺天数', () => {
+  it.each([
+    ['zh', '（五）退款：', '到账时间取决于支付渠道'],
+    ['en', '(5) Refunds:', 'depends on how quickly the payment channel processes it'],
+  ] as const)('%s', (language, marker, expected) => {
+    const clause = paragraph(html('terms', language), marker)
+    expect(clause).toContain(expected)
+    lacks(clause, ['个工作日', '天内到账', 'business days', 'working days'])
+  })
+})
+
+describe('载明公开 Issue 里的标识：保存期限表和接收方表', () => {
+  it.each([
+    ['zh', '已公开到 GitHub', ['用户编号', '不含'], '反馈编号'],
+    [
+      'en',
+      'Feedback and error issues already published on GitHub',
+      ['no email, nickname, or user ID'],
+      'feedback number',
+    ],
+  ] as const)('%s', (language, issueRow, expected, feedbackNumber) => {
+    const github = row(recipients(language), 'GitHub')
+    contains(row(retention(language), issueRow), [...expected])
+    contains(github, [...expected, feedbackNumber])
+  })
+})
+
+describe('载明公开 Issue 里的标识：不含旧的例外说法', () => {
+  it.each(LANGUAGES)('%s', (language) => {
+    lacks(html('privacy', language), ['可能带内部用户编号', 'may carry your internal user ID'])
+  })
+})
+
+describe('载明账号通用和登录数据：账号说明', () => {
+  it.each([
+    ['zh', ['三个站通用', '登录数据由 curryxu.com 保存']],
+    ['en', ['works on all three sites', 'kept by curryxu.com']],
+  ] as const)('四份正文：%s', (language, expected) => {
+    for (const doc of all(language)) contains(doc, [...expected])
+  })
+
+  it.each([
+    [
+      'zh',
+      '（一）账号和登录信息',
+      ['邮箱地址', '处理后的摘要', '昵称', '协议版本和同意时间', '登录会话记录'],
+    ],
+    [
+      'en',
+      '(1) Account and login information',
+      [
+        'email address',
+        'salted hash digest',
+        'nickname',
+        'the version of these documents you agreed to and when',
+        'login session records',
+      ],
+    ],
+  ] as const)('隐私政策列出登录数据：%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('载明账号通用和登录数据：不声称收集没有收集的账号信息', () => {
+  it.each([
+    [
+      'zh',
+      '一、',
+      '我们不收集您的年龄、出生日期、证件号码',
+      /收集/,
+      /年龄|出生日期|证件号码/,
+      /不收集/,
+    ],
+    [
+      'en',
+      'Section 1 ',
+      'We do not collect your age, date of birth, identity document number',
+      /\bcollect/i,
+      /(?<!years of )\bage\b|date of birth|identity document/i,
+      /do not collect/i,
+    ],
+  ] as const)('%s', (language, heading, statement, collect, subject, negation) => {
+    const doc = html('privacy', language)
+    expect(section(doc, heading)).toContain(statement)
+    // 任何一句同时提到收集和这几项信息，都必须是否定句
+    const claims = paragraphs(doc)
+      .flatMap((p) => p.split(/。|(?<=\.)\s/))
+      .filter((s) => collect.test(s) && subject.test(s) && !negation.test(s))
+    expect(claims).toEqual([])
+  })
+})
+
+describe('载明两个登录 Cookie：Cookie 表完整', () => {
+  const sites = ['curryxu.com', 'mysecretary.curryxu.com', 'blog.curryxu.com']
+
+  it.each([
+    ['zh', ['15分钟'], ['400天', '30天']],
+    ['en', ['15 minutes'], ['400 days', '30 days']],
+  ] as const)('%s', (language, access, refresh) => {
+    const rows = cookies(language)
+    expect(rows).toHaveLength(2)
+    for (const cells of rows) {
+      expect(cells).toHaveLength(4)
+      expect(cells.filter((cell) => cell === '')).toEqual([])
+    }
+    contains(row(rows, 'cx_access'), [...sites, ...access])
+    contains(row(rows, 'cx_refresh'), [...refresh])
+  })
+})
+
+describe('载明注销与保存期限：注销说明', () => {
+  it.each([
+    ['zh', ['立即停用', '三个站的个人数据', '重试到成功', '匿名保留']],
+    [
+      'en',
+      [
+        'stops working immediately',
+        'all three sites',
+        'retried until it succeeds',
+        'kept anonymously',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    for (const doc of all(language)) contains(doc, [...expected])
+  })
+})
+
+describe('载明注销与保存期限：注销通知里的用户编号', () => {
+  it.each([
+    ['zh', '用户编号会保留到通知送达，送达后立即删除', '注销通知记录（只含用户编号）'],
+    [
+      'en',
+      'your user ID is kept until that notice is delivered',
+      'Account deletion notice record (user ID only)',
+    ],
+  ] as const)('%s', (language, statement, record) => {
+    for (const doc of all(language)) expect(doc).toContain(statement)
+    row(retention(language), record)
+  })
+})
+
+describe('载明注销与保存期限：注销后保留的设置', () => {
+  it.each([
+    ['zh', '随不含身份信息的记录保留'],
+    ['en', 'record that contains no identity information'],
+  ] as const)('%s', (language, expected) => {
+    for (const doc of all(language)) expect(doc).toContain(expected)
+  })
+})
+
+describe('载明注销与保存期限：会话、发信记录、每日卡片和排期记录', () => {
+  it.each([
+    [
+      'zh',
+      [
+        ['登录会话记录', '失效后在每天一次的清理中删除'],
+        ['发送验证码邮件的时间记录', '发送验证码邮件的时间记录'],
+        ['聊天消息', '夜间排期运行记录'],
+        ['自建插件的记录和每日卡片内容', '每日卡片内容：保存到您卸载或删除插件'],
+      ],
+    ],
+    [
+      'en',
+      [
+        ['Login session records', 'removed by a daily cleanup'],
+        ['Records of when verification emails were sent', 'when verification emails were sent'],
+        ['Chat messages', 'nightly scheduling run records'],
+        [
+          'Records and daily card content of self-built plugins',
+          'daily card content: kept until you uninstall or delete the plugin',
+        ],
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    for (const [name, text] of expected) {
+      expect(row(retention(language), name)).toContain(text)
+    }
+  })
+})
+
+describe('载明注销与保存期限：保存期限数字', () => {
+  it.each([
+    [
+      'zh',
+      [
+        ['服务日志', '14天'],
+        ['负载均衡器访问日志', '30天'],
+        ['数据库备份', '7天'],
+        ['注册和重置密码的验证码', '24小时'],
+      ],
+    ],
+    [
+      'en',
+      [
+        ['Service logs', '14 days'],
+        ['Load balancer access logs', '30 days'],
+        ['Database backups', '7 days'],
+        ['Verification codes', '24 hours'],
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    for (const [name, period] of expected) {
+      expect(row(retention(language), name)).toContain(period)
+    }
+  })
+})
+
+describe('载明飞书笔记的数据：五项说明齐全', () => {
+  it.each([
+    [
+      'zh',
+      ['加密后的飞书访问令牌和刷新令牌', '您自己飞书', '前200字', '断开飞书连接时', '不会删除它'],
+    ],
+    [
+      'en',
+      [
+        'access token and refresh token in encrypted form',
+        'your own Feishu',
+        'first 200 characters',
+        'When you disconnect Feishu',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+})
+
+describe('载明飞书笔记的数据：不声称断开即撤销授权', () => {
+  it.each([
+    ['zh', '断开飞书连接时', '断开不会通知飞书撤销授权'],
+    ['en', 'When you disconnect Feishu', 'does not tell Feishu to revoke the permission'],
+  ] as const)('%s', (language, marker, expected) => {
+    expect(paragraph(html('privacy', language), marker)).toContain(expected)
+  })
+})
+
+describe('载明插件记录与健康信息：自建插件与健康信息', () => {
+  it.each([
+    ['zh', ['热量、睡眠、体重', '最多50条记录'], '单独同意'],
+    ['en', ['calories, sleep, or weight', 'up to 50 records'], 'separately consent'],
+  ] as const)('%s', (language, expected, consent) => {
+    contains(html('privacy', language), [...expected])
+    expect(html('terms', language)).toContain(consent)
+  })
+})
+
+describe('载明插件记录与健康信息：聊天和试写时发送的内容', () => {
+  it.each([
+    ['zh', ['随每次聊天发送给 DeepSeek', '试写结果不保存']],
+    ['en', ['sent to DeepSeek with every chat message', 'trial result is not saved']],
+  ] as const)('%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+})
+
+describe('载明插件记录与健康信息：卸载后保留的部分', () => {
+  it.each([
+    [
+      'zh',
+      ['4. 自建插件', '卸载自建插件时删除它的记录和每日卡片，插件本身的定义保留'],
+      ['2. 目标计划类插件', '卸载插件后仍然保留'],
+    ],
+    [
+      'en',
+      ['4. Self-built plugins', 'keeps the plugin definition'],
+      ['2. Goal-plan plugins', 'remain after you uninstall the plugin'],
+    ],
+  ] as const)('%s', (language, selfBuilt, goalPlan) => {
+    for (const [marker, expected] of [selfBuilt, goalPlan]) {
+      expect(paragraph(html('privacy', language), marker)).toContain(expected)
+    }
+  })
+})
+
+describe('载明博客不收集个人数据：博客说明', () => {
+  it.each([
+    ['zh', ['博客目前不收集个人数据', '先更新本政策']],
+    ['en', ['blog currently collects no personal data', 'update this Policy first']],
+  ] as const)('%s', (language, expected) => {
+    contains(html('privacy', language), [...expected])
+  })
+})
+
+describe('载明博客不收集个人数据：不隐瞒访问日志和 Cookie', () => {
+  it.each([
+    ['zh', '（十一）博客', ['访问日志仍会记录', '浏览器会把 cx_access 一并发给博客']],
+    [
+      'en',
+      '(11) Blog',
+      ['access logs described in item (8) are still recorded', 'sends cx_access to the blog'],
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('不声称没有的功能', () => {
+  it('中文版不含', () => {
+    for (const doc of all('zh')) {
+      lacks(doc, ['年龄档位', '使用时长提醒', '连续使用限制', '内容审查', '电子发票'])
+    }
+  })
+
+  it('英文版不含', () => {
+    for (const doc of all('en')) {
+      lacks(doc, ['age bracket', 'usage time reminders', 'invoice', 'content moderation'])
+    }
+  })
+
+  it.each(LANGUAGES)('不含回复片段日志：%s', (language) => {
+    lacks(html('privacy', language), [
+      '最多40个字',
+      '回复片段',
+      'first 40 characters',
+      'part of a reply',
+    ])
+  })
+})

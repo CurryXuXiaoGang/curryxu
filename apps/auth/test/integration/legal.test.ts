@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hashPassword } from '../../src/auth/password.util'
 import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { startTestApp, type TestApp } from './harness'
 
@@ -84,6 +85,38 @@ describe('查询协议当前版本', () => {
       for (const type of ['terms', 'privacy'] as const) {
         expect((await fetchDocument(type, language)).version).toBe(LEGAL_VERSION)
       }
+    }
+  })
+})
+
+describe('载明两个登录 Cookie', () => {
+  it('时长与实际一致', async () => {
+    const email = 'cookie@example.com'
+    const password = 'Passw0rd1'
+    await testApp.dataSource.query(
+      'INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, $3)',
+      [email, await hashPassword(password), LEGAL_VERSION],
+    )
+
+    const res = await testApp.http.post('/api/auth/login').send({ email, password }).expect(200)
+
+    const maxAge = (name: string) => {
+      const cookie = (res.get('Set-Cookie') ?? []).find((c) => c.startsWith(`${name}=`))
+      return Number(cookie?.match(/Max-Age=(\d+)/)?.[1])
+    }
+    const access = maxAge('cx_access')
+    const refresh = maxAge('cx_refresh')
+    expect(access).toBe(900)
+    expect(refresh).toBe(34_560_000)
+
+    for (const [language, minutes, days] of [
+      ['zh', '分钟', '天'],
+      ['en', ' minutes', ' days'],
+    ]) {
+      const { html } = await fetchDocument('privacy', language)
+      const row = (name: string) => html.match(new RegExp(`<tr><td>${name}</td>.*?</tr>`))?.[0]
+      expect(row('cx_access')).toContain(`<td>${access / 60}${minutes}</td>`)
+      expect(row('cx_refresh')).toContain(`${refresh / 86_400}${days}`)
     }
   })
 })
