@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Spec: openspec/changes/add-curryxu-com-deployment/
+Spec: openspec/changes/archive/2026-12-26-add-curryxu-com-deployment/
 Execution: superpowers:subagent-driven-development（禁止 Native / executing-plans）
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
