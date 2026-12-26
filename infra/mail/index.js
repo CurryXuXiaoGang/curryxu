@@ -219,12 +219,8 @@ function buildForward(raw, addresses) {
   const seen = new Set();
   for (const field of fields) {
     const { key } = field;
-    if (key === 'to' || key === 'cc') {
-      const name = `X-Original-${key === 'to' ? 'To' : 'Cc'}`;
-      headers.push(ASCII.test(field.lines.join(''))
-        ? passThrough(name, field)
-        : `${name}: ${encodeWords(clean(decodeWords(unfold(field)), 1000))}`);
-    } else if ((['date', 'in-reply-to', 'references', 'mime-version'].includes(key) || key.startsWith('content-')) && !seen.has(key)) {
+    // 原来的 To / Cc 不带过：发信权限按收件地址限制，邮件里只能有 owner 一个
+    if ((['date', 'in-reply-to', 'references', 'mime-version'].includes(key) || key.startsWith('content-')) && !seen.has(key)) {
       seen.add(key);
       headers.push(passThrough(field.name, field));
     }
@@ -293,7 +289,7 @@ function createHandler(deps, config) {
     if (existing) return log(`duplicate_${existing}`);
 
     const release = () => deps.state.release(messageId);
-    const addresses = { from: config.fromAddress, to: SUPPORT };
+    const addresses = { from: config.fromAddress, to: config.forwardTo };
     const key = `inbound/${messageId}`;
     let notice;
     let forward;
@@ -437,6 +433,7 @@ function awsHandler(env) {
   return createHandler(deps, {
     bucket: env.BUCKET,
     fromAddress: env.FROM_ADDRESS,
+    forwardTo: env.FORWARD_TO,
     maxBytes: number(env.MAX_FORWARD_BYTES, 10485760),
   });
 }

@@ -147,11 +147,15 @@ class ReadmeTest(unittest.TestCase):
         for needle in (
             "infra/mail.sh", "infra/mail.sh off", "FORWARD_TO=", "aws s3 cp", "messageId",
             "get-suppressed-destination", "delete-suppressed-destination",
-            *(f"curryxu-com-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint", "reject")),
+            *(f"support-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint", "reject")),
             "6 个告警", "空桶", "`received`", "`duplicate_", "AMAZON_SES_SETUP_NOTIFICATION",
         ):
             self.assertIn(needle, text)
         self.assertRegex(text, "首次部署失败.*空桶.*控制台")
+        self.assertIn("--filter-pattern '?held_scan ?held_dmarc ?held_loop'", text)
+        self.assertRegex(text, "每周至少.*日志只留 14 天")
+        self.assertIn("--stack-name support-mail ", text)
+        self.assertNotRegex(text, r"--stack-name curryxu-com-mail|curryxu-com-mail-(alert|errors|dropped|bounce|complaint|reject)")
         for block in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S):
             self.assertNotRegex(block, r"(?<![\w-])rm(?![\w-])")
 
@@ -159,7 +163,7 @@ class ReadmeTest(unittest.TestCase):
         """收信栈用着秘书的发信身份与告警主题"""
         section = re.search(r"^## 拆除顺序$(.*)", read(README), re.M | re.S)[1]
         before = section.split("1. ", 1)[0]
-        for needle in ("curryxu-com-mail", "停用与撤销"):
+        for needle in ("`support-mail`", "停用与撤销"):
             self.assertIn(needle, before)
 
     def test_referenced_scripts_are_executable(self):

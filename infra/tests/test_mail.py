@@ -1,4 +1,4 @@
-"""curryxu-com-mail 收信模板的离线断言。"""
+"""support-mail 收信模板的离线断言。"""
 
 import fnmatch
 import importlib.util
@@ -41,27 +41,45 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
-def s3_grants():
-    """日常身份、权限边界与 CI 角色里放行 S3 动作的全部资源模式。"""
+# 资源写 "*" 的授权里，明知匹配得到但读不到邮箱、也动不了收信的动作
+WILDCARD_OK = {
+    "cloudformation:GetTemplateSummary", "cloudformation:ValidateTemplate",
+    "cloudwatch:DescribeAlarms", "cloudwatch:GetMetricStatistics",
+}
+
+
+def grants(service):
+    """日常身份、权限边界与 CI 角色里放行某服务动作的全部 (动作, 资源模式)。"""
     iam = os.path.join(os.path.dirname(cfn.CFN_DIR), "iam")
     statements = []
     for name in ("curryxu-com-deploy.json", "curryxu-com-boundary.json"):
         statements += json.loads(read(os.path.join(iam, name)))["Statement"]
     for policy in cfn.load("ci.yaml")["Resources"]["CiRole"]["Properties"]["Policies"]:
         statements += policy["PolicyDocument"]["Statement"]
-    patterns = []
+    found = []
     for statement in statements:
         if statement["Effect"] != "Allow":
             continue
         # NotAction / NotResource 这里判不了，出现时直接报 KeyError
-        if not any(a == "*" or a.startswith("s3:") for a in as_list(statement["Action"])):
+        actions = [a for a in as_list(statement["Action"]) if a == "*" or a.startswith(service + ":")]
+        if not actions:
             continue
         for resource in as_list(statement["Resource"]):
             text = resource["Fn::Sub"] if isinstance(resource, dict) else resource
             # CI 的静态桶名是部署参数，取它所在的 curryxu-com- 前缀
-            text = text.replace("${AWS::Partition}", "aws").replace("${WebBucketName}", "curryxu-com-*")
-            patterns.append(text)
-    return patterns
+            for old, new in (("${AWS::Partition}", "aws"), ("${AWS::Region}", "ap-southeast-1"),
+                             ("${AWS::AccountId}", "*"), ("${WebBucketName}", "curryxu-com-*")):
+                text = text.replace(old, new)
+            found.append((actions, text))
+    return found
+
+
+def reachable(service, arn):
+    """能作用到这个 ARN 的授权。"""
+    return [
+        (actions, pattern) for actions, pattern in grants(service)
+        if fnmatch.fnmatchcase(arn, pattern) and not (pattern == "*" and set(actions) <= WILDCARD_OK)
+    ]
 
 
 class MailTest(unittest.TestCase):
@@ -217,11 +235,32 @@ class BucketTest(MailTest):
             ]},
         )
         arn = "arn:aws:s3:::support-mail-01234567-89ab-cdef-0123-456789abcdef"
-        patterns = s3_grants()
-        self.assertIn("arn:aws:s3:::curryxu-com-*", patterns)
-        for pattern in patterns:
-            for target in (arn, arn + "/inbound/m1"):
-                self.assertFalse(fnmatch.fnmatchcase(target, pattern), pattern)
+        self.assertIn("arn:aws:s3:::curryxu-com-*", [p for _, p in grants("s3")])
+        for target in (arn, arn + "/inbound/m1"):
+            self.assertEqual(reachable("s3", target), [])
+
+
+class NameTest(MailTest):
+    """收件人固定：日常身份与 CI 角色改不了栈和告警，读不到收件邮箱，也停不掉收信"""
+
+    def arns(self, stack, alarm):
+        region = "ap-southeast-1:123456789012"
+        return (("cloudformation", f"arn:aws:cloudformation:{region}:stack/{stack}/01234567"),
+                ("cloudwatch", f"arn:aws:cloudwatch:{region}:alarm:{alarm}"))
+
+    def test_old_prefix_would_be_reachable(self):
+        for service, arn in self.arns("curryxu-com-mail", "curryxu-com-mail-alert"):
+            self.assertNotEqual(reachable(service, arn), [], arn)
+
+    def test_stack_and_alarms_are_outside_every_other_identity_grant(self):
+        stack = re.search(r"^STACK=(\S+)$", read(os.path.join(os.path.dirname(cfn.CFN_DIR), "mail.sh")), re.M)[1]
+        self.assertEqual(stack, "support-mail")
+        alarms = [p["AlarmName"] for p in self.of_type("AWS::CloudWatch::Alarm").values()]
+        self.assertEqual(len(alarms), 6)
+        for alarm in alarms:
+            for service, arn in self.arns(stack, alarm):
+                self.assertEqual(reachable(service, arn), [], arn)
+
 
     def test_bucket_is_private_and_encrypted(self):
         """失败可知且可找回：原信只有账户内能取"""
@@ -376,9 +415,9 @@ class AlarmTest(MailTest):
         self.assertEqual(
             sorted(self.alarms()),
             [
-                "curryxu-com-mail-alert", "curryxu-com-mail-bounce", "curryxu-com-mail-complaint",
-                "curryxu-com-mail-dropped", "curryxu-com-mail-errors",
-                "curryxu-com-mail-reject",
+                "support-mail-alert", "support-mail-bounce", "support-mail-complaint",
+                "support-mail-dropped", "support-mail-errors",
+                "support-mail-reject",
             ],
         )
         for alarm in self.alarms().values():
@@ -393,8 +432,8 @@ class AlarmTest(MailTest):
         """失败可知且可找回 / 发送失败；同一封信只转发一次 / 发送结果不明"""
         name, _ = self.one("AWS::Lambda::Function")
         dimensions = [{"Name": "FunctionName", "Value": {"Ref": name}}]
-        self.check("curryxu-com-mail-errors", "AWS/Lambda", "Errors", dimensions)
-        self.check("curryxu-com-mail-dropped", "AWS/Lambda", "AsyncEventsDropped", dimensions)
+        self.check("support-mail-errors", "AWS/Lambda", "Errors", dimensions)
+        self.check("support-mail-dropped", "AWS/Lambda", "AsyncEventsDropped", dimensions)
 
     def test_alert_log_lines(self):
         """失败可知且可找回 / 超过上限、扫描没有结论"""
@@ -407,7 +446,7 @@ class AlarmTest(MailTest):
             metric_filter["MetricTransformations"],
             [{"MetricNamespace": "curryxu-com", "MetricName": "MailAlert", "MetricValue": "1"}],
         )
-        self.check("curryxu-com-mail-alert", "curryxu-com", "MailAlert", None)
+        self.check("support-mail-alert", "curryxu-com", "MailAlert", None)
 
     def test_bounce_and_complaint(self):
         """失败可知且可找回：退信与投诉"""
@@ -423,9 +462,9 @@ class AlarmTest(MailTest):
               "DefaultDimensionValue": "forward"}],
         )
         dimensions = [{"Name": "mail-flow", "Value": "forward"}]
-        self.check("curryxu-com-mail-bounce", "AWS/SES", "Bounce", dimensions)
-        self.check("curryxu-com-mail-complaint", "AWS/SES", "Complaint", dimensions)
-        self.check("curryxu-com-mail-reject", "AWS/SES", "Reject", dimensions)
+        self.check("support-mail-bounce", "AWS/SES", "Bounce", dimensions)
+        self.check("support-mail-complaint", "AWS/SES", "Complaint", dimensions)
+        self.check("support-mail-reject", "AWS/SES", "Reject", dimensions)
 
 
 if __name__ == "__main__":

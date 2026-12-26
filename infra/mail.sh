@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# 部署收信栈 curryxu-com-mail 并启用收信规则集，可重复运行。要用管理员身份。
+# 部署收信栈 support-mail 并启用收信规则集，可重复运行。要用管理员身份。
 # 用法：mail.sh        部署
 #       mail.sh off    停用收信规则集
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
 
-STACK=curryxu-com-mail
+# 栈名和告警名不带 curryxu-com- 前缀：日常身份能改、能删那个前缀下的栈和告警
+STACK=support-mail
 RULE_SET=curryxu-com-mail
 SHARED_STACK=mysecretary-base
 INFRA_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -123,7 +124,8 @@ deploy() {
 
   # 部署要几分钟，期间别人可能启用了另一套
   require_free_rule_set "栈已部署，但没有启用本站的规则集"
-  aws_cli ses set-active-receipt-rule-set --rule-set-name "$RULE_SET"
+  aws_cli ses set-active-receipt-rule-set --rule-set-name "$RULE_SET" ||
+    die "启用收信规则集失败。MX 已指向 SES 而规则集没有生效，这期间的来信会被退回；处理上面的原因后重跑 infra/mail.sh"
   [ "$(active_rule_set)" = "$RULE_SET" ] || die "启用之后生效的仍不是 ${RULE_SET}，请到 SES 控制台核对"
   log "栈 ${STACK} 部署完成，收信规则集 ${RULE_SET} 已生效"
 }

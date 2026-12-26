@@ -532,9 +532,9 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ## 收信转发
 
-发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `curryxu-com-mail`，设计见 `openspec` 里的 change `add-support-mail-forwarding`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
+发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，设计见 `openspec` 里的 change `add-support-mail-forwarding`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
 
-原信在 S3 保存 30 天，日志保存 14 天。桶名是 `support-mail-<栈 ID 里的 UUID>`，刻意不带 `curryxu-com-` 前缀：日常身份能读、删、改所有 `curryxu-com-*` 桶，客户来信不能放在里面。
+原信在 S3 保存 30 天，日志保存 14 天。桶名是 `support-mail-<栈 ID 里的 UUID>`，刻意不带 `curryxu-com-` 前缀：日常身份能读、删、改所有 `curryxu-com-*` 桶，客户来信不能放在里面。栈名 `support-mail` 和告警名 `support-mail-*` 不带这个前缀也是同一个原因：日常身份能改、能删带前缀的栈和告警，改栈能把收件邮箱读出来。费用仍按标签 `Project=curryxu-com` 记在本站预算里。
 
 ### 部署
 
@@ -550,9 +550,9 @@ infra/mail.sh
 ```
 
 ```text
-[10:00:00] 部署栈 curryxu-com-mail
-Successfully created/updated stack - curryxu-com-mail
-[10:00:00] 栈 curryxu-com-mail 部署完成，收信规则集 curryxu-com-mail 已生效
+[10:00:00] 部署栈 support-mail
+Successfully created/updated stack - support-mail
+[10:00:00] 栈 support-mail 部署完成，收信规则集 curryxu-com-mail 已生效
 ```
 
 脚本在改任何东西之前停下的情形：身份是 `curryxu` 或 `curryxu-com-*` 角色、权限不够、配置文件缺失或格式不对、区域里正在生效的是别的收信规则集（一个区域只能生效一套，脚本不会顶掉别人的）。部署期间别人启用了另一套时，栈照常部署，但不启用本站的规则集，处理完再重跑。
@@ -579,22 +579,26 @@ aws sesv2 get-email-identity --region ap-southeast-1 --email-identity curryxu.co
 
 | 告警 | 意思 | 怎么办 |
 |---|---|---|
-| `curryxu-com-mail-alert` | 日志里出现 `MAIL_ALERT`：超过每小时上限、扫描没有结论、发送结果不明、改发了短通知，或收件地址对不上 | 按下面的步骤查 `reason`，需要时取原信 |
-| `curryxu-com-mail-errors` | 函数出错或超时 | 查日志里的 `failed`，取原信 |
-| `curryxu-com-mail-dropped` | 重试用完，这封信的事件被丢弃 | 取原信；日志里没有时列出桶里的对象 |
-| `curryxu-com-mail-bounce` | 转发信被你的邮箱退回 | 取原信，再查抑制名单 |
-| `curryxu-com-mail-reject` | SES 拒发了转发信（例如检出病毒） | 取原信，**不要打开附件** |
-| `curryxu-com-mail-complaint` | 转发信被标成垃圾邮件 | 查抑制名单。**不要在邮箱里把转发信标为垃圾** |
+| `support-mail-alert` | 日志里出现 `MAIL_ALERT`：超过每小时上限、扫描没有结论、发送结果不明、改发了短通知，或收件地址对不上 | 按下面的步骤查 `reason`，需要时取原信 |
+| `support-mail-errors` | 函数出错或超时 | 查日志里的 `failed`，取原信 |
+| `support-mail-dropped` | 重试用完，这封信的事件被丢弃 | 取原信；日志里没有时列出桶里的对象 |
+| `support-mail-bounce` | 转发信被你的邮箱退回 | 取原信，再查抑制名单 |
+| `support-mail-reject` | SES 拒发了转发信（例如检出病毒） | 取原信，**不要打开附件** |
+| `support-mail-complaint` | 转发信被标成垃圾邮件 | 查抑制名单。**不要在邮箱里把转发信标为垃圾** |
 
 ### 查看没转发成的信
 
 **扣下、超限、发送结果不明的信不会自动补发**，要人来取。函数抛错时 Lambda 自己最多重试 2 次，之后丢弃。
+
+扣下的信（垃圾或病毒、仿冒发件域、退信或自动回复）不触发告警，正常来信被误判时只能这样发现。**每周至少查一次**：日志只留 14 天，过期后查不到编号。
 
 1. 从日志找编号（`messageId`）和原因（`reason`）：
 
 ```bash
 # 【管理员】需要你处理的
 aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern MAIL_ALERT --query 'events[].message' --output text
+# 【管理员】按规则扣下的（不告警，每周至少查一次）
+aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern '?held_scan ?held_dmarc ?held_loop' --query 'events[].message' --output text
 # 【管理员】某一封信的全部记录
 aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern '"<messageId>"' --query 'events[].message' --output text
 ```
@@ -612,11 +616,13 @@ aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/
 | `recipient_mismatch` | 收信规则调了函数，但收件人里没有客服地址，没有转发；查收信规则和程序的地址匹配 |
 | `failed` | 处理出错，`error` 是错误名 |
 
+转发信里不带原来的收件人和抄送；想看发给了谁、抄送了谁，也按下面的步骤取原信。
+
 2. 取出原信。先取桶名，再按编号下载到一个新的临时目录：
 
 ```bash
 # 【管理员】
-aws cloudformation describe-stacks --region ap-southeast-1 --stack-name curryxu-com-mail --query "Stacks[0].Outputs[?OutputKey=='MailBucket'].OutputValue | [0]" --output text
+aws cloudformation describe-stacks --region ap-southeast-1 --stack-name support-mail --query "Stacks[0].Outputs[?OutputKey=='MailBucket'].OutputValue | [0]" --output text
 # 【管理员】日志里找不到编号时，按时间列出所有来信。
 # 其中 inbound/AMAZON_SES_SETUP_NOTIFICATION 是 SES 建规则时写的测试对象，不是来信
 aws s3 ls s3://<桶名>/inbound/ --region ap-southeast-1
@@ -652,8 +658,8 @@ infra/mail.sh off
 
 ```bash
 # 【管理员】
-aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com-mail
-aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-mail
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name support-mail
+aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name support-mail
 ```
 
 ### 费用
@@ -699,7 +705,7 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 
 先问 owner。共用的 ALB、集群、数据库在秘书的栈里：**秘书删栈会连带本站**，删秘书之前先做完这里。
 
-收信栈 `curryxu-com-mail` 用着秘书栈的 SES 身份和告警主题：删秘书栈之前，【管理员】先按「收信转发」的「停用与撤销」停用并删掉它。
+收信栈 `support-mail` 用着秘书栈的 SES 身份和告警主题：删秘书栈之前，【管理员】先按「收信转发」的「停用与撤销」停用并删掉它。
 
 1. 【curryxu】删 `curryxu-com-app`，等删完；再删 `curryxu-com-migrate`：
 

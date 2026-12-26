@@ -40,6 +40,7 @@
 #### Scenario: 原信有抄送
 - **WHEN** 原信抄送了 `other@example.com`
 - **THEN** 转发信的实际收件人只有 owner 邮箱
+- **AND** 邮件头里的收件地址只有 owner 邮箱，不含原信的收件人和抄送
 
 #### Scenario: 邮件头注入
 - **WHEN** 原信的发件人显示名解码后含换行和 `Bcc: victim@example.com`

@@ -8,6 +8,7 @@ const { buildForward, createHandler, createState } = require('../mail/index.js')
 const CONFIG = {
   bucket: 'fake-bucket',
   fromAddress: 'forwarder@curryxu.com',
+  forwardTo: 'owner@example.com',
   maxBytes: 10485760,
 };
 const NOW = 1_800_000_000_000;
@@ -52,7 +53,7 @@ function decodeWords(value) {
     .replace(/=\?UTF-8\?B\?([^?]*)\?=/g, (_, b) => Buffer.from(b, 'base64').toString('utf8'));
 }
 
-const forward = (raw) => parse(buildForward(raw, { from: CONFIG.fromAddress, to: 'support@curryxu.com' }));
+const forward = (raw) => parse(buildForward(raw, { from: CONFIG.fromAddress, to: CONFIG.forwardTo }));
 
 function sendError(name, status) {
   const err = new Error(`rejected owner@example.com zhang@example.com`);
@@ -175,9 +176,8 @@ test('带附件的信：发件人是本域名地址，回复原发件人，正�
   assert.match(from, /<forwarder@curryxu\.com>$/);
   assert.equal(decodeWords(from.replace(/\s*<[^<]*$/, '')), '张三 (zhang@example.com) 经 support');
   assert.equal(out.get('reply-to'), 'zhang@example.com');
-  assert.equal(out.get('to'), 'support@curryxu.com');
+  assert.equal(out.get('to'), CONFIG.forwardTo);
   assert.equal(out.get('subject'), 'hello');
-  assert.equal(out.get('x-original-to'), 'support@curryxu.com');
   assert.equal(out.get('x-curryxu-forwarded'), '1');
   assert.equal(out.get('content-type'), 'multipart/mixed; boundary="b1"');
   assert.equal(out.get('mime-version'), '1.0');
@@ -209,10 +209,24 @@ test('原信有抄送：抄送只改名保存，不成为收件人', () => {
   const out = forward(mail({
     headers: ['From: zhang@example.com', 'To: support@curryxu.com', 'Cc: other@example.com', 'Bcc: hidden@example.com'],
   }));
-  assert.equal(out.get('to'), 'support@curryxu.com');
-  assert.equal(out.get('x-original-cc'), 'other@example.com');
+  assert.equal(out.get('to'), CONFIG.forwardTo);
   assert.equal(out.get('cc'), undefined);
   assert.equal(out.get('bcc'), undefined);
+});
+
+test('收件人固定：转发信与短通知的邮件头只有 owner 一个收件地址', async () => {
+  const raw = mail({
+    headers: ['From: zhang@example.com', 'To: support@curryxu.com, third@example.com', 'Cc: other@example.com',
+      'Content-Type: multipart/mixed; boundary="b1"'],
+  });
+  for (const options of [{ raw }, { raw, size: CONFIG.maxBytes + 1 }]) {
+    const t = setup(options);
+    await t.handle(event());
+    const out = parse(t.sent[0]);
+    assert.deepEqual(out.all('to'), [CONFIG.forwardTo]);
+    assert.deepEqual(out.headers.filter(([n]) => n !== 'reply-to' && /(^|-)(to|cc|bcc)$/.test(n)).map(([n]) => n), ['to']);
+    assert.doesNotMatch(out.headers.join('\n'), /support@|third@|other@/);
+  }
 });
 
 test('邮件头注入：显示名解码后含换行和 Bcc，转发信没有 Bcc 头', () => {
@@ -415,7 +429,6 @@ test('原始 GBK / UTF-8 字节的头（国内邮箱常见）：主题与名字�
     assert.equal(decodeWords(out.get('subject')), '测试');
     assert.ok(decodeWords(out.get('from')).startsWith(`${expected} (zhang@example.com)`));
     assert.equal(out.get('reply-to'), 'zhang@example.com');
-    assert.match(out.get('x-original-to'), /^[\x20-\x7e]*$/);
   }
 });
 
@@ -432,7 +445,7 @@ test('异常编码：GB2312 编码字、被拆开的多字节字符、未知字�
 
 test('长的中文主题：折成多个不超长的编码字', () => {
   const subject = '很长的主题😀'.repeat(20);
-  const raw = buildForward(mail({ headers: ['From: a@example.com', `Subject: ${subject}`] }), { from: CONFIG.fromAddress, to: 'support@curryxu.com' });
+  const raw = buildForward(mail({ headers: ['From: a@example.com', `Subject: ${subject}`] }), { from: CONFIG.fromAddress, to: CONFIG.forwardTo });
   for (const line of raw.toString('latin1').split('\r\n\r\n')[0].split('\r\n')) assert.ok(line.length <= 78, line);
   assert.equal(decodeWords(parse(raw).get('subject')), subject);
 });
@@ -509,6 +522,8 @@ function fakeDynamo({ conflicts = 0 } = {}) {
   const fail = () => Object.assign(new Error('conflict'), { name: 'ConditionalCheckFailedException' });
   const client = {
     async send({ name, input }) {
+      // 先让出事件循环，并发调用才会真的交错
+      await new Promise(setImmediate);
       if (name === 'GetItemCommand') return { Item: structuredClone(items.get(input.Key.pk.S)) };
       if (name === 'DeleteItemCommand') { items.delete(input.Key.pk.S); return {}; }
       const pk = input.Item.pk.S;
@@ -557,6 +572,23 @@ test('每小时转发上限：状态表冲突不断时不发送、放弃认领�
   assert.equal(dynamo.items.has('msg#m1'), false);
   await t.handle(event());
   assert.equal(t.sent.length, 1);
+});
+
+const race = async (state) => (await Promise.allSettled(Array.from({ length: 30 }, () => state.takeSlot(NOW))))
+  .filter((r) => r.value === true).length;
+
+test('超过上限：空表起并发抢名额，放行数等于记录数且不超过 20', async () => {
+  const { items, state } = fakeDynamo();
+  const passed = await race(state);
+  assert.equal(passed, items.get('window').sent.L.length);
+  assert.ok(passed >= 1 && passed <= 20);
+});
+
+test('超过上限：只剩一个名额时并发抢，只放行一个', async () => {
+  const { items, state } = fakeDynamo();
+  for (let i = 0; i < 19; i += 1) await state.takeSlot(NOW);
+  assert.equal(await race(state), 1);
+  assert.equal(items.get('window').sent.L.length, 20);
 });
 
 test('异常邮件不丢信：邮件头后没有空行、后面才有，前面的正文不丢', () => {
@@ -620,10 +652,9 @@ test('异常邮件不丢信：只用裸 CR 换行的信改发通知，不发空�
 
 test('邮件头注入：生成的文字去掉双向控制符', () => {
   const bidi = '\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
-  const out = forward(mail({ headers: [`From: "ab${bidi}cd" <z@example.com>`, `Subject: 中${bidi}文`, `To: 客${bidi}服 <support@curryxu.com>`] }));
+  const out = forward(mail({ headers: [`From: "ab${bidi}cd" <z@example.com>`, `Subject: 中${bidi}文`] }));
   assert.match(decodeWords(out.get('from')), /^abcd \(/);
   assert.equal(decodeWords(out.get('subject')), '中文');
-  assert.match(decodeWords(out.get('x-original-to')), /^客服 /);
 });
 
 // 用假 SDK 装载一份全新的 exports.handler
@@ -682,6 +713,7 @@ test('收件人固定：Lambda 入口只发给 FORWARD_TO，SDK 不自行重发'
   assert.equal(sends[0].ConfigurationSetName, 'fake-set');
   assert.deepEqual(sends[0].EmailTags, [{ Name: 'mail-flow', Value: 'forward' }]);
   assert.equal(clients.SESv2Client.maxAttempts, 1);
+  assert.deepEqual(parse(sends[0].Content.Raw.Data).all('to'), ['owner@example.com']);
   assert.deepEqual(gets.map((g) => [g.Bucket, g.Key, g.Range]), [['fake-bucket', 'inbound/m1', 'bytes=0-65535']]);
 });
 

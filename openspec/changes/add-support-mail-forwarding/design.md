@@ -18,7 +18,7 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 
 ## Decisions
 
-- **D1 新栈 `curryxu-com-mail`，管理员部署** —— 备选：扩日常身份权限 —— 栈几乎不改，策略只剩一百来个字符 —— 来源：人确认 —— 依据：arch.md §7。
+- **D1 新栈 `support-mail`，管理员部署** —— 备选：扩日常身份权限 —— 栈几乎不改，策略只剩一百来个字符 —— 来源：人确认 —— 依据：arch.md §7。
 - **D2 Lambda 动作触发，不用 S3 事件** —— 备选：S3 通知 —— 扫描结论在 SES 事件里；从原信头里读可被发件人伪造 —— Agent 自定。
 - **D3 不用解析库** —— 备选：mailparser（MIT，连依赖约 1 MB，需打包上传）—— 只改写邮件头、正文按字节原样拼接，不需要解析 MIME 结构；内联代码即可部署 —— Agent 自定 —— arch.md §7 依赖。
 - **D4 状态放 DynamoDB** —— 备选：S3 条件写 —— 去重与滑动窗口计数要原子；用量极小 —— Agent 自定。
@@ -27,7 +27,7 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - **D7 直发上限 10 MB** —— 备选：SES v2 的 40 MB —— 超过 10 MB 受发送限速，个人邮箱收大信也不稳 —— Agent 自定。
 - **D8 保存 30 天，日志 14 天，状态 30 天** —— 备选：14、90 天 —— 与协议的服务日志 14 天、访问日志 30 天、「30 天内答复」对齐 —— Agent 自定。
 - **D9 发件地址 `forwarder@curryxu.com`** —— 备选：用 `support@` —— 它不在收信规则里，退信和自动回复发回它时不会被接收，循环在结构上断开 —— Agent 自定。
-- **D10 owner 邮箱放 Lambda 环境变量，由 NoEcho 参数传入** —— 备选：SSM、Secrets Manager —— IAM 条件 `ses:Recipients` 本来就要写明地址，另存一处不增加保密性，还多权限和费用。能读它的只有账户里能读 IAM 或 Lambda 配置的身份 —— Agent 自定。
+- **D10 owner 邮箱放 Lambda 环境变量，由 NoEcho 参数传入** —— 备选：SSM、Secrets Manager —— IAM 条件 `ses:Recipients` 本来就要写明地址，另存一处不增加保密性，还多权限和费用。能读它的是账户里能读 IAM 或 Lambda 配置的身份，以及能改本栈模板的身份（改模板可以把参数写进读得到的地方），所以栈名不能落在日常身份的授权里，见 D26 —— Agent 自定。
 - **D11 不套 `curryxu-com-boundary`** —— 备选：改边界 —— 现有边界不含所需权限；角色由管理员建，内联最小权限 —— 来源：人确认。
 - **D12 不设预留并发** —— 备选：并发 1 —— 账户并发配额未知，预留可能让部署失败；原子性由条件写保证 —— Agent 自定。
 - **D13 DMARC 要求拒收且校验失败的信也扣下** —— 备选：只看垃圾和病毒 —— 转发仿冒信并让 owner 点回复有风险 —— Agent 自定。
@@ -44,13 +44,20 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - **D24 `infra/mail.sh` 整个 stderr 里形如邮箱的内容都替换成 `***`；`FORWARD_TO` 连 `*.curryxu.com` 子域也拒绝** —— 备选：只替换部署命令里的收件邮箱 —— CLI 报错带调用者 ARN，会话名可能是邮箱 —— 依评审意见。
 
 - **D25 收信桶命名为 `support-mail-<栈 ID 的 UUID>`** —— 备选：自动生成名（`curryxu-com-mail-…`）、固定名 —— 日常身份的策略允许对所有 `curryxu-com-*` 桶读、删对象和改桶策略，客户来信不能落在这个范围；固定名会与删栈后保留的旧桶撞名；模板测试断言桶名不匹配日常策略、权限边界、CI 角色授予的任何 S3 资源 —— Agent 自定 —— arch.md §7。
+- **D26 栈名 `support-mail`、告警名 `support-mail-*`** —— 备选：`curryxu-com-mail` —— 日常身份能对 `curryxu-com-*` 栈建变更集、删栈，能改删同前缀告警：沿用原参数值改模板就能把收件邮箱读出来，删栈能停掉收信。模板测试断言栈名、告警名、桶名都不匹配日常身份、权限边界、CI 角色的授权（写 `*` 的只读动作除外）。函数、角色、规则集、日志组等仍叫 `curryxu-com-mail`，现有身份没有对应授权。标签仍是 `Project=curryxu-com` —— 依独立检查 W2。
+- **D27 转发信与短通知的 `To` 写 owner 邮箱，不带原收件人和抄送** —— 备选：`ses:Recipients` 条件加 `support@` —— AWS 文档没说清该键取邮件头还是实际投递地址，邮件里只留一个收件地址两种解释都发得出去；原来发给谁、抄送谁看桶里的原信 —— 依独立检查 W1。
+- **D28 新增 Lambda 与 DynamoDB**（偏离 arch.md §1 服务选型）—— 备选：在现有常驻服务里收信 —— 收信转发没有常驻任务可挂 —— 来源：人确认，owner 2026-12-26 批准。
+- **D29 转发程序用 JavaScript，不用 Python**（偏离 arch.md §1 后端语言）—— 备选：Python —— 邮件头改写与测试用 Node 内置能力即可，内联部署 —— Agent 自定；owner 2026-12-26 批准。
+
+owner 2026-12-26 批准：方案本身（G1）、D28 与 D29 两处基线偏离、`docs/baseline/prod.md` §3 登记 `support-mail`。部署未批准。
 
 ## Baseline Compliance
 
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
 |---|---|---|
-| arch.md §1 服务选型 | SES、S3、CloudWatch 沿用；新增 Lambda 与 DynamoDB | **偏离基线：arch.md §1**（表里没有这两项）。收信转发没有常驻任务可挂，需维护人在 G1 批准 |
+| arch.md §1 服务选型 | SES、S3、CloudWatch 沿用；新增 Lambda 与 DynamoDB | **偏离基线：arch.md §1**（表里没有这两项）。收信转发没有常驻任务可挂；owner 2026-12-26 批准（D28） |
 | arch.md §1 邮件使用方 | 登录服务之外多一个转发程序 | **偏离基线：arch.md §1**，同上批准 |
+| arch.md §1 后端语言 | 转发程序是 JavaScript 的 Lambda | **偏离基线：arch.md §1**（其余后端应为 Python）；owner 2026-12-26 批准（D29） |
 | arch.md §2 绿灯 | `node --test` 接入 `make infra-check` | 否 |
 | arch.md §4 通用 | 外部调用设超时；日志结构化且不含邮箱 | 否 |
 | arch.md §7 密钥与权限 | 最小权限角色；桶私有、加密、仅 TLS | 否 |
@@ -67,9 +74,12 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - [垃圾洪水占满名额，真信被扣] → 告警后从 S3 取信。
 - [回信时对方看到 owner 私人邮箱] → owner 已接受。
 - [认领后函数被杀] → 错误告警；原信在 S3。
-- [`ses:Recipients` 条件是否把邮件头 `To: support@` 也算作收件人，未验证；若算，每次发送都会 AccessDenied] → 上线后第一项测试必须是一次真实转发。（v2 `SendEmail` 需要的 `ses:SendEmail`、`ses:SendRawEmail` 在服务授权参考里都有列出，两个都授予。）
-
-- [日常身份仍能对 `curryxu-com-*` 栈执行 `DeleteStack` 和变更集，本栈在此范围] → 按现有策略推断（未实测）：它删得掉 Route 53 的 MX 记录（之后 `support@` 收不到信）和 6 个 `curryxu-com-mail-*` 告警；Lambda、函数角色、SES 规则与配置集、状态表、日志组、指标过滤、桶策略没有授权，删除会失败，栈停在 `DELETE_FAILED`；桶设了保留。这两类资源日常身份本来就能直接改删，来信内容读不到。重跑 `infra/mail.sh` 或在控制台处理失败的栈可恢复。
+- [`ses:Recipients` 条件究竟取邮件头还是实际投递地址，文档没说清] → 邮件里只留 owner 一个收件地址（D27）；上线后第一项测试仍是一次真实转发。（v2 `SendEmail` 需要的 `ses:SendEmail`、`ses:SendRawEmail` 在服务授权参考里都有列出，两个都授予。）
+- [日常身份对本站托管区有 `ChangeResourceRecordSets`，能改删 MX 记录从而停掉收信] → 改名解决不了；它读不到来信和收件邮箱。重跑 `infra/mail.sh` 不会自动补回手工删掉的记录，需在控制台恢复。
+- [S1 原样带过的头不重新折行，单行超过 998 字符大概率被拒收] → 只收到短通知，原信在桶里；本次不改。
+- [S2 名额写冲突没有退避，突发并发时部分调用抛错] → Lambda 重试，仍失败则进 `dropped` 并告警；本次不改。
+- [S3 发送失败放弃认领时名额不退] → 一封总被拒的信三次尝试占 3 个名额；本次不改。
+- [S4 邮件头超过 64 KB 且转发标记排在其后时认不出] → 会发一封短通知，不会原样转发；本次不改。
 - [转发与验证码发信、另一个项目共用账号的 SES 信誉] → 转发产生的退信、投诉同样计入现有 `curryxu-com-ses-*` 告警。
 - [`held_scan`、`held_dmarc`、`held_loop` 不触发告警] → 误判只能从日志里发现。
 - [发件方服务器重投的信拿到新的 SES 编号] → 去重认不出，可能转发两次。
