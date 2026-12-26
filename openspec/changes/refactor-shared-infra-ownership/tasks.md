@@ -24,3 +24,11 @@
 - [ ] 4.2 步 5–7：快照、U1、建 B、换默认（Req: 默认证书和默认动作不属于任何站点；Verify: design.md「步 7 细节」）
 - [ ] 4.3 步 8–9：数据库规则（临时规则垫着）与 4 个资源换归属（Req: 停掉秘书不影响其他站点；Verify: 安全组正好 2 条 5432 规则，物理 ID 与密钥版本不变，秘书能查数据）
 - [ ] 4.4 步 10–11：合并 S2、C1、C2，挂栈策略，删旧证书（Req: 停掉秘书不影响其他站点；Verify: design.md「Migration Plan」验收 4 条）
+
+## Workflow follow-up
+
+PR 21 在步 10 合并，早于本 change 的 verify 和归档（design.md D20）。步 11 之后用一个后续 PR 补做：
+
+- 按 verification.md 的证据勾选上面的任务
+- `/openspec-verify-change refactor-shared-infra-ownership`（G2，新上下文）
+- `/openspec-archive-change refactor-shared-infra-ownership`（G3）
