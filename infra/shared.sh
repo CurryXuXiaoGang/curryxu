@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 更新共用栈 mysecretary-base：先建变更集、按阶段清单检查，输入 yes 才执行同一份。要用管理员身份。
 # 用法：shared.sh apply u1|u2|u3|u4|final    按阶段更新
-#       shared.sh rollback u1|u2|u3          退回一步（u4 没有脚本退回）
+#       shared.sh rollback u1|u2|u3|u4       退回一步。u4：把 4 个资源导回本栈；证书和解析记录
+#                                            不支持导入，之后不能再往 u3、u2 退
 #       shared.sh compare [u0|u1|u2|u3|final] 比对线上模板与本地模板，默认 final
 #       shared.sh lock                        挂拒绝一切更新的栈策略
 set -euo pipefail
@@ -10,13 +11,18 @@ set -euo pipefail
 
 STACK=mysecretary-base
 CFN_DIR="$(cd "$(dirname "$0")" && pwd)/cfn"
-USAGE="用法：shared.sh apply u1|u2|u3|u4|final | rollback u1|u2|u3 | compare [u0|u1|u2|u3|final] | lock"
+USAGE="用法：shared.sh apply u1|u2|u3|u4|final | rollback u1|u2|u3|u4 | compare [u0|u1|u2|u3|final] | lock"
 # 离开本栈的资源；u1 给它们加 Retain，u4 移出
 LEAVING="Repository TaskSecurityGroup TargetGroup Certificate AppDbSecret DnsRecord"
 NEUTRAL="NeutralCertificate NeutralDnsRecord"
 SECRETARY_DOMAIN=mysecretary.curryxu.com
 # u4 移出的资源带走的导出
 LEAVING_EXPORTS="RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn"
+# 步 9 移出的资源里支持导入的 4 个，和接手它们的秘书栈
+IMPORTABLE="Repository TaskSecurityGroup TargetGroup AppDbSecret"
+SITE_STACK=mysecretary-site
+FOUND="" # rollback u4 查到的实物：逻辑ID 制表符 物理ID
+RESOURCES="" # 前提检查读到的栈资源
 POLL_SECONDS=5
 WORK=""
 RELOCK=0
@@ -67,9 +73,13 @@ template_of() {
   esac
 }
 
-stack_resources() {
-  aws_cli cloudformation describe-stack-resources --stack-name "$STACK" \
+stack_resources() { # [栈名]
+  aws_cli cloudformation describe-stack-resources --stack-name "${1:-$STACK}" \
     --query 'StackResources[].[LogicalResourceId,PhysicalResourceId]' --output text
+}
+
+physical_of() { # 资源清单 逻辑ID
+  printf '%s\n' "$1" | awk -F '\t' -v id="$2" '$1 == id { print $2 }'
 }
 
 delete_change_set() {
@@ -91,7 +101,14 @@ check_changes() {
     rollback-u1) for id in $NEUTRAL; do required="$required Remove:$id"; done ;;
     apply-u2 | rollback-u2) required="Modify:HttpsListener" ;;
     apply-u3 | rollback-u3) required="Modify:DbSecurityGroup" ;;
-    apply-u4) for id in $LEAVING; do required="$required Remove:$id"; done ;;
+    apply-u4)
+      for id in $LEAVING; do
+        # 证书和解析记录不支持导入：rollback u4 之后它们不在栈里，也就不用移出
+        has_word "$IMPORTABLE" "$id" || [ -n "$(physical_of "$RESOURCES" "$id")" ] || continue
+        required="$required Remove:$id"
+      done
+      ;;
+    import-u4) for id in $IMPORTABLE; do required="$required Import:$id"; done ;;
   esac
   case "$key" in
     apply-u1 | rollback-u1) for id in $LEAVING; do optional="$optional Modify:$id"; done ;;
@@ -106,6 +123,7 @@ check_changes() {
     ! has_word "$optional" "$item" || extra=1
     case "$action" in
       Add) ;;
+      Import) [ "$key" = import-u4 ] || ok=0 ;;
       # 只改策略的行可能不带 Replacement；下面再要求 Scope 只有策略
       Modify) [ "$replacement" = False ] || [ "$extra:$replacement" = "1:-" ] || ok=0 ;;
       Remove)
@@ -174,7 +192,7 @@ certificate() { # ARN
 require_issued() { # 逻辑ID
   local resources arn info
   resources="$(stack_resources)" || unmet "读不到栈里的资源"
-  arn="$(printf '%s\n' "$resources" | awk -F '\t' -v id="$1" '$1 == id { print $2 }')"
+  arn="$(physical_of "$resources" "$1")"
   [ -n "$arn" ] || unmet "栈里没有资源 $1"
   info="$(certificate "$arn")" || unmet "读不到证书 $1"
   case "$info" in
@@ -248,6 +266,16 @@ check_leaving_unused() {
   done
 }
 
+# rollback u4 之后证书和解析记录在栈外，u2、u1 的模板会让 CloudFormation 重新建它们
+check_still_inside() {
+  local resources id
+  resources="$(stack_resources)" || unmet "读不到栈里的资源"
+  for id in Certificate DnsRecord; do
+    [ -n "$(physical_of "$resources" "$id")" ] ||
+      unmet "栈里没有 ${id}，脚本不支持继续往前退：到这里为止，联系协调方"
+  done
+}
+
 check_preconditions() { # 阶段键
   case "$1" in
     apply-u2)
@@ -255,9 +283,16 @@ check_preconditions() { # 阶段键
       require_issued NeutralCertificate
       ;;
     apply-u3) check_temporary_db_rule ;;
-    apply-u4) check_leaving_unused ;;
+    apply-u4)
+      check_leaving_unused
+      RESOURCES="$(stack_resources)" || unmet "读不到栈里的资源"
+      ;;
     # 退回后默认证书是旧证书
-    rollback-u2) require_issued Certificate ;;
+    rollback-u2)
+      check_still_inside
+      require_issued Certificate
+      ;;
+    rollback-u3) check_still_inside ;;
   esac
 }
 
@@ -281,8 +316,8 @@ read_state() {
 }
 
 # 等本次更新结束：成功返回 0，回滚或失败返回 1，超时返回 2。超时不取消、不退回
-wait_update() { # 限时秒 执行前的LastUpdatedTime
-  local limit="$1" before="$2" start elapsed ok status updated started=0
+wait_update() { # 限时秒 执行前的LastUpdatedTime 成功状态
+  local limit="$1" before="$2" success="$3" start elapsed ok status updated started=0
   start="$(date +%s)"
   while :; do
     sleep "$POLL_SECONDS"
@@ -299,7 +334,7 @@ wait_update() { # 限时秒 执行前的LastUpdatedTime
       [ "$updated" = "$before" ] || started=1
       if [ "$started" -eq 1 ]; then
         case "$status" in
-          UPDATE_COMPLETE) return 0 ;;
+          "$success") return 0 ;;
           *ROLLBACK* | *FAILED*)
             printf '[错误] 更新失败，栈状态 %s\n' "$status" >&2
             return 1
@@ -332,16 +367,19 @@ confirm() { # 提示
   [ "$answer" = yes ] || die "没有输入 yes，什么都没改"
 }
 
-update() { # apply|rollback 阶段 模板
-  local verb="$1" stage="$2" template="$3"
-  local status resources keys key name rows reason before after policy updated limit rc
-  local parameters=()
-
+require_updatable() {
+  local status
   status="$(stack_status "$STACK")"
   case "$status" in
     CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
     *) die "栈 $STACK 处于 ${status}，不能更新。没有做任何改动" ;;
   esac
+}
+
+update() { # apply|rollback 阶段 模板
+  local verb="$1" stage="$2" template="$3" resources
+
+  require_updatable
   if [ "$verb-$stage" = apply-final ]; then
     resources="$(stack_resources)" || die "读不到栈里的资源"
     if printf '%s\n' "$resources" | grep -q "^TargetGroup$(printf '\t')"; then
@@ -350,32 +388,59 @@ update() { # apply|rollback 阶段 模板
   fi
 
   check_preconditions "$verb-$stage"
+  change_set "$verb-$stage" "$verb" "$stage" "$template"
+}
+
+# 建变更集、按清单检查、输入 yes 后执行同一份。给了导入清单就建 IMPORT 变更集。
+# 阶段键决定清单规则和限时
+change_set() { # 阶段键 apply|rollback 阶段 模板 [导入清单文件]
+  local key_name="$1" verb="$2" stage="$3" template="$4" import="${5:-}"
+  local keys key name rows reason before after policy updated limit rc
+  local existing="" type=UPDATE success=UPDATE_COMPLETE done_message="$2 $3 完成"
+  local parameters=() extra=()
 
   # 只取参数名，值一律沿用，脚本不读
   keys="$(aws_cli cloudformation validate-template --template-body "file://$template" \
     --query 'Parameters[].ParameterKey' --output text)" || die "模板校验失败"
+  if [ -n "$import" ]; then
+    type=IMPORT success=IMPORT_COMPLETE done_message="第 1 步（导入）完成"
+    # 导入模板比线上多出的参数没有旧值，用模板默认值
+    existing="$(aws_cli cloudformation describe-stacks --stack-name "$STACK" \
+      --query 'Stacks[0].Parameters[].ParameterKey' --output text)" || die "读不到栈参数"
+    existing="$(printf '%s' "$existing" | tr -s '[:space:]' ' ')"
+    [ -n "$existing" ] || die "读不到栈参数"
+  fi
   for key in $keys; do
-    [ "$key" = None ] || parameters+=("ParameterKey=$key,UsePreviousValue=true")
+    [ "$key" = None ] || { [ -n "$import" ] && ! has_word "$existing" "$key"; } ||
+      parameters+=("ParameterKey=$key,UsePreviousValue=true")
   done
 
-  name="shared-$stage-$(date +%s)"
+  if [ -n "$import" ]; then
+    name="shared-$stage-import-$(date +%s)"
+    # 导入时不能改栈标签，不传就沿用
+    extra=(--resources-to-import "file://$import")
+  else
+    name="shared-$stage-$(date +%s)"
+    extra=(--tags 'Key=Project,Value=mysecretary')
+  fi
   # 建之前就记下：建的途中被中断，服务端也可能已经有了
   PENDING="$name"
   aws_cli cloudformation create-change-set --stack-name "$STACK" --change-set-name "$name" \
-    --change-set-type UPDATE --tags Key=Project,Value=mysecretary \
+    --change-set-type "$type" "${extra[@]}" \
     --template-body "file://$template" \
     ${parameters[@]+--parameters "${parameters[@]}"} >/dev/null || die "建变更集失败"
 
   if ! aws_cli cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$name"; then
     reason="$(aws_cli cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$name" \
       --query '[Status,StatusReason]' --output text)" || die "读不到变更集 $name 的状态"
-    case "$reason" in
+    case "${import:+import }$reason" in
+      "import "*) die "变更集生成失败：$reason" ;;
       *"didn't contain changes"* | *"No updates are to be performed"*) ;;
       *) die "变更集生成失败：$reason" ;;
     esac
     echo "变更集为空，没有要改的"
     # 迁移完成后的验证：栈策略能放开也能收回
-    if [ "$verb-$stage" = apply-final ]; then
+    if [ "$key_name" = apply-final ]; then
       policy="$(get_policy)" || die "读不到栈策略"
       case "$policy" in
         *'"Deny"'*)
@@ -395,11 +460,11 @@ update() { # apply|rollback 阶段 模板
   [ "$rows" != None ] || rows=""
   [ -n "$rows" ] || echo "没有资源变更：线上与模板只差输出（Outputs）一类不涉及资源的内容"
   printf '变更清单（动作 逻辑ID Replacement PolicyAction Scope）：\n%s\n' "$rows"
-  if ! check_changes "$verb-$stage" "$rows"; then
+  if ! check_changes "$key_name" "$rows"; then
     die "变更清单超出 $verb $stage 允许的范围，没有执行"
   fi
 
-  if [ "$verb-$stage" = apply-final ]; then
+  if [ "$key_name" = apply-final ]; then
     case $'\n'"$rows" in
       *$'\n'Remove$'\t'*) confirm "有删除项（移出后实物保留），输入 yes 确认删除：" ;;
     esac
@@ -415,12 +480,12 @@ update() { # apply|rollback 阶段 模板
   aws_cli cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$name" ||
     die "执行变更集的命令失败"
   # 换监听器默认动作的两步直接影响线上，只等 3 分钟就要决定怎么办
-  case "$verb-$stage" in
+  case "$key_name" in
     apply-u2 | rollback-u2) limit=180 ;;
     *) limit=1200 ;;
   esac
   rc=0
-  wait_update "$limit" "$updated" || rc=$?
+  wait_update "$limit" "$updated" "$success" || rc=$?
   case "$rc" in
     0) ;;
     2)
@@ -432,7 +497,129 @@ update() { # apply|rollback 阶段 模板
   UPDATING=0
   after="$(stack_resources)" || die "更新完成，但读不到资源，没有核对物理 ID"
   check_physical_ids "$before" "$after" || die "更新完成，但有资源的物理 ID 变了"
-  log "$verb $stage 完成"
+  log "$done_message"
+}
+
+# ---------------------------------------------------------------- 退回步 9
+
+only_one() { # 说明 查到的值
+  local what="$1"
+  # shellcheck disable=SC2086
+  set -- $2
+  [ "${1:-}" != None ] || shift
+  [ $# -eq 1 ] || unmet "$what 应恰好一个，查到 $# 个"
+}
+
+# 4 个实物各查到恰好一个，结果放 FOUND
+find_importable() {
+  local repository group secret arn deleted vpc description security_group
+  repository="$(aws_cli ecr describe-repositories --repository-names mysecretary-backend \
+    --query 'repositories[].repositoryName' --output text)" || unmet "查不到镜像仓库 mysecretary-backend"
+  only_one "镜像仓库 mysecretary-backend" "$repository"
+  group="$(aws_cli elbv2 describe-target-groups --names mysecretary-tg \
+    --query 'TargetGroups[].TargetGroupArn' --output text)" || unmet "查不到目标组 mysecretary-tg"
+  only_one "目标组 mysecretary-tg" "$group"
+  # 只读 ARN 和删除时间，不读密钥内容
+  secret="$(aws_cli secretsmanager describe-secret --secret-id mysecretary/app-db \
+    --query '[ARN, DeletedDate || `"-"`]' --output text)" || unmet "查不到密钥 mysecretary/app-db"
+  IFS=$'\t' read -r arn deleted <<<"$secret"
+  only_one "密钥 mysecretary/app-db" "$arn"
+  [ "$deleted" = - ] || unmet "密钥 mysecretary/app-db 已排期删除"
+  vpc="$(aws_cli cloudformation describe-stacks --stack-name "$STACK" \
+    --query "Stacks[0].Parameters[?ParameterKey=='VpcId'].ParameterValue | [0]" --output text)" ||
+    unmet "读不到栈参数 VpcId"
+  case "$vpc" in "" | None) unmet "读不到栈参数 VpcId" ;; esac
+  # 安全组没有固定名字，按模板里的描述找
+  description="$(awk '/^  TaskSecurityGroup:$/ { found = 1 }
+    found && sub(/^      GroupDescription: /, "") { print; exit }' "$CFN_DIR/shared-u4i.yaml")"
+  security_group="$(aws_cli ec2 describe-security-groups --filters \
+    "[{\"Name\":\"description\",\"Values\":[\"$description\"]},{\"Name\":\"vpc-id\",\"Values\":[\"$vpc\"]}]" \
+    --query 'SecurityGroups[].GroupId' --output text)" || unmet "查不到任务安全组"
+  only_one "任务安全组（按描述和 VPC）" "$security_group"
+  FOUND="Repository"$'\t'"$repository"$'\n'"TaskSecurityGroup"$'\t'"$security_group"
+  FOUND="$FOUND"$'\n'"TargetGroup"$'\t'"$group"$'\n'"AppDbSecret"$'\t'"$arn"
+}
+
+# 一个实物只能归一个栈：秘书栈还管着就不能导回
+check_site_released() {
+  local status theirs id physical other now
+  status="$(stack_status "$SITE_STACK")" || unmet "读不到栈 $SITE_STACK 的状态"
+  case "$status" in
+    NONE | REVIEW_IN_PROGRESS) return 0 ;;
+    *_IN_PROGRESS) unmet "栈 $SITE_STACK 处于 ${status}，等它结束" ;;
+  esac
+  theirs="$(stack_resources "$SITE_STACK")" || unmet "读不到栈 $SITE_STACK 的资源"
+  while IFS=$'\t' read -r id physical; do
+    while IFS=$'\t' read -r other now; do
+      [ "$other" != "$id" ] && [ "$now" != "$physical" ] ||
+        unmet "栈 $SITE_STACK 里还有 ${other}（${now}）。先从 $SITE_STACK 移出（保留实物）"
+    done <<<"$theirs"
+  done <<<"$FOUND"
+}
+
+# 栈里这 4 个资源的物理 ID 要和查到的实物一致
+check_found() { # 资源清单
+  local id physical bad=0
+  while IFS=$'\t' read -r id physical; do
+    if [ "$(physical_of "$1" "$id")" != "$physical" ]; then
+      printf '[错误] %s 在栈里的物理 ID 与查到的实物 %s 不一致\n' "$id" "$physical" >&2
+      bad=1
+    fi
+  done <<<"$FOUND"
+  return "$bad"
+}
+
+# 步 9 的退回：第 1 步导入（导入时不能改输出），第 2 步补输出。第 1 步做完后重跑只做第 2 步
+rollback_u4() {
+  local resources after id present=0 import logical physical entry entries=""
+  require_updatable
+  resources="$(stack_resources)" || unmet "读不到栈里的资源"
+  for id in Certificate DnsRecord; do
+    [ -z "$(physical_of "$resources" "$id")" ] ||
+      unmet "栈里还有 ${id}：步 9（apply u4）没做过，没有要导回的"
+  done
+  for id in $IMPORTABLE; do
+    [ -z "$(physical_of "$resources" "$id")" ] || present=$((present + 1))
+  done
+  case "$present" in
+    0 | 4) ;;
+    *) unmet "4 个资源（${IMPORTABLE}）只有一部分在栈里" ;;
+  esac
+  find_importable
+  check_site_released
+
+  if [ "$present" -eq 4 ]; then
+    check_found "$resources" || unmet "栈里的资源和实物对不上"
+    echo "4 个资源已经在栈里，跳过第 1 步（导入）"
+  else
+    echo "第 1 步：导入 4 个资源"
+    while IFS=$'\t' read -r logical physical; do
+      case "$logical" in
+        Repository) entry='"AWS::ECR::Repository","ResourceIdentifier":{"RepositoryName"' ;;
+        TaskSecurityGroup) entry='"AWS::EC2::SecurityGroup","ResourceIdentifier":{"Id"' ;;
+        TargetGroup) entry='"AWS::ElasticLoadBalancingV2::TargetGroup","ResourceIdentifier":{"TargetGroupArn"' ;;
+        AppDbSecret) entry='"AWS::SecretsManager::Secret","ResourceIdentifier":{"Id"' ;;
+      esac
+      entries="$entries${entries:+,}{\"LogicalResourceId\":\"$logical\",\"ResourceType\":$entry:\"$physical\"}}"
+    done <<<"$FOUND"
+    WORK="$(mktemp -d "${TMPDIR:-/tmp}/shared.XXXXXX")" || die "建不了临时目录"
+    import="$WORK/import.json"
+    printf '[%s]\n' "$entries" >"$import"
+    change_set import-u4 rollback u4 "$CFN_DIR/shared-u4i.yaml" "$import"
+    after="$(stack_resources)" || die "导入完成，但读不到资源，没有核对物理 ID"
+    check_found "$after" || die "导入完成，但物理 ID 和导入前查到的不一致。不要继续，联系协调方"
+    # 两步之间不留着放开的栈策略
+    if [ "$RELOCK" -eq 1 ]; then
+      set_policy Deny || die "栈策略没有收回"
+      RELOCK=0
+    fi
+  fi
+
+  echo "第 2 步：补 4 个输出"
+  change_set rollback-u4 rollback u4 "$CFN_DIR/shared-u3r.yaml"
+  after="$(stack_resources)" || die "读不到栈里的资源，没有核对物理 ID"
+  check_found "$after" || die "有资源的物理 ID 和导入前查到的不一致"
+  echo "rollback u4 完成。证书和解析记录仍在栈外；不要再跑 rollback u3、u2，联系协调方"
 }
 
 # CloudFormation 存下的模板里非 ASCII 字符变成 ?，两边按同样办法归一
@@ -473,7 +660,7 @@ lock() {
 main() {
   case "$# ${1:-} ${2:-}" in
     "2 apply u1" | "2 apply u2" | "2 apply u3" | "2 apply u4" | "2 apply final") ;;
-    "2 rollback u1" | "2 rollback u2" | "2 rollback u3") ;;
+    "2 rollback u1" | "2 rollback u2" | "2 rollback u3" | "2 rollback u4") ;;
     "1 compare " | "2 compare u0" | "2 compare u1" | "2 compare u2" | "2 compare u3" | "2 compare final") ;;
     "1 lock ") ;;
     *) die "$USAGE" ;;
@@ -491,6 +678,7 @@ main() {
     "rollback u1") update rollback u1 "$(template_of u0)" ;;
     "rollback u2") update rollback u2 "$(template_of u1)" ;;
     "rollback u3") update rollback u3 "$(template_of u2)" ;;
+    "rollback u4") rollback_u4 ;;
     "compare "*) compare "${2:-final}" ;;
     "lock ") lock ;;
   esac

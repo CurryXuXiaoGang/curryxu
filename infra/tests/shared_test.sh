@@ -20,7 +20,7 @@ _ADMIN='aws cloudformation describe-stacks --stack-name mysecretary-db-admin'
 _ARN=arn:aws:acm:ap-southeast-1:123456789012:certificate
 _ACM='aws acm describe-certificate --certificate-arn'
 _TG=arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:targetgroup/mysecretary/1
-_RESOURCES=$'Database\tdb-1\nHttpsListener\tlsn-1\nNeutralCertificate\t'"$_ARN/neutral"$'\nCertificate\t'"$_ARN/old"
+_RESOURCES=$'Database\tdb-1\nHttpsListener\tlsn-1\nNeutralCertificate\t'"$_ARN/neutral"$'\nCertificate\t'"$_ARN/old"$'\nDnsRecord\tmysecretary.curryxu.com'
 _NOT_IMPORTED="An error occurred (ValidationError) when calling the ListImports operation: Export 'x' is not imported by any stack."
 
 _SAVED_PATH="$PATH"
@@ -1033,8 +1033,330 @@ assert_contains "$OUT" 'HTTP_302'
 assert_output_lacks "$OUT" '一致：'
 _shared_end
 
+# ---------------------------------------------------------------- 退回步 9
+
+_SECRET=arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:mysecretary/app-db-abc123
+# 步 9 之后共用栈里的样子，和 rollback u4 导回之后的样子
+_FINAL=$'Database\tdb-1\nHttpsListener\tlsn-1\nNeutralCertificate\t'"$_ARN/neutral"
+_BACK="$_FINAL"$'\nRepository\tmysecretary-backend\nTaskSecurityGroup\tsg-task\nTargetGroup\t'"$_TG"$'\nAppDbSecret\t'"$_SECRET"
+_SITE_RES='aws cloudformation describe-stack-resources --stack-name mysecretary-site'
+_SITE='aws cloudformation describe-stacks --stack-name mysecretary-site'
+_SITE_OWN=$'Certificate\t'"$_ARN/site"$'\nHostRule\trule-1\nDbIngress\tingress-1'
+_PARAM_KEYS='aws cloudformation describe-stacks*Stacks\[0\].Parameters\[\].ParameterKey*'
+_VPC="aws cloudformation describe-stacks*ParameterKey=='VpcId'*"
+_REPO='aws ecr describe-repositories'
+_TGS='aws elbv2 describe-target-groups'
+_SEC='aws secretsmanager describe-secret'
+_SGS='aws ec2 describe-security-groups'
+_IMPORT_ROWS="$(for _id in Repository TaskSecurityGroup TargetGroup AppDbSecret; do _row Import "$_id"; done)"
+
+# 栈里的资源换成给定清单；秘书栈的应答要在它之后定义才能优先
+_stack_has() {
+  set_resp "$_RES" "$1"
+  set_resp "$_SITE_RES" "$_SITE_OWN"
+}
+
+_lookups() {
+  _shared_case
+  set_resp 'aws cloudformation validate-template' $'BudgetEmail\tHostedZoneId\tContainerPort'
+  set_resp "$_PARAM_KEYS" $'BudgetEmail\tHostedZoneId'
+  set_resp "$_VPC" vpc-1
+  set_resp "$_SITE" UPDATE_COMPLETE
+  set_resp "$_REPO" mysecretary-backend
+  set_resp "$_TGS" "$_TG"
+  set_resp "$_SEC" "$_SECRET"$'\t-'
+  set_resp "$_SGS" sg-task
+}
+
+# 步 9 之后、mysecretary-site 里没有那 4 个。栈资源依次读到：前提、导入前、导入后（之后一直是它）
+_u4_case() {
+  _lookups
+  set_resp "$_CHANGES" "$_IMPORT_ROWS"
+  add_resp "$_CHANGES" ''
+  _stack_has "$_FINAL"
+  add_resp "$_RES" "$_FINAL"
+  add_resp "$_RES" "$_BACK"
+  _states $'UPDATE_COMPLETE\tt0' $'IMPORT_COMPLETE\tt1' $'IMPORT_COMPLETE\tt1' $'UPDATE_COMPLETE\tt2'
+}
+
+# 第一步做完了：4 个资源已经在栈里
+_u4_imported_case() {
+  _lookups
+  set_resp "$_CHANGES" ''
+  _stack_has "$_BACK"
+}
+
+_executed() { # 次数
+  [ "$(_count execute-change-set)" -eq "$1" ] || _fail "执行次数 $(_count execute-change-set)，应为 $1"
+}
+
+begin_case "rollback u4：先导入 4 个，再补输出，各问一次 yes"
+_u4_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+assert_exit "$RC" 0
+_executed 2
+assert_contains "$OUT" '第 1 步：导入 4 个资源'
+assert_contains "$OUT" '第 2 步：补 4 个输出'
+assert_contains "$OUT" 'rollback u4 完成'
+assert_line_order 'describe-repositories --repository-names mysecretary-backend' \
+  'describe-target-groups --names mysecretary-tg' 'describe-secret --secret-id mysecretary/app-db' \
+  'describe-security-groups --filters' 'describe-stack-resources --stack-name mysecretary-site' \
+  '--change-set-type IMPORT' 'execute-change-set' '--change-set-type UPDATE' 'execute-change-set'
+assert_called '"Name":"description","Values":["Backend tasks - app port from the load balancer only (tasks have a public IP but no open inbound)"]'
+assert_called '"Name":"vpc-id","Values":["vpc-1"]'
+_import_call="" _update_call=""
+while IFS= read -r _line; do
+  case "$_line" in
+    *'create-change-set'*'--change-set-type IMPORT'*) _import_call="$_line" ;;
+    *'create-change-set'*'--change-set-type UPDATE'*) _update_call="$_line" ;;
+  esac
+done <"$FAKE_LOG"
+assert_contains "$_import_call" "--template-body file://$INFRA_DIR/cfn/shared-u4i.yaml"
+assert_contains "$_import_call" '--change-set-name shared-u4-import-'
+assert_contains "$_import_call" '--resources-to-import file://'
+# 导入时不能改栈标签；ContainerPort 是新参数，用模板默认值
+assert_output_lacks "$_import_call" '--tags'
+assert_output_lacks "$_import_call" 'ContainerPort'
+assert_contains "$_import_call" 'ParameterKey=BudgetEmail,UsePreviousValue=true ParameterKey=HostedZoneId,UsePreviousValue=true'
+assert_contains "$_update_call" "--template-body file://$INFRA_DIR/cfn/shared-u3r.yaml"
+assert_contains "$_update_call" 'ParameterKey=ContainerPort,UsePreviousValue=true'
+assert_contains "$_update_call" 'Key=Project,Value=mysecretary'
+_list=""
+for _file in "$FAKE_FILES"/*import.json; do _list="$(cat "$_file")"; done
+python3 -I -c 'import json, sys
+got = {(r["LogicalResourceId"], r["ResourceType"]): r["ResourceIdentifier"] for r in json.loads(sys.argv[1])}
+tg, secret = sys.argv[2], sys.argv[3]
+assert got == {
+    ("Repository", "AWS::ECR::Repository"): {"RepositoryName": "mysecretary-backend"},
+    ("TaskSecurityGroup", "AWS::EC2::SecurityGroup"): {"Id": "sg-task"},
+    ("TargetGroup", "AWS::ElasticLoadBalancingV2::TargetGroup"): {"TargetGroupArn": tg},
+    ("AppDbSecret", "AWS::SecretsManager::Secret"): {"Id": secret},
+}, got' "$_list" "$_TG" "$_SECRET" || _fail "导入清单不对：$_list"
+_shared_end
+
+begin_case "rollback u4 导入清单不是恰好 4 个 Import 就拒绝"
+for _rows in "$(printf '%s\n' "$_IMPORT_ROWS" | sed '/AppDbSecret/d')" \
+  "$_IMPORT_ROWS"$'\n'"$(_row Import Database)" \
+  "$_IMPORT_ROWS"$'\n'"$(_row Modify HttpsListener False - Properties)" \
+  "${_IMPORT_ROWS/Import/Add}" ''; do
+  _u4_case
+  set_resp "$_CHANGES" "$_rows"
+  run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+  _refused
+done
+_shared_end
+
+begin_case "rollback u4 第 2 步有资源变更就拒绝"
+for _extra in "$(_row Modify HttpsListener False - Properties)" "$(_row Import TargetGroup)"; do
+  _u4_case
+  set_resp "$_CHANGES" "$_IMPORT_ROWS"
+  add_resp "$_CHANGES" "$_extra"
+  run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+  assert_exit "$RC" 1
+  _executed 1
+  assert_called 'delete-change-set --stack-name mysecretary-base --change-set-name shared-u4-'
+done
+_shared_end
+
+begin_case "rollback u4 哪一问不是 yes 就停在哪"
+_u4_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<no
+_refused
+_u4_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nno'
+assert_exit "$RC" 1
+_executed 1
+_shared_end
+
+begin_case "rollback u4 第一步做完后重跑只做第二步"
+_u4_imported_case
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+assert_exit "$RC" 0
+_executed 1
+assert_not_called '--change-set-type IMPORT'
+assert_called "--template-body file://$INFRA_DIR/cfn/shared-u3r.yaml"
+assert_contains "$OUT" '跳过第 1 步'
+_shared_end
+
+begin_case "rollback u4 输出也补过了再跑：空变更集"
+_u4_imported_case
+set_resp 'aws cloudformation wait change-set-create-complete' 'Waiter failed' 255
+set_resp "$_STATUS" $'FAILED\tNo updates are to be performed.'
+run_cmd bash "$SHARED_SH" rollback u4
+assert_exit "$RC" 0
+assert_contains "$OUT" '变更集为空'
+assert_not_called 'execute-change-set'
+_shared_end
+
+begin_case "rollback u4 导入变更集为空按失败算"
+_u4_case
+set_resp 'aws cloudformation wait change-set-create-complete' 'Waiter failed' 255
+set_resp "$_STATUS" $'FAILED\tNo updates are to be performed.'
+run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+_refused
+assert_contains "$OUT" '变更集生成失败'
+_shared_end
+
+begin_case "rollback u4 步 9 还没做、4 个只在一部分、读不到资源"
+_u4_case
+_stack_has "$_RESOURCES"
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet '步 9（apply u4）没做过'
+_u4_case
+_stack_has "$_FINAL"$'\nTargetGroup\t'"$_TG"
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet '只有一部分'
+_u4_case
+set_resp "$_RES" boom 255
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet '读不到栈里的资源'
+_shared_end
+
+begin_case "rollback u4 mysecretary-site 还管着就停"
+for _own in $'Repository\tsomething' $'TaskSecurityGroup\tsg-x' $'TargetGroup\tx' $'AppDbSecret\tx' $'Renamed\tsg-task'; do
+  _u4_case
+  set_resp "$_SITE_RES" "$_SITE_OWN"$'\n'"$_own"
+  run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+  _unmet '先从 mysecretary-site 移出'
+done
+_u4_case
+set_resp "$_SITE" UPDATE_IN_PROGRESS
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet 'UPDATE_IN_PROGRESS'
+for _query in "$_SITE" "$_SITE_RES"; do
+  _u4_case
+  set_resp "$_query" boom 255
+  run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+  _unmet 'mysecretary-site'
+done
+_shared_end
+
+begin_case "rollback u4 mysecretary-site 不存在也能做"
+_u4_case
+set_resp "$_SITE" 'Stack with id mysecretary-site does not exist' 254
+run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+assert_exit "$RC" 0
+assert_not_called 'describe-stack-resources --stack-name mysecretary-site'
+_executed 2
+_shared_end
+
+begin_case "rollback u4 4 个实物各要恰好一个"
+for _query in "$_REPO" "$_TGS" "$_SEC" "$_SGS"; do
+  for _answer in '' None $'a\tb\tc'; do
+    # 密钥按名字只会查到一个，查询里第二个字段是删除时间
+    [ "$_query" != "$_SEC" ] || [ "$_answer" != $'a\tb\tc' ] || continue
+    _u4_case
+    set_resp "$_query" "$_answer"
+    run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+    _unmet '恰好一个'
+  done
+  _u4_case
+  set_resp "$_query" boom 255
+  run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+  _unmet '查不到'
+done
+_u4_case
+set_resp "$_SEC" "$_SECRET"$'\t2026-01-01T00:00:00+08:00'
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet '排期删除'
+for _answer in '' None boom; do
+  _u4_case
+  set_resp "$_VPC" "$_answer"
+  [ "$_answer" != boom ] || set_resp "$_VPC" boom 255
+  run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+  _unmet 'VpcId'
+  assert_not_called 'describe-security-groups'
+done
+_shared_end
+
+begin_case "rollback u4 重跑时栈里的实物和查到的不一样就停"
+_u4_imported_case
+set_resp "$_SGS" sg-new
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+_unmet 'TaskSecurityGroup'
+_shared_end
+
+begin_case "rollback u4 导入后物理编号与导入前查到的不一致或缺一个"
+for _after in "${_BACK/sg-task/sg-new}" "$_FINAL"; do
+  _u4_case
+  _stack_has "$_FINAL"
+  add_resp "$_RES" "$_FINAL"
+  add_resp "$_RES" "$_after"
+  run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+  assert_exit "$RC" 1
+  assert_contains "$OUT" 'TaskSecurityGroup'
+  _executed 1
+done
+_shared_end
+
+begin_case "rollback u4 读不到栈参数就不建变更集"
+_u4_case
+set_resp "$_PARAM_KEYS" boom 255
+run_cmd bash "$SHARED_SH" rollback u4 <<<yes
+assert_exit "$RC" 1
+assert_contains "$OUT" '读不到栈参数'
+assert_not_called 'create-change-set'
+_shared_end
+
+begin_case "rollback u4 导入回滚算失败"
+for _status in IMPORT_ROLLBACK_IN_PROGRESS IMPORT_ROLLBACK_COMPLETE IMPORT_ROLLBACK_FAILED; do
+  _u4_case
+  set_resp "$_POLICY" "$_DENY"
+  _states $'UPDATE_COMPLETE\tt0' "$_status"$'\tt1'
+  run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+  assert_exit "$RC" 1
+  assert_contains "$OUT" "$_status"
+  _executed 1
+  assert_line_order "$_ALLOW" 'execute-change-set' "$_DENY"
+done
+_shared_end
+
+begin_case "rollback u4 锁着时每一步放开后都收回"
+_u4_case
+set_resp "$_POLICY" "$_DENY"
+run_cmd bash "$SHARED_SH" rollback u4 <<<$'yes\nyes'
+assert_exit "$RC" 0
+assert_line_order "$_ALLOW" 'execute-change-set' "$_DENY" '--change-set-type UPDATE' \
+  "$_ALLOW" 'execute-change-set' "$_DENY"
+_shared_end
+
+begin_case "导回之后 apply u4 只移出栈里还有的 4 个"
+_back_rows="$(for _id in Repository TaskSecurityGroup TargetGroup AppDbSecret; do _row Remove "$_id" - Retain; done)"
+_shared_case
+_stack_has "$_BACK"
+set_resp "$_CHANGES" "$_back_rows"
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_passed
+_shared_case
+_stack_has "$_BACK"
+set_resp "$_CHANGES" "$(printf '%s\n' "$_back_rows" | sed '/TargetGroup/d')"
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_refused
+assert_contains "$OUT" 'Remove TargetGroup'
+# 栈里还有的证书和解析记录照样要求移出
+_shared_case
+set_resp "$_CHANGES" "$_back_rows"
+run_cmd bash "$SHARED_SH" apply u4 <<<yes
+_refused
+assert_contains "$OUT" 'Remove Certificate'
+_shared_end
+
+begin_case "证书和解析记录在栈外时 rollback u3 不建变更集"
+_shared_case
+_stack_has "$_BACK"
+run_cmd bash "$SHARED_SH" rollback u3 <<<yes
+_unmet '到这里为止，联系协调方'
+_shared_end
+
+begin_case "证书和解析记录在栈外时 rollback u2 不建变更集"
+_shared_case
+_stack_has "$_BACK"
+run_cmd bash "$SHARED_SH" rollback u2 <<<yes
+_unmet '到这里为止，联系协调方'
+_shared_end
+
 begin_case "参数不对不调用 AWS"
-for _args in '' apply 'apply u0' 'apply u5' 'rollback u4' 'rollback final' 'compare u4' \
+for _args in '' apply 'apply u0' 'apply u5' 'rollback u5' 'rollback final' 'compare u4' \
   'lock now' 'apply u2 extra' bogus; do
   # shellcheck disable=SC2086
   run_cmd bash "$SHARED_SH" $_args
