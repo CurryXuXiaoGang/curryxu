@@ -2,7 +2,11 @@
 
 import copy
 import json
+import os
+import re
 import unittest
+
+import jmespath
 
 import cfn
 
@@ -97,6 +101,69 @@ class SharedTest(unittest.TestCase):
             },
             outputs,
         )
+
+
+def shared_queries():
+    """shared.sh 里的全部查询。"""
+    with open(os.path.join(os.path.dirname(cfn.CFN_DIR), "shared.sh"), encoding="utf-8") as handle:
+        text = re.sub(r"(?m)^[ \t]*#.*$", "", handle.read())
+    found = [single or double for single, double in re.findall(r"""--query (?:'([^']*)'|"([^"]*)")""", text)]
+    # 没加引号的写法会漏掉，要报错
+    assert len(found) == text.count("--query"), "有没加引号的 --query"
+    return found
+
+
+class QueryTest(unittest.TestCase):
+    """假 aws 不执行 --query，这里用真的 jmespath 跑样例响应。"""
+
+    def search(self, word, data):
+        found = {q for q in shared_queries() if word in q}
+        self.assertEqual(len(found), 1, found)
+        return jmespath.search(found.pop(), data)
+
+    def test_every_query_compiles(self):
+        found = shared_queries()
+        self.assertTrue(found)
+        for expression in found:
+            with self.subTest(expression=expression):
+                jmespath.compile(expression)
+
+    def test_change_rows(self):
+        changes = [
+            {"Action": "Add", "LogicalResourceId": "X", "Scope": [], "Details": []},
+            {"Action": "Add", "LogicalResourceId": "X"},
+            {"Action": "Remove", "LogicalResourceId": "Y", "PolicyAction": "Retain", "Scope": []},
+            {"Action": "Modify", "LogicalResourceId": "Z", "Replacement": "False", "Scope": ["Properties"]},
+            {
+                "Action": "Modify",
+                "LogicalResourceId": "W",
+                "Replacement": "False",
+                "Scope": ["DeletionPolicy", "UpdateReplacePolicy"],
+            },
+        ]
+        sample = {"Changes": [{"Type": "Resource", "ResourceChange": change} for change in changes]}
+        self.assertEqual(
+            self.search("ResourceChange", sample),
+            [
+                ["Add", "X", "-", "-", "-"],
+                ["Add", "X", "-", "-", "-"],
+                ["Remove", "Y", "-", "Retain", "-"],
+                ["Modify", "Z", "False", "-", "Properties"],
+                ["Modify", "W", "False", "-", "DeletionPolicy,UpdateReplacePolicy"],
+            ],
+        )
+
+    def test_stack_resources(self):
+        sample = {"StackResources": [{"LogicalResourceId": "Database", "PhysicalResourceId": "db-1"}]}
+        self.assertEqual(self.search("StackResources", sample), [["Database", "db-1"]])
+
+    def test_parameters(self):
+        sample = {"Parameters": [{"ParameterKey": "A"}, {"ParameterKey": "B", "NoEcho": True}]}
+        self.assertEqual(self.search("ParameterKey", sample), ["A", "B"])
+
+    def test_change_set_status(self):
+        sample = {"Status": "FAILED", "StatusReason": "No updates are to be performed."}
+        self.assertEqual(self.search("StatusReason", sample), ["FAILED", "No updates are to be performed."])
 
 
 if __name__ == "__main__":
