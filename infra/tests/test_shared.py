@@ -128,6 +128,72 @@ class QueryTest(unittest.TestCase):
             with self.subTest(expression=expression):
                 jmespath.compile(expression)
 
+    def test_listener_certificates_skip_the_default(self):
+        def cert(arn, default):
+            return {"CertificateArn": arn, "IsDefault": default}
+
+        self.assertEqual(self.search("IsDefault", {"Certificates": [cert("old", True)]}), [])
+        self.assertEqual(
+            self.search("IsDefault", {"Certificates": [cert("old", True), cert("new", False)]}), ["new"]
+        )
+
+    def test_certificate(self):
+        sample = {"Certificate": {"Status": "ISSUED", "DomainName": "a.example.com"}}
+        self.assertEqual(self.search("DomainName", sample), ["ISSUED", "a.example.com"])
+
+    def test_rules_yield_only_target_groups(self):
+        def condition(field, *values):
+            return {"Field": field, "Values": list(values)}
+
+        def rule(group, *conditions, action="forward"):
+            return {"Conditions": list(conditions), "Actions": [{"Type": action, "TargetGroupArn": group}]}
+
+        secret = {
+            "Field": "http-header",
+            "HttpHeaderConfig": {"HttpHeaderName": "X-Origin-Verify", "Values": ["fake-origin-secret"]},
+        }
+        domain = "mysecretary.curryxu.com"
+        host = condition("host-header", domain)
+        others = [
+            rule("with-secret", secret),
+            rule("host-and-secret", host, secret),
+            rule("other-host", condition("host-header", "blog.curryxu.com")),
+            rule("path", condition("path-pattern", domain)),
+            rule("redirect", host, action="redirect"),
+            {"Conditions": [{"Field": "host-header"}], "Actions": []},
+            rule("default"),
+        ]
+        self.assertEqual(self.search("Conditions", {"Rules": others}), [])
+        found = self.search("Conditions", {"Rules": others + [rule("secretary", host)]})
+        self.assertEqual(found, ["secretary"])
+
+    def test_target_health(self):
+        sample = {"TargetHealthDescriptions": [{"TargetHealth": {"State": "healthy"}}]}
+        self.assertEqual(self.search("TargetHealth", sample), ["healthy"])
+
+    def test_temporary_db_rule(self):
+        def rule(source, low, high, protocol="tcp", egress=False):
+            found = {"IsEgress": egress, "IpProtocol": protocol, "FromPort": low, "ToPort": high}
+            if source:
+                found["ReferencedGroupInfo"] = {"GroupId": source}
+            return found
+
+        others = [
+            rule("inline", 5432, 5432),
+            rule("egress", 5432, 5433, egress=True),
+            rule("udp", 5432, 5433, protocol="udp"),
+            rule("all", -1, -1, protocol="-1"),
+            rule("above", 5433, 5434),
+            rule("below", 5430, 5431),
+            rule(None, 5432, 5433),
+        ]
+        self.assertEqual(self.search("SecurityGroupRules", {"SecurityGroupRules": others}), [])
+        found = self.search("SecurityGroupRules", {"SecurityGroupRules": others + [rule("task", 5432, 5433)]})
+        self.assertEqual(found, ["task"])
+
+    def test_imports(self):
+        self.assertEqual(self.search("Imports", {"Imports": ["mysecretary-app"]}), ["mysecretary-app"])
+
     def test_change_rows(self):
         changes = [
             {"Action": "Add", "LogicalResourceId": "X", "Scope": [], "Details": []},
