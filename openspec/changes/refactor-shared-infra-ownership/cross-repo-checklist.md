@@ -16,7 +16,7 @@
 
 **S1（搬之前合并，搬前搬后都能用）**
 
-- `cfn/app.yaml`、`cfn/ops.yaml`：`ImportValue` 全部改参数。
+- `cfn/app.yaml`、`cfn/ops.yaml`、`cfn/db-admin.yaml`：`ImportValue` 全部改参数，传参的脚本（含 `db-split.sh`）一起改。`db-admin` 栈即使已删也要改，重建环境时还会用。
 - `lib/common.sh`、`release.sh`、`ops.sh`、`db-split.sh`、一次性任务：自己的值（镜像仓库、目标组、任务安全组、应用库密钥）先读 `mysecretary-site`，没有再读 `mysecretary-base`；共用值读 `mysecretary-base` 的输出。按“输出里有没有”判断，不按栈是否存在：新栈刚建时还没有这几个值。
 - `infra.sh`：`mysecretary-site` 存在时拒绝更新 `mysecretary-base`。
 - `teardown.sh`、`lib/common.sh`：不再删 `mysecretary/db`、不关数据库删除保护、不清访问日志桶、不删 `mysecretary-base`。
