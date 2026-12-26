@@ -17,6 +17,7 @@
 - **D3 内联策略名 `support-mail-log-read`，与文件同名** —— 来源：Agent 自定。
 - **D4 每周查的命令用「毫秒起止时间」两个变量，默认最近 7 天** —— 备选：`--start-time` 写死 —— 来源：Agent 自定。
 - **D5 「查看没转发成的信」里三条查日志命令都标【curryxu】，取原信仍是【管理员】** —— 备选：只改每周那一条 —— 理由：同一个动作，权限一样能跑 —— 来源：Agent 自定。
+- **D7 规格写「经收信功能读不到收件邮箱」，不写「读不到收信栈」** —— 备选：收掉日常身份对收信栈的 `DescribeStacks`/`GetTemplate`（来自仓库外的现有策略，超出本次范围） —— 理由：线上实测可读，但邮箱参数是掩码 —— 来源：Agent 自定 —— 依据：线上只读核对。
 - **D6 单个 worker 实施，另派一次独立评审** —— 备选：superpowers:subagent-driven-development —— 来源：人确认（协调者任务指令：自己做，除任务要求外不派子代理） —— 依据：sdd-standard §4。
 
 ## Baseline Compliance
