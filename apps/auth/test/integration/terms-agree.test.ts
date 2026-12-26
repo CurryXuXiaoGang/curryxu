@@ -167,6 +167,23 @@ describe('网页确认新版协议', () => {
   })
 })
 
+describe('换协议版本后的续期', () => {
+  it('换版本后：网页续期被拦，同意后恢复，App 续期照常', async () => {
+    // 上一版写死，发布日期改动时本例不用改
+    await insertUser({ terms: '2026-12-23' })
+    const token = await newToken()
+
+    await webPost('refresh', token).expect(401)
+    await testApp.http
+      .post('/api/auth/refresh')
+      .set('X-Client', 'app')
+      .send({ refreshToken: token })
+      .expect(200)
+    await agree(token).expect(200)
+    await webPost('refresh', token).expect(200)
+  })
+})
+
 describe('网页写请求的来源校验', () => {
   it('网页写请求的来源校验：重新确认协议只接受自己的地址', async () => {
     await insertUser()
