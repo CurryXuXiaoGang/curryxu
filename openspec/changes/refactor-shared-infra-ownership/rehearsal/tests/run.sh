@@ -520,6 +520,21 @@ r3_openssl 'OpenSSL 4.1.1'
 assert_called 'openssl s_client -connect d.elb:443 -noservername'
 end_case
 
+begin_case "R3 / 握手卡住：到时限算连不上，接着重试"
+setup
+export REHEARSAL_HANDSHAKE_TIMEOUT=2
+mkdir -p "$CASE_DIR/hang"
+# 第一次握手一直不返回，之后照常
+printf '#!/bin/bash\nif [ "$1" = s_client ] && [ ! -e "%s" ]; then : >"%s"; exec sleep 40; fi\n# 真的 x509 会读完输入；假的不读，上游会吃到 SIGPIPE\n[ "$1" != x509 ] || cat >/dev/null\nexec "%s" "$@"\n' \
+  "$CASE_DIR/hung" "$CASE_DIR/hung" "$TESTS_DIR/fakes/openssl" >"$CASE_DIR/hang/openssl"
+chmod +x "$CASE_DIR/hang/openssl"
+started=$SECONDS
+PATH="$CASE_DIR/hang:$PATH" r3_openssl 'OpenSSL 4.1.1'
+[ $((SECONDS - started)) -lt 30 ] || _fail "握手没有时限，用了 $((SECONDS - started)) 秒"
+assert_contains "$OUT" "[通过] 换之前不带 SNI 拿到原默认证书"
+unset REHEARSAL_HANDSHAKE_TIMEOUT
+end_case
+
 # ---------------------------------------------------------------- 查询
 
 begin_case "查询 / 每条 --query 用真 jmespath 跑过空值和缺字段"

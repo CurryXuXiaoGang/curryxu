@@ -388,7 +388,9 @@ served_serial() {
   esac
   [ -z "$2" ] || sni="-servername $2"
   # shellcheck disable=SC2086
-  out="$(openssl s_client -connect "$1:443" $sni </dev/null 2>/dev/null |
+  # 握手可能连上了却不往下走，s_client 自己没有时限；macOS 没有 timeout 命令
+  out="$(perl -e 'alarm shift; exec @ARGV' "${REHEARSAL_HANDSHAKE_TIMEOUT:-15}" \
+    openssl s_client -connect "$1:443" $sni </dev/null 2>/dev/null |
     openssl x509 -noout -serial 2>/dev/null)" || {
     printf '连不上'
     return 0

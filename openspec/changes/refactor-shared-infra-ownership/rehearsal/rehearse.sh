@@ -83,7 +83,7 @@ run() {
 }
 
 main() {
-  require_cmd aws curl openssl awk
+  require_cmd aws curl openssl awk perl
   local cmd="${1:-}"
   [ $# -gt 0 ] && shift
   case "$cmd" in
