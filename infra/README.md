@@ -538,7 +538,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/refactor-shared-infra-ownership/design.md`（归档后在 `openspec/changes/archive/` 下）。
 
-**切换完成之前，不要在下面「切换共用栈」的步骤之外运行 `apply`。** 合并顺序：本仓库的 PR 21（新 `smoke.sh` 与 `shared.sh`）按 design.md 在步 10 合并，**步 5 建好 `shared.curryxu.com` 解析记录之前绝对不能合并**：发布工作流发布后跑的线上检查直连这个名字，主页和登录服务的发布检查都会失败。合并之前要运行 `shared.sh`，用这个 PR 分支的检出。
+**切换完成之前，不要在下面「切换共用栈」的步骤之外运行 `apply`。** 本仓库的 PR 21（新 `smoke.sh` 与 `shared.sh`）在步 10 合并。它不能早于步 5 合并（发布后的线上检查直连步 5 建的 `shared.curryxu.com`）；步 5 已做完，这一条已满足。合并之前要运行 `shared.sh`，用这个 PR 分支的检出。
 
 ### shared.sh
 
@@ -548,7 +548,8 @@ ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-
 |---|---|
 | `bash infra/shared.sh apply u1\|u2\|u3\|u4\|final` | 按阶段更新：检查前提 → 建变更集 → 按该阶段的清单检查 → 输入 `yes` 才执行这一份。`final` 是切换完成后的日常更新（有删除项时多问一次；秘书目标组还在栈里时拒绝） |
 | `bash infra/shared.sh rollback u1\|u2\|u3` | 用上一阶段的模板退回一步，同样先看变更清单再输入 `yes` |
-| `bash infra/shared.sh compare [u0\|u1\|u2\|u3\|final]` | 只读，比对线上模板与本地模板，默认 `final` |
+| `bash infra/shared.sh rollback u4` | 退回步 9：把 4 个资源导回本栈，再补 4 个输出，各问一次 `yes`。可以重跑。之后 `rollback u3`、`rollback u2` 会被拒绝 |
+| `bash infra/shared.sh compare [u0\|u1\|u2\|u3\|u3r\|final]` | 只读，比对线上模板与本地模板，默认 `final`。`u3r` 是 `rollback u4` 做完后的样子 |
 | `bash infra/shared.sh lock` | 挂拒绝一切更新的栈策略。之后 `apply`、`rollback` 执行时临时放开，结束收回 |
 
 `infra/cfn/shared-u*.yaml` 只供迁移用，切换完成后可删（要连同用它们的子命令和测试一起改）。阶段与步号的对应见下一节。
@@ -557,67 +558,148 @@ ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-
 
 ## 切换共用栈（步 4–11）
 
-步号同 design.md「步骤」。一次性的操作，做完后本节可删。**照本节从上到下做；任何一步的输出和这里写的不一样，就停。**
+步号同 design.md「步骤」。一次性的操作，做完后本节可删。
 
-**命令一次只粘贴一条，等它结束再粘下一条**（一个函数定义算一条）。macOS 自带的 bash 3.2 下，脚本问 `yes` 时会把粘进来的下一行当成回答读掉。
+**步 4–6 已于 2026-12-27 00:10–00:27 做完，今天从步 7 开始**：先做「准备」，再按步 7 到步 11 的顺序往下。**任何一步的输出和这里写的不一样，就停。**
 
-步 6–10 按秘书 PR 133 的提交 `476d4a95` 写；写本节时 PR 头是 `7c5ef9c6`（解掉了和 main 的冲突，脚本和模板与 `476d4a95` 相同），`is_stack_ready` 还在修，之后还会有一个提交。**步 6–10 待按新提交核对**，核对完、把这一段的提交号改掉再开始；以后头再变，同样要重新核对。
+步 6–10 的秘书脚本按秘书 PR 133 的提交 `8c59ad80` 核对过。头再变，要重新核对。
 
-### 开始前
+### owner 要做的事
 
-现状（2026-12-26 晚）：S1（秘书 PR 131）已合并部署，`ops` 栈已部署，共用栈的 12 个导出没有任何栈引用；B1（博客 PR 5）已合并；演练 R1–R7 已跑完并清理。
+全部命令由协调会话运行。owner 只在群里回话、用手机看，不用在任何会话里输入。
 
-| 要确认的事 | 怎么确认 |
-|---|---|
-| owner 同意**继续**（S1 已合并部署；design.md「步 1 预先同意的范围」第 5 项按字面不满足，问的是要不要接着做） | 协调方通知结果 |
-| owner 事先接受：**步 9 的 `apply u4` 之后只能向前做完**，design 没有退回办法 | owner 亲口 |
-| 步 6–10 已按 PR 133 现在的头核对过（见本节开头） | 协调方 |
-| 秘书仓库已在 PR 133 里修好：导入失败后栈是 `IMPORT_ROLLBACK_COMPLETE`，`step9-import` 要能重跑。`476d4a95`、`7c5ef9c6` 的 `is_stack_ready` 不认这个状态，重跑会直接退出 | 协调方确认已修 |
-| PR 133 能合并、CI 通过 | `gh pr view 133 -R CurryXuXiaoGang/mysecretary --json mergeable --jq .mergeable` 应为 `MERGEABLE`；`gh pr checks 133 -R CurryXuXiaoGang/mysecretary` 全过 |
-| PR 21 的 CI 通过，PR 头就是本机检出的提交 | 下面「只跑一次」 |
-| 本机两个检出干净，秘书的配置和令牌文件在 | 下面「只跑一次」 |
-| 终端是管理员身份，有 `aws`、`python3`、`git`、已登录的 `gh` | 下面「只跑一次」 |
-| 不在上海时间 02:00、04:00 前后（批处理、账号清理、测试账号任务） | 看钟 |
-| 时段里没有人合并会触发发版的 PR、发布、跑 `infra.sh` 或一次性任务（三个仓库） | 打招呼 |
+| 顺序 | 什么时候 | 做什么 | 要多久 |
+|---|---|---|---|
+| 1 | 开始前 | 在群里同意**一次**：今天做步 7–11，包括合并 PR 133 和 PR 21；结果不对就按本节退回 | 回一句话 |
+| 2 | 步 7 开始前 | 收到通知后回「在」（只是确认人在，不是再批一次），手机切到流量 | 回一句话 |
+| 3 | 步 7 换完，收到通知 | 手机打开三个地址，回结果 | **5 分钟内**；到点没回就先退回 |
+| 4 | 步 8 做完，收到通知 | 手机登录秘书，查一次数据，回结果 | 一次登录 |
+| 5 | 步 9 开始前 | 收到通知，不用回。这一步不能停在中间，到通知说做完之前请留在电脑旁 | 没有实测过 |
+| 6 | 步 10 做完，收到通知 | 手机打开三个地址，登录秘书查一次数据，回结果（步 9 和步 10 合成这一次） | 三个页面加一次登录 |
 
-**owner 必须在场**：步 7（5 分钟内用手机打开三个站）、步 8（手机登录秘书查数据）、步 9 和步 10 结束时（手机打开三个站）；步 10 由管理员和 owner 一起做。
+另外两种情况会找 owner：
 
-**预计时长**：没有整段实测，不给总数。已知：演练 R7（临时资源上走步 6–10）连等待共 13 分 21 秒，步 10 和退回的两次栈更新各约 4 秒；步 7 验证最多 5 分钟。数据库快照和正式证书签发要多久没有数据。
+- **结果和预期不同，或者要退回**：协调会话会说明停在哪、三个站是否正常、接下来做什么。退回不用再同意。
+- **有命令被自动模式拦下**：协调会话不绕过，把那一条命令原样发给 owner，owner 在自己的终端里运行，见「命令被拦时」。
 
-**手机验收的三个地址**（步 7、9、10 说的“打开三个站”；用手机流量，任何一个打不开或浏览器报证书问题就算不过）：`https://curryxu.com` 主页正常显示；`https://mysecretary.curryxu.com` 秘书网页版打开；`https://blog.curryxu.com` 博客首页打开。
+**手机要看的三个地址**（用手机流量；任何一个打不开或浏览器报证书问题就算不过）：`https://curryxu.com` 主页正常显示；`https://mysecretary.curryxu.com` 秘书网页版打开；`https://blog.curryxu.com` 博客首页打开。
 
-**整个切换停下的条件**：任一脚本拒绝执行或变更清单和预期不符；`compare` 不一致；任一健康检查不过；导入前核对或漂移检查不过；数据库规则编号变了；需要 owner 时联系不上。停下后按该步的「退回」「能否停」处理。
+步 9 不单独看手机：它只改 4 个资源归哪个栈，不改实物和访问路径，由物理 ID、密钥版本、`smoke`、`health` 核对。步 7 和步 8 不能并进来：它们直接改线上，要当场决定退不退。
 
 ### 总表
 
-| 步 | 做什么 | 仓库与状态 | 成功的标志 | 能停在做完这步 | 退回 |
-|---|---|---|---|---|---|
-| 4 | 核对 S1、B1、`ops`（都已上线）；停发版和分诊 | 秘书 `main` | 12 个导出无引用，健康检查过 | 能 | 撤回 PR 131、PR 5，重发版、重跑 `ops` |
-| 5 | 快照；`apply u1` | 本仓库 PR 21 分支 | `apply u1 完成` | 能 | `rollback u1` |
-| 6 | 建秘书新栈 | 秘书 PR 133 分支 | 证书 `ISSUED`，规则 120 | 能 | 删 `mysecretary-site`（只在步 8 之前） |
-| 7 | 换默认证书和默认动作 `apply u2` | 本仓库 PR 21 分支 | 三项验证全过 | 能 | `rollback u2` |
-| 8 | 数据库规则换归属 | 本仓库 PR 21 分支 + 秘书 PR 133 分支 | 正好 2 条 5432 规则 | 能（临时规则在就能停） | 手工变更集 + `rollback u3` |
-| 9 | 4 个资源换归属 | 同上 | 4 个输出都有了 | **不能停在中间** | **没有**，只能向前 |
-| 10 | 合并 PR 133、PR 21；部署最终模板 | 两个仓库的 `main` | 规则编号没变，两栈变更集为空 | 能 | 手工变更集 + 撤回两个 PR |
-| 11 | 锁栈、删旧证书、开回发版和分诊 | 本仓库（任一检出）、秘书 `main` | `栈 mysecretary-base 已锁定` | 完成 | 栈策略换成全部允许 |
+「yes」= 脚本会停下来问几次。协调会话每次都先看完变更清单再回答。
+
+| 步 | 做什么 | 用哪份代码 | yes | 成功的标志 | 能停在做完这步 | 退回 |
+|---|---|---|---|---|---|---|
+| 4 已做完 | 核对 S1、B1、`ops`；停发版和分诊 | 秘书 `main` | — | 12 个导出无引用，健康检查过 | 能 | 「步 4」的退回 |
+| 5 已做完 | 快照；`apply u1` | 本仓库 PR 21 | 1 | `apply u1 完成` | 能 | `rollback u1` |
+| 6 已做完 | 建秘书新栈 | 秘书 PR 133 | 1 | 证书 `ISSUED`，规则 120 | 能 | 删 `mysecretary-site`（**只在步 7 之前**；做过步 7 的，先 `rollback u2` 成功并核对默认证书和动作已换回，再删） |
+| **7** | 换默认证书和默认动作 `apply u2` | 本仓库 PR 21 | 1 | 三项验证全过 | 能 | `rollback u2` |
+| **8** | 数据库规则换归属 | 本仓库 PR 21 + 秘书 PR 133 | `apply u3` 1，`step8` 1 | 正好 2 条 5432 规则 | 能（临时规则在就能停） | 「步 8 的退回」 |
+| **9** | 4 个资源换归属 | 同上 | `apply u4` 1，`step9-import` 1，`step9` 1；`check` 不问 | 4 个输出都有了 | 能；**步 9 自己不能停在中间** | 「步 9 的退回」，只能退到步 8 做完的样子 |
+| **10** | 合并 PR 133、PR 21；部署最终模板 | 两个仓库的 `main` | `infra.sh` 2，再跑一次 0；`apply final` 0 | 规则编号没变，两栈变更集为空 | 能 | 「步 10 的退回」 |
+| **11** | 锁栈、删旧证书、开回发版和分诊 | 本仓库、秘书 `main` | 0 | `栈 mysecretary-base 已锁定` | 完成 | 栈策略换成全部允许 |
+
+**要一路退回时的顺序**（每一步成功了才做下一步）：
+
+- 做过步 9 的 `apply u4`：（做过步 10 的先做「步 10 的退回」）→「步 9 的退回」→ **到此为止**，不能再往前退。
+- 没做过 `apply u4`：「步 8 的退回」→ `rollback u2` 并核对已换回 → 删 `mysecretary-site` → `rollback u1`。没做过的步跳过。
+
+**整个切换停下的条件**：任一脚本拒绝执行或变更清单和预期不符；`compare` 不一致；任一健康检查不过；导入前核对或漂移检查不过；数据库规则编号变了；需要 owner 时联系不上。停下后按该步的「退回」「能否停」处理。步 9 停下时不能放着：要么修好接着做完，要么退回。
+
+**预计时长**：没有整段实测，不给总数。已测到的：`smoke` 不到 1 分钟；快照约 3 分钟；`apply u1` 165 秒；步 6 约 1 分钟；演练 R7（临时资源上走步 6–10）连等待共 13 分 21 秒，其中步 10 和退回的两次栈更新各约 4 秒。步 7 的验证最多 5 分钟。
+
+**今天就到这里（提前收工）**：做完步 7 或步 8、或退回做完之后可以收工，**步 9 中间不行**。收工要开回秘书的发版和分诊，否则秘书发不了新版、出错也没人知道：
+
+```bash
+gh workflow enable deploy-backend.yml -R CurryXuXiaoGang/mysecretary
+bash "$MYS/deploy/deploy.sh" ops </dev/null
+```
+
+输出里有 `错误分诊：运行中`。下次接着做之前，重跑步 4 的「停发版」「停分诊」和下面的「准备」。
 
 ### 准备
 
-整节命令都在 **bash** 里跑（先敲 `bash`；zsh 不认命令后的注释）。本仓库的命令从头到尾用 `$CUR`：PR 21 合并后不用换目录，`shared.sh` 和模板与合并后的 `main` 相同。
+#### 更新检出，生成环境文件
 
-#### 每个终端都跑
-
-变量和函数。开新终端（步 7 要开第二个）要重跑这一块。
+协调会话每次调用都是新的 shell，变量和函数留不下来，所以放进一个文件。本仓库的命令用 `~/curryxuxiaogang/curryxu-cutover`（步 4–6 时在 `6333229`），**步 7 之前必须更新到 PR 21 的最终提交**，旧提交没有这里要用的 `compare u3r`。PR 分支先推上去，再运行：
 
 ```bash
-CUR=~/curryxuxiaogang/curryxu/.worktrees/refactor-shared-infra-ownership
+git -C ~/curryxuxiaogang/curryxu-cutover fetch origin pull/21/head && git -C ~/curryxuxiaogang/curryxu-cutover checkout --detach FETCH_HEAD
+mkdir -p ~/curryxuxiaogang/cutover-run
+awk '/^#### 环境文件/ { s = 1 } s && /^```$/ { exit } p { print } s && /^```bash$/ { p = 1 }' ~/curryxuxiaogang/curryxu-cutover/infra/README.md >~/curryxuxiaogang/cutover-run/env.sh
+bash -n ~/curryxuxiaogang/cutover-run/env.sh && grep -c '' ~/curryxuxiaogang/cutover-run/env.sh
+```
+
+最后一条应打印行数（几十行），没有报错。
+
+**之后本节的每个代码块都这样跑**：bash（不是 zsh），第一行读环境文件，一个代码块一次调用，调用时限设成 10 分钟：
+
+```bash
+/bin/bash <<'EOF'
+. ~/curryxuxiaogang/cutover-run/env.sh
+# 这里放代码块的内容
+EOF
+```
+
+PR 21 合并后不用换目录，`shared.sh` 和模板与合并后的 `main` 相同。
+
+#### 环境文件
+
+上面的 `awk` 从这里取内容，不用手抄。
+
+```bash
+CUR=~/curryxuxiaogang/curryxu-cutover
 MYS=~/curryxuxiaogang/mysecretary
 S2=~/curryxuxiaogang/mysecretary-s2-cutover
+ST=~/curryxuxiaogang/cutover-run
 export DEPLOY_ENV_FILE="$MYS/deploy/deploy.local.env"
 export AWS_PAGER=""
-ZONE=$(aws route53 list-hosted-zones-by-name --region ap-southeast-1 --dns-name curryxu.com --query 'HostedZones[0].Id' --output text)
+# 记下变量，以后每次读环境文件都有
+save() { local v; for v in "$@"; do printf '%s=%q\n' "$v" "${!v}" >>"$ST/state.sh"; done; }
+
+# ---- 会问 yes 的脚本：ask 名字 命令… 在后台跑，输出进 $ST/名字.log；看完清单再 answer 名字
+waiting() {
+  ! grep -q '^退出码 ' "$ST/$1.log" &&
+    [ "$(grep -o -e '输入 yes 执行：' -e '输入 yes 确认删除：' -e '输入 yes：' "$ST/$1.log" | wc -l)" -gt "$(grep -o '〔已回答 ' "$ST/$1.log" | wc -l)" ]
+}
+ask() {
+  local n="$1" log="$ST/$1.log" p="$ST/$1.in"
+  shift
+  if [ -e "$log" ]; then
+    if kill -0 "$(cat "$ST/$n.pid")" 2>/dev/null; then echo "〔$n 还没结束，不重复跑〕"; return 1; fi
+    mv "$log" "$log.$(date +%H%M%S)"
+  fi
+  [ -p "$p" ] || mkfifo "$p"
+  : >"$log"
+  { "$@"; printf '\n退出码 %s\n' "$?"; } 0<>"$p" >>"$log" 2>&1 &
+  echo "$!" >"$ST/$n.pid"
+  look "$n"
+}
+# 最多等 100 秒，等到它提问或结束，打印全部输出
+look() {
+  local i=0 pid
+  pid=$(cat "$ST/$1.pid")
+  while [ "$i" -lt 100 ] && ! waiting "$1" && kill -0 "$pid" 2>/dev/null; do sleep 1; i=$((i + 1)); done
+  cat "$ST/$1.log"
+  echo
+  if waiting "$1"; then echo "〔$1 在等回答：清单对就 answer $1，不对就 answer $1 no〕"
+  elif kill -0 "$pid" 2>/dev/null; then echo "〔$1 还在跑：再 look $1〕"
+  elif grep -q '^退出码 ' "$ST/$1.log"; then echo "〔$1 结束〕"
+  else echo "〔$1 中断了，没有退出码：先查栈状态〕"; fi
+}
+answer() {
+  waiting "$1" || { echo "〔$1 没在等回答，没有发〕"; return 1; }
+  printf '〔已回答 %s〕\n' "${2:-yes}" >>"$ST/$1.log"
+  printf '%s\n' "${2:-yes}" 1<>"$ST/$1.in"
+  look "$1"
+}
+
+# ---- 查询
 out() { aws cloudformation describe-stacks --region ap-southeast-1 --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]" --output text; }
 res() { aws cloudformation describe-stack-resource --region ap-southeast-1 --stack-name "$1" --logical-resource-id "$2" --query 'StackResourceDetail.PhysicalResourceId' --output text; }
+stackstate() { aws cloudformation describe-stacks --region ap-southeast-1 --stack-name "$1" --query 'Stacks[0].StackStatus' --output text; }
 certstate() { aws acm describe-certificate --region ap-southeast-1 --certificate-arn "$1" --query 'Certificate.Status' --output text; }
 # 三个目标组的健康状态：每个组一行起，全部应是 healthy
 health() {
@@ -629,24 +711,64 @@ health() {
 # 线上检查（GitHub）。一分钟内不要连跑两次，登录限流会让它误报
 smoke() {
   last() { gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId'; }
-  prev=$(last)
+  prev=$(last) && [ -n "$prev" ] || return 1
   gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=smoke -f url=https://curryxu.com || return 1
   # 等新的这次出现，免得盯着上一次的结果
   id=$prev
-  while [ "$id" = "$prev" ]; do sleep 5; id=$(last); done
-  gh run watch "$id" -R CurryXuXiaoGang/curryxu --exit-status
+  while [ -z "$id" ] || [ "$id" = "$prev" ]; do sleep 5; id=$(last); done
+  gh run watch "$id" -R CurryXuXiaoGang/curryxu --exit-status >/dev/null
   gh run view "$id" -R CurryXuXiaoGang/curryxu --log | cut -f3- | grep -E ' (提示|失败) |线上检查(全部通过|没有通过)'
 }
+# 规则条件里有回源密钥：只打印摘要。查不到就什么都不打印并返回非零
+rulehash() {
+  local rules
+  rules=$(aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query 'Rules[?Priority!=`"default"`].[Priority,Conditions,Actions]' --output json) || return 1
+  case "$rules" in *TargetGroupArn*) printf '%s' "$rules" | shasum -a 256 ;; *) return 1 ;; esac
+}
 dbrules() { aws ec2 describe-security-group-rules --region ap-southeast-1 --filters "Name=group-id,Values=$(out mysecretary-base DbSecurityGroupId)" --query 'SecurityGroupRules[?IsEgress==`false`].[SecurityGroupRuleId,FromPort,ToPort,ReferencedGroupInfo.GroupId]' --output text; }
-# 秘书任务安全组（参数）自己那条 5432-5432 规则的编号；没有就什么都不打印
+# 某个安全组自己那条 5432-5432 规则的编号；没有就什么都不打印
 ownrule() { aws ec2 describe-security-group-rules --region ap-southeast-1 --filters "Name=group-id,Values=$(out mysecretary-base DbSecurityGroupId)" --query "SecurityGroupRules[?IsEgress==\`false\` && IpProtocol=='tcp' && FromPort==\`5432\` && ToPort==\`5432\` && ReferencedGroupInfo.GroupId=='$1'].SecurityGroupRuleId" --output text; }
-# 本机的秘书脚本是不是 PR 133 现在的头
+# 要换归属的 4 个资源的物理 ID；应用库密钥现在的版本
+ids() { for r in Repository TaskSecurityGroup TargetGroup AppDbSecret; do res "$1" "$r"; done; }
+ver() { aws secretsmanager list-secret-version-ids --region ap-southeast-1 --secret-id mysecretary/app-db --query 'Versions[?contains(VersionStages, `"AWSCURRENT"`)].VersionId' --output text; }
+# 秘书域名的解析记录；查不到就什么都不打印并返回非零
+dns() {
+  local record
+  record=$(aws route53 list-resource-record-sets --region ap-southeast-1 --hosted-zone-id "$ZONE" --query "ResourceRecordSets[?Name=='mysecretary.curryxu.com.' && Type=='A']" --output json) || return 1
+  case "$record" in *AliasTarget*) printf '%s\n' "$record" ;; *) return 1 ;; esac
+}
+# 本机的检出是不是 PR 现在的头
 s2head() { [ "$(git -C "$S2" rev-parse HEAD)" = "$(gh pr view 133 -R CurryXuXiaoGang/mysecretary --json headRefOid --jq .headRefOid)" ] && echo "PR 133 头一致" || echo "PR 133 头变了：停下，重新核对步 6–10"; }
+curhead() { [ "$(git -C "$CUR" rev-parse HEAD)" = "$(gh pr view 21 -R CurryXuXiaoGang/curryxu --json headRefOid --jq .headRefOid)" ] && echo "PR 21 头一致" || echo "PR 21 头不一致：停下"; }
+
+[ ! -f "$ST/state.sh" ] || . "$ST/state.sh"
 ```
 
 下文的**健康检查** = `smoke` 的输出里有 `线上检查全部通过`，并且 `health` 全部 `healthy`。
 
-#### 只跑一次
+#### 怎么回答脚本的 `yes`
+
+协调会话没有键盘输入，脚本会停在提问处。`ask` 让脚本从一个管道文件读回答，所以能先看清单再回答：
+
+1. `ask 名字 命令…`：在后台跑，打印到提问为止。打印 `还在跑` 就 `look 名字`。
+2. 把变更清单和本节写的逐项对一遍。
+3. 一致才 `answer 名字`；不一致 `answer 名字 no`，脚本删掉变更集退出，什么都没改。
+4. 还有第二问的，`answer` 打印出新的提问后，看过再 `answer` 一次。**不要一次发两个回答。**
+5. 最后要有 `退出码 0`。
+
+`ask` 和 `answer` 分两次调用，中间才看得到清单。不该有提问的命令后面带 `</dev/null`：万一提问，读不到 `yes` 就退出，不会执行。
+
+#### 命令被拦时
+
+协调会话不换写法、不绕过。把那条命令按下面的样子原样发给 owner（换掉最后一条命令），owner 在自己的终端里粘贴，一次一条；脚本提问时，owner 等协调会话在群里说清单对了，再输入 `yes`：
+
+```bash
+bash -c '. ~/curryxuxiaogang/cutover-run/env.sh; bash "$CUR/infra/shared.sh" apply u2'
+```
+
+owner 跑完后，协调会话自己用只读命令核对该步的成功标志，然后接着做。
+
+#### 今天开始前
 
 输出应以 `user/admin` 结尾：
 
@@ -654,39 +776,65 @@ s2head() { [ "$(git -C "$S2" rev-parse HEAD)" = "$(gh pr view 133 -R CurryXuXiao
 aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
 ```
 
-不是的话，看本机每个 profile 各是什么身份，对是 `user/admin` 的那个 `export AWS_PROFILE=` 它的名字，再查一次；一个都没有就停（`curryxu` 身份做不了本节）：
+不是的话，看本机每个 profile 各是什么身份；对是 `user/admin` 的那个运行 `echo 'export AWS_PROFILE=名字' >>"$ST/state.sh"`，再查一次。一个都没有就停（`curryxu` 身份做不了本节）：
 
 ```bash
 for p in $(aws configure list-profiles); do echo "$p $(aws sts get-caller-identity --region ap-southeast-1 --profile "$p" --query Arn --output text 2>&1)"; done
 ```
 
-两个检出应干净（两条都没有输出），两个文件都列得出来：
+记下托管区，应打印 `/hostedzone/` 开头的一行：
+
+```bash
+ZONE=$(aws route53 list-hosted-zones-by-name --region ap-southeast-1 --dns-name curryxu.com --query 'HostedZones[0].Id' --output text)
+save ZONE; echo "$ZONE"
+```
+
+三个检出应干净（前三条没有输出），两个文件都列得出来，两个 PR 头都一致（`$S2` 已经有了，不用再建）：
 
 ```bash
 git -C "$CUR" status --porcelain --untracked-files=no
 git -C "$MYS" status --porcelain --untracked-files=no
+git -C "$S2" status --porcelain --untracked-files=no
 ls "$MYS/deploy/deploy.local.env" "$MYS/deploy/github-issue-token.local"
+curhead
+s2head
 ```
 
-PR 21 的 CI 全过，PR 头就是本机的提交（应打印 `PR 21 头一致`；不一致就停）：
+两个 PR 的 CI 全过，都是 `MERGEABLE`：
 
 ```bash
 gh pr checks 21 -R CurryXuXiaoGang/curryxu
+gh pr checks 133 -R CurryXuXiaoGang/mysecretary
+gh pr view 21 -R CurryXuXiaoGang/curryxu --json mergeable --jq .mergeable
+gh pr view 133 -R CurryXuXiaoGang/mysecretary --json mergeable --jq .mergeable
 ```
+
+步 4–6 的结果还在：`Deploy backend` 是 `disabled_manually`；`TriageRunning` 是 `false`；有 `一致：线上模板与 shared-u1.yaml`；`mysecretary-site` 是 `CREATE_COMPLETE`；健康检查过：
 
 ```bash
-[ "$(git -C "$CUR" rev-parse HEAD)" = "$(gh pr view 21 -R CurryXuXiaoGang/curryxu --json headRefOid --jq .headRefOid)" ] && echo "PR 21 头一致" || echo "PR 21 头不一致"
+gh workflow list --all -R CurryXuXiaoGang/mysecretary
+out mysecretary-ops TriageRunning
+bash "$CUR/infra/shared.sh" compare u1
+stackstate mysecretary-site
+smoke
+health
 ```
 
-取步 6 到步 9 用的秘书脚本（应打印 `PR 133 头一致`）：
+还要满足：
 
-```bash
-git -C "$MYS" fetch origin pull/133/head && git -C "$MYS" worktree add --detach "$S2" FETCH_HEAD && s2head
-```
+| 要确认的事 | 怎么确认 |
+|---|---|
+| owner 已在群里同意 | 「owner 要做的事」第 1 条 |
+| 不在上海时间 02:00、04:00 前后（批处理、账号清理、测试账号任务） | `date` |
+| 时段里没有人合并会触发发版的 PR、发布、跑 `infra.sh` 或一次性任务（三个仓库） | 打招呼 |
 
-### 步 4：核对已上线的部分，停发版和分诊
+已满足，不用再查：S1（秘书 PR 131）、B1（博客 PR 5）已合并；演练 R1–R7 已跑完并清理；PR 133 已修好 `is_stack_ready`，导入失败后（`IMPORT_ROLLBACK_COMPLETE`）能重跑 `step9-import`。
 
-S1、B1、`ops` 都已上线，这里只核对。应依次打印 `MERGED`、最近一次秘书发版 `completed success`、`MERGED`：
+### 步 4：核对已上线的部分，停发版和分诊（已做完）
+
+2026-12-27 已做完，结果见 verification.md。下面留着供核对和退回。
+
+应依次打印 `MERGED`、最近一次秘书发版 `completed success`、`MERGED`：
 
 ```bash
 gh pr view 131 -R CurryXuXiaoGang/mysecretary --json state --jq .state
@@ -694,22 +842,14 @@ gh run list -R CurryXuXiaoGang/mysecretary --workflow deploy-backend.yml --limit
 gh pr view 5 -R CurryXuXiaoGang/blog --json state --jq .state
 ```
 
-（博客那次发版停在 `production` 审批，切换用不着批准。）
-
-12 个导出每个都应报 `is not imported`；任何一个列出了栈名就停：
+12 个导出每个都应报 `is not imported`；任何一个列出了栈名就停。`mysecretary-db-admin` 应报 `does not exist`（2026-12-26 已删，2026-12-27 核对仍不在）：
 
 ```bash
 for n in $(aws cloudformation list-exports --region ap-southeast-1 --query "Exports[?starts_with(Name, 'mysecretary-base-')].Name" --output text); do echo "== $n"; aws cloudformation list-imports --region ap-southeast-1 --export-name "$n" --query 'Imports' --output text 2>&1; done
+stackstate mysecretary-db-admin
 ```
 
-做健康检查（`smoke`，再 `health`）：
-
-```bash
-smoke
-health
-```
-
-过了才停发版。`Deploy backend`（`deploy-backend.yml`）那一行应是 `disabled_manually`：
+健康检查过了才停发版。`Deploy backend`（`deploy-backend.yml`）那一行应是 `disabled_manually`：
 
 ```bash
 gh workflow disable deploy-backend.yml -R CurryXuXiaoGang/mysecretary
@@ -721,31 +861,39 @@ gh workflow list --all -R CurryXuXiaoGang/mysecretary
 ```bash
 git -C "$MYS" switch main && git -C "$MYS" pull --ff-only
 f=$(mktemp); cat "$DEPLOY_ENV_FILE" >"$f"; printf '\nTRIAGE_ENABLED=false\n' >>"$f"
-(cd "$MYS" && DEPLOY_ENV_FILE="$f" bash deploy/deploy.sh ops)
+DEPLOY_ENV_FILE="$f" bash "$MYS/deploy/deploy.sh" ops </dev/null
 rm "$f"
 ```
 
-`gh pr revert` 应打印新 PR 的地址；`gh pr checks` 说还没有检查时，等一会儿重跑。步 10 的退回同样。
+**退回**：共用栈还有那 4 个导出时才行，也就是没做过步 9 的 `apply u4`，或者 `rollback u4` 已做完。**这个方向没有试过**，做之前先告诉协调方和 owner。
 
-退回（**只能在步 9 的 `apply u4` 之前**；撤回后发版会改应用栈，见第 5 项的预览结果，做之前先告诉协调方）。撤回 S1，CI 过了再合并，手动发版，重跑 `ops`：
+- 发版工作流保持停用，由管理员在本机跑 `deploy/release.sh`（要 docker 或 colima 在运行，它要构建镜像）。
+- 应用栈的变更预览多半会标出 IAM 改动和两处替换，正向那次也这样标过、实际没有变。CI 角色没有改 IAM 的权限，真有变化的话走 CI 会停在 `UPDATE_ROLLBACK_FAILED`，所以不走 CI。
+
+撤回 S1。`gh pr revert` 应打印新 PR 的地址；`gh pr checks` 说还没有检查时，等一会儿重跑：
 
 ```bash
 git -C "$MYS" switch main
-url=$(gh pr revert 131 -R CurryXuXiaoGang/mysecretary); echo "$url"
+url=$(gh pr revert 131 -R CurryXuXiaoGang/mysecretary); save url; echo "$url"
 gh pr checks "$url" --watch
 ```
 
 ```bash
 gh pr merge "$url" --squash
-gh workflow enable deploy-backend.yml -R CurryXuXiaoGang/mysecretary && gh workflow run deploy-backend.yml -R CurryXuXiaoGang/mysecretary --ref main
 git -C "$MYS" pull --ff-only
-(cd "$MYS" && bash deploy/deploy.sh ops)
+docker info >/dev/null && bash "$MYS/deploy/release.sh" </dev/null
 ```
 
-撤回 B1（只改博客的部署脚本，只能在步 7 之前）：
+`release.sh` 打印 `发布完成` 才重跑 `ops`：
 
 ```bash
-url=$(gh pr revert 5 -R CurryXuXiaoGang/blog); echo "$url"
+bash "$MYS/deploy/deploy.sh" ops </dev/null
+```
+
+撤回 B1（只改博客的部署脚本，只能在步 7 之前，或 `rollback u2` 之后）：
+
+```bash
+url=$(gh pr revert 5 -R CurryXuXiaoGang/blog); save url; echo "$url"
 gh pr checks "$url" --watch
 ```
 
@@ -753,11 +901,13 @@ gh pr checks "$url" --watch
 gh pr merge "$url" --merge
 ```
 
-### 步 5：快照与 `apply u1`
+### 步 5：快照与 `apply u1`（已做完）
 
 给要搬走的 6 个资源加 `Retain`，新增中性证书和 `shared.curryxu.com` 记录。模板另外多两个输出 `LoadBalancerDnsName`、`LoadBalancerZoneId`，**不出现在变更清单里**，比对模板时看到它们不要停下。
 
-输出里有 `一致：线上模板与 shared-u0.yaml`；不一致就停：
+**栈事件里多一次 `Database` 更新是正常的**：变更清单里没有它，事件里有约 3 秒。2026-12-26 19:44 加固那次更新也一样；RDS 事件里没有修改记录，配置没变，也没有待生效的改动，所以不当作异常。
+
+`mysecretary-db` 是单可用区，做快照时读写可能短暂停顿，要挑访问少的时候。
 
 ```bash
 bash "$CUR/infra/shared.sh" compare u0
@@ -769,53 +919,59 @@ aws rds create-db-snapshot --region ap-southeast-1 --db-instance-identifier "$(r
 aws rds wait db-snapshot-available --region ap-southeast-1 --db-snapshot-identifier "$SNAP"
 ```
 
-看完变更清单输入 `yes`；成功时输出里有 `apply u1 完成`：
-
 ```bash
-bash "$CUR/infra/shared.sh" apply u1
+ask u1 bash "$CUR/infra/shared.sh" apply u1
 ```
-
-输出里有 `一致：`，证书状态是 `ISSUED`：
 
 ```bash
 bash "$CUR/infra/shared.sh" compare u1
 certstate "$(res mysecretary-base NeutralCertificate)"
 ```
 
-退回：`bash "$CUR/infra/shared.sh" rollback u1`。
-
-### 步 6：建秘书新栈 `mysecretary-site`
-
-变更清单应恰好是 Add `Certificate`、`ListenerCertificate`、`HostRule`；看完输入 `yes`。命令要等证书签发完才返回。
-
-**待按新提交核对。** 先应打印 `PR 133 头一致`：
+**退回**：只在 `mysecretary-site` 已删之后（顺序见总表下面）。清单里应有 Remove `NeutralCertificate`、`NeutralDnsRecord`，看过再 `answer rb-u1`。做完 `shared.curryxu.com` 就没有了，PR 21 不能合并：
 
 ```bash
-s2head
+ask rb-u1 bash "$CUR/infra/shared.sh" rollback u1
 ```
 
-```bash
-(cd "$S2" && bash deploy/site-migrate.sh step6)
-```
+### 步 6：建秘书新栈 `mysecretary-site`（已做完）
+
+变更清单恰好是 Add `Certificate`、`ListenerCertificate`、`HostRule`：
 
 ```bash
-# 应打印 CREATE_COMPLETE、ISSUED
-aws cloudformation describe-stacks --region ap-southeast-1 --stack-name mysecretary-site --query 'Stacks[0].StackStatus' --output text
-certstate "$(res mysecretary-site Certificate)"
-# 应列出上面那张证书
+ask site6 bash "$S2/deploy/site-migrate.sh" step6
+```
+
+核对（今天也可以重跑，只读）：应打印 `CREATE_COMPLETE`、`ISSUED`；证书列表里有那张证书；规则 120 的目标组是 `mysecretary-tg`：
+
+```bash
+stackstate mysecretary-site
+SC=$(res mysecretary-site Certificate); echo "$SC"; certstate "$SC"
 L=$(out mysecretary-base HttpsListenerArn)
 aws elbv2 describe-listener-certificates --region ap-southeast-1 --listener-arn "$L" --query 'Certificates[].[CertificateArn,IsDefault]' --output text
-# 应打印秘书目标组（mysecretary-tg）
 aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query "Rules[?Priority=='120'].Actions[0].TargetGroupArn" --output text
-smoke
-health
 ```
 
-退回（只在步 8 之前，这时栈里只有这三样）：
+**退回：只在步 7 之前**。步 7 之后秘书的域名全靠这个栈里的证书和规则，直接删，秘书马上打不开。做过步 7 的，先 `rollback u2` 成功；做过步 8 的，再往前先做「步 8 的退回」。
+
+先核对默认证书和动作是秘书原来的，应打印 `默认证书和动作是原来的`；不是就不要删：
 
 ```bash
-aws cloudformation delete-stack --region ap-southeast-1 --stack-name mysecretary-site
-aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name mysecretary-site
+L=$(out mysecretary-base HttpsListenerArn)
+NOW=$(aws elbv2 describe-listeners --region ap-southeast-1 --listener-arns "$L" --query 'Listeners[0].[Certificates[0].CertificateArn,DefaultActions[0].TargetGroupArn]' --output text)
+[ "$NOW" = "$(printf '%s\t%s' "$(res mysecretary-base Certificate)" "$(out mysecretary-base TargetGroupArn)")" ] && echo 默认证书和动作是原来的 || echo "不是原来的：不要删 mysecretary-site"
+```
+
+栈里应只有 `Certificate`、`HostRule`、`ListenerCertificate` 三样，才删。这个栈没有开终止保护，不用先关；共用栈开着终止保护，不受影响，也不要关：
+
+```bash
+aws cloudformation describe-stack-resources --region ap-southeast-1 --stack-name mysecretary-site --query 'StackResources[].[LogicalResourceId,ResourceStatus]' --output text
+```
+
+```bash
+aws cloudformation delete-stack --region ap-southeast-1 --stack-name mysecretary-site && aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name mysecretary-site && echo 已删
+smoke
+health
 ```
 
 ### 步 7：换默认证书和默认动作
@@ -827,51 +983,77 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 | 步 6 的秘书证书 `ISSUED` 且在监听器证书列表里（默认证书不算） | 脚本 |
 | 监听器有只按 `mysecretary.curryxu.com` 主机名转发的规则，其目标组有健康目标 | 脚本 |
 | 中性证书 `ISSUED`；变更集恰好一项：修改 `HttpsListener`（`Replacement=False`） | 脚本 |
-| 那条规则的优先级是 120 | 人（步 6 的查询；脚本不看优先级） |
-| B1（博客 PR 5）已合并 | 人 |
-| 博客目标组健康 | 人（`health`；脚本只看秘书的） |
-| GitHub 上没有正在跑的发布 | 人：`gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml` |
-| owner 在线，手机能用流量 | 人 |
+| 那条规则的优先级是 120（脚本不看优先级） | 协调会话：下面第一块的最后一行打印秘书目标组 |
+| 博客目标组健康（脚本只看秘书的） | 协调会话：`health` |
+| GitHub 上没有正在跑的发布 | 协调会话：下面第一块的 `gh run list` 里没有 `in_progress`、`queued` |
+| owner 回了「在」，手机能用流量 | 群里 |
 
-**待按新提交核对**（步 6 建出来的资源）。先记现状，开好第二个 bash 终端（跑「每个终端都跑」那一块），退回命令放在手边：
+先记现状。应打印一行摘要，三个目标组都是 `healthy`，最后一行是 `mysecretary-tg` 的 ARN：
 
 ```bash
 L=$(out mysecretary-base HttpsListenerArn)
-# 规则条件里有回源密钥：只比较摘要，不要打印条件
-rulehash() { aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query 'Rules[?Priority!=`"default"`].[Priority,Conditions,Actions]' --output json | shasum -a 256; }
-BEFORE=$(rulehash)
+BEFORE=$(rulehash); echo "规则摘要：$BEFORE"
+save L BEFORE
 health
+gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml --limit 5
+aws elbv2 describe-rules --region ap-southeast-1 --listener-arn "$L" --query "Rules[?Priority=='120'].Actions[0].TargetGroupArn" --output text
 ```
 
-看完变更清单输入 `yes`；成功时输出里有 `apply u2 完成`：
+摘要是空的就停。把退回命令按「命令被拦时」的样子先发给 owner 备着（`bash "$CUR/infra/shared.sh" rollback u2`），万一退回时被拦，不用现写。
+
+清单应只有一行 `Modify HttpsListener False`：
 
 ```bash
-bash "$CUR/infra/shared.sh" apply u2
+ask u2 bash "$CUR/infra/shared.sh" apply u2
 ```
 
-**从变更集执行完起最多 5 分钟**，三件事同时做：
+```bash
+answer u2
+```
+
+有 `apply u2 完成` 和 `退出码 0` 后，**马上通知 owner 打开三个地址**。从这时起**最多 5 分钟**，三项都要有结果：
 
 | 谁 | 做什么 | 通过 |
 |---|---|---|
-| 【管理员】 | 下面第一块命令 | 默认证书是中性证书、默认动作是固定 404；证书列表里有秘书的新证书和博客、本站的证书；规则摘要与换之前相同；三个目标组健康 |
-| 【GitHub】（第二个终端） | `smoke` | 输出里有 `线上检查全部通过` |
-| 【手机】owner | 打开上面的三个地址 | 都正常 |
+| 协调会话 | 下面第一块 | 默认证书是中性证书、默认动作是固定 404；证书列表里有秘书的新证书和博客、本站的证书；`规则没变`；三个目标组健康 |
+| 协调会话 | 下面第二块 | `线上检查全部通过` |
+| owner 手机 | 三个地址 | 都正常 |
 
 ```bash
-certstate "$(res mysecretary-base NeutralCertificate)"
-res mysecretary-base NeutralCertificate; res mysecretary-site Certificate
+echo "中性证书：$(res mysecretary-base NeutralCertificate)"
+echo "秘书新证书：$(res mysecretary-site Certificate)"
 aws elbv2 describe-listeners --region ap-southeast-1 --listener-arns "$L" --query 'Listeners[0].[Certificates[].CertificateArn, DefaultActions]'
 aws elbv2 describe-listener-certificates --region ap-southeast-1 --listener-arn "$L" --query 'Certificates[].[CertificateArn,IsDefault]' --output table
-[ "$(rulehash)" = "$BEFORE" ] && echo 规则没变 || echo 规则变了
+NOW=$(rulehash); [ -n "$BEFORE" ] && [ -n "$NOW" ] && [ "$NOW" = "$BEFORE" ] && echo 规则没变 || echo 规则变了或没查到
 health
+```
+
+```bash
+smoke
 ```
 
 **任何一项不过，立即退回；5 分钟到了还有任何一项没有结果（GitHub 排队、owner 没回），也先退回**，查清再做。
 
-看完变更清单输入 `yes`；退回后再跑一次上面的【管理员】命令和 `smoke`：
+#### 步 7 的退回
+
+做过步 8 的，先做「步 8 的退回」。清单同样只有一行 `Modify HttpsListener False`：
 
 ```bash
-bash "$CUR/infra/shared.sh" rollback u2
+ask rb-u2 bash "$CUR/infra/shared.sh" rollback u2
+```
+
+```bash
+answer rb-u2
+```
+
+有 `rollback u2 完成` 后，应打印 `默认证书和动作是原来的`、`规则没变`，健康检查过，再请 owner 看一次手机：
+
+```bash
+NOW=$(aws elbv2 describe-listeners --region ap-southeast-1 --listener-arns "$L" --query 'Listeners[0].[Certificates[0].CertificateArn,DefaultActions[0].TargetGroupArn]' --output text)
+[ "$NOW" = "$(printf '%s\t%s' "$(res mysecretary-base Certificate)" "$(out mysecretary-base TargetGroupArn)")" ] && echo 默认证书和动作是原来的 || echo 不是原来的
+NOW=$(rulehash); [ -n "$BEFORE" ] && [ -n "$NOW" ] && [ "$NOW" = "$BEFORE" ] && echo 规则没变 || echo 规则变了或没查到
+smoke
+health
 ```
 
 `apply u2` 等了 3 分钟超时（更新还在进行），按脚本提示二选一：等它结束再 `rollback u2`；或趁栈还是 `UPDATE_IN_PROGRESS` 取消，CloudFormation 会自己退回上一份模板，之后不用再 `rollback u2`：
@@ -885,37 +1067,49 @@ aws cloudformation cancel-update-stack --stack-name mysecretary-base --region ap
 
 ### 步 8：数据库规则换归属
 
-**待按新提交核对。** 顺序：加临时规则 → `apply u3` → 秘书栈加独立规则 → 撤临时规则。全程至少有一条规则放行 5432。
+顺序：加临时规则 → `apply u3` → 秘书栈加独立规则 → 撤临时规则。全程至少有一条规则放行 5432。
 
-加临时规则（端口 5432-5433，好和原规则并存）。`dbrules` 应有一行 `5432 5433`：
+先应打印 `PR 133 头一致`；`dbrules` 应正好 2 行，端口都是 `5432 5432`：
 
 ```bash
 s2head
-```
-
-```bash
 DB=$(out mysecretary-base DbSecurityGroupId)
 TASK=$(out mysecretary-base TaskSecurityGroupId)
+save DB TASK; echo "$DB $TASK"
+dbrules
+```
+
+加临时规则（端口 5432-5433，好和原规则并存）。`dbrules` 应多一行 `5432 5433`：
+
+```bash
 aws ec2 authorize-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]"
 dbrules
 ```
 
-看完变更清单输入 `yes`；成功时输出里有 `apply u3 完成`：
+清单应只有一行 `Modify DbSecurityGroup False`；`answer u3` 之后有 `apply u3 完成`：
 
 ```bash
-bash "$CUR/infra/shared.sh" apply u3
+ask u3 bash "$CUR/infra/shared.sh" apply u3
 ```
 
-变更清单应恰好是 Add `DbIngress`，输入 `yes`：
+```bash
+answer u3
+```
+
+清单应只有一行 `Add DbIngress`；`answer site8` 之后是 `退出码 0`：
 
 ```bash
-(cd "$S2" && bash deploy/site-migrate.sh step8)
+ask site8 bash "$S2/deploy/site-migrate.sh" step8
+```
+
+```bash
+answer site8
 ```
 
 撤临时规则。这条命令先查秘书自己的 `5432 5432` 规则在不在，不在就不撤：
 
 ```bash
-ownrule "$TASK" | grep -q '^sgr-' && aws ec2 revoke-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]" || echo "没有撤：秘书自己的 5432 规则查不到，停下"
+ownrule "$TASK" | grep -q '^sgr-' && aws ec2 revoke-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]" || echo "没有撤成：停下，看 dbrules"
 ```
 
 撤干净的标志：`dbrules` 正好 2 行，端口都是 `5432 5432`（秘书一条、本站一条），没有 `5433`：
@@ -925,17 +1119,15 @@ dbrules
 health
 ```
 
-再让 owner 用手机登录秘书查一次数据。
+再通知 owner 用手机登录秘书查一次数据。查不了就做「步 8 的退回」。
 
 #### 步 8 的退回
 
-只能在步 9 之前。`step8` 还没执行过的话跳过第 2 条。
+只能在步 9 的 `apply u4` 之前；做过之后（包括 `rollback u4` 之后）`rollback u3` 会拒绝。`step8` 还没执行过的话跳过第 2 条。
 
 1. 临时规则要在（撤掉了就加回去），`dbrules` 有 `5432 5433` 一行才往下做：
 
 ```bash
-DB=$(out mysecretary-base DbSecurityGroupId)
-TASK=$(out mysecretary-base TaskSecurityGroupId)
 dbrules | grep -q "$(printf '5432\t5433')" || aws ec2 authorize-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]"
 dbrules
 ```
@@ -943,109 +1135,206 @@ dbrules
 2. 秘书栈换回步 6 的模板，删掉 `DbIngress`。变更清单应**恰好**一行 `Remove DbIngress`：
 
 ```bash
-CS="rollback8-$(date +%s)"
+CS="rollback8-$(date +%s)"; save CS
 aws cloudformation create-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --change-set-type UPDATE --tags Key=Project,Value=mysecretary --template-body "file://$S2/deploy/cfn/migration/site-step6.yaml" --parameters ParameterKey=DomainName,UsePreviousValue=true ParameterKey=HttpsListenerArn,UsePreviousValue=true ParameterKey=TargetGroupArn,UsePreviousValue=true
 aws cloudformation wait change-set-create-complete --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS"
 aws cloudformation describe-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --query 'Changes[].ResourceChange.[Action,LogicalResourceId,Replacement]' --output text
 ```
 
-清单对了才执行：
+清单对了才执行，应打印 `已执行`：
 
 ```bash
-aws cloudformation execute-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS"
-aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-name mysecretary-site
+aws cloudformation execute-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" && aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-name mysecretary-site && echo 已执行
 ```
 
-3. 共用栈恢复内联规则，看完清单输入 `yes`：
+3. 秘书自己的 5432 规则要已经没有了，否则恢复内联规则会撞上。应打印 `可以恢复内联规则`，不是就停：
 
 ```bash
-bash "$CUR/infra/shared.sh" rollback u3
+OWN=$(ownrule "$TASK") && [ -z "$OWN" ] && dbrules | grep -q "$(printf '5432\t5433')" && echo 可以恢复内联规则 || echo "停下：秘书自己的规则还在（$OWN）、临时规则不在，或没查到"
 ```
 
-内联规则回来了才撤临时规则：
+4. 共用栈恢复内联规则，清单应只有一行 `Modify DbSecurityGroup False`；`answer rb-u3` 之后有 `rollback u3 完成`：
 
 ```bash
-ownrule "$TASK" | grep -q '^sgr-' && aws ec2 revoke-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]" || echo "没有撤：秘书自己的 5432 规则查不到，停下"
+ask rb-u3 bash "$CUR/infra/shared.sh" rollback u3
+```
+
+```bash
+answer rb-u3
+```
+
+5. 内联规则回来了才撤临时规则。`dbrules` 应正好 2 行，端口都是 `5432 5432`：
+
+```bash
+ownrule "$TASK" | grep -q '^sgr-' && aws ec2 revoke-security-group-ingress --region ap-southeast-1 --group-id "$DB" --ip-permissions "IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=$TASK}]" || echo "没有撤成：停下，看 dbrules"
 dbrules
+health
 ```
 
 ### 步 9：4 个资源换归属
 
-**待按新提交核对。** 做完本步之前秘书发版和一次性任务一定失败，**不停在中间**；`apply u4` 之后**没有退回，只能向前**。`apply u4` 要求没有栈再引用要移出的 4 个导出、`mysecretary-db-admin` 栈已删，两项脚本都查。
+**不能停在中间**：从 `apply u4` 到 4 个输出补上之前，秘书发版和一次性任务一定失败（三个站照常访问）。要么做完，要么按「步 9 的退回」退回。**先通知 owner 步 9 要开始了**，再往下。
 
-应报 `Stack with id mysecretary-db-admin does not exist`：
+先应打印 `PR 133 头一致`，`mysecretary-db-admin` 应报 `does not exist`：
 
 ```bash
 s2head
+stackstate mysecretary-db-admin
+```
+
+记下现在的物理 ID 和密钥版本。应打印 4 行 ID 和 1 行版本，少了就停：
+
+```bash
+IDS=$(ids mysecretary-base); VER=$(ver)
+save IDS VER; echo "$IDS"; echo "$VER"
+```
+
+只读核对要导入的 4 个资源。应全部是 `一致：…`，最后打印 `核对通过`，否则停下，这时还什么都没改：
+
+```bash
+bash "$S2/deploy/site-migrate.sh" check </dev/null && echo 核对通过
+```
+
+清单应恰好 6 个 `Remove`（`Repository`、`TaskSecurityGroup`、`TargetGroup`、`Certificate`、`AppDbSecret`、`DnsRecord`），`PolicyAction` 全是 `Retain`。退回过再来一次的，只有 4 个，没有 `Certificate`、`DnsRecord`。`answer u4` 之后有 `apply u4 完成`：
+
+```bash
+ask u4 bash "$CUR/infra/shared.sh" apply u4
 ```
 
 ```bash
-aws cloudformation describe-stacks --region ap-southeast-1 --stack-name mysecretary-db-admin
+answer u4
 ```
 
-记下现在的物理 ID 和密钥版本：
+`apply u4` 失败、栈是 `UPDATE_ROLLBACK_COMPLETE`：CloudFormation 已自己退回，资源没有离开共用栈，可以停。
+
+清单应恰好是 4 个 `Import`；`answer import9` 之后有 `漂移检查通过：栈 mysecretary-site 和模板一致`：
 
 ```bash
-ids() { for r in Repository TaskSecurityGroup TargetGroup AppDbSecret; do res "$1" "$r"; done; }
-ver() { aws secretsmanager list-secret-version-ids --region ap-southeast-1 --secret-id mysecretary/app-db --query 'Versions[?contains(VersionStages, `"AWSCURRENT"`)].VersionId' --output text; }
-IDS=$(ids mysecretary-base); VER=$(ver); echo "$IDS"; echo "$VER"
+ask import9 bash "$S2/deploy/site-migrate.sh" step9-import
 ```
 
-先只读核对要导入的 4 个资源（应全部是 `一致：…`），通过了才接着 `apply u4`。`apply u4` 的变更清单应是 6 个 `Remove`、`PolicyAction` 全是 `Retain`，输入 `yes`；成功时输出里有 `apply u4 完成`：
-
 ```bash
-(cd "$S2" && bash deploy/site-migrate.sh check) && bash "$CUR/infra/shared.sh" apply u4
-```
-
-变更清单应恰好是 4 个 `Import`，输入 `yes`；成功时输出里有 `漂移检查通过：栈 mysecretary-site 和模板一致`：
-
-```bash
-(cd "$S2" && bash deploy/site-migrate.sh step9-import)
+answer import9
 ```
 
 没成功时分两种，先查栈状态：
 
 ```bash
-aws cloudformation describe-stacks --region ap-southeast-1 --stack-name mysecretary-site --query 'Stacks[0].StackStatus' --output text
+stackstate mysecretary-site
 ```
 
-- **导入失败**（`IMPORT_ROLLBACK_COMPLETE`）：修掉原因后重跑 `step9-import`（要求「开始前」里那项已在 PR 133 修好）。这期间 4 个资源带 `Retain`，不在任何栈里也照常工作。
-- **导入成功、漂移检查不过**（`IMPORT_COMPLETE`）：**不要重跑 `step9-import`**。按打印的差异处理，然后 `(cd "$S2" && bash deploy/site-migrate.sh drift)` 通过了再做 `step9`。
+- **导入失败**（`IMPORT_ROLLBACK_COMPLETE`）：这期间 4 个资源不在任何栈里，照常工作。修掉原因后重跑 `step9-import`；修不好就按「步 9 的退回」退回。
+- **导入成功、漂移检查不过**（`IMPORT_COMPLETE`）：**不要重跑 `step9-import`**。按打印的差异处理，然后 `bash "$S2/deploy/site-migrate.sh" drift </dev/null` 通过了再做 `step9`；处理不了就退回。
 
-变更清单应是“没有资源变更”，输入 `yes`；成功时输出里有 `4 个输出都有了`：
+清单应是 `（没有资源变更，只改输出）`；`answer out9` 之后有 `4 个输出都有了`：
 
 ```bash
-(cd "$S2" && bash deploy/site-migrate.sh step9)
+ask out9 bash "$S2/deploy/site-migrate.sh" step9
 ```
 
-应打印 `物理ID和密钥版本不变`，再做健康检查，owner 打开三个地址：
+```bash
+answer out9
+```
+
+应打印 `物理ID和密钥版本不变`，再做健康检查：
 
 ```bash
-[ "$(ids mysecretary-site)" = "$IDS" ] && [ "$(ver)" = "$VER" ] && echo 物理ID和密钥版本不变 || echo 变了
+[ -n "$IDS" ] && [ -n "$VER" ] && [ "$(ids mysecretary-site)" = "$IDS" ] && [ "$(ver)" = "$VER" ] && echo 物理ID和密钥版本不变 || echo 变了或没查到
 smoke
 health
 ```
 
+都过了，通知 owner 步 9 做完。手机验收并到步 10 之后。
+
+#### 步 9 的退回
+
+退到步 8 做完的样子：4 个资源和它们的输出回到共用栈，秘书又能发版。做过步 10 的，先做「步 10 的退回」。**只能退到这里**：旧证书和秘书的解析记录不支持导入，退回后仍在栈外，所以 `rollback u3`、`rollback u2` 会拒绝，看到拒绝就停，联系协调方。
+
+先看 4 个资源在不在 `mysecretary-site` 里：
+
+```bash
+aws cloudformation describe-stack-resources --region ap-southeast-1 --stack-name mysecretary-site --query "StackResources[?ResourceStatus!='DELETE_COMPLETE' && ResourceStatus!='DELETE_SKIPPED'].LogicalResourceId" --output text
+```
+
+**情况一：没有 `Repository`、`TaskSecurityGroup`、`TargetGroup`、`AppDbSecret`**（还没导入，或导入失败退回了）。直接做下面的「导回共用栈」。
+
+**情况二：有这 4 个**（导入过，不论输出补没补）。先把它们从 `mysecretary-site` 移出，换回步 8 的模板。清单必须**恰好** 4 行 `Remove`，`PolicyAction` 全是 `Retain`，没有别的：
+
+```bash
+CS="rollback9-$(date +%s)"; save CS
+aws cloudformation create-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --change-set-type UPDATE --tags Key=Project,Value=mysecretary --template-body "file://$S2/deploy/cfn/migration/site-step8.yaml" --parameters ParameterKey=DomainName,UsePreviousValue=true ParameterKey=HttpsListenerArn,UsePreviousValue=true ParameterKey=TargetGroupArn,UsePreviousValue=true ParameterKey=DbSecurityGroupId,UsePreviousValue=true ParameterKey=TaskSecurityGroupId,UsePreviousValue=true
+aws cloudformation wait change-set-create-complete --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS"
+aws cloudformation describe-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --query 'Changes[].ResourceChange.[Action,LogicalResourceId,PolicyAction]' --output text
+```
+
+有一行是 `Delete` 或多出别的行，就**不要执行**：执行会真的删掉资源。清单对了才执行，应打印 `已移出`：
+
+```bash
+aws cloudformation execute-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" && aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-name mysecretary-site && echo 已移出
+```
+
+**导回共用栈**（两种情况都做）。问两次：第 1 次清单恰好 4 个 `Import`；第 2 次没有资源变更，只补输出：
+
+```bash
+ask rb-u4 bash "$CUR/infra/shared.sh" rollback u4
+```
+
+```bash
+answer rb-u4
+```
+
+看过第 2 次的清单，再回答一次，最后有 `rollback u4 完成`：
+
+```bash
+answer rb-u4
+```
+
+中途失败可以重跑 `ask rb-u4 …`：导入已经做完的，它跳过第 1 步，只问 1 次。
+
+核对。应有 `一致：线上模板与 shared-u3r.yaml`（这时和 `u3`、`final` 比都会不一致，属正常）和 `物理ID和密钥版本不变`；最后 4 行是秘书发版时会读到的值，都不能是空的或 `None`：
+
+```bash
+bash "$CUR/infra/shared.sh" compare u3r
+[ -n "$IDS" ] && [ -n "$VER" ] && [ "$(ids mysecretary-base)" = "$IDS" ] && [ "$(ver)" = "$VER" ] && echo 物理ID和密钥版本不变 || echo 变了或没查到
+( . "$MYS/deploy/lib/common.sh"; load_config; for k in RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn; do own_output "$k"; done )
+smoke
+health
+```
+
+4 个值都有，秘书就能发版了；然后按「提前收工」开回工作流。要真发一次才算试过，由 owner 决定发不发。
+
+留在栈外的两样东西：
+
+- **`mysecretary.curryxu.com` 的解析记录：不要删**，秘书正在用它。没有栈管它，也照常解析。
+- **旧的秘书证书：不用管**，没有监听器在用它，留着不花钱。不要现在删，步 11 会删。
+
+以后接着做，从步 9 开头重来：`apply u4` 可以再跑，这次只移出 4 个。
+
 ### 步 10：合并，部署最终模板
 
-**待按新提交核对。** PR 21 只能在这一步合并（最早也要在步 5 之后）。它现在是草稿，要先 `gh pr ready`。秘书仓库只允许 squash。
+PR 21 只能在这一步合并。它是草稿，要先 `gh pr ready`。秘书仓库只允许 squash。
 
-记下解析记录和数据库规则：
+先应打印 `PR 133 头一致`、`PR 21 头一致`，PR 21 的 CI 全过：
 
 ```bash
 s2head
+gh pr ready 21 -R CurryXuXiaoGang/curryxu
+gh pr checks 21 -R CurryXuXiaoGang/curryxu --watch
+curhead
 ```
 
+记下解析记录和数据库规则。解析记录是空的就停：
+
 ```bash
-dns() { aws route53 list-resource-record-sets --region ap-southeast-1 --hosted-zone-id "$ZONE" --query "ResourceRecordSets[?Name=='mysecretary.curryxu.com.' && Type=='A']" --output json; }
-DNS_BEFORE=$(dns); echo "$DNS_BEFORE"
+DNS_BEFORE=$(dns); save DNS_BEFORE; echo "$DNS_BEFORE"
 dbrules
 ```
 
+合并。`--match-head-commit` 保证合并的就是本机核对过的提交，头变了会拒绝：
+
 ```bash
-gh pr merge 133 -R CurryXuXiaoGang/mysecretary --squash
-gh pr ready 21 -R CurryXuXiaoGang/curryxu
-gh pr merge 21 -R CurryXuXiaoGang/curryxu --merge
+gh pr merge 133 -R CurryXuXiaoGang/mysecretary --squash --match-head-commit "$(git -C "$S2" rev-parse HEAD)"
+gh pr merge 21 -R CurryXuXiaoGang/curryxu --merge --match-head-commit "$(git -C "$CUR" rev-parse HEAD)"
 ```
 
 两个都是 `MERGED` 才往下（应打印 `两个都已合并`）：
@@ -1058,10 +1347,22 @@ gh pr merge 21 -R CurryXuXiaoGang/curryxu --merge
 git -C "$MYS" switch main && git -C "$MYS" pull --ff-only
 ```
 
-变更清单里 **`DbIngress` 标 `Replacement=True` 是预期的**（预览误报：`SourceSecurityGroupId` 的值没变，只是从参数改成引用本栈资源；R7 里栈事件没有 `DbIngress`、`HostRule`，CloudTrail 没有撤、加、改规则的操作，两条规则编号不变：**没有动过，所以预计不中断**。更新只约 4 秒，4 次请求探测都没落在里面，没有实测过中断与否）。脚本先核对现有规则，单独问一次 `yes`，再问执行的 `yes`。其他任何资源标替换，或脚本说核对不通过：它会停下，不要绕过。
+变更清单里 **`DbIngress` 标 `Replacement=True` 是预期的**（预览误报：`SourceSecurityGroupId` 的值没变，只是从参数改成引用本栈资源；R7 里栈事件没有 `DbIngress`、`HostRule`，CloudTrail 没有撤、加、改规则的操作，两条规则编号不变：**没有动过，所以预计不中断**。更新只约 4 秒，4 次请求探测都没落在里面，没有实测过中断与否）。其他任何资源标替换，或脚本说核对不通过：它会停下，不要绕过。
+
+`infra.sh` 问两次：先问 `确认按误报处理`，再问执行（清单没把 `DbIngress` 标成替换时，只问执行这一次）：
 
 ```bash
-(cd "$MYS" && bash deploy/infra.sh)
+ask infra10 bash "$MYS/deploy/infra.sh"
+```
+
+```bash
+answer infra10
+```
+
+第二个提问出来后再回答一次：
+
+```bash
+answer infra10
 ```
 
 成功：输出里有 `数据库规则编号没变：…`、`栈 mysecretary-site：UPDATE_COMPLETE…` 和解析记录 `已经指向负载均衡器，不改`。
@@ -1069,51 +1370,52 @@ git -C "$MYS" switch main && git -C "$MYS" pull --ff-only
 应打印 `记录没变`：
 
 ```bash
-[ "$(dns)" = "$DNS_BEFORE" ] && echo 记录没变 || echo 记录变了
+NOW=$(dns); [ -n "$DNS_BEFORE" ] && [ -n "$NOW" ] && [ "$NOW" = "$DNS_BEFORE" ] && echo 记录没变 || echo 记录变了或没查到
 ```
 
-两栈变更集都应为空（输出里有 `变更集为空`）；有要改的就不要输入 `yes`：
+两栈变更集都应为空（各有一行 `变更集为空`），不会提问：
 
 ```bash
-(cd "$MYS" && bash deploy/infra.sh)
+bash "$MYS/deploy/infra.sh" </dev/null
+bash "$CUR/infra/shared.sh" apply final </dev/null
 ```
 
-```bash
-bash "$CUR/infra/shared.sh" apply final
-```
-
-合并后的健康检查，`smoke` 的输出里不能有 `提示` 行；owner 打开三个地址：
+健康检查，`smoke` 的输出里不能有 `提示` 行：
 
 ```bash
 smoke
 health
 ```
 
+再通知 owner 打开三个地址，并登录秘书查一次数据。
+
 #### 步 10 的退回
 
-秘书栈先换回步 9 的模板（4 个导入资源带回 `Retain`），再撤回两个 PR。记下秘书数据库规则编号：
+要用 `$S2` 里的模板；步 11 删掉了的话先建回来：`git -C "$MYS" worktree add --detach "$S2" 8c59ad80`。
+
+秘书栈先换回步 9 的模板（4 个导入资源带回 `Retain`），再撤回两个 PR。记下秘书数据库规则编号，三个值都不能是空的：
 
 ```bash
 TG=$(out mysecretary-site TargetGroupArn)
 TASK=$(out mysecretary-site TaskSecurityGroupId)
-RULE=$(ownrule "$TASK"); echo "$RULE"
+RULE=$(ownrule "$TASK")
+save TG TASK RULE; echo "$TG $TASK $RULE"
 ```
 
 变更清单里**不能有 `Add` 或 `Remove`**（`DbIngress` 标 `Replacement=True` 同样是预览误报）：
 
 ```bash
-CS="rollback10-$(date +%s)"
+CS="rollback10-$(date +%s)"; save CS
 aws cloudformation create-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --change-set-type UPDATE --tags Key=Project,Value=mysecretary --template-body "file://$S2/deploy/cfn/migration/site-step9.yaml" --parameters ParameterKey=ProjectName,UsePreviousValue=true ParameterKey=DomainName,UsePreviousValue=true ParameterKey=HttpsListenerArn,UsePreviousValue=true ParameterKey=VpcId,UsePreviousValue=true ParameterKey=ContainerPort,UsePreviousValue=true ParameterKey=AlbSecurityGroupId,UsePreviousValue=true ParameterKey=DbSecurityGroupId,UsePreviousValue=true "ParameterKey=TargetGroupArn,ParameterValue=$TG" "ParameterKey=TaskSecurityGroupId,ParameterValue=$TASK"
 aws cloudformation wait change-set-create-complete --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS"
 aws cloudformation describe-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" --query 'Changes[].ResourceChange.[Action,LogicalResourceId,Replacement]' --output text
 ```
 
-清单对了才执行。应打印 `规则编号没变`：
+清单对了才执行。应打印 `已执行`、`规则编号没变`：
 
 ```bash
-aws cloudformation execute-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS"
-aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-name mysecretary-site
-[ -n "$RULE" ] && [ "$(ownrule "$TASK")" = "$RULE" ] && echo 规则编号没变 || echo 规则编号变了
+aws cloudformation execute-change-set --region ap-southeast-1 --stack-name mysecretary-site --change-set-name "$CS" && aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-name mysecretary-site && echo 已执行
+[ -n "$RULE" ] && [ "$(ownrule "$TASK")" = "$RULE" ] && echo 规则编号没变 || echo 规则编号变了或没查到
 ```
 
 然后撤回两个 PR，各自 CI 过了再合并（解析记录没有变过，不用动）：
@@ -1121,7 +1423,7 @@ aws cloudformation wait stack-update-complete --region ap-southeast-1 --stack-na
 ```bash
 u133=$(gh pr revert 133 -R CurryXuXiaoGang/mysecretary)
 u21=$(gh pr revert 21 -R CurryXuXiaoGang/curryxu)
-echo "$u133" "$u21"
+save u133 u21; echo "$u133" "$u21"
 gh pr checks "$u133" --watch
 gh pr checks "$u21" --watch
 ```
@@ -1129,6 +1431,7 @@ gh pr checks "$u21" --watch
 ```bash
 gh pr merge "$u133" --squash
 gh pr merge "$u21" --merge
+git -C "$MYS" switch main && git -C "$MYS" pull --ff-only
 ```
 
 ### 步 11：锁栈、删旧证书、收尾
@@ -1142,7 +1445,7 @@ bash "$CUR/infra/shared.sh" lock
 输出里有 `变更集为空，没有要改的` 和 `栈策略放开并收回正常`：
 
 ```bash
-bash "$CUR/infra/shared.sh" apply final
+bash "$CUR/infra/shared.sh" apply final </dev/null
 ```
 
 删不再使用的旧秘书证书。先找出它：
@@ -1150,10 +1453,10 @@ bash "$CUR/infra/shared.sh" apply final
 ```bash
 NEW=$(res mysecretary-site Certificate)
 OLD=$(aws acm list-certificates --region ap-southeast-1 --query "CertificateSummaryList[?DomainName=='mysecretary.curryxu.com' && CertificateArn!='$NEW'].CertificateArn" --output text)
-echo "$OLD"
+save NEW OLD; echo "新：$NEW"; echo "旧：$OLD"
 ```
 
-`$OLD` 应恰好一个 ARN，且 `NEW` 不为空；不是就停下。
+新、旧都应恰好一个 ARN，而且不同；不是就停下。
 
 `InUseBy` 应是 `[]`（仍在用时删除也会被拒绝）：
 
@@ -1161,19 +1464,36 @@ echo "$OLD"
 aws acm describe-certificate --region ap-southeast-1 --certificate-arn "$OLD" --query 'Certificate.InUseBy' --output json
 ```
 
+应打印 `ISSUED`；验证记录应还在（至少一条 CNAME）：
+
 ```bash
-[ -n "$NEW" ] && aws acm delete-certificate --region ap-southeast-1 --certificate-arn "$OLD"
-# 应打印 ISSUED；验证记录应还在（至少一条 CNAME）
+[ -n "$NEW" ] && [ -n "$OLD" ] && aws acm delete-certificate --region ap-southeast-1 --certificate-arn "$OLD"
 certstate "$NEW"
 aws route53 list-resource-record-sets --region ap-southeast-1 --hosted-zone-id "$ZONE" --query "ResourceRecordSets[?Type=='CNAME' && ends_with(Name, '.mysecretary.curryxu.com.')].Name" --output text
+```
+
+开回发版和分诊。`Deploy backend` 应是 `active`；输出里有 `错误分诊：运行中`：
+
+```bash
 gh workflow enable deploy-backend.yml -R CurryXuXiaoGang/mysecretary
-(cd "$MYS" && bash deploy/deploy.sh ops)
-git -C "$MYS" worktree remove "$S2"
+gh workflow list --all -R CurryXuXiaoGang/mysecretary
+bash "$MYS/deploy/deploy.sh" ops </dev/null
+```
+
+`ops` 正常会打印 `密钥 mysecretary/github-issue-token 内容没有变化，不更新`。如果打印的是 `更新密钥 …（令牌有变化）`，说明本机的令牌和线上原来的不同，要确认分诊还能开 Issue：按秘书仓库 `deploy/README.md`「验证整条链路（合成日志）」试一次（会在公开仓库开一个测试 Issue，试完关掉）。
+
+最后一次健康检查，过了再删秘书的临时检出：
+
+```bash
 smoke
 health
 ```
 
-`ops` 按配置文件开回分诊（默认开），输出里有 `错误分诊：运行中`。
+```bash
+git -C "$MYS" worktree remove "$S2"
+```
+
+通知 owner 全部做完。
 
 退回锁（旧证书不需退回）：
 
@@ -1185,13 +1505,15 @@ aws cloudformation set-stack-policy --region ap-southeast-1 --stack-name mysecre
 
 R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/refactor-shared-infra-ownership/verification.md`。
 
-**步 10 里演练没有覆盖的，当天要多看一眼**：
+**演练没有覆盖的，当天要多看一眼**：
 
 | 演练里 | 当天实际 | 多看什么 |
 |---|---|---|
 | R7 直接建、执行变更集，没有经秘书的 `infra.sh` | 步 10 走 `infra.sh`，它还接手解析记录 | 变更清单和两次 `yes` 的提示是否和步 10 写的一样；解析记录值前后一致 |
-| 证书是自签后导入的 | 步 6 向 ACM 现申请正式证书 | 步 6 返回后证书是 `ISSUED`；步 10 的清单里 `Certificate` 不能标替换 |
+| 证书是自签后导入的 | 步 6 向 ACM 现申请正式证书（已签发） | 步 10 的清单里 `Certificate` 不能标替换 |
 | 导入的是临时建的资源 | 导入的是秘书正在用的 4 个真实资源 | 步 9 的 `check` 和漂移检查全过；物理 ID、密钥版本不变；健康检查 |
+| R1 用简化模板做过「移出新栈、导回原栈」 | 步 9 的退回用秘书的真实模板和共用栈的真实模板，**没有试过** | 移出的清单恰好 4 个 `Remove`、全是 `Retain`；`rollback u4` 两次的清单；`compare u3r`；物理 ID、密钥版本不变 |
+| 没有试过撤回 S1 | 步 4 的退回 | 应用栈的变更和服务是否稳定 |
 
 ## 收信转发
 

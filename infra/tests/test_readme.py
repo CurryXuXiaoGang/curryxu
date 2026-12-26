@@ -4,6 +4,8 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 
 import cfn
@@ -110,7 +112,14 @@ class ReadmeQueryTest(unittest.TestCase):
         )
         self.assertEqual(self.search("Priority=='120'", rules), ["tg"])
         listeners = {"Listeners": [{"Certificates": [{"CertificateArn": "c"}], "DefaultActions": [{"Type": "forward"}]}]}
-        self.assertEqual(self.search("DefaultActions", listeners), [["c"], [{"Type": "forward"}]])
+        self.assertEqual(self.search("CertificateArn, DefaultActions]", listeners), [["c"], [{"Type": "forward"}]])
+        # 删 mysecretary-site 之前核对：默认证书和目标组是不是原来的；固定 404 没有目标组
+        original = {"Listeners": [{
+            "Certificates": [{"CertificateArn": "old"}],
+            "DefaultActions": [{"Type": "forward", "TargetGroupArn": "tg"}],
+        }]}
+        self.assertEqual(self.search("DefaultActions[0]", original), ["old", "tg"])
+        self.assertEqual(self.search("DefaultActions[0]", listeners), ["c", None])
 
     def test_database_rules(self):
         group = lambda rule, egress: {
@@ -137,7 +146,18 @@ class ReadmeQueryTest(unittest.TestCase):
 
     def test_change_set_rows(self):
         data = {"Changes": [{"ResourceChange": {"Action": "Remove", "LogicalResourceId": "DbIngress"}}]}
-        self.assertEqual(self.search("ResourceChange", data), [["Remove", "DbIngress", None]])
+        self.assertEqual(self.search("LogicalResourceId,Replacement]", data), [["Remove", "DbIngress", None]])
+        data["Changes"][0]["ResourceChange"]["PolicyAction"] = "Retain"
+        self.assertEqual(self.search("LogicalResourceId,PolicyAction]", data), [["Remove", "DbIngress", "Retain"]])
+
+    def test_site_resources_skip_removed(self):
+        """步 9 退回时判断 4 个资源在不在秘书栈里：移出、删掉的条目不算"""
+        data = {"StackResources": [
+            {"LogicalResourceId": "HostRule", "ResourceStatus": "CREATE_COMPLETE"},
+            {"LogicalResourceId": "Repository", "ResourceStatus": "DELETE_SKIPPED"},
+            {"LogicalResourceId": "TargetGroup", "ResourceStatus": "DELETE_COMPLETE"},
+        ]}
+        self.assertEqual(self.search("DELETE_SKIPPED", data), ["HostRule"])
 
     def test_old_certificate_excludes_new(self):
         arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/"
@@ -160,6 +180,68 @@ class ReadmeQueryTest(unittest.TestCase):
             {"VersionId": "now", "VersionStages": ["AWSCURRENT"]},
         ]}
         self.assertEqual(self.search("AWSCURRENT", versions), ["now"])
+
+
+# 问两次 yes 的假脚本
+ASKING = """#!/bin/bash
+for tip in '确认按误报处理，输入 yes：' '输入 yes 执行：'; do
+  printf '%s' "$tip"
+  answer=""
+  read -r answer || true
+  [ "$answer" = yes ] || { echo '没有输入 yes，什么都没改' >&2; exit 1; }
+done
+echo 完成
+"""
+
+
+class CutoverEnvTest(unittest.TestCase):
+    """切换当天的环境文件：先看清单再回答，查不到时不能报“没变”。"""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = temp.name
+        self.run_dir = os.path.join(self.home, "curryxuxiaogang", "cutover-run")
+        os.makedirs(self.run_dir)
+        block = re.search(r"^#### 环境文件$.*?^```bash\n(.*?)^```$", read(README), re.M | re.S)[1]
+        self.write(os.path.join(self.run_dir, "env.sh"), block)
+        self.write(os.path.join(self.home, "asking.sh"), ASKING)
+
+    def write(self, path, text):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(path, 0o755)
+
+    def bash(self, script):
+        # 每次都是新的 shell，和协调会话一样
+        done = subprocess.run(
+            ["/bin/bash"], input=". ~/curryxuxiaogang/cutover-run/env.sh\n" + script, text=True, capture_output=True,
+            timeout=60, env={**os.environ, "HOME": self.home, "PATH": self.home + ":/usr/bin:/bin"},
+        )
+        return done.stdout
+
+    def test_answers_one_prompt_at_a_time(self):
+        self.assertIn("在等回答", self.bash("ask job bash ~/asking.sh"))
+        self.assertIn("还没结束", self.bash("ask job bash ~/asking.sh"))
+        second = self.bash("answer job")
+        self.assertIn("在等回答", second)
+        self.assertNotIn("完成", second)
+        self.assertRegex(self.bash("answer job"), r"完成\n\n退出码 0\n")
+        self.assertIn("没在等回答", self.bash("answer job"))
+
+    def test_no_stops_the_script(self):
+        self.bash("ask job bash ~/asking.sh")
+        self.assertRegex(self.bash("answer job no"), r"什么都没改\n\n退出码 1\n")
+
+    def test_failed_lookup_prints_nothing(self):
+        for reply in ("exit 1", "echo '[]'", "exit 0"):
+            with self.subTest(reply):
+                self.write(os.path.join(self.home, "aws"), "#!/bin/bash\n" + reply + "\n")
+                self.assertEqual(self.bash("L=x ZONE=x; rulehash; dns"), "")
+
+    def test_saved_values_survive(self):
+        self.bash("X=$'a\\tb\\n\"c\" $d'; save X")
+        self.assertEqual(self.bash("printf %s \"$X\""), 'a\tb\n"c" $d')
 
 
 class ReadmeTest(unittest.TestCase):

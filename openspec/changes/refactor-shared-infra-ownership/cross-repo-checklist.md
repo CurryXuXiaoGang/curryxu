@@ -2,6 +2,8 @@
 
 方案见 design.md（走乙）。按秘书 PR 129、130 上线后的样子核对（2026-12-26）。各仓库由自己的 worker 改。S1、B1、C1、C2 写代码互不依赖，批准后可同时开工；合并时机见 design.md。
 
+**现状（2026-12-27）**：S1（秘书 PR 131）、B1（博客 PR 5）已合并，步 4–6 已做完。S2 是秘书 PR 133，头是 `8c59ad80`，步 10 合并；C1、C2 是本仓库 PR 21，步 10 合并。
+
 ## 共用栈 `mysecretary-base` 的读者
 
 | 读者 | 读什么 | 要改吗 |
@@ -34,7 +36,7 @@
 - 删 `cfn/base.yaml`；`backend/src/app.setup.spec.ts` 不再读它，`app.setup.ts` 的注释改指向（负载均衡空闲超时 120 秒以后在 curryxu 的模板里，两边要一起改）。
 - 规格与文档：`openspec/specs/deploy/backend-pipeline/spec.md`、`deploy/deploy-scripts/spec.md`、`openspec/arch.md`、`docs/architecture.md`、`docs/aws-deployment.md`、`deploy/README.md`、`deploy/ci/README.md`、`README.md`；`tests/`（含加固测试）。
 
-**切换时段**：停用 `deploy-backend` 工作流；不合并会触发发版的 PR；不跑 `infra.sh` 和一次性任务。
+**切换时段**：`deploy-backend` 工作流和错误分诊已停用，步 11 开回来，中途收工也要开回来；不合并会触发发版的 PR；不跑 `infra.sh` 和一次性任务。
 
 请核对：有没有漏掉读 `mysecretary-base` 的地方。
 

@@ -147,7 +147,7 @@ Resources:
         - Type: forward
           TargetGroupArn: !Ref TargetGroup
 
-  # 兜住绕过 CDN 的请求，否则会落到默认动作（秘书）
+  # 兜住绕过 CDN 的请求，否则会落到默认动作（固定 404）
   DenyRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
