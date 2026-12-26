@@ -47,7 +47,8 @@ on_exit() {
   fi
   [ -z "$PENDING" ] || delete_change_set "$PENDING"
   if [ "$UPDATING" -eq 1 ]; then
-    printf '[错误] 没有确认更新成功，更新可能仍在进行。先查栈状态：aws cloudformation describe-stacks --stack-name %s；原因看 describe-stack-events。上面若提示栈策略没有收回，运行 infra/shared.sh lock\n' "$STACK" >&2
+    printf '[错误] 没有确认更新成功，更新可能仍在进行。先查栈状态：aws cloudformation describe-stacks --stack-name %s --region %s；原因看 aws cloudformation describe-stack-events --stack-name %s --region %s。上面若提示栈策略没有收回，运行 infra/shared.sh lock\n' \
+      "$STACK" "$AWS_REGION" "$STACK" "$AWS_REGION" >&2
   fi
   [ -z "$WORK" ] || rm -rf "$WORK"
   exit "$rc"
@@ -260,24 +261,36 @@ check_preconditions() { # 阶段键
   esac
 }
 
-# 打印“状态 LastUpdatedTime”
+# 打印“状态 LastUpdatedTime”。限时靠轮询，单次查询不能拖久：只试一次、超时短。
+# 不经 aws_cli：它把自己的超时放在最后，会盖掉这里的
 stack_state() {
-  aws_cli cloudformation describe-stacks --stack-name "$STACK" \
-    --query 'Stacks[0].[StackStatus,LastUpdatedTime]' --output text
+  AWS_MAX_ATTEMPTS=1 aws cloudformation describe-stacks --stack-name "$STACK" \
+    --query 'Stacks[0].[StackStatus,LastUpdatedTime]' --output text \
+    --cli-connect-timeout 5 --cli-read-timeout 10
+}
+
+# 读出 status、updated 两个变量；查询失败或结果缺一项返回非零。
+# 从没更新过的栈 LastUpdatedTime 是 None，由调用处决定认不认
+read_state() {
+  local state
+  status="" updated=""
+  state="$(stack_state)" || return 1
+  IFS=$'\t' read -r status updated <<<"$state"
+  case "$status" in "" | None) return 1 ;; esac
+  [ -n "$updated" ]
 }
 
 # 等本次更新结束：成功返回 0，回滚或失败返回 1，超时返回 2。超时不取消、不退回
 wait_update() { # 限时秒 执行前的LastUpdatedTime
-  local limit="$1" before="$2" start elapsed state status updated started=0
+  local limit="$1" before="$2" start elapsed ok status updated started=0
   start="$(date +%s)"
   while :; do
     sleep "$POLL_SECONDS"
-    status="" updated=""
-    if state="$(stack_state)"; then
-      IFS=$'\t' read -r status updated <<<"$state"
-    fi
+    ok=1
+    # 执行之后一定有 LastUpdatedTime：读到 None 也是结果不全
+    { read_state && [ "$updated" != None ]; } || ok=0
     elapsed=$(($(date +%s) - start))
-    if [ -z "$status" ]; then
+    if [ "$ok" -eq 0 ]; then
       log "查询栈状态失败（已 ${elapsed} 秒），继续等"
     else
       log "栈状态 ${status}（已 ${elapsed} 秒）"
@@ -321,7 +334,7 @@ confirm() { # 提示
 
 update() { # apply|rollback 阶段 模板
   local verb="$1" stage="$2" template="$3"
-  local status resources keys key name rows reason before after policy state updated limit rc
+  local status resources keys key name rows reason before after policy updated limit rc
   local parameters=()
 
   status="$(stack_status "$STACK")"
@@ -395,8 +408,7 @@ update() { # apply|rollback 阶段 模板
 
   before="$(stack_resources)" || die "读不到栈里的资源"
   policy="$(get_policy)" || die "读不到栈策略"
-  state="$(stack_state)" || die "读不到栈状态"
-  IFS=$'\t' read -r status updated <<<"$state"
+  read_state || die "读不到栈状态"
   case "$policy" in *'"Deny"'*) unlock ;; esac
   PENDING=""
   UPDATING=1
@@ -415,7 +427,7 @@ update() { # apply|rollback 阶段 模板
       timeout_advice "$verb" "$stage" >&2
       die "超过 ${limit} 秒还没结束，不再等。超时不等于失败"
       ;;
-    *) die "原因看 aws cloudformation describe-stack-events --stack-name $STACK" ;;
+    *) die "原因看 aws cloudformation describe-stack-events --stack-name $STACK --region $AWS_REGION" ;;
   esac
   UPDATING=0
   after="$(stack_resources)" || die "更新完成，但读不到资源，没有核对物理 ID"
@@ -489,7 +501,8 @@ main() {
 mask_emails() {
   # Ctrl-C 发给整个进程组：过滤器先死的话，收回栈策略时写 stderr 会收到 SIGPIPE
   trap '' INT TERM HUP
-  LC_ALL=C sed -E 's/[A-Za-z0-9._%+=,-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/***/g'
+  # -u：stderr 接管道时 sed 默认攒够一块才写，进度行就看不到了
+  LC_ALL=C sed -u -E 's/[A-Za-z0-9._%+=,-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/***/g'
 }
 
 # 内层括号不能省：bash 3.2 在管道自带的子 shell 里不执行 EXIT 陷阱

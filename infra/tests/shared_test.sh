@@ -653,7 +653,9 @@ for _step in execute rollback; do
   assert_exit "$RC" 1
   assert_contains "$OUT" 'describe-stack-events'
   assert_contains "$OUT" '更新可能仍在进行'
-  assert_contains "$OUT" 'describe-stacks --stack-name mysecretary-base'
+  assert_contains "$OUT" 'describe-stacks --stack-name mysecretary-base --region ap-southeast-1'
+  [ "$_step" != rollback ] ||
+    assert_contains "$OUT" 'describe-stack-events --stack-name mysecretary-base --region ap-southeast-1'
   assert_line_order "$_ALLOW" 'execute-change-set' "$_DENY"
 done
 _shared_end
@@ -856,7 +858,8 @@ _times_out() {
   assert_contains "$OUT" "UPDATE_IN_PROGRESS（已 $3 秒）"
   assert_output_lacks "$OUT" "已 $(($3 + 60)) 秒"
   assert_contains "$OUT" "超过 $3 秒"
-  assert_contains "$OUT" 'describe-stack-events'
+  assert_contains "$OUT" 'describe-stacks --stack-name mysecretary-base --region ap-southeast-1'
+  assert_contains "$OUT" 'describe-stack-events --stack-name mysecretary-base --region ap-southeast-1'
   assert_contains "$OUT" '更新可能仍在进行'
   assert_contains "$OUT" '更新结束前建不了变更集'
   assert_line_order "$_ALLOW" 'execute-change-set' 'sleep 5' "$_DENY"
@@ -891,6 +894,98 @@ _times_out rollback u1 1200 "$(_row Remove NeutralCertificate - Delete
   _row Remove NeutralDnsRecord - Delete)"
 _times_out rollback u3 1200 "$(_row Modify DbSecurityGroup False - Properties)"
 assert_output_lacks "$OUT" 'cancel-update-stack'
+_shared_end
+
+begin_case "状态查询只试一次、超时短，别的调用不变"
+_shared_case
+mkdir "$CASE_DIR/bin"
+cat >"$CASE_DIR/bin/aws" <<STUB
+#!/bin/bash
+echo "\${AWS_MAX_ATTEMPTS:-unset} \$*" >>"$CASE_DIR/attempts"
+exec "$TESTS_DIR/fakes/aws" "\$@"
+STUB
+chmod +x "$CASE_DIR/bin/aws"
+run_cmd env -u AWS_MAX_ATTEMPTS PATH="$CASE_DIR/bin:$PATH" bash "$SHARED_SH" apply u2 <<<yes
+_passed
+_polls=0
+while IFS= read -r _line; do
+  case "$_line" in
+    *LastUpdatedTime*)
+      _polls=$((_polls + 1))
+      case "$_line" in
+        "1 "*"--cli-connect-timeout 5 --cli-read-timeout 10") ;;
+        *) _fail "状态查询的重试或超时不对：$_line" ;;
+      esac
+      ;;
+    "unset "*"--cli-connect-timeout 10 --cli-read-timeout 60") ;;
+    *) _fail "别的调用变了：$_line" ;;
+  esac
+done <"$CASE_DIR/attempts"
+[ "$_polls" -eq 2 ] || _fail "状态查询次数 $_polls"
+_shared_end
+
+begin_case "状态为空或缺 LastUpdatedTime 按查询失败算"
+for _bad in '' None $'None\tNone' UPDATE_COMPLETE $'UPDATE_COMPLETE\tNone' $'\tt1'; do
+  _shared_case
+  _states $'UPDATE_COMPLETE\tt0' "$_bad" $'UPDATE_COMPLETE\tt1'
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _passed
+  assert_contains "$OUT" '查询栈状态失败'
+  [ "$(_count LastUpdatedTime)" -eq 3 ] || _fail "不完整的结果被当成了结果：$_bad"
+done
+# 执行前读到不完整的结果就不执行
+for _bad in '' None UPDATE_COMPLETE; do
+  _shared_case
+  _states "$_bad"
+  run_cmd bash "$SHARED_SH" apply u2 <<<yes
+  _refused
+  assert_contains "$OUT" '读不到栈状态'
+done
+_shared_end
+
+# stderr 接管道时，进度要在脚本结束前就读得到。第三次状态查询卡住，读到进度才放行
+_LIVE='import os, select, subprocess, sys, time
+release = sys.argv[1]
+proc = subprocess.Popen(sys.argv[2:], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+proc.stdin.write(b"yes\n")
+proc.stdin.close()
+seen, deadline = b"", time.time() + 20
+wanted = "UPDATE_IN_PROGRESS".encode()
+while wanted not in seen and time.time() < deadline:
+    if select.select([proc.stderr], [], [], 0.1)[0]:
+        chunk = os.read(proc.stderr.fileno(), 4096)
+        if not chunk:
+            break
+        seen += chunk
+live = wanted in seen and proc.poll() is None
+open(release, "w").close()
+proc.stderr.read()
+proc.wait()
+print("live" if live else "buffered", proc.returncode)'
+
+begin_case "进度经管道实时输出"
+_shared_case
+_states $'UPDATE_COMPLETE\tt0' $'UPDATE_IN_PROGRESS\tt1' $'UPDATE_COMPLETE\tt1'
+mkdir "$CASE_DIR/bin"
+cat >"$CASE_DIR/bin/aws" <<STUB
+#!/bin/bash
+case "\$*" in
+  *LastUpdatedTime*)
+    echo >>"$CASE_DIR/polls"
+    if [ "\$(wc -l <"$CASE_DIR/polls")" -eq 3 ]; then
+      for _ in \$(seq 300); do
+        [ ! -f "$CASE_DIR/release" ] || break
+        /bin/sleep 0.1
+      done
+    fi
+    ;;
+esac
+exec "$TESTS_DIR/fakes/aws" "\$@"
+STUB
+chmod +x "$CASE_DIR/bin/aws"
+run_cmd env PATH="$CASE_DIR/bin:$PATH" python3 -c "$_LIVE" "$CASE_DIR/release" bash "$SHARED_SH" apply u2
+assert_exit "$RC" 0
+assert_contains "$OUT" 'live 0'
 _shared_end
 
 begin_case "lock 设拒绝策略"
