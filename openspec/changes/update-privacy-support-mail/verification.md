@@ -2,6 +2,37 @@
 
 ## Implementation Evidence
 
+### 本机检查（2026-12-26，代码提交 12c29a2）
+
+经 `lockf -k -t 3600 /tmp/curryxu-full-check.lock` 排队运行，主会话执行：
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth exec vitest run` | 退出 0，36 个文件、660 条通过 |
+| `pnpm --dir apps/home exec vitest run src/features/legal` | 退出 0，3 个文件、62 条通过 |
+| `pnpm --dir apps/auth lint`、`typecheck` | 退出 0 |
+| `docker build -t curryxu-auth:local apps/auth`、`make auth-image-check` | 退出 0 |
+| `make infra-check` | 退出 0（actionlint 未安装，跳过） |
+| `openspec validate update-privacy-support-mail --strict` | 退出 0 |
+| 四份正文与 `drafts/` 逐个 `cmp` | 均无差异 |
+
+`make check` 全量未在本机跑，推送后看 GitHub。
+
+### Scenario 与测试
+
+| Scenario | 测试 |
+|---|---|
+| 载明客服来信的处理（四个场景） | `apps/auth/test/unit/legal-clauses.test.ts` |
+| 接收方表完整（含腾讯） | 同上 |
+| 正文版本号一致、版本号晚于上一版 | `apps/auth/test/unit/legal-content.test.ts` |
+| 同意过 2026-12-26 的账号重新同意、App 续期不受影响 | `apps/auth/test/integration/terms-agree.test.ts` |
+| QQ 邮箱每年清理 | `infra/tests/test_readme.py` |
+
+### 基线自检
+
+与 design.md 的 Baseline Compliance 一致，没有新增偏离。
+
+
 ### 收信事实复核
 
 复核时间 2026-12-26，HEAD `e6e72b9`。`infra/mail/index.js` 与 `infra/cfn/mail.yaml` 相对 `origin/main` 无差异（最后改动 `6c5c8f6`）。只做静态阅读，未查线上资源，未运行代码。
