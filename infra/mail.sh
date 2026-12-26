@@ -58,7 +58,7 @@ read_forward_to() {
   [ "$count" -eq 1 ] || die "${CONF} 里应当恰好有一行 FORWARD_TO=<收件邮箱>"
   [[ $value =~ $pattern ]] || die "${CONF} 里 FORWARD_TO 的格式不对（只写一个邮箱，不加引号和空格）"
   case "$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')" in
-    *@curryxu.com) die "${CONF} 里 FORWARD_TO 不能是本域名地址，会形成邮件循环" ;;
+    *@curryxu.com | *@*.curryxu.com) die "${CONF} 里 FORWARD_TO 不能是本域名地址，会形成邮件循环" ;;
   esac
   FORWARD_TO="$value"
 }
@@ -94,7 +94,7 @@ turn_off() {
 }
 
 deploy() {
-  local ses_arn topic zone line
+  local ses_arn topic zone
   read_forward_to
   require_free_rule_set "没有做任何改动"
   ses_arn="$(stack_output "$SHARED_STACK" SesIdentityArn)"
@@ -114,15 +114,12 @@ deploy() {
 
   prepare_stack "$STACK"
   log "部署栈 ${STACK}"
-  # CLI 的输出和报错可能回显参数值
+  # 输出并进 stderr：CLI 可能回显参数值，要一起过滤
   cfn_deploy "$STACK" "$WORK/mail.yaml" \
     "ForwardTo=${FORWARD_TO}" \
     "SesIdentityArn=${ses_arn}" \
     "AlertTopicArn=${topic}" \
-    "HostedZoneId=${zone}" 2>&1 |
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '%s\n' "${line//"$FORWARD_TO"/***}" >&2
-    done || die "部署失败，原因见 describe-stack-events"
+    "HostedZoneId=${zone}" 1>&2 || die "部署失败，原因见 describe-stack-events"
 
   # 部署要几分钟，期间别人可能启用了另一套
   require_free_rule_set "栈已部署，但没有启用本站的规则集"
@@ -145,4 +142,11 @@ main() {
   fi
 }
 
-main "$@"
+# CLI 的报错常带调用者 ARN，SSO 的会话名往往就是邮箱：整个脚本的 stderr 都过一遍。
+# 用管道而不是进程替换：脚本要等过滤器写完才退出
+mask_emails() {
+  LC_ALL=C sed -E 's/[A-Za-z0-9._%+=,-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/***/g'
+}
+
+# 内层括号不能省：bash 3.2 在管道自带的子 shell 里不执行 EXIT 陷阱
+{ (main "$@") 2>&1 1>&3 | mask_emails >&2; } 3>&1

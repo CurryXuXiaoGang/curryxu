@@ -51,7 +51,7 @@ assert_line_order 'sts get-caller-identity' 'iam simulate-principal-policy' \
   'cloudformation deploy' 'describe-active-receipt-rule-set' \
   "set-active-receipt-rule-set --rule-set-name $_SET" 'describe-active-receipt-rule-set'
 assert_called "ForwardTo=$_OWNER SesIdentityArn=arn:aws:ses:ap-southeast-1:123456789012:identity/curryxu.com AlertTopicArn=arn:aws:sns:ap-southeast-1:123456789012:ops HostedZoneId=ZFAKE"
-assert_contains "$OUT" 'ForwardTo=*** accepted'
+assert_contains "$OUT" 'Parameter *** accepted'
 assert_output_lacks "$OUT" "$_OWNER"
 assert_not_called "--template-file $INFRA_DIR/cfn/mail.yaml"
 end_case
@@ -62,6 +62,9 @@ set_resp 'aws cloudformation deploy' "bad value $_OWNER" 255
 run_cmd bash "$MAIL_SH"
 assert_exit "$RC" 1
 assert_contains "$OUT" 'bad value ***'
+for _left in "$TMPDIR"/mail-deploy.*; do
+  [ ! -e "$_left" ] || _fail "部署失败时临时目录没有清掉：$_left"
+done
 assert_output_lacks "$OUT" "$_OWNER"
 assert_not_called 'set-active-receipt-rule-set'
 end_case
@@ -125,7 +128,7 @@ assert_exit "$RC" 1
 assert_contains "$OUT" "absent.env"
 export CURRYXU_MAIL_CONF="$CASE_DIR/mail.env"
 for _line in 'OTHER=1' 'FORWARD_TO=' 'FORWARD_TO=secretvalue' 'FORWARD_TO="secretvalue@example.com"' \
-  'FORWARD_TO=secretvalue@example.com,b@example.com' 'FORWARD_TO=secretvalue@CurryXu.com' \
+  'FORWARD_TO=secretvalue@example.com,b@example.com' 'FORWARD_TO=secretvalue@CurryXu.com' 'FORWARD_TO=secretvalue@Mail.CurryXu.com' \
   $'FORWARD_TO=secretvalue@example.com\nFORWARD_TO=b@example.com' 'FORWARD_TO=$(echo secretvalue)@example.com'; do
   printf '%s\n' "$_line" >"$CURRYXU_MAIL_CONF"
   run_cmd bash "$MAIL_SH"
@@ -221,6 +224,49 @@ run_cmd bash "$MAIL_SH" on
 assert_exit "$RC" 1
 assert_contains "$OUT" "用法"
 assert_not_called 'aws '
+end_case
+
+# CLI 的报错常带调用者 ARN，SSO 的会话名往往就是邮箱
+_LEAK=some.one+sso@corp.example.co
+_DENIED="An error occurred (AccessDenied): User: arn:aws:sts::123456789012:assumed-role/AdminRole/$_LEAK is not authorized; to $_OWNER"
+
+# 参数：失败的调用、期望退出码、脚本参数（可空）
+_leak_case() {
+  begin_case "收信脚本：报错不带邮箱（$1 ${3:-}）"
+  _mail_case
+  set_resp 'aws sts get-caller-identity' "arn:aws:sts::123456789012:assumed-role/AdminRole/$_LEAK"
+  set_resp 'aws iam get-role' arn:aws:iam::123456789012:role/AdminRole
+  [ -z "${3:-}" ] || set_resp "$_ACTIVE" "$_SET"
+  set_resp "$1" "$_DENIED" 254
+  # shellcheck disable=SC2086  # 空参数要消失
+  run_cmd bash "$MAIL_SH" ${3:-}
+  assert_exit "$RC" "$2"
+  assert_contains "$OUT" 'assumed-role/AdminRole/*** is not authorized; to ***'
+  assert_output_lacks "$OUT" "$_LEAK"
+  assert_output_lacks "$OUT" "$_OWNER"
+  end_case
+}
+
+_leak_case 'aws sts get-caller-identity' 1
+_leak_case 'aws iam get-role' 1
+_leak_case 'aws iam simulate-principal-policy' 1
+_leak_case "$_ACTIVE" 1
+_leak_case 'aws cloudformation describe-stacks*OutputKey==*SesIdentityArn*' 1
+_leak_case 'aws cloudformation describe-stacks*OutputKey==*AlertTopicArn*' 1
+_leak_case 'aws route53 list-hosted-zones-by-name' 1
+_leak_case "aws cloudformation describe-stacks --stack-name $_SET" 1
+_leak_case 'aws cloudformation deploy' 1
+_leak_case 'aws ses set-active-receipt-rule-set' 254
+_leak_case 'aws ses set-active-receipt-rule-set' 254 off
+_leak_case "$_ACTIVE" 1 off
+
+begin_case "收信部署：结束后不留临时目录"
+_mail_case
+run_cmd bash "$MAIL_SH"
+assert_exit "$RC" 0
+for _left in "$TMPDIR"/mail-deploy.*; do
+  [ ! -e "$_left" ] || _fail "临时目录没有清掉：$_left"
+done
 end_case
 
 unset CURRYXU_MAIL_CONF

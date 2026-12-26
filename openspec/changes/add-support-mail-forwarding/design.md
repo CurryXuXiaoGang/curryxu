@@ -41,6 +41,7 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - **D21 渲染时把源码里的非 ASCII 字符写成 `\uXXXX`（`infra/mail/render.py`）** —— 备选：原样内联 —— CloudFormation 可能把内联代码里的中文换成 `?`；行为由 node 测试对转义后的源码再跑一遍保证 —— 依协调方要求。
 - **D22 `infra/mail.sh`：`off` 同样先做身份检查；托管区按名字查；身份报错不带 ARN** —— 备选：`off` 不查身份、用 `lib/cf.sh` 里的常量 —— SSO 会话名可能就是 owner 邮箱 —— Agent 自定。
 - **D23 `support+标签@` 视同客服地址；本链路地址带标签同样按循环扣下** —— 备选：收信规则之外的变体一律丢弃 —— SES 的 `support@` 收件条件也匹配带标签的地址，只做精确比较会让信无声丢失 —— Agent 自定。
+- **D24 `infra/mail.sh` 整个 stderr 里形如邮箱的内容都替换成 `***`；`FORWARD_TO` 连 `*.curryxu.com` 子域也拒绝** —— 备选：只替换部署命令里的收件邮箱 —— CLI 报错带调用者 ARN，会话名可能是邮箱 —— 依评审意见。
 
 ## Baseline Compliance
 
