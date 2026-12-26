@@ -110,7 +110,8 @@ SAMPLES = {
                             "Tags": [{"Key": "rev", "Value": "old"}]}]},
     "ec2 describe-security-group-rules": {
         "SecurityGroupRules": [
-            {"IsEgress": False, "FromPort": 5432, "ToPort": 5433, "ReferencedGroupInfo": {"GroupId": "x"}},
+            {"SecurityGroupRuleId": "sgr-a", "IsEgress": False, "FromPort": 5432, "ToPort": 5433,
+             "ReferencedGroupInfo": {"GroupId": "x"}},
             {"IsEgress": False, "FromPort": 443, "ToPort": 443, "CidrIpv4": "0.0.0.0/0"},
             {"IsEgress": True, "FromPort": -1, "ToPort": -1},
         ]},
@@ -139,6 +140,7 @@ EXPECT = {
     ("ec2 describe-security-group-rules", "join"): ["5432-5433"],
     ("ec2 describe-security-group-rules", "].ReferencedGroupInfo"): ["x"],
     ("elbv2 describe-rules", "Priority"): ["arn:rule arn:tg"],
+    ("ec2 describe-security-group-rules", "[SecurityGroupRuleId,"): [["sgr-a", "x"]],
     ("cloudformation describe-change-set", "Details[]"): [],
     ("cloudformation describe-stacks", "OutputKey, "): "SgId",
     ("ec2 describe-subnets", "sort"): ["subnet-a", "subnet-b"],
