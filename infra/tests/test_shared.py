@@ -19,6 +19,10 @@ def retained(resource):
     return all(resource.get(key) == "Retain" for key in POLICIES)
 
 
+IMPORTED = ["Repository", "TaskSecurityGroup", "TargetGroup", "AppDbSecret"]
+IMPORTED_OUTPUTS = ["RepositoryUri", "TargetGroupArn", "TaskSecurityGroupId", "AppDbSecretArn"]
+
+
 class SharedTest(unittest.TestCase):
     maxDiff = None
 
@@ -91,6 +95,28 @@ class SharedTest(unittest.TestCase):
         self.assertEqual(attributes["deletion_protection.enabled"], "true")
         self.assertTrue(retained(balancer))
         self.assertIn("BudgetEmail", template["Parameters"])
+
+    def test_import_template_only_adds_the_four(self):
+        expected = copy.deepcopy(cfn.load("shared.yaml"))
+        before = cfn.load("shared-u3.yaml")
+        for name in IMPORTED:
+            self.assertTrue(retained(before["Resources"][name]), name)
+            expected["Resources"][name] = before["Resources"][name]
+        expected["Parameters"]["ContainerPort"] = before["Parameters"]["ContainerPort"]
+        # 导入时不能改输出和描述：除了加回的资源和参数，整个模板与 shared.yaml 一样
+        self.assertEqual(expected, cfn.load("shared-u4i.yaml"))
+
+    def test_u3r_adds_the_four_outputs(self):
+        expected = copy.deepcopy(cfn.load("shared-u4i.yaml"))
+        before = cfn.load("shared-u3.yaml")["Outputs"]
+        for name in IMPORTED_OUTPUTS:
+            expected["Outputs"][name] = before[name]
+        self.assertEqual(expected, cfn.load("shared-u3r.yaml"))
+
+    def test_templates_fit_template_body(self):
+        for name in sorted(os.listdir(cfn.CFN_DIR)):
+            if name.startswith("shared"):
+                self.assertLessEqual(os.path.getsize(os.path.join(cfn.CFN_DIR, name)), 51200, name)
 
     def test_reader_outputs(self):
         outputs = set(cfn.load("shared.yaml")["Outputs"])
@@ -232,7 +258,22 @@ class QueryTest(unittest.TestCase):
 
     def test_parameters(self):
         sample = {"Parameters": [{"ParameterKey": "A"}, {"ParameterKey": "B", "NoEcho": True}]}
-        self.assertEqual(self.search("ParameterKey", sample), ["A", "B"])
+        self.assertIn("Parameters[].ParameterKey", shared_queries())
+        self.assertEqual(jmespath.search("Parameters[].ParameterKey", sample), ["A", "B"])
+
+    def test_import_lookups(self):
+        for expression, sample, expected in (
+            ("repositories[].repositoryName", {"repositories": [{"repositoryName": "r"}]}, ["r"]),
+            ("TargetGroups[].TargetGroupArn", {"TargetGroups": [{"TargetGroupArn": "t"}]}, ["t"]),
+            ("SecurityGroups[].GroupId", {"SecurityGroups": [{"GroupId": "sg"}]}, ["sg"]),
+            ("Stacks[0].Parameters[].ParameterKey", {"Stacks": [{"Parameters": [{"ParameterKey": "A"}]}]}, ["A"]),
+        ):
+            self.assertIn(expression, shared_queries())
+            self.assertEqual(jmespath.search(expression, sample), expected)
+        parameters = [{"ParameterKey": "B"}, {"ParameterKey": "VpcId", "ParameterValue": "vpc-1"}]
+        self.assertEqual(self.search("'VpcId'", {"Stacks": [{"Parameters": parameters}]}), "vpc-1")
+        self.assertEqual(self.search("DeletedDate", {"ARN": "a"}), ["a", "-"])
+        self.assertEqual(self.search("DeletedDate", {"ARN": "a", "DeletedDate": "t"}), ["a", "t"])
 
     def test_change_set_status(self):
         sample = {"Status": "FAILED", "StatusReason": "No updates are to be performed."}
