@@ -38,6 +38,8 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - **D18 本 change 在 G1 单独批准前接着实施** —— 依协调方指示「先写方案，同一个会话接着写代码」，owner 把 G1 与 G2 合并评审 —— 来源：人确认。
 - **D19 只解析前 64 KB 邮件头；头部超限或读不出正文时改发通知** —— 备选：整封解析 —— 几 MB 的邮件头会撑爆 512 MB 的函数 —— Agent 自定。
 - **D20 抛出的错误只带名字** —— 备选：原样抛出 —— 运行时会记录错误消息，SDK 的消息可能带邮箱地址 —— Agent 自定 —— prod.md BR-9。
+- **D21 渲染时把源码里的非 ASCII 字符写成 `\uXXXX`（`infra/mail/render.py`）** —— 备选：原样内联 —— CloudFormation 可能把内联代码里的中文换成 `?`；行为由 node 测试对转义后的源码再跑一遍保证 —— 依协调方要求。
+- **D22 `infra/mail.sh`：`off` 同样先做身份检查；托管区按名字查；身份报错不带 ARN** —— 备选：`off` 不查身份、用 `lib/cf.sh` 里的常量 —— SSO 会话名可能就是 owner 邮箱 —— Agent 自定。
 
 ## Baseline Compliance
 

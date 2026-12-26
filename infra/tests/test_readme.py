@@ -63,7 +63,7 @@ def grants_iam_write(pattern):
 class ReadmeTest(unittest.TestCase):
     def test_sections(self):
         headings = re.findall(r"^## (.+)$", read(README), re.M)
-        for title in ("权限", "上线", "发布与回滚", "更换密钥", "踩坑检查", "费用", "拆除顺序"):
+        for title in ("权限", "上线", "发布与回滚", "更换密钥", "踩坑检查", "费用", "拆除顺序", "收信转发"):
             self.assertIn(title, headings)
 
     def test_embedded_policies_match_iam_files(self):
@@ -139,11 +139,25 @@ class ReadmeTest(unittest.TestCase):
         for block in re.findall(r"^```bash\n(.*?)^```$", read(README), re.M | re.S):
             self.assertNotRegex(block, r"curl[^\n]*curryxu\.com(?!-)")
 
+    def test_mail_section(self):
+        """失败可知且可找回：手册说得清怎样取信、移出抑制名单、停用"""
+        section = re.search(r"^## 收信转发$(.*?)(?=^## )", read(README), re.M | re.S)
+        self.assertIsNotNone(section)
+        text = section[1]
+        for needle in (
+            "infra/mail.sh", "infra/mail.sh off", "FORWARD_TO=", "aws s3 cp", "messageId",
+            "get-suppressed-destination", "delete-suppressed-destination",
+            *(f"curryxu-com-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint")),
+        ):
+            self.assertIn(needle, text)
+        for block in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S):
+            self.assertNotRegex(block, r"(?<![\w-])rm(?![\w-])")
+
     def test_referenced_scripts_are_executable(self):
         scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))
         for name in (
             "base edge ci secrets cutover dns cleanup-old release-auth release-web "
-            "rollback-auth rollback-web smoke"
+            "rollback-auth rollback-web smoke mail"
         ).split():
             self.assertIn(f"infra/{name}.sh", scripts)
         for script in sorted(scripts):
