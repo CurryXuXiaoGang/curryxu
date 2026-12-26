@@ -17,9 +17,23 @@ REHEARSAL_CALLER_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-}}"
 # shellcheck source=cases.sh
 . "$REHEARSAL_DIR/cases.sh"
 
+RUN_PIDS=""
+
+# 各项在各自的进程组里，整组停掉，连正在等的 aws 一起
+stop_run() {
+  trap '' INT TERM HUP
+  local pid
+  for pid in $RUN_PIDS; do
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+  wait || true
+  echo "已停下。建过的东西还在，运行：$0 cleanup" || true
+  exit 130
+}
+
 run() {
   [ $# -gt 0 ] || set -- R1 R2 R3 R4 R5 R6
-  local case_id pids="" ids="$*"
+  local case_id ids="$*"
   for case_id in "$@"; do
     case "$case_id" in
       R[1-6]) ;;
@@ -31,17 +45,20 @@ run() {
   RUN_ID="${REHEARSAL_RUN_ID:-$(date +%m%d%H%M%S)}"
   RESULTS="$STATE_DIR/results-$RUN_ID.tsv"
   : >"$RESULTS"
+  trap stop_run INT TERM HUP
+  set -m # 让每个后台项单独成组
   for case_id in "$@"; do
     (
       set -euo pipefail
       CURRENT="$(printf '%s' "$case_id" | tr R r)"
       "case_$CURRENT"
-    ) >"$WORK/$case_id-$RUN_ID.log" 2>&1 &
-    pids="$pids $!"
+    ) </dev/null >"$WORK/$case_id-$RUN_ID.log" 2>&1 &
+    RUN_PIDS="$RUN_PIDS $!"
   done
+  set +m
   local pid failed=0
   # shellcheck disable=SC2086
-  set -- $pids
+  set -- $RUN_PIDS
   for case_id in $ids; do
     pid="$1"
     shift
