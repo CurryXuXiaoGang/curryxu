@@ -31,7 +31,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `deps.state.claim(id) -> null | 'claimed' | 'sent' | 'held'`（null 表示认领成功；否则是已有状态）
   - `deps.state.mark(id, status)`、`deps.state.release(id)`、`deps.state.takeSlot(now: ms) -> boolean`
   - `deps.log(object)`、`deps.now() -> ms`
-  - `config = {bucket, forwardTo, fromAddress: 'forwarder@curryxu.com', maxBytes: 10485760}`
+  - `config = {bucket, fromAddress: 'forwarder@curryxu.com', maxBytes: 10485760}`
   - `exports.handler`：真实依赖（惰性 `require` `@aws-sdk/client-s3`、`client-sesv2`、`client-dynamodb`），环境变量 `BUCKET`、`TABLE`、`FORWARD_TO`、`FROM_ADDRESS`、`CONFIG_SET`、`MAX_PER_HOUR`、`MAX_FORWARD_BYTES`；S3 键 `inbound/<messageId>`
   - `createState(client, commands, table, maxPerHour)`：DynamoDB 低层接口（键 `pk`：`msg#<id>` 或 `window`；`window` 存 `sent`（毫秒列表）与 `ver`，条件写，冲突最多重试 5 次后抛错；`ttl` = 30 天后的秒）
 - 行为取值：
