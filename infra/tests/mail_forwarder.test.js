@@ -2,11 +2,11 @@
 // 客服来信转发程序。样本邮件自造，S3 / SES / 状态表全是假的。
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Module = require('node:module');
 const { buildForward, createHandler, createState } = require('../mail/index.js');
 
 const CONFIG = {
   bucket: 'fake-bucket',
-  forwardTo: 'owner@example.com',
   fromAddress: 'forwarder@curryxu.com',
   maxBytes: 10485760,
 };
@@ -522,4 +522,141 @@ test('每小时转发上限：状态表冲突不断时不发送、放弃认领�
   assert.equal(dynamo.items.has('msg#m1'), false);
   await t.handle(event());
   assert.equal(t.sent.length, 1);
+});
+
+test('异常邮件不丢信：邮件头后没有空行、后面才有，前面的正文不丢', () => {
+  const out = forward(Buffer.from('From: z@example.com\r\nSubject: s\r\nI cannot log in, order 123\r\n\r\nsecond para'));
+  assert.equal(out.body.toString(), 'I cannot log in, order 123\r\n\r\nsecond para');
+  assert.equal(out.get('subject'), 's');
+  const lead = forward(Buffer.from('junk before headers\r\nFrom: z@example.com\r\n\r\nbody'));
+  assert.equal(lead.get('reply-to'), 'z@example.com');
+  assert.equal(lead.body.toString(), 'body');
+});
+
+const noticeText = (raw) => Buffer.from(parse(raw).body.toString(), 'base64').toString('utf8');
+
+test('异常邮件不丢信：邮件头超过 64 KB 时改发通知（含数 MB 的 From 与海量小头）', async () => {
+  const cases = [
+    [`From: ${'a@example.com, '.repeat(300_000)}`, 'Subject: s'],
+    ['From: z@example.com', 'Subject: s', ...Array(200_000).fill('X-A: 1')],
+  ];
+  for (const headers of cases) {
+    const t = setup({ raw: mail({ headers }) });
+    await t.handle(event());
+    assert.equal(t.sent.length, 1);
+    assert.ok(t.sent[0].length < 4096);
+    assert.ok(noticeText(t.sent[0]).includes('s3://fake-bucket/inbound/m1'));
+    assert.deepEqual(t.alerts(), ['notice']);
+    assert.equal(t.records.get('m1'), 'sent');
+  }
+});
+
+test('超过上限：邮件头过大的信同样占名额', async () => {
+  const t = setup({ raw: mail({ headers: ['From: z@example.com', ...Array(20_000).fill('X-A: 1')] }), slots: false });
+  await t.handle(event());
+  assert.equal(t.attempts.length, 0);
+  assert.deepEqual(t.alerts(), ['rate_limited']);
+});
+
+test('不形成邮件循环：邮件头过大但前 64 KB 里有转发标记的信不发', async () => {
+  const t = setup({ raw: mail({ headers: ['X-Curryxu-Forwarded: 1', ...Array(20_000).fill('X-A: 1')] }) });
+  await t.handle(event());
+  assert.equal(t.attempts.length, 0);
+});
+
+test('异常邮件不丢信：单个邮件头的值只解析前 8 KB', () => {
+  const out = forward(mail({ headers: [`From: (${'a'.repeat(9000)}) z@example.com`] }));
+  assert.equal(out.get('reply-to'), undefined);
+});
+
+test('发件人写法：名字里有不带引号的逗号，仍算一个发件人', () => {
+  const out = forward(mail({ headers: ['From: Zhang, San <z@example.com>'] }));
+  assert.equal(out.get('reply-to'), 'z@example.com');
+  assert.doesNotMatch(decodeWords(out.get('from')), /多个发件人/);
+});
+
+test('异常邮件不丢信：只用裸 CR 换行的信改发通知，不发空信', async () => {
+  const t = setup({ raw: Buffer.from('From: z@example.com\rSubject: s\r\rhello') });
+  await t.handle(event());
+  assert.equal(t.sent.length, 1);
+  assert.ok(noticeText(t.sent[0]).includes('inbound/m1'));
+  assert.deepEqual(t.alerts(), ['notice']);
+});
+
+test('邮件头注入：生成的文字去掉双向控制符', () => {
+  const bidi = '\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
+  const out = forward(mail({ headers: [`From: "ab${bidi}cd" <z@example.com>`, `Subject: 中${bidi}文`, `To: 客${bidi}服 <support@curryxu.com>`] }));
+  assert.match(decodeWords(out.get('from')), /^abcd \(/);
+  assert.equal(decodeWords(out.get('subject')), '中文');
+  assert.match(decodeWords(out.get('x-original-to')), /^客服 /);
+});
+
+// 用假 SDK 装载一份全新的 exports.handler
+async function runLambda(t, extraEnv = {}) {
+  const calls = [];
+  const clients = {};
+  const raw = mail();
+  const sdk = (clientName, commandNames, reply) => {
+    const module = {};
+    for (const name of commandNames) {
+      module[name] = class { constructor(input) { this.name = name; this.input = input; } };
+    }
+    module[clientName] = class {
+      constructor(options) { clients[clientName] = options; }
+      async send(command) { calls.push(command); return reply(command); }
+    };
+    return module;
+  };
+  const stubs = {
+    '@aws-sdk/client-s3': sdk('S3Client', ['GetObjectCommand'], () => ({
+      Body: { transformToByteArray: async () => raw },
+      ContentRange: `bytes 0-${raw.length - 1}/${raw.length}`,
+    })),
+    '@aws-sdk/client-sesv2': sdk('SESv2Client', ['SendEmailCommand'], () => ({})),
+    '@aws-sdk/client-dynamodb': sdk('DynamoDBClient', ['GetItemCommand', 'PutItemCommand', 'DeleteItemCommand'], () => ({})),
+  };
+  const load = Module._load;
+  t.mock.method(Module, '_load', function stubbed(request, ...rest) {
+    return stubs[request] ?? load.call(this, request, ...rest);
+  });
+  t.mock.method(console, 'log', () => {});
+  const env = {
+    BUCKET: 'fake-bucket', TABLE: 'fake-table', FORWARD_TO: 'owner@example.com',
+    FROM_ADDRESS: 'forwarder@curryxu.com', CONFIG_SET: 'fake-set', ...extraEnv,
+  };
+  const before = { ...process.env };
+  Object.assign(process.env, env);
+  const path = require.resolve('../mail/index.js');
+  delete require.cache[path];
+  try {
+    await require(path).handler(event());
+  } finally {
+    process.env = before;
+    delete require.cache[path];
+  }
+  const sends = calls.filter((c) => c.name === 'SendEmailCommand').map((c) => c.input);
+  const gets = calls.filter((c) => c.name === 'GetObjectCommand').map((c) => c.input);
+  return { clients, sends, gets };
+}
+
+test('收件人固定：Lambda 入口只发给 FORWARD_TO，SDK 不自行重发', async (t) => {
+  const { clients, sends, gets } = await runLambda(t);
+  assert.equal(sends.length, 1);
+  assert.deepEqual(sends[0].Destination, { ToAddresses: ['owner@example.com'] });
+  assert.equal(sends[0].FromEmailAddress, 'forwarder@curryxu.com');
+  assert.equal(sends[0].ConfigurationSetName, 'fake-set');
+  assert.deepEqual(sends[0].EmailTags, [{ Name: 'mail-flow', Value: 'forward' }]);
+  assert.equal(clients.SESv2Client.maxAttempts, 1);
+  assert.deepEqual(gets.map((g) => [g.Bucket, g.Key, g.Range]), [['fake-bucket', 'inbound/m1', 'bytes=0-65535']]);
+});
+
+test('每小时转发上限：MAX_PER_HOUR=0 表示一封也不发', async (t) => {
+  assert.equal((await runLambda(t, { MAX_PER_HOUR: '0' })).sends.length, 0);
+});
+
+test('每小时转发上限：MAX_PER_HOUR 为空或不是数字时按默认值', async (t) => {
+  for (const value of ['', 'abc']) {
+    assert.equal((await runLambda(t, { MAX_PER_HOUR: value })).sends.length, 1);
+    t.mock.restoreAll();
+  }
 });
