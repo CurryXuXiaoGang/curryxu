@@ -148,12 +148,19 @@ class ReadmeTest(unittest.TestCase):
             "infra/mail.sh", "infra/mail.sh off", "FORWARD_TO=", "aws s3 cp", "messageId",
             "get-suppressed-destination", "delete-suppressed-destination",
             *(f"curryxu-com-mail-{n}" for n in ("alert", "errors", "dropped", "bounce", "complaint", "reject")),
-            "6 个告警", "空桶",
+            "6 个告警", "空桶", "`received`", "`duplicate_", "AMAZON_SES_SETUP_NOTIFICATION",
         ):
             self.assertIn(needle, text)
         self.assertRegex(text, "首次部署失败.*空桶.*控制台")
         for block in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S):
             self.assertNotRegex(block, r"(?<![\w-])rm(?![\w-])")
+
+    def test_teardown_removes_mail_before_shared_stack(self):
+        """收信栈用着秘书的发信身份与告警主题"""
+        section = re.search(r"^## 拆除顺序$(.*)", read(README), re.M | re.S)[1]
+        before = section.split("1. ", 1)[0]
+        for needle in ("curryxu-com-mail", "停用与撤销"):
+            self.assertIn(needle, before)
 
     def test_referenced_scripts_are_executable(self):
         scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))

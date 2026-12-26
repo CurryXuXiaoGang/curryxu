@@ -601,6 +601,8 @@ aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/
 
 | `reason` | 意思 |
 |---|---|
+| `received` | 收到来信，记下扫描结论；之后还有一行处理结果 |
+| `duplicate_sent`、`duplicate_held` | 同一封信又被处理了一次（`duplicate_*`），之前已发出或已扣下，这次什么都不做 |
 | `forwarded` | 已转发 |
 | `notice`、`rejected` | 原样发不了（过大、格式异常或被拒收），改发了短通知 |
 | `held_scan`、`held_dmarc`、`held_loop` | 垃圾或病毒、仿冒发件域、退信或自动回复，按规则扣下 |
@@ -614,7 +616,8 @@ aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/
 ```bash
 # 【管理员】
 aws cloudformation describe-stacks --region ap-southeast-1 --stack-name curryxu-com-mail --query "Stacks[0].Outputs[?OutputKey=='MailBucket'].OutputValue | [0]" --output text
-# 【管理员】日志里找不到编号时，按时间列出所有来信
+# 【管理员】日志里找不到编号时，按时间列出所有来信。
+# 其中 inbound/AMAZON_SES_SETUP_NOTIFICATION 是 SES 建规则时写的测试对象，不是来信
 aws s3 ls s3://<桶名>/inbound/ --region ap-southeast-1
 # 【管理员】
 d="$(mktemp -d)"
@@ -694,6 +697,8 @@ aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-na
 ## 拆除顺序
 
 先问 owner。共用的 ALB、集群、数据库在秘书的栈里：**秘书删栈会连带本站**，删秘书之前先做完这里。
+
+收信栈 `curryxu-com-mail` 用着秘书栈的 SES 身份和告警主题：删秘书栈之前，【管理员】先按「收信转发」的「停用与撤销」停用并删掉它。
 
 1. 【curryxu】删 `curryxu-com-app`，等删完；再删 `curryxu-com-migrate`：
 
