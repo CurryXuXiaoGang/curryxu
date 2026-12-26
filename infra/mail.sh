@@ -101,7 +101,7 @@ deploy() {
   ses_arn="$(stack_output "$SHARED_STACK" SesIdentityArn)"
   topic="$(stack_output "$SHARED_STACK" AlertTopicArn)"
   zone="$(aws_cli route53 list-hosted-zones-by-name --dns-name curryxu.com. \
-    --query "HostedZones[?Name=='curryxu.com.' && !Config.PrivateZone].Id" --output text)" ||
+    --query "HostedZones[?Name=='curryxu.com.' && !(Config.PrivateZone)].Id" --output text)" ||
     die "查不到 curryxu.com 的托管区"
   zone="${zone#/hostedzone/}"
   case "$zone" in
