@@ -537,6 +537,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 | 坑 | 怎么查 |
 |---|---|
 | ECS 覆盖 `HOSTNAME`，服务只监听内网地址，首发回滚 | 自动：`infra/tests/check-auth-listen.sh` |
+| `/api` 全部 502 且 `x-cache: Error from cloudfront`，负载均衡有 TLS 握手失败（`ClientTLSNegotiationErrorCount`） | 查 `infra/cfn/edge.yaml` 函数 `curryxu-com-api-origin` 里的 `hostHeader`、`sni`、`allowedCertificateNames`。自动部分只断言模板里三项都是 `curryxu.com`，线上握手要部署后请求 `/api` 才能确认 |
 | 各层重定向的 `Location` 带 `:443` | 自动：线上检查把 `:443` 视为等价 |
 | 改模板默认值不生效 | 自动：断言脚本传了模板的每个参数 |
 | 首次创建失败的栈不能更新 | 自动：脚本处理 `ROLLBACK_COMPLETE`（删掉重建） |
