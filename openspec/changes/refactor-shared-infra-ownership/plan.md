@@ -105,6 +105,9 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Verify：`uv run --with pyyaml==6.0.5 --with jmespath==1.0.1 python -m unittest discover -s infra/tests -p 'test_readme.py'`。
 - 提交：`docs(infra): 记下共用栈归属与 shared.sh 用法`
 
+## 上线时注意
+- 步 5（`u1`）比 design.md 原先写的多两个输出 `LoadBalancerDnsName`、`LoadBalancerZoneId`（秘书的 `mysecretary-site` 要读）。输出不会出现在变更清单里，比对模板时看到它们不要停下。
+
 ## Review Focus
 1. 线上模板和 `u0` 不一致（PR 130 变基后改了东西、或有人手改过栈）：切换前 `compare u0` 要能看出来（Task 2 的 compare 用例）。
 2. 按顺序之外的阶段被执行（例如 u3 在 u2 之前）：清单对不上，拒绝（Task 2 的「多一项就拒绝」）。
