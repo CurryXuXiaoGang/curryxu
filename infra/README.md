@@ -534,7 +534,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `curryxu-com-mail`，设计见 `openspec` 里的 change `add-support-mail-forwarding`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
 
-原信在 S3 保存 30 天，日志保存 14 天。
+原信在 S3 保存 30 天，日志保存 14 天。桶名是 `support-mail-<栈 ID 里的 UUID>`，刻意不带 `curryxu-com-` 前缀：日常身份能读、删、改所有 `curryxu-com-*` 桶，客户来信不能放在里面。
 
 ### 部署
 
@@ -557,7 +557,7 @@ Successfully created/updated stack - curryxu-com-mail
 
 脚本在改任何东西之前停下的情形：身份是 `curryxu` 或 `curryxu-com-*` 角色、权限不够、配置文件缺失或格式不对、区域里正在生效的是别的收信规则集（一个区域只能生效一套，脚本不会顶掉别人的）。部署期间别人启用了另一套时，栈照常部署，但不启用本站的规则集，处理完再重跑。
 
-首次部署失败时会留下一个空桶（模板设了删栈保留），可以在控制台删掉。
+首次部署失败时会留下一个空桶（模板设了删栈保留），里面可能有 SES 建规则时写的测试对象；可以在控制台先清空、再删掉。
 
 改了转发程序（`infra/mail/index.js`）、模板或收件邮箱后，重跑 `infra/mail.sh` 即可更新。
 
@@ -579,7 +579,7 @@ aws sesv2 get-email-identity --region ap-southeast-1 --email-identity curryxu.co
 
 | 告警 | 意思 | 怎么办 |
 |---|---|---|
-| `curryxu-com-mail-alert` | 日志里出现 `MAIL_ALERT`：超过每小时上限、扫描没有结论、发送结果不明，或改发了短通知 | 按下面的步骤查 `reason`，需要时取原信 |
+| `curryxu-com-mail-alert` | 日志里出现 `MAIL_ALERT`：超过每小时上限、扫描没有结论、发送结果不明、改发了短通知，或收件地址对不上 | 按下面的步骤查 `reason`，需要时取原信 |
 | `curryxu-com-mail-errors` | 函数出错或超时 | 查日志里的 `failed`，取原信 |
 | `curryxu-com-mail-dropped` | 重试用完，这封信的事件被丢弃 | 取原信；日志里没有时列出桶里的对象 |
 | `curryxu-com-mail-bounce` | 转发信被你的邮箱退回 | 取原信，再查抑制名单 |
@@ -609,6 +609,7 @@ aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/
 | `verdict_unknown` | 扫描没有结论，没有转发 |
 | `rate_limited` | 过去 60 分钟已发满 20 封，没有转发 |
 | `unconfirmed` | 上次发送结果不明，为免重复不再发 |
+| `recipient_mismatch` | 收信规则调了函数，但收件人里没有客服地址，没有转发；查收信规则和程序的地址匹配 |
 | `failed` | 处理出错，`error` 是错误名 |
 
 2. 取出原信。先取桶名，再按编号下载到一个新的临时目录：

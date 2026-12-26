@@ -134,6 +134,14 @@ test('其他地址不收：不读信、不发送', async () => {
   assert.equal(t.reads.length, 0);
 });
 
+test('失败可知且可找回：收件地址对不上时告警，不无声丢弃', async () => {
+  const t = setup();
+  await t.handle(event({ recipients: ['hello@curryxu.com'] }));
+  assert.deepEqual(t.alerts(), ['recipient_mismatch']);
+  assert.deepEqual(t.logs, [{ alert: 'MAIL_ALERT', reason: 'recipient_mismatch', messageId: 'm1' }]);
+  assert.equal(t.records.size, 0);
+});
+
 test('只收客服地址的来信 / 带标签的客服地址：support+标签 照常转发', async () => {
   const t = setup();
   await t.handle(event({ recipients: ['Support+Order.1@CurryXu.com'] }));

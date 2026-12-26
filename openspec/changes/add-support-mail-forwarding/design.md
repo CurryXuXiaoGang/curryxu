@@ -43,6 +43,8 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - **D23 `support+标签@` 视同客服地址；本链路地址带标签同样按循环扣下** —— 备选：收信规则之外的变体一律丢弃 —— SES 的 `support@` 收件条件也匹配带标签的地址，只做精确比较会让信无声丢失 —— Agent 自定。
 - **D24 `infra/mail.sh` 整个 stderr 里形如邮箱的内容都替换成 `***`；`FORWARD_TO` 连 `*.curryxu.com` 子域也拒绝** —— 备选：只替换部署命令里的收件邮箱 —— CLI 报错带调用者 ARN，会话名可能是邮箱 —— 依评审意见。
 
+- **D25 收信桶命名为 `support-mail-<栈 ID 的 UUID>`** —— 备选：自动生成名（`curryxu-com-mail-…`）、固定名 —— 日常身份的策略允许对所有 `curryxu-com-*` 桶读、删对象和改桶策略，客户来信不能落在这个范围；固定名会与删栈后保留的旧桶撞名；模板测试断言桶名不匹配日常策略、权限边界、CI 角色授予的任何 S3 资源 —— Agent 自定 —— arch.md §7。
+
 ## Baseline Compliance
 
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
@@ -52,7 +54,7 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 | arch.md §2 绿灯 | `node --test` 接入 `make infra-check` | 否 |
 | arch.md §4 通用 | 外部调用设超时；日志结构化且不含邮箱 | 否 |
 | arch.md §7 密钥与权限 | 最小权限角色；桶私有、加密、仅 TLS | 否 |
-| arch.md §8 告警 | 错误、丢弃事件、退信、投诉、应注意事件 | 否 |
+| arch.md §8 告警 | 错误、丢弃事件、退信、拒发、投诉、应注意事件 | 否 |
 | prod.md BR-9 | 日志与告警不含邮箱、主题、正文 | 否 |
 | prod.md BR-8、§8 AC-5 | 来信不挂账号，30 天自动删除；导出删除按协议第五条邮件受理 | 否 |
 | prod.md BR-11 / AC-4 | 每小时 20 封 | 否 |
@@ -66,6 +68,11 @@ MX → SES 规则（只收 `support@`，开扫描）→ ① 存 S3 `inbound/<id>
 - [回信时对方看到 owner 私人邮箱] → owner 已接受。
 - [认领后函数被杀] → 错误告警；原信在 S3。
 - [`ses:Recipients` 条件是否把邮件头 `To: support@` 也算作收件人，未验证；若算，每次发送都会 AccessDenied] → 上线后第一项测试必须是一次真实转发。（v2 `SendEmail` 需要的 `ses:SendEmail`、`ses:SendRawEmail` 在服务授权参考里都有列出，两个都授予。）
+
+- [日常身份仍能对 `curryxu-com-*` 栈执行 `DeleteStack` 和变更集，本栈在此范围] → 按现有策略推断（未实测）：它删得掉 Route 53 的 MX 记录（之后 `support@` 收不到信）和 6 个 `curryxu-com-mail-*` 告警；Lambda、函数角色、SES 规则与配置集、状态表、日志组、指标过滤、桶策略没有授权，删除会失败，栈停在 `DELETE_FAILED`；桶设了保留。这两类资源日常身份本来就能直接改删，来信内容读不到。重跑 `infra/mail.sh` 或在控制台处理失败的栈可恢复。
+- [转发与验证码发信、另一个项目共用账号的 SES 信誉] → 转发产生的退信、投诉同样计入现有 `curryxu-com-ses-*` 告警。
+- [`held_scan`、`held_dmarc`、`held_loop` 不触发告警] → 误判只能从日志里发现。
+- [发件方服务器重投的信拿到新的 SES 编号] → 去重认不出，可能转发两次。
 
 ## Migration Plan
 
