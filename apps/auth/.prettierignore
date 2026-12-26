@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+.worktrees
+.superpowers
+.sdd
+.claude
+.agents
+src/legal/content

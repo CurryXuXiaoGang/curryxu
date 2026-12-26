@@ -11,6 +11,17 @@ set -m
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
+# Why: E2E_ARGS without E2E_APP keeps meaning "web only", so existing callers that
+# pass an apps/web spec path do not also hand it to apps/home.
+case "${E2E_APP:-}" in
+  web | home) APPS="${E2E_APP}" ;;
+  '') if [ -n "${E2E_ARGS:-}" ]; then APPS="web"; else APPS="web home"; fi ;;
+  *)
+    echo "错误：E2E_APP 只能是 web 或 home，当前是 '${E2E_APP}'。" >&2
+    exit 2
+    ;;
+esac
+
 COMPOSE_FILE="${REPO_ROOT}/docker-compose.yml"
 COMPOSE_PROJECT="curryxu-e2e"
 
@@ -28,9 +39,12 @@ export E2E_API_SERVICE="api"
 # canonical signal exit code, which triggers the EXIT handler; without the
 # guard _teardown would run once from INT/TERM and again from EXIT.
 _teardown_done=false
+# Why: apps/home needs no compose stack, so there is nothing to tear down then.
+_stack_started=false
 
 _teardown() {
   $_teardown_done && return
+  $_stack_started || return 0
   _teardown_done=true
   echo "==> e2e.sh: tearing down compose stack..."
   # Run compose down without suppressing stderr so failures are visible.
@@ -87,19 +101,32 @@ _run() {
   return "${rc}"
 }
 
-echo "==> e2e.sh: starting compose stack (project=${COMPOSE_PROJECT}, postgres=${POSTGRES_PORT}, api=${API_PORT})..."
-_run docker compose -p "${COMPOSE_PROJECT}" --profile full -f "${COMPOSE_FILE}" \
-  up -d --build --wait
+_start_stack() {
+  echo "==> e2e.sh: starting compose stack (project=${COMPOSE_PROJECT}, postgres=${POSTGRES_PORT}, api=${API_PORT})..."
+  _stack_started=true
+  _run docker compose -p "${COMPOSE_PROJECT}" --profile full -f "${COMPOSE_FILE}" \
+    up -d --build --wait
+}
 
-echo "==> e2e.sh: building web app..."
-_run pnpm --dir "${REPO_ROOT}/apps/web" build
+# _run_playwright <app>: build apps/<app> and run its Playwright suite.
+_run_playwright() {
+  local dir="${REPO_ROOT}/apps/$1"
 
-echo "==> e2e.sh: installing Chromium..."
-_run pnpm --dir "${REPO_ROOT}/apps/web" exec playwright install chromium
+  echo "==> e2e.sh: building $1 app..."
+  _run pnpm --dir "${dir}" build
 
-echo "==> e2e.sh: running Playwright (E2E_ARGS=${E2E_ARGS:-})..."
-# Word-split E2E_ARGS intentionally: callers pass space-separated test-file
-# paths or --grep filters (e.g. make e2e E2E_ARGS="e2e/smoke.spec.ts --grep foo").
-# Quoting would treat the whole string as a single argument.
-# shellcheck disable=SC2086
-_run pnpm --dir "${REPO_ROOT}/apps/web" exec playwright test ${E2E_ARGS:-}
+  echo "==> e2e.sh: installing Chromium..."
+  _run pnpm --dir "${dir}" exec playwright install chromium
+
+  echo "==> e2e.sh: running Playwright for $1 (E2E_ARGS=${E2E_ARGS:-})..."
+  # Word-split E2E_ARGS intentionally: callers pass space-separated test-file
+  # paths or --grep filters (e.g. make e2e E2E_ARGS="e2e/smoke.spec.ts --grep foo").
+  # Quoting would treat the whole string as a single argument.
+  # shellcheck disable=SC2086
+  _run pnpm --dir "${dir}" exec playwright test ${E2E_ARGS:-}
+}
+
+for app in ${APPS}; do
+  [ "${app}" = web ] && _start_stack
+  _run_playwright "${app}"
+done
