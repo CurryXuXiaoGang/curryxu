@@ -18,7 +18,7 @@
 aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
 ```
 
-首次部署也用 `curryxu`：用管理员部署会把缺的权限藏起来，到第一次更新或删除时才暴露。唯一的例外是「收信转发」的栈，它一直用【管理员】。
+首次部署也用 `curryxu`：用管理员部署会把缺的权限藏起来，到第一次更新或删除时才暴露。唯一的例外是「收信转发」的栈，它一直用【管理员】（那一节只有查日志能用【curryxu】）。
 
 **Agent 运行任何会改 AWS 或 GitHub 的命令、或触发任何工作流之前，必须先问 owner，并逐条列出要做的动作。** 只读命令（`describe`、`get`、`list`）不用问。上线时合并成四次授权（见「上线」）。
 
@@ -532,7 +532,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ## 收信转发
 
-发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，规格见 `openspec/specs/support-mail/spec.md`，设计见 `openspec/changes/archive/2026-12-26-add-support-mail-forwarding/design.md`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
+发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，规格见 `openspec/specs/support-mail/spec.md`，设计见 `openspec/changes/archive/2026-12-26-add-support-mail-forwarding/design.md`。**本节的 AWS 命令除查处理日志外都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
 
 原信在 S3 保存 30 天，日志保存 14 天。桶名是 `support-mail-<栈 ID 里的 UUID>`，刻意不带 `curryxu-com-` 前缀：日常身份能读、删、改所有 `curryxu-com-*` 桶，客户来信不能放在里面。栈名 `support-mail` 和告警名 `support-mail-*` 不带这个前缀也是同一个原因：日常身份能改、能删带前缀的栈和告警，改栈能把收件邮箱读出来。费用仍按标签 `Project=curryxu-com` 记在本站预算里。
 
@@ -573,6 +573,24 @@ Successfully created/updated stack - support-mail
 aws sesv2 get-email-identity --region ap-southeast-1 --email-identity curryxu.com --query DkimAttributes.Status --output text
 ```
 
+### 让 curryxu 能读处理日志
+
+做一次即可。`infra/iam/support-mail-log-read.json` 只允许对日志组 `/aws/lambda/curryxu-com-mail` 做 `logs:FilterLogEvents`；`curryxu-com-deploy` 快到字符上限，所以作为内联策略单独加到用户 `curryxu`。在仓库根目录运行：
+
+```bash
+# 【管理员】添加
+aws iam put-user-policy --user-name curryxu --policy-name support-mail-log-read --policy-document file://infra/iam/support-mail-log-read.json
+```
+
+撤掉：
+
+```bash
+# 【管理员】撤销
+aws iam delete-user-policy --user-name curryxu --policy-name support-mail-log-read
+```
+
+加了之后 `curryxu` 仍读不到来信和函数配置（里面有收件邮箱），也改不了收信栈和告警。
+
 ### 告警
 
 都发到现有的运维告警邮件。邮件里没有信的内容和编号，编号到日志里查。
@@ -592,14 +610,24 @@ aws sesv2 get-email-identity --region ap-southeast-1 --email-identity curryxu.co
 
 扣下的信（垃圾或病毒、仿冒发件域、退信或自动回复）不触发告警，正常来信被误判时只能这样发现。**每周至少查一次**：日志只留 14 天，过期后查不到编号。
 
-1. 从日志找编号（`messageId`）和原因（`reason`）：
+1. 从日志找编号（`messageId`）和原因（`reason`）。加了上面的只读策略后，下面三条现在用日常身份就能跑。
+
+每周查按规则扣下的信（不告警）。`days` 是往前查几天（最多 14）；要查指定的一段，把 `start`、`end` 换成毫秒时间戳。什么也没输出就是没有被扣下的：
 
 ```bash
-# 【管理员】需要你处理的
+# 【curryxu】
+days=7
+end=$(( $(date +%s) * 1000 ))
+start=$(( end - days * 86400 * 1000 ))
+aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --start-time "$start" --end-time "$end" --filter-pattern '?held_scan ?held_dmarc ?held_loop' --query 'events[].message' --output text
+```
+
+需要时再查：
+
+```bash
+# 【curryxu】需要你处理的
 aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern MAIL_ALERT --query 'events[].message' --output text
-# 【管理员】按规则扣下的（不告警，每周至少查一次）
-aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern '?held_scan ?held_dmarc ?held_loop' --query 'events[].message' --output text
-# 【管理员】某一封信的全部记录
+# 【curryxu】某一封信的全部记录
 aws logs filter-log-events --region ap-southeast-1 --log-group-name /aws/lambda/curryxu-com-mail --filter-pattern '"<messageId>"' --query 'events[].message' --output text
 ```
 
@@ -761,7 +789,7 @@ aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com
 aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-base
 ```
 
-5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
+5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略，并撤掉内联策略 `support-mail-log-read`（命令见「收信转发」的「让 curryxu 能读处理日志」）。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
 
 ### 监听器出问题时紧急止损
 
