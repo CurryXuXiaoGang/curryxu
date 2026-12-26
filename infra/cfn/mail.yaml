@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: curryxu-com-mail - receive support@curryxu.com and forward it to the owner
+Description: support-mail - receive support@curryxu.com and forward it to the owner
 
 # 由管理员用 infra/mail.sh 部署：函数源码在部署时填进占位行。
 # 规则集要脚本在部署后激活，CloudFormation 做不到。
@@ -250,7 +250,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     DependsOn: AlertFilter
     Properties:
-      AlarmName: curryxu-com-mail-alert
+      AlarmName: support-mail-alert
       Namespace: curryxu-com
       MetricName: MailAlert
       Statistic: Sum
@@ -266,7 +266,7 @@ Resources:
   ErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: curryxu-com-mail-errors
+      AlarmName: support-mail-errors
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions:
@@ -284,7 +284,7 @@ Resources:
   DroppedEventsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: curryxu-com-mail-dropped
+      AlarmName: support-mail-dropped
       Namespace: AWS/Lambda
       MetricName: AsyncEventsDropped
       Dimensions:
@@ -302,7 +302,7 @@ Resources:
   BounceAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: curryxu-com-mail-bounce
+      AlarmName: support-mail-bounce
       Namespace: AWS/SES
       MetricName: Bounce
       Dimensions:
@@ -320,7 +320,7 @@ Resources:
   ComplaintAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: curryxu-com-mail-complaint
+      AlarmName: support-mail-complaint
       Namespace: AWS/SES
       MetricName: Complaint
       Dimensions:
@@ -338,7 +338,7 @@ Resources:
   RejectAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: curryxu-com-mail-reject
+      AlarmName: support-mail-reject
       Namespace: AWS/SES
       MetricName: Reject
       Dimensions:

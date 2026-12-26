@@ -31,7 +31,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `deps.state.claim(id) -> null | 'claimed' | 'sent' | 'held'`（null 表示认领成功；否则是已有状态）
   - `deps.state.mark(id, status)`、`deps.state.release(id)`、`deps.state.takeSlot(now: ms) -> boolean`
   - `deps.log(object)`、`deps.now() -> ms`
-  - `config = {bucket, fromAddress: 'forwarder@curryxu.com', maxBytes: 10485760}`
+  - `config = {bucket, fromAddress: 'forwarder@curryxu.com', forwardTo, maxBytes: 10485760}`
   - `exports.handler`：真实依赖（惰性 `require` `@aws-sdk/client-s3`、`client-sesv2`、`client-dynamodb`），环境变量 `BUCKET`、`TABLE`、`FORWARD_TO`、`FROM_ADDRESS`、`CONFIG_SET`、`MAX_PER_HOUR`、`MAX_FORWARD_BYTES`；S3 键 `inbound/<messageId>`
   - `createState(client, commands, table, maxPerHour)`：DynamoDB 低层接口（键 `pk`：`msg#<id>` 或 `window`；`window` 存 `sent`（毫秒列表）与 `ver`，条件写，冲突最多重试 5 次后抛错；`ttl` = 30 天后的秒）
 - 行为取值：
@@ -43,7 +43,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 认领返回 `claimed` → 告警 `unconfirmed`，不发；`sent`/`held` → 只记日志
   - 读原信失败 → `release` 后抛
   - 告警行：`log({alert: 'MAIL_ALERT', reason, messageId})`；任何日志只有 `messageId`、判定、原因代号、错误 `name`，不记 `message`
-  - 输出头：`From`（`"名字 (地址) 经 support"` 的 UTF-8 encoded-word，地址为 `fromAddress`）、`To: support@curryxu.com`、`Reply-To`（仅当首个地址是合法 ASCII 邮箱）、`Subject`（ASCII 原样，否则按 UTF-8、GB18030 解码后重新编码；缺省「(无主题)」）、原样带过 `Date`、`In-Reply-To`、`References`、`MIME-Version`、`Content-*`；原 `To`/`Cc` 改名 `X-Original-To`/`X-Original-Cc`；`X-Curryxu-Forwarded: 1`；其余全部丢弃。发件人生成值去掉控制字符，无 `From` 显示「未知发件人」，多个显示「多个发件人」
+  - 输出头：`From`（`"名字 (地址) 经 support"` 的 UTF-8 encoded-word，地址为 `fromAddress`）、`To:` owner 邮箱（配置项 `forwardTo`）、`Reply-To`（仅当首个地址是合法 ASCII 邮箱）、`Subject`（ASCII 原样，否则按 UTF-8、GB18030 解码后重新编码；缺省「(无主题)」）、原样带过 `Date`、`In-Reply-To`、`References`、`MIME-Version`、`Content-*`；原 `To`/`Cc` 不带过；`X-Curryxu-Forwarded: 1`；其余全部丢弃。发件人生成值去掉控制字符，无 `From` 显示「未知发件人」，多个显示「多个发件人」
 - RED: 样本邮件自造（函数拼接）；每个 Scenario 一个以其名命名的用例，另加下面 Review Focus 的用例。首次运行因 `Cannot find module` 失败。
 - GREEN: 按上面接口实现。
 - Verify: `node --test infra/tests/mail_forwarder.test.js`，全部通过；提交 `feat(infra): 客服来信转发程序`。
@@ -61,7 +61,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - 告警（全部发 `AlertTopicArn`，`notBreaching`）：函数 `Errors`、`AsyncEventsDropped`、指标过滤 `MAIL_ALERT`、配置集事件目的地的 `Bounce`、`Complaint` 与 `Reject`
 - RED: 模板断言（含：没有 TXT/CNAME/DKIM 资源；渲染后的模板不超过 51200 字节；Python 端渲染与脚本同法）。因模板不存在失败。
 - GREEN: 写模板；`scripts/infra-check.sh` 增加 `node --test infra/tests/*.test.js`。
-- Verify: `make infra-check` 通过；提交 `feat(infra): 收信栈 curryxu-com-mail`。
+- Verify: `make infra-check` 通过；提交 `feat(infra): 收信栈 support-mail`。
 
 ### Task 3: 部署脚本与手册
 - OpenSpec tasks: 3.1、3.2

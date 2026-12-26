@@ -5,6 +5,7 @@ MAIL_SH="$INFRA_DIR/mail.sh"
 _OWNER=owner@example.com
 _ADMIN=arn:aws:iam::123456789012:user/admin
 _SET=curryxu-com-mail
+_STACK=support-mail
 _ACTIVE='aws ses describe-active-receipt-rule-set'
 _ALL_ACTIONS="iam:CreateRole iam:PutRolePolicy lambda:CreateFunction ses:CreateReceiptRule ses:SetActiveReceiptRuleSet s3:CreateBucket route53:ChangeResourceRecordSets"
 
@@ -30,8 +31,8 @@ _mail_case() {
   set_resp 'aws cloudformation describe-stacks*OutputKey==*SesIdentityArn*' arn:aws:ses:ap-southeast-1:123456789012:identity/curryxu.com
   set_resp 'aws cloudformation describe-stacks*OutputKey==*AlertTopicArn*' arn:aws:sns:ap-southeast-1:123456789012:ops
   set_resp 'aws route53 list-hosted-zones-by-name' /hostedzone/ZFAKE
-  set_resp "aws cloudformation describe-stacks --stack-name $_SET" 'Stack with id curryxu-com-mail does not exist' 254
-  set_resp 'aws cloudformation deploy' "Successfully created/updated stack - $_SET"
+  set_resp "aws cloudformation describe-stacks --stack-name $_STACK" 'Stack with id support-mail does not exist' 254
+  set_resp 'aws cloudformation deploy' "Successfully created/updated stack - $_STACK"
   set_resp 'aws ses set-active-receipt-rule-set' ''
 }
 
@@ -46,6 +47,7 @@ _mail_case
 set_resp 'aws cloudformation deploy' "Parameter ForwardTo=$_OWNER accepted"
 run_cmd bash "$MAIL_SH"
 assert_exit "$RC" 0
+assert_called "--stack-name $_STACK "
 assert_line_order 'sts get-caller-identity' 'iam simulate-principal-policy' \
   'describe-active-receipt-rule-set' 'list-hosted-zones-by-name' \
   'cloudformation deploy' 'describe-active-receipt-rule-set' \
@@ -183,6 +185,15 @@ assert_exit "$RC" 1
 assert_called 'set-active-receipt-rule-set'
 end_case
 
+begin_case "收信部署：启用规则集失败时提示重跑并说明来信会被退回"
+_mail_case
+set_resp 'aws ses set-active-receipt-rule-set' 'boom' 254
+run_cmd bash "$MAIL_SH"
+assert_exit "$RC" 1
+assert_contains "$OUT" '重跑 infra/mail.sh'
+assert_contains "$OUT" '会被退回'
+end_case
+
 begin_case "收信部署：找不到唯一的托管区即停"
 _mail_case
 set_resp 'aws route53 list-hosted-zones-by-name' ''
@@ -254,9 +265,9 @@ _leak_case "$_ACTIVE" 1
 _leak_case 'aws cloudformation describe-stacks*OutputKey==*SesIdentityArn*' 1
 _leak_case 'aws cloudformation describe-stacks*OutputKey==*AlertTopicArn*' 1
 _leak_case 'aws route53 list-hosted-zones-by-name' 1
-_leak_case "aws cloudformation describe-stacks --stack-name $_SET" 1
+_leak_case "aws cloudformation describe-stacks --stack-name $_STACK" 1
 _leak_case 'aws cloudformation deploy' 1
-_leak_case 'aws ses set-active-receipt-rule-set' 254
+_leak_case 'aws ses set-active-receipt-rule-set' 1
 _leak_case 'aws ses set-active-receipt-rule-set' 254 off
 _leak_case "$_ACTIVE" 1 off
 
