@@ -535,6 +535,136 @@ assert_contains "$OUT" "[通过] 换之前不带 SNI 拿到原默认证书"
 unset REHEARSAL_HANDSHAKE_TIMEOUT
 end_case
 
+# ---------------------------------------------------------------- R7 秘书新栈的步 6 到步 10
+
+R7_CHANGES_10='Modify:DbIngress:Conditional Modify:HostRule:False Modify:TargetGroup:False'
+
+r7_fakes() {
+  set_resp 'aws cloudformation create-stack*r7-a-*' arn:stack/rehearsal-r7-a/1
+  set_resp 'aws cloudformation create-stack*r7-b-*' arn:stack/rehearsal-r7-b/1
+  set_resp 'aws cloudformation create-change-set' arn:changeset/1
+  # 依次：步 8、A 移出、步 9 导入、步 9 补输出、步 10、退回
+  set_resp 'aws cloudformation describe-change-set*Replacement*' 'Add:DbIngress:-'
+  add_resp 'aws cloudformation describe-change-set*Replacement*' 'Remove:Repo:Retain Remove:Secret:Retain Remove:TaskSg:Retain Remove:Tg:Retain'
+  add_resp 'aws cloudformation describe-change-set*Replacement*' 'Import:AppDbSecret:- Import:Repository:- Import:TargetGroup:- Import:TaskSecurityGroup:-'
+  add_resp 'aws cloudformation describe-change-set*Replacement*' ''
+  add_resp 'aws cloudformation describe-change-set*Replacement*' "$R7_CHANGES_10"
+  add_resp 'aws cloudformation describe-change-set*Replacement*' "$R7_CHANGES_10"
+  set_resp 'aws cloudformation describe-change-set*Details*' 'SourceSecurityGroupId:Always:Static:ResourceReference'
+  set_resp 'aws cloudformation describe-stack-resource' phys-1
+  set_resp 'aws cloudformation describe-stacks*StackStatus,LastUpdatedTime*' "UPDATE_COMPLETE${T}t0"
+  # 每次执行：先读执行前的时间，再看到进行中，再看到完成
+  local i
+  for i in 1 2; do
+    add_resp 'aws cloudformation describe-stacks*StackStatus,LastUpdatedTime*' "UPDATE_IN_PROGRESS${T}t$i"
+    add_resp 'aws cloudformation describe-stacks*StackStatus,LastUpdatedTime*' "UPDATE_COMPLETE${T}t$i"
+    add_resp 'aws cloudformation describe-stacks*StackStatus,LastUpdatedTime*' "UPDATE_COMPLETE${T}t$i"
+  done
+  set_resp 'aws cloudformation describe-stacks*OutputKey*' 'AppDbSecretArn RepositoryUri TargetGroupArn TaskSecurityGroupId'
+  set_resp 'aws cloudformation describe-stacks*].StackStatus*' UPDATE_COMPLETE
+  set_resp 'aws cloudformation describe-stacks --stack-name arn:stack/rehearsal-r7-b/1 --query Stacks\[0].StackStatus' IMPORT_COMPLETE
+  set_resp 'aws cloudformation detect-stack-drift' drift-1
+  set_resp 'aws cloudformation describe-stack-drift-detection-status*DetectionStatus*' DETECTION_COMPLETE
+  set_resp 'aws cloudformation describe-stack-drift-detection-status*StackDriftStatus*' IN_SYNC
+  set_resp 'aws secretsmanager list-secret-version-ids' ver-1
+  set_resp 'aws ec2 describe-vpcs' vpc-1
+  set_resp 'aws ec2 describe-subnets' "subnet-a${T}subnet-b"
+  set_resp 'aws ec2 describe-security-group-rules' sgr-1
+  set_resp 'aws elbv2 describe-rules' 'arn:rule/1 phys-1'
+  set_resp 'aws elbv2 describe-load-balancers --load-balancer-arns' d.elb
+  set_resp 'aws acm import-certificate' arn:x:certificate/1
+  set_resp 'openssl' ''
+  set_resp 'curl' 503
+}
+
+run_r7() {
+  export REHEARSAL_WATCH_INTERVAL=0
+  run_cmd bash "$SH" run R7
+}
+
+begin_case "R7 / 一切如设想：通过，步 10 的变更集和规则细节写进结果"
+setup
+r7_fakes
+run_r7
+assert_exit "$RC" 0
+assert_contains "$OUT" "R7 通过"
+assert_contains "$OUT" "DbIngress 的 Replacement：Conditional"
+assert_contains "$OUT" "HostRule 的 Replacement：False"
+assert_contains "$OUT" "SourceSecurityGroupId:Always:Static:ResourceReference"
+assert_line_order "create-stack --stack-name rehearsal-r7-a-0000000001" "create-stack --stack-name rehearsal-r7-b-0000000001" \
+  "change-set-type IMPORT" "execute-change-set"
+assert_contains "$(cat "$REHEARSAL_STATE/records.tsv")" "stackname${T}rehearsal-r7-b-0000000001"
+assert_contains "$(cat "$REHEARSAL_STATE/records.tsv")" "certname${T}rehearsal-r7-site-0000000001.example.com"
+end_case
+
+begin_case "R7 / 用的是秘书的模板：只改证书来源和默认值，参数都在模板里声明过"
+setup
+r7_fakes
+run_r7
+all="$(cat "$FAKE_FILES"/*)"
+assert_contains "$all" 'SourceSecurityGroupId: !Ref TaskSecurityGroupId'
+assert_contains "$all" 'SourceSecurityGroupId: !Ref TaskSecurityGroup'
+assert_contains "$all" 'CertificateArn: !Ref CertificateArn'
+bad="$(cat "$FAKE_FILES"/* | grep -E 'mysecretary\.curryxu\.com|Default: mysecretary$|AWS::CertificateManager::Certificate$' || true)"
+[ -z "$bad" ] || _fail "模板里还有：$bad"
+run_cmd python3 -I "$TESTS_DIR/r7_params.py" "$FAKE_FILES"
+assert_exit "$RC" 0
+end_case
+
+begin_case "R7 / 更新过程中数据库规则缺了一次：不过"
+setup
+r7_fakes
+set_resp 'aws ec2 describe-security-group-rules' sgr-1
+add_resp 'aws ec2 describe-security-group-rules' ''
+add_resp 'aws ec2 describe-security-group-rules' sgr-1
+run_r7
+assert_exit "$RC" 1
+assert_contains "$OUT" "[不过] 步 10：过程中 5432 规则每次都查得到"
+end_case
+
+begin_case "R7 / 过程中查监听器规则失败：那一刻不知道，不能算在"
+setup
+r7_fakes
+set_resp 'aws elbv2 describe-rules' 'arn:rule/1 phys-1'
+add_resp 'aws elbv2 describe-rules' 'Throttling' 254
+add_resp 'aws elbv2 describe-rules' 'arn:rule/1 phys-1'
+run_r7
+assert_exit "$RC" 1
+assert_contains "$OUT" "[不过] 步 10：过程中主机名规则每次都查得到"
+end_case
+
+begin_case "R7 / 执行完规则编号变了：不过"
+setup
+r7_fakes
+set_resp 'aws ec2 describe-security-group-rules' sgr-1
+add_resp 'aws ec2 describe-security-group-rules' sgr-2
+run_r7
+assert_exit "$RC" 1
+assert_contains "$OUT" "[不过] 步 10：5432 规则编号不变"
+end_case
+
+begin_case "R7 / 步 10 要替换导入的资源：不过"
+setup
+R7_CHANGES_10='Modify:AppDbSecret:True Modify:DbIngress:False Modify:HostRule:False' r7_fakes
+run_r7
+assert_contains "$OUT" "[不过] 步 10：4 个导入资源都不替换"
+end_case
+
+begin_case "R7 / 步 10 是“无变更”：判不过，但照样走完"
+setup
+r7_fakes
+local_wait='aws cloudformation wait change-set-create-complete'
+set_resp "$local_wait" ''
+for _ in 1 2 3; do add_resp "$local_wait" ''; done
+add_resp "$local_wait" 'Waiter failed' 255
+add_resp "$local_wait" 'Waiter failed' 255
+set_resp 'aws cloudformation describe-change-set*StatusReason*' "The submitted information didn't contain changes."
+run_r7
+assert_exit "$RC" 1
+assert_contains "$OUT" "[不过] 步 10：变更集有变更可执行"
+assert_contains "$OUT" "退回：密钥当前版本不变"
+end_case
+
 # ---------------------------------------------------------------- 查询
 
 begin_case "查询 / 每条 --query 用真 jmespath 跑过空值和缺字段"

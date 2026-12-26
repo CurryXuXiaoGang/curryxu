@@ -121,6 +121,8 @@ $found"
 
 # ---------------------------------------------------------------- 栈操作
 
+PARAMS="" # 非空时是参数文件，建栈和建变更集都带上
+
 stack_state() {
   aws_cli cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].StackStatus' --output text
 }
@@ -132,7 +134,7 @@ create_stack() {
   # 先记名字：请求到了 AWS 而回应丢了时，清理按名字找
   record stackname "$1"
   STACK_ID="$(aws_cli cloudformation create-stack --stack-name "$1" --template-body "file://$2" \
-    --tags Key=Project,Value=rehearsal --query StackId --output text)"
+    ${PARAMS:+--parameters "file://$PARAMS"} --tags Key=Project,Value=rehearsal --query StackId --output text)"
   record stack "$STACK_ID"
   local rc=0
   ! grep -q 'AWS::CertificateManager::Certificate$' "$2" || watch_certs "$STACK_ID"
@@ -173,10 +175,11 @@ plan() {
   if [ "$type" = IMPORT ]; then
     CS="$(aws_cli cloudformation create-change-set --stack-name "$1" --change-set-name "$name" \
       --change-set-type IMPORT --template-body "file://$2" --resources-to-import "file://$4" \
+      ${PARAMS:+--parameters "file://$PARAMS"} \
       --query Id --output text)"
   else
     CS="$(aws_cli cloudformation create-change-set --stack-name "$1" --change-set-name "$name" \
-      --template-body "file://$2" --query Id --output text)"
+      --template-body "file://$2" ${PARAMS:+--parameters "file://$PARAMS"} --query Id --output text)"
   fi
   if ! aws_cli cloudformation wait change-set-create-complete --change-set-name "$CS"; then
     local reason
