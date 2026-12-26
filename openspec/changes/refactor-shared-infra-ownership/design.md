@@ -241,3 +241,25 @@ owner 批准方案时一并同意：下面全部通过，就直接合并部署 S
 **要 owner 决定**：D7 名字不改；步 1 的预先同意。
 
 **秘书侧待确认**：时段里能否不发版（秘书 PM 已同意不合并触发发版的 PR、不跑 `infra.sh` 和一次性任务）。
+
+## 交接记录（2026-12-26，换会话接手前）
+
+以下几条以本节为准，上文与之不一致的地方还没改。
+
+### 批准
+- owner 2026-12-26 晚在待办里批准了方案（G1，含 D7 名字不改、做完仍差的几处）和「步 1 预先同意的范围」。
+- 正式切换（步 5 以后）时间未定。演练须 owner 在会话里亲口同意才能跑。
+
+### 现状变化
+- `mysecretary-base` 的加固已上线（本会话只读核对）：终止保护开、27 个资源（`JwtSecret` 还在）、模板里 19 个资源带 `Retain`、最后更新 2026-12-26 11:44 UTC。`mysecretary-db-admin` 栈仍在。Context 里「未部署」的说法过时。动手前重新核对。
+
+### 规格怎么改（delta 已写在 specs/，`openspec validate --strict` 通过）
+- 新能力 `shared-infrastructure`：四条验收标准，加「共用资源防误改」。
+- `curryxu-com-deployment`：改「不影响秘书与博客」；另改「线上检查在 GitHub Actions 里运行」（秘书健康检查降为提示）。
+- `site-deployment`：**不整份删，只删「接入共用负载均衡不影响『我的秘书』」这一条**（Agent 自定）。理由：博客已由 blog 仓库发布，那边有同名规格；本仓库 `deploy` 工作流已停用（`disabled_manually`）；这一条要求默认动作不变，本次之后不成立。其余条款同样过时，但清理它们超出本次范围，另开 change。
+- 本仓库的 `deploy/`、`apps/web` 还在；`deploy/infra.sh` 在默认动作不指向秘书目标组时会拒绝运行，步 7 后它跑不起来。删不删另开 change。
+
+### 还没做
+- Test Strategy 里 `skip_specs` 的说法、Open Questions 里待 owner 决定的两项、D7 的标注。
+- tasks.md 里引用的 Req 名称要对上 specs/。
+- plan.md、C1、C2、演练脚本 `--query` 的 jmespath 测试。

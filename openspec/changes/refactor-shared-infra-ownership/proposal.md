@@ -2,24 +2,24 @@
 
 ## Why
 
-数据库、负载均衡、发信等三站共用的东西放在秘书的栈里。owner 决定全部分干净：停掉或改动秘书，不影响别站。声明 skip_specs（批准后补规格）。
+数据库、负载均衡、发信等三站共用的东西放在秘书的栈里。owner 决定全部分干净：停掉或改动秘书，不影响别站。
 
 ## What Changes
 
 - 共用资源留在原栈，模板和脚本改归本仓库
 - 秘书自己的资源搬到新栈
 - 443 默认证书与动作改为中性
-- 三站用同样办法读共用资源
 
 ## Capabilities
 
 ### New Capabilities
 
-无
+- `shared-infrastructure`
 
 ### Modified Capabilities
 
-无
+- `curryxu-com-deployment`
+- `site-deployment`：删一条
 
 ## Impact
 
