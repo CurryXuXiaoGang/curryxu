@@ -302,3 +302,37 @@ R7 通过
 - **中途干预一次**：删 `rehearsal-r7-a-*` 栈时停住。保留下来的 `TaskSg` 有一条入站规则引用着栈里的 `AlbSg`，AWS 不让删 `AlbSg`，CloudFormation 一直重试。23:21 核对编号在本次记录里、名字以 `rehearsal-r7-a-1226225101-TaskSg-` 开头、没有网卡在用之后，用脚本的 `delete_sg`（带名字核对）删了 `TaskSg`，清理随后自己跑完。脚本已改为删栈前先撤记录里安全组互相引用的规则，只用假命令测过，没有重跑演练。
 - 只读核对：`rehearsal-` 开头的东西为零；栈 16、密钥 9、镜像仓库 4、目标组 3、负载均衡 1、安全组 6、证书 3，与开跑前一致；`curryxu.com` 15 条解析记录逐条内容一致。
 - CloudTrail（清理后查，事件已到齐）：步 10 和退回前后（23:00–23:05）没有 `AuthorizeSecurityGroupIngress`、`RevokeSecurityGroupIngress`、`CreateRule`、`ModifyRule`、`DeleteRule`。
+
+## 上线：步 4–6（2026-12-27 00:10–00:27 CST）
+
+- **同意**：owner 在群里和待办里回「可以」，同意当晚用管理员身份做步 4–6，有不对就停下退回。
+- **谁做的**：协调会话运行，下面的结果由它报告。代码：本仓库 `6333229`（`~/curryxuxiaogang/curryxu-cutover`），秘书 `8c59ad80`（`~/curryxuxiaogang/mysecretary-s2-cutover`）。
+- 今天剩下的从步 7 开始。
+
+| 步 | 协调会话报告的结果 |
+|---|---|
+| 4 | 12 个导出都没有被引用；smoke 通过，三个目标组健康；`Deploy backend` 工作流已停用；`deploy.sh ops` 只移除了 `ErrorSubscription`，密钥和函数代码没变 |
+| 5 | `compare u0` 一致；快照约 3 分钟；`apply u1` 清单是 2 个新增、6 个只改保留策略，用时 165 秒；`compare u1` 一致，中性证书 `ISSUED`，终止保护开着 |
+| 6 | 清单恰好 3 个新增，约 1 分钟；证书 `ISSUED` 并挂上监听器，规则 120 指向 `mysecretary-tg`；smoke 通过，三个目标组健康，没有告警 |
+
+**步 5 多出的 `Database` 更新**：栈事件里有一次约 3 秒的 `Database` 更新，变更清单里没有。2026-12-26 19:44 加固那次更新也有同样的事件。协调会话查过 RDS 事件没有修改记录、配置没变、没有待生效的改动，不当作异常。
+
+**另行只读核对**（写本记录的 Agent，2026-12-27 用 AWS 只读接口，没有重跑脚本）：
+
+- `mysecretary-base`：`UPDATE_COMPLETE`，28 个资源（含 `NeutralCertificate`、`NeutralDnsRecord`），终止保护开，没有栈策略；12 个导出都没有被引用。
+- `mysecretary-site`：`CREATE_COMPLETE`，恰好 `Certificate`、`ListenerCertificate`、`HostRule`，终止保护没有开。
+- `mysecretary-db-admin` 不存在。
+- 快照 `mysecretary-before-split-20261227-0013` 是 `available`；`mysecretary-db` 单可用区、`available`、没有待生效的改动。
+- 监听器默认动作仍转发秘书目标组，默认证书仍是秘书旧证书；规则优先级 100、110、111、120；三个目标组健康；中性证书和秘书两张证书都是 `ISSUED`。
+- 栈事件：`Database` 更新在 00:17:35–00:17:37；`apply u1` 从 00:17:30 到 00:20:10。2026-12-26 19:44 也有同样的一次。
+- 任务安全组按描述和 VPC 恰好查到一个（`rollback u4` 靠它找实物）。
+- `Deploy backend` 是 `disabled_manually`；秘书 PR 133 头是 `8c59ad80`，`MERGEABLE`，CI 通过。
+
+没有独立核对的：smoke 的结果、`ops` 改了什么、`compare` 的输出、快照用时、RDS 事件、告警状态。
+
+## 手册核对（2026-12-27）
+
+- 秘书 PR 133 `8c59ad80`：`deploy/` 相对 `476d4a95` 只改了 `is_stack_ready`（认 `IMPORT_ROLLBACK_COMPLETE`）和一个测试。步 6–10 按这个提交核对过。
+- 步 9 退回用的模板：`site-step8.yaml` 的 5 个参数在步 9 的两份模板里都有；4 个资源在步 9 的两份模板里都带 `Retain`；步 8 与步 9 导入模板的其他资源相同。
+- 脚本的提问次数按源码数过：`apply u2`、`u3`、`u4` 各 1，`step8`、`step9-import`、`step9` 各 1，`check` 不问，`infra.sh` 有 `DbIngress` 误报时 2、没有变更时 0，`apply final` 没有变更时 0，`rollback u4` 2（导入做过后重跑是 1）。
+- 看过清单再回答 `yes` 的办法：在系统自带的 bash 3.2 下用假脚本试过，也用假 `aws` 跑过秘书的 `site-migrate.sh step8`（1 问）和 `infra.sh`（2 问），后台进程跨两次调用还在。没有对真实 AWS 试。
