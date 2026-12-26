@@ -41,6 +41,15 @@ def statements(document, effect):
     return [s for s in document["Statement"] if s["Effect"] == effect]
 
 
+def arns(value):
+    """策略里任意深度的 ARN 字符串（Resource、Condition 等）。"""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [arn for item in value for arn in arns(item)]
+    return [value] if isinstance(value, str) and value.startswith("arn:") else []
+
+
 def grants_iam_write(pattern):
     """动作写法（可带通配）是否够得着任何 iam:Create*、Put*、Attach*、Update*。"""
     service, colon, name = pattern.lower().partition(":")
@@ -82,11 +91,8 @@ class ReadmeTest(unittest.TestCase):
             self.assertLessEqual(set(as_list(statement["Resource"])), ROLES)
             self.assertEqual(
                 statement.get("Condition"),
-                {
-                    "ArnEquals": {
-                        "iam:PermissionsBoundary": "arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"
-                    }
-                },
+                # 边界只能是本账号或 AWS 托管的策略，账号段写 * 不放宽上限
+                {"ArnLike": {"iam:PermissionsBoundary": "arn:aws:iam::*:policy/curryxu-com-boundary"}},
             )
         self.assertEqual(seen, ROLE_WRITES)
         denied = {
@@ -112,6 +118,15 @@ class ReadmeTest(unittest.TestCase):
                 self.assertNotEqual(action, "*")
                 if action.lower().startswith("iam:"):
                     self.assertIn(action, ("iam:PassRole", "iam:GetRole"))
+
+    def test_no_policy_variable_before_the_arn_resource_part(self):
+        # 控制台拒绝过账号段带变量的写法（The policy failed legacy parsing，推测是变量名里的冒号），ValidatePolicy 查不出
+        for name in ("curryxu-com-boundary", "curryxu-com-deploy"):
+            found = arns(policy(name)["Statement"])
+            self.assertTrue(found)
+            for arn in found:
+                with self.subTest(name, arn=arn):
+                    self.assertNotIn("${", ":".join(arn.split(":", 5)[:5]))
 
     def test_release_commands_fill_required_url(self):
         commands = re.findall(r"^gh workflow run .+$", read(README), re.M)
