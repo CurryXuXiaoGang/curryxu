@@ -184,6 +184,34 @@ describe('换协议版本后的续期', () => {
   })
 })
 
+describe('正文版本号一致：上一版账号要重新同意', () => {
+  it('正文版本号一致：2026-12-26 账号网页需重新同意，App 续期不受影响', async () => {
+    await insertUser({ terms: '2026-12-26' })
+    const appToken = await newToken()
+    await testApp.http
+      .post('/api/auth/refresh')
+      .set('X-Client', 'app')
+      .send({ refreshToken: appToken })
+      .expect(200)
+
+    const login = await testApp.http
+      .post('/api/auth/login')
+      .set('Origin', ORIGIN)
+      .send({ email: EMAIL, password: PASSWORD })
+      .expect(200)
+    expect(login.body).toEqual({ status: 'terms_required' })
+    const cookie = (login.get('Set-Cookie') ?? []).find((c) => c.startsWith('cx_refresh='))
+    const token = cookie?.slice('cx_refresh='.length).split(';')[0]
+
+    await agree(token).expect(200)
+    const session = await testApp.http
+      .get('/api/auth/session')
+      .set('Cookie', `cx_refresh=${token}`)
+      .expect(200)
+    expect(session.body).toMatchObject({ status: 'active' })
+  })
+})
+
 describe('网页写请求的来源校验', () => {
   it('网页写请求的来源校验：重新确认协议只接受自己的地址', async () => {
     await insertUser()
