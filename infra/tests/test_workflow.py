@@ -1,0 +1,150 @@
+"""发布工作流的断言。"""
+
+import glob
+import os
+import re
+import unittest
+
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+WORKFLOW = os.path.join(ROOT, ".github", "workflows", "curryxu-com-release.yml")
+ECR_NODE = "public.ecr.aws/docker/library/node:"
+
+
+def runs(job):
+    return "\n".join(s.get("run", "") for s in job["steps"])
+
+
+def position(job, text):
+    found = [i for i, s in enumerate(job["steps"]) if text in s.get("run", "") + s.get("uses", "")]
+    assert found, f"没有步骤含 {text}"
+    return found[0]
+
+
+class WorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(WORKFLOW, encoding="utf-8") as f:
+            cls.text = f.read()
+        cls.workflow = yaml.safe_load(cls.text)
+        # YAML 1.1 把键 on 读成布尔值
+        cls.on = cls.workflow[True]
+        cls.jobs = cls.workflow["jobs"]
+
+    def test_merge_does_not_release(self):
+        """只有 owner 手动从 main 能发布 / 合并不发布"""
+        self.assertEqual(list(self.on), ["workflow_dispatch"])
+        inputs = self.on["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"action", "version", "url"})
+        self.assertEqual(
+            inputs["action"]["options"],
+            ["release-all", "release-auth", "release-web", "rollback-auth", "rollback-web", "smoke"],
+        )
+
+    def test_url_has_no_default(self):
+        # 首发忘填时要在触发时就被拦下，而不是发布完才对着旧站检查
+        url = self.on["workflow_dispatch"]["inputs"]["url"]
+        self.assertIs(url["required"], True)
+        self.assertNotIn("default", url)
+
+    def test_no_environment_and_credentials_only_for_release_and_rollback(self):
+        self.assertEqual(sorted(self.jobs), ["release", "rollback", "smoke"])
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        for name, job in self.jobs.items():
+            # 带 environment 的任务 sub 不同，会被信任策略拒绝
+            self.assertNotIn("environment", job, name)
+        for name in ("release", "rollback"):
+            self.assertEqual(self.jobs[name]["permissions"], {"contents": "read", "id-token": "write"})
+        smoke = self.jobs["smoke"]
+        self.assertNotIn("id-token", smoke.get("permissions", {}))
+        self.assertNotIn("secrets.", yaml.safe_dump(smoke))
+        self.assertNotIn("configure-aws-credentials", yaml.safe_dump(smoke))
+
+    def test_job_selection(self):
+        self.assertEqual(self.jobs["release"]["if"], "${{ startsWith(inputs.action, 'release-') }}")
+        self.assertEqual(self.jobs["rollback"]["if"], "${{ startsWith(inputs.action, 'rollback-') }}")
+        self.assertEqual(self.jobs["smoke"]["if"], "${{ inputs.action == 'smoke' }}")
+        self.assertEqual(self.jobs["release"]["runs-on"], "ubuntu-24.04-arm")
+        self.assertEqual(
+            self.workflow["concurrency"], {"group": "curryxu-com-release", "cancel-in-progress": False}
+        )
+
+    def test_release_checks_before_touching_aws(self):
+        job = self.jobs["release"]
+        order = [
+            position(job, "infra/check-version.sh"),
+            position(job, "docker pull"),
+            position(job, "make check"),
+            position(job, "aws-actions/configure-aws-credentials@"),
+            position(job, "get-caller-identity"),
+            position(job, "infra/release-auth.sh"),
+            position(job, "infra/release-web.sh"),
+            position(job, "infra/smoke.sh"),
+        ]
+        self.assertEqual(order, sorted(order))
+        for app in ("web", "auth", "home"):
+            self.assertLess(position(job, f"pnpm --dir apps/{app} install --frozen-lockfile"), order[2])
+        self.assertLess(position(job, "uv sync --frozen"), order[2])
+
+    def test_release_all_runs_auth_then_web(self):
+        job = self.jobs["release"]
+        steps = job["steps"]
+        self.assertEqual(steps[position(job, "infra/release-auth.sh")]["if"], "${{ inputs.action != 'release-web' }}")
+        self.assertEqual(steps[position(job, "infra/release-web.sh")]["if"], "${{ inputs.action != 'release-auth' }}")
+
+    def test_base_images_pulled_from_docker_hub_under_ecr_public_names(self):
+        # GitHub 的机器匿名拉 ECR Public 常超限额
+        tags = {"26-bookworm-slim"}
+        for path in glob.glob(os.path.join(ROOT, "apps", "*", "Dockerfile")):
+            with open(path, encoding="utf-8") as f:
+                tags.update(re.findall(rf"^FROM {re.escape(ECR_NODE)}(\S+)", f.read(), re.M))
+        job = self.jobs["release"]
+        script = job["steps"][position(job, "docker pull")]["run"]
+        loop = re.search(r"for tag in ([^;]+); do", script).group(1).split()
+        self.assertLessEqual(tags, set(loop))
+        self.assertIn('docker pull --quiet "node:${tag}"', script)
+        self.assertIn(f'docker tag "node:${{tag}}" "{ECR_NODE}${{tag}}"', script)
+
+    def test_account_mismatch_stops(self):
+        for name in ("release", "rollback"):
+            job = self.jobs[name]
+            step = job["steps"][position(job, "get-caller-identity")]
+            self.assertEqual(step["env"], {"EXPECTED_ACCOUNT_ID": "${{ secrets.EXPECTED_ACCOUNT_ID }}"})
+            self.assertIn('[ "$account" = "$EXPECTED_ACCOUNT_ID" ]', step["run"])
+            self.assertIn("exit 1", step["run"])
+            creds = job["steps"][position(job, "configure-aws-credentials@")]["with"]
+            self.assertEqual(creds["role-to-assume"], "${{ secrets.AWS_ROLE_ARN }}")
+
+    def test_account_id_masked_in_public_logs(self):
+        for name in ("release", "rollback"):
+            job = self.jobs[name]
+            creds = job["steps"][position(job, "configure-aws-credentials@")]["with"]
+            self.assertIs(creds["mask-aws-account-id"], True, name)
+
+    def test_rollback_is_not_limited_to_current_main(self):
+        self.assertNotIn("check-version", runs(self.jobs["rollback"]))
+
+    def test_rollback_scripts_and_smoke(self):
+        job = self.jobs["rollback"]
+        steps = job["steps"]
+        for script, action in (("rollback-auth", "rollback-auth"), ("rollback-web", "rollback-web")):
+            step = steps[position(job, f"infra/{script}.sh")]
+            self.assertEqual(step["if"], f"${{{{ inputs.action == '{action}' }}}}")
+        self.assertLess(position(job, "get-caller-identity"), position(job, "infra/rollback-auth.sh"))
+        self.assertLess(position(job, "infra/rollback-web.sh"), position(job, "infra/smoke.sh"))
+
+    def test_inputs_reach_scripts_through_env_only(self):
+        # 直接内插进 run 会被当成脚本执行
+        for name, job in self.jobs.items():
+            self.assertNotIn("${{", runs(job), name)
+
+    def test_third_party_actions_pinned_to_commits(self):
+        uses = [s["uses"] for j in self.jobs.values() for s in j["steps"] if "uses" in s]
+        self.assertTrue(uses)
+        for ref in uses:
+            self.assertRegex(ref, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,6 +24,7 @@ curry 的个人博客。
 ```
 cd apps/api && uv sync
 pnpm --dir apps/web install
+pnpm --dir apps/home install
 ```
 
 **常用命令**

@@ -1,0 +1,218 @@
+import { Inject, Injectable } from '@nestjs/common'
+import { AccountEventDispatcher } from '../account-events/account-event.dispatcher'
+import { CLOCK, type Clock } from '../clock'
+import { EmailQuotaRepository } from '../codes/email-quota.repository'
+import { VerificationCodeService } from '../codes/verification-code.service'
+import { AUTH_CONFIG, type AuthConfig } from '../config'
+import type { User } from '../entities/user.entity'
+import type { VerificationPurpose } from '../entities/verification-code.entity'
+import { apiError } from '../http/api-exception.filter'
+import { KeyedQueue } from '../keyed-queue'
+import { LEGAL_VERSION } from '../legal/legal.service'
+import { logFailure } from '../logging'
+import { SessionService, type SessionTokens } from '../sessions/session.service'
+import { AccessTokenService } from '../tokens/access-token.service'
+import { AccountDeletionRepository } from './account-deletion.repository'
+import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
+import { normalizeEmail } from './email.util'
+import { assertValidPassword } from './password-rules'
+import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util'
+import { parseProfileName } from './profile-name'
+import { UserRepository } from './user.repository'
+
+const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
+const LOCK_MS = 15 * 60 * 1000
+
+type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
+
+// invalid：会话不存在、过期或账号非正常；terms_required：只有网页会得到
+type RefreshResult =
+  { status: 'invalid' | 'terms_required' } | { status: 'active'; accessToken: string }
+
+type SessionStatus =
+  | { status: 'anonymous' }
+  | { status: 'active' | 'terms_required'; user: Pick<User, 'id' | 'email' | 'nickname'> }
+
+@Injectable()
+export class AuthService {
+  private readonly logins = new KeyedQueue()
+
+  constructor(
+    private readonly users: UserRepository,
+    private readonly deletions: AccountDeletionRepository,
+    private readonly codes: VerificationCodeService,
+    private readonly quota: EmailQuotaRepository,
+    private readonly sessions: SessionService,
+    private readonly accessTokens: AccessTokenService,
+    private readonly accountEvents: AccountEventDispatcher,
+    @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async sendCode(
+    rawEmail: string,
+    purpose: VerificationPurpose,
+  ): Promise<{ resendAfterSeconds: number }> {
+    const email = normalizeEmail(rawEmail)
+    // 额度检查必须在查账号之前：达到上限时，注册与否得到的结果一样
+    const now = this.clock.now()
+    const reservation = await this.quota.reserve(
+      new Date(now.getTime() - QUOTA_WINDOW_MS),
+      this.config.emailDailyLimit,
+      now,
+    )
+    if (reservation === null) throw apiError(503, 'auth.mailFailed')
+
+    try {
+      return await this.issueCode(email, purpose)
+    } catch (error) {
+      // 退回额度失败只记日志（多算一次），不能盖掉原本的 503 / 409 / 429
+      await this.quota
+        .release(reservation)
+        .catch((releaseError: unknown) => logFailure('quota_release_failed', releaseError))
+      throw error
+    }
+  }
+
+  async register(dto: RegisterDto): Promise<SessionTokens> {
+    // 会拒绝请求的校验都排在 verify 之前，免得输错一项就作废验证码
+    const email = normalizeEmail(dto.email)
+    assertValidPassword(dto.password)
+    const nickname = parseProfileName(dto.nickname)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    if (dto.termsVersion !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    await this.codes.verify(email, 'register', dto.code)
+
+    const passwordHash = await hashPassword(dto.password)
+    const now = this.clock.now()
+    const user = await this.users.insert(
+      { email, passwordHash, nickname, termsVersion: LEGAL_VERSION, termsAgreedAt: now },
+      now,
+    )
+    if (!user) throw apiError(409, 'auth.emailTaken')
+
+    const tokens = await this.sessions.create(user)
+    // 只有账号在这一瞬间被改密或封禁才会到这里
+    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    return tokens
+  }
+
+  login(dto: LoginDto): Promise<LoginResult> {
+    const email = this.tryNormalizeEmail(dto.email)
+    if (!email) return this.loginNow(null, dto.password)
+    // 锁定状态要在耗时的密码核对之前读，同一邮箱不排队，并发请求就全都能试密码
+    return this.logins.run(email, () => this.loginNow(email, dto.password))
+  }
+
+  async refresh(token: string | undefined, checkTerms: boolean): Promise<RefreshResult> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return { status: 'invalid' }
+    // 网页没同意新版协议时不续命
+    if (checkTerms && found.user.termsVersion !== LEGAL_VERSION) return { status: 'terms_required' }
+    if (!(await this.sessions.extend(found.session))) return { status: 'invalid' }
+    return { status: 'active', accessToken: await this.sessions.signAccessToken(found.user) }
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    if (token) await this.sessions.revoke(token)
+  }
+
+  // 返回 false 表示没有有效会话。不看协议版本：没同意新版协议也能注销
+  async deleteAccount(token: string | undefined): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    const { id: sessionId, userId } = found.session
+    const deleted = await this.deletions.deleteAccount({ userId, sessionId }, this.clock)
+    // 事务已提交才触发；不等结果，对方慢或不可用不能拖住注销接口
+    if (deleted) this.accountEvents.trigger()
+    return deleted
+  }
+
+  async sessionStatus(token: string | undefined): Promise<SessionStatus> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return { status: 'anonymous' }
+    const { id, email, nickname, termsVersion } = found.user
+    const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
+    return { status, user: { id, email, nickname } }
+  }
+
+  // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
+  async agreeTermsBySession(token: string | undefined, version: unknown): Promise<boolean> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return false
+    if (version !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    return this.users.agreeTerms(found.user.id, LEGAL_VERSION, this.clock.now())
+  }
+
+  // 访问令牌在有效期内撤不回，注销和封禁只能靠查账号行发现；同样先认证后校验版本
+  async agreeTermsByAccessToken(accessToken: string | undefined, version: unknown): Promise<void> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    if (version !== LEGAL_VERSION) throw apiError(400, 'terms.required')
+    if (!(await this.users.agreeTerms(user.id, LEGAL_VERSION, this.clock.now()))) {
+      throw apiError(401, 'auth.tokenInvalid')
+    }
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const email = normalizeEmail(dto.email)
+    assertValidPassword(dto.newPassword)
+    await this.codes.verify(email, 'reset_password', dto.code)
+
+    const user = await this.users.findByEmail(email)
+    if (!user || user.status !== 1) throw apiError(400, 'auth.codeInvalid')
+
+    await this.users.resetPasswordAndRevokeSessions(
+      user.id,
+      await hashPassword(dto.newPassword),
+      this.clock.now(),
+    )
+  }
+
+  private async loginNow(email: string | null, password: string): Promise<LoginResult> {
+    const user = email ? await this.users.findByEmail(email) : null
+    const now = this.clock.now().getTime()
+
+    // 封禁账号不提示锁定：它和账号不存在、密码错误必须是同一个 401
+    if (user?.status === 1 && user.lockedUntil && user.lockedUntil.getTime() > now) {
+      const seconds = Math.ceil((user.lockedUntil.getTime() - now) / 1000)
+      throw apiError(429, 'auth.locked', { minutes: Math.ceil(seconds / 60) }, seconds)
+    }
+
+    if (!user || user.status !== 1) {
+      await burnPasswordCheck(password)
+      throw apiError(401, 'auth.loginFailed')
+    }
+
+    if (!(await verifyPassword(password, user.passwordHash))) {
+      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS), new Date(now))
+      throw apiError(401, 'auth.loginFailed')
+    }
+
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await this.users.clearLoginFailures(user.id, this.clock.now())
+    }
+    const tokens = await this.sessions.create(user)
+    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    return { tokens, termsCurrent: user.termsVersion === LEGAL_VERSION }
+  }
+
+  private tryNormalizeEmail(raw: string): string | null {
+    try {
+      return normalizeEmail(raw)
+    } catch {
+      return null
+    }
+  }
+
+  private async issueCode(email: string, purpose: VerificationPurpose) {
+    const user = await this.users.findByEmail(email)
+    if (purpose === 'register') {
+      if (user) throw apiError(409, 'auth.emailTaken')
+      return this.codes.issue(email, purpose)
+    }
+    // 邮箱未注册或已封禁时同样走限流并返回成功，只是不发邮件
+    return this.codes.issue(email, purpose, { deliver: user?.status === 1 })
+  }
+}
