@@ -265,10 +265,11 @@ function isLoop(raw, config) {
 
 function createHandler(deps, config) {
   async function handle({ mail, receipt }) {
-    if (!receipt.recipients.some((r) => unlabel(r) === SUPPORT)) return;
     const { messageId } = mail;
     const log = (reason, extra) => deps.log({ messageId, reason, ...extra });
     const alert = (reason) => deps.log({ alert: 'MAIL_ALERT', reason, messageId });
+    // 只有 support 规则会调到这里，对不上说明规则或匹配逻辑有问题，不能无声丢掉
+    if (!receipt.recipients.some((r) => unlabel(r) === SUPPORT)) return alert('recipient_mismatch');
 
     const verdicts = {
       spam: receipt.spamVerdict?.status,

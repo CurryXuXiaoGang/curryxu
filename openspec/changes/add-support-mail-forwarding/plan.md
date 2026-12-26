@@ -5,7 +5,7 @@ Execution: superpowers:subagent-driven-development（禁止 Native / executing-p
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 **Goal:** `support@curryxu.com` 能收信并安全地转发给 owner。
-**Architecture:** design.md「路径」与 D1–D18（各 Task 的取值以它为准）。
+**Architecture:** design.md「路径」与 D1–D25（各 Task 的取值以它为准）。
 **Tech Stack:** Node.js 26（CommonJS，内置 `node:test`）、CloudFormation、bash 3.2、Python unittest。
 
 ## Global Constraints
@@ -35,8 +35,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `exports.handler`：真实依赖（惰性 `require` `@aws-sdk/client-s3`、`client-sesv2`、`client-dynamodb`），环境变量 `BUCKET`、`TABLE`、`FORWARD_TO`、`FROM_ADDRESS`、`CONFIG_SET`、`MAX_PER_HOUR`、`MAX_FORWARD_BYTES`；S3 键 `inbound/<messageId>`
   - `createState(client, commands, table, maxPerHour)`：DynamoDB 低层接口（键 `pk`：`msg#<id>` 或 `window`；`window` 存 `sent`（毫秒列表）与 `ver`，条件写，冲突最多重试 5 次后抛错；`ttl` = 30 天后的秒）
 - 行为取值：
-  - 只处理 `receipt.recipients` 含 `support@curryxu.com`（不分大小写）的事件
-  - 扣下：`spamVerdict`/`virusVerdict` 不是 `PASS`（值为 `FAIL` 时不告警，其他值告警 `verdict_unknown`）；`dmarcVerdict` 为 `FAIL` 且 `dmarcPolicy` 为 `reject`；原信带 `X-Curryxu-Forwarded`；From 里有 `forwarder@curryxu.com` 或 `support@curryxu.com`；`mail.source` 为空、`<>`、本地部分为 `mailer-daemon`/`postmaster`；`Auto-Submitted` 以 `auto-replied` 开头
+  - 只处理 `receipt.recipients` 含 `support@curryxu.com`（不分大小写，`support+标签@` 视同客服地址）的事件，其余告警 `recipient_mismatch`
+  - 扣下：`spamVerdict`/`virusVerdict` 不是 `PASS`（值为 `FAIL` 时不告警，其他值告警 `verdict_unknown`）；`dmarcVerdict` 为 `FAIL` 且 `dmarcPolicy` 为 `reject`；原信带 `X-Curryxu-Forwarded`；From 里有 `forwarder@curryxu.com` 或 `support@curryxu.com`（带 `+标签` 同样算）；`mail.source` 为空、`<>`、本地部分为 `mailer-daemon`/`postmaster`；`Auto-Submitted` 以 `auto-replied` 开头
   - 超过 `takeSlot` 上限：告警 `rate_limited`，状态记 `held`
   - 超过 `maxBytes`：只读前 64 KB，发通知（告警 `notice`）
   - 发送错误：名字含 `Throttl`/`TooManyRequests`/`LimitExceeded` 或 429 → `release` 后抛；其他 4xx → 改发通知，通知也得到明确 4xx 则 `release` 后抛；其余（超时、5xx）→ 保留认领并抛
@@ -55,10 +55,10 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Interfaces:
   - 参数 `ForwardTo`（NoEcho、带邮箱 `AllowedPattern`）、`SesIdentityArn`、`AlertTopicArn`、`HostedZoneId`
   - `Code.ZipFile: __FORWARDER_SOURCE__`（`infra/mail.sh` 按缩进填入 `infra/mail/index.js`）
-  - 规则集 `curryxu-com-mail`、规则 `support`；桶名自动生成、`DeletionPolicy: Retain`；输出 `MailBucket`、`RuleSetName`、`FunctionName`、`LogGroupName`
+  - 规则集 `curryxu-com-mail`、规则 `support`；桶名 `support-mail-<栈 ID 的 UUID>`、`DeletionPolicy: Retain`；输出 `MailBucket`、`RuleSetName`、`FunctionName`、`LogGroupName`
 - 取值：MX `10 inbound-smtp.ap-southeast-1.amazonaws.com`（唯一的 DNS 记录）；规则 `ScanEnabled: true`，动作顺序 S3（前缀 `inbound/`）→ Lambda `Event`；生命周期 30 天、无版本、全部阻断公开、SSE-S3、拒绝非 TLS；SES 写桶与调函数带 `SourceAccount` + `SourceArn`；函数 `curryxu-com-mail`，`nodejs26.x`、arm64、512 MB、60 秒、重试 2 次；日志 14 天；状态表按需、TTL 属性 `ttl`
 - 角色（不套边界）：`logs:CreateLogStream|PutLogEvents` 限本日志组；`s3:GetObject` 限 `inbound/*`；`dynamodb:GetItem|PutItem|DeleteItem` 限状态表；`ses:SendEmail|SendRawEmail` 限身份与配置集，条件 `ses:FromAddress` = `forwarder@curryxu.com` 且 `ForAllValues:StringEquals ses:Recipients` = `ForwardTo`；另对身份的授权不得有别的语句
-- 告警（全部发 `AlertTopicArn`，`notBreaching`）：函数 `Errors`、`AsyncEventsDropped`、指标过滤 `MAIL_ALERT`、配置集事件目的地的 `Bounce` 与 `Complaint`
+- 告警（全部发 `AlertTopicArn`，`notBreaching`）：函数 `Errors`、`AsyncEventsDropped`、指标过滤 `MAIL_ALERT`、配置集事件目的地的 `Bounce`、`Complaint` 与 `Reject`
 - RED: 模板断言（含：没有 TXT/CNAME/DKIM 资源；渲染后的模板不超过 51200 字节；Python 端渲染与脚本同法）。因模板不存在失败。
 - GREEN: 写模板；`scripts/infra-check.sh` 增加 `node --test infra/tests/*.test.js`。
 - Verify: `make infra-check` 通过；提交 `feat(infra): 收信栈 curryxu-com-mail`。
@@ -74,7 +74,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - 取值：
   - 身份：ARN 为 `user/curryxu` 或 `assumed-role/curryxu-com-*` 即停；`:root` 放行；其余用 `iam simulate-principal-policy` 查 `iam:CreateRole iam:PutRolePolicy lambda:CreateFunction ses:CreateReceiptRule ses:SetActiveReceiptRuleSet s3:CreateBucket route53:ChangeResourceRecordSets`，有任何未允许即停（assumed-role 先 `iam get-role` 取角色 ARN）
   - 生效规则集：`ses describe-active-receipt-rule-set --query Metadata.Name`；空或 `None` 或 `curryxu-com-mail` 才继续，否则报名字并停；查询失败也停
-  - 配置：缺文件、缺键、格式不对、`@curryxu.com` 结尾即停，报错不带值
+  - 配置：缺文件、缺键、格式不对、`@curryxu.com` 或其子域结尾即停，报错不带值
   - 邮箱只出现在传给 `cloudformation deploy` 的参数里；部署命令的输出里出现它时替换为 `***`
   - `off`：仅当生效的是 `curryxu-com-mail` 才 `set-active-receipt-rule-set`（不带名字）
 - 手册「收信转发」一节：部署（含配置文件怎么写）、验证（收信、回复、发一次验证码确认发信照常、查 DKIM）、查看失败的信（按日志里的 messageId 从桶取、看完删掉本地副本、病毒信不要打开）、收件人进了抑制名单怎么移出、停用与撤销、费用（约每月 1 美元以内）。不加新的 json 代码块。

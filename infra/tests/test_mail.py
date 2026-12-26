@@ -1,6 +1,8 @@
 """curryxu-com-mail 收信模板的离线断言。"""
 
+import fnmatch
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -37,6 +39,29 @@ def read(path):
 
 def as_list(value):
     return value if isinstance(value, list) else [value]
+
+
+def s3_grants():
+    """日常身份、权限边界与 CI 角色里放行 S3 动作的全部资源模式。"""
+    iam = os.path.join(os.path.dirname(cfn.CFN_DIR), "iam")
+    statements = []
+    for name in ("curryxu-com-deploy.json", "curryxu-com-boundary.json"):
+        statements += json.loads(read(os.path.join(iam, name)))["Statement"]
+    for policy in cfn.load("ci.yaml")["Resources"]["CiRole"]["Properties"]["Policies"]:
+        statements += policy["PolicyDocument"]["Statement"]
+    patterns = []
+    for statement in statements:
+        if statement["Effect"] != "Allow":
+            continue
+        # NotAction / NotResource 这里判不了，出现时直接报 KeyError
+        if not any(a == "*" or a.startswith("s3:") for a in as_list(statement["Action"])):
+            continue
+        for resource in as_list(statement["Resource"]):
+            text = resource["Fn::Sub"] if isinstance(resource, dict) else resource
+            # CI 的静态桶名是部署参数，取它所在的 curryxu-com- 前缀
+            text = text.replace("${AWS::Partition}", "aws").replace("${WebBucketName}", "curryxu-com-*")
+            patterns.append(text)
+    return patterns
 
 
 class MailTest(unittest.TestCase):
@@ -174,12 +199,29 @@ class BucketTest(MailTest):
         name, bucket = self.one("AWS::S3::Bucket")
         self.assertEqual(self.resources[name]["DeletionPolicy"], "Retain")
         self.assertEqual(self.resources[name]["UpdateReplacePolicy"], "Retain")
-        self.assertNotIn("BucketName", bucket)
         self.assertNotIn("VersioningConfiguration", bucket)
         (rule,) = bucket["LifecycleConfiguration"]["Rules"]
         self.assertEqual((rule["Status"], rule["ExpirationInDays"]), ("Enabled", 30))
         for narrowing in ("Prefix", "TagFilters", "ObjectSizeGreaterThan", "ObjectSizeLessThan"):
             self.assertNotIn(narrowing, rule)
+
+    def test_bucket_is_outside_every_other_identity_s3_grant(self):
+        """失败可知且可找回：原信只有账户内指定身份能取，日常身份与 CI 角色的授权够不到"""
+        _, bucket = self.one("AWS::S3::Bucket")
+        # 按栈 ID 取后缀：删栈重建不会撞上保留下来的旧桶
+        self.assertEqual(
+            bucket["BucketName"],
+            {"Fn::Sub": [
+                "support-mail-${Id}",
+                {"Id": {"Fn::Select": [2, {"Fn::Split": ["/", {"Ref": "AWS::StackId"}]}]}},
+            ]},
+        )
+        arn = "arn:aws:s3:::support-mail-01234567-89ab-cdef-0123-456789abcdef"
+        patterns = s3_grants()
+        self.assertIn("arn:aws:s3:::curryxu-com-*", patterns)
+        for pattern in patterns:
+            for target in (arn, arn + "/inbound/m1"):
+                self.assertFalse(fnmatch.fnmatchcase(target, pattern), pattern)
 
     def test_bucket_is_private_and_encrypted(self):
         """失败可知且可找回：原信只有账户内能取"""

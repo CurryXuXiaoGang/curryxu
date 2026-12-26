@@ -23,6 +23,10 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      # 不能用 curryxu-com- 前缀：日常身份可读、删、改这类桶。后缀取栈 ID，重建栈不撞保留的旧桶
+      BucketName: !Sub
+        - support-mail-${Id}
+        - Id: !Select [2, !Split ['/', !Ref 'AWS::StackId']]
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
