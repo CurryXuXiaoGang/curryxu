@@ -46,6 +46,7 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 | 内容站 | `media` | 图片上传与托管 |
 | 运维 | `site-deployment` | 站点 `blog.curryxu.com` 的线上地址与 HTTPS、与「我的秘书」共用 ALB（不影响其正常访问）、一段式发布与镜像标签回滚、`curryxu-blog/auth-service-key` 密钥管理 |
 | 运维 | `curryxu-com-deployment` | `curryxu.com` 的线上地址与 HTTPS、接口与页面同源且只经 CDN、手动发布与回滚、切换与回退、密钥更换、故障告警（`add-curryxu-com-deployment`） |
+| 运维 | `support-mail` | 客服邮箱 `support@curryxu.com` 的收信与转发（`add-support-mail-forwarding`） |
 | 账号 | `account` | 注册、登录、重置密码、会话、账号资料、数据导出与注销；博客旧账号页面，随博客代码迁出移除 |
 | 工具 | `tool-hub` | 工具集的入口：工具列表、按角色显示、统一的权限与用量入口 |
 | 工具 | 各个工具 | 以工具的功能命名，例如 `vocab-trainer`（命名示例，不代表已确定要做） |
