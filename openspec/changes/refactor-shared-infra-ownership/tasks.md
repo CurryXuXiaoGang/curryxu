@@ -9,6 +9,7 @@
 
 ## 2. 本仓库代码（与别的仓库同时做）
 
+- [ ] 2.0 开工前把本分支更新到最新的 main（含客服收信 `7ffb927`）（Req: 不影响秘书与博客；Verify: `git log HEAD..origin/main` 为空，`make check`）
 - [ ] 2.1 `smoke.sh` 直连改用 `shared.curryxu.com`，秘书检查只提示；步 10 合并（Req: 不影响秘书与博客；Verify: `make check`，线上 smoke 通过）
 - [ ] 2.2 `infra/cfn/shared.yaml`、`infra/shared.sh`、迁移中间模板与测试（Req: 不影响秘书与博客；Verify: `make check`，最终模板与线上 `get-template` 逐项比对）
 - [ ] 2.3 `infra/README.md`、`docs/baseline/arch.md` 记下归属（Req: 不影响秘书与博客；Verify: owner 评审）

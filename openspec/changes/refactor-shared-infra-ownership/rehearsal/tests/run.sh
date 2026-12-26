@@ -156,11 +156,37 @@ for id in R1 R2 R3 R4 R5 R6; do assert_contains "$OUT" "===== $id ====="; done
 bad="$(grep 'cloudformation create-stack ' "$FAKE_LOG" | grep -v -- '--stack-name rehearsal-' || true)"
 [ -z "$bad" ] || _fail "有不是 rehearsal- 的栈：$bad"
 names="$(cat "$FAKE_FILES"/* | grep -oE '[A-Za-z0-9_.-]*curryxu\.com' || true)"
-assert_contains "$names" rehearsal-r3-site
+assert_contains "$names" rehearsal-r4-
 bad="$(printf '%s\n' "$names" | grep -v '^rehearsal-' || true)"
 [ -z "$bad" ] || _fail "模板里有正式域名：$bad"
 bad="$(cat "$FAKE_FILES"/* | grep -E '^ +(Name|GroupName|RepositoryName): ' | grep -vE ': (rehearsal-|!Sub)' || true)"
 [ -z "$bad" ] || _fail "模板里有不是 rehearsal- 的名字：$bad"
+end_case
+
+begin_case "R3 / 只用 example.com 的自签证书，导入的记进清单，清理时删掉"
+setup
+set_resp 'aws cloudformation create-stack' arn:stack/rehearsal-r3/1
+set_resp 'aws cloudformation create-change-set' arn:changeset/1
+set_resp 'aws ec2 describe-vpcs' vpc-1
+set_resp 'aws ec2 describe-subnets' "subnet-a${T}subnet-b"
+set_resp 'aws acm import-certificate' arn:acm:cert/imported-old
+add_resp 'aws acm import-certificate' arn:acm:cert/imported-neutral
+add_resp 'aws acm import-certificate' arn:acm:cert/imported-new
+set_resp 'openssl' ''
+set_resp 'curl' 404
+run_cmd bash "$SH" run R3
+assert_called 'subjectAltName=DNS:rehearsal-a-0000000001.example.com'
+assert_not_called 'curryxu.com -days'
+assert_not_called 'change-resource-record-sets'
+bad="$(grep -E '^(openssl|curl) ' "$FAKE_LOG" | grep 'curryxu\.com' || true)"
+[ -z "$bad" ] || _fail "R3 连了 curryxu.com：$bad"
+for arn in imported-old imported-neutral imported-new; do
+  assert_contains "$(cat "$REHEARSAL_STATE/records.tsv")" "cert${T}arn:acm:cert/$arn"
+done
+run_cmd bash "$SH" cleanup
+for arn in imported-old imported-neutral imported-new; do
+  assert_called "aws acm delete-certificate --certificate-arn arn:acm:cert/$arn"
+done
 end_case
 
 harness_summary

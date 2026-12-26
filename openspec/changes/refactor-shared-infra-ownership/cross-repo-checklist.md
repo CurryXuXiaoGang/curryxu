@@ -8,7 +8,7 @@
 |---|---|---|
 | curryxu `infra/base.sh`、`edge.sh` | 输出若干、参数 `BudgetEmail` | 不用 |
 | 博客 `deploy/lib/common.sh`、`infra.sh`、`status.sh` | 监听器、安全组、负载均衡、集群名、告警主题、秘书目标组 | 要（B1） |
-| 客服收信 `infra/mail.sh`（栈 `support-mail`，未部署） | `SesIdentityArn`、`AlertTopicArn` | 不用 |
+| 客服收信 `infra/mail.sh`（栈 `support-mail`，已合并 main `7ffb927`，可能 2026-12-26 晚上线） | `SesIdentityArn`、`AlertTopicArn` | 不用 |
 | 秘书各脚本与模板 | 共用值和自己的值 | 要（S1、S2） |
 | ai-daily | 不读这个栈；集群名和秘书任务安全组 ID 存在它自己的 GitHub 变量里 | 不用（ID 不变） |
 
