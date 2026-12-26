@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { hashPassword } from '../../src/auth/password.util'
 import { forwardedFor, startTestApp, type TestApp } from './harness'
 
@@ -33,8 +34,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await testApp.dataSource.query('TRUNCATE users CASCADE')
   await testApp.dataSource.query(
-    `INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, '2026-12-23')`,
-    [EMAIL, passwordHash],
+    `INSERT INTO users (email, password_hash, terms_version) VALUES ($1, $2, $3)`,
+    [EMAIL, passwordHash, LEGAL_VERSION],
   )
 })
 

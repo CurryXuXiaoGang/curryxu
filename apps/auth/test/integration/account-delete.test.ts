@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { AccountDeletionRepository } from '../../src/auth/account-deletion.repository'
 import { hashPassword } from '../../src/auth/password.util'
@@ -9,7 +10,7 @@ const EMAIL = 'alice@example.com'
 const OTHER = 'bob@example.com'
 const PASSWORD = 'Passw0rd1'
 const NEW_PASSWORD = 'newpass123'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const SECRETARY_ORIGIN = 'http://localhost:5173'
 const DAY_MS = 24 * 3600_000
 

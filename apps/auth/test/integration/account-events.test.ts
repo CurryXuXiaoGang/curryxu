@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Client } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { AccountEventDispatcher } from '../../src/account-events/account-event.dispatcher'
 import { AccountEventRepository } from '../../src/account-events/account-event.repository'
 import { hashPassword } from '../../src/auth/password.util'
@@ -14,7 +15,7 @@ import { createDatabase, databaseConfig, startTestApp, type TestApp } from './ha
 const EMAIL = 'alice@example.com'
 const NICKNAME = '小明同学'
 const PASSWORD = 'Passw0rd1'
-const TERMS = '2026-12-23'
+const TERMS = LEGAL_VERSION
 const URL = 'http://localhost:5173/api/internal/account-events'
 const HOUR_MS = 3600_000
 const DAY_MS = 24 * HOUR_MS
