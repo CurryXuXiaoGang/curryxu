@@ -364,3 +364,11 @@ CRITICAL 2，WARNING 6，SUGGESTION 8。**现在不可合并，也不可上线�
   1. 归档并合并部署脚本，原话是「可以，你来合并」。
   2. 和原来批准的方案不同的几处改动，原话是「可以」。列给 owner 的是：权限多了十几项（D16 对照表里的全部，含 `logs:Describe*`）；这台电脑能改秘书和博客在负载均衡上的规则，也能改整个 curryxu.com 的 DNS；DNS 记录留在栈外；加两个数据库告警；切换失败时多了两种退回旧站的办法（D19 对 D3 的两处偏离）。
 - S1 按上面第 2 项接受，S8 已解决；N1 保留，以后再改。最新一次 OpenSpec Verify（复查）CRITICAL 0、WARNING 0。
+
+归档后检查（2026-12-26，在 `92a4a91` 上，本机）：
+
+- `openspec validate --all --strict`：9 通过，0 失败。
+- `.sdd/scripts/check.sh`：退出 0，16 通过，0 失败。
+- `make infra-check`：退出 0。模板与工作流断言 102 个（跳过 1）；脚本测试 250 通过、0 失败、1527 条断言。
+- 规格同步：新建 `openspec/specs/curryxu-com-deployment/spec.md`，13 个 Requirement、29 个 Scenario，与 delta 逐字一致。
+- 没有跑 `make check`、`make e2e`；全量结果以推送后的 GitHub 检查为准。
