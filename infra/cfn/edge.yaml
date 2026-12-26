@@ -1,0 +1,270 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: curryxu.com 的静态桶与 CloudFront 分发
+
+Parameters:
+  AlbDnsName:
+    Type: String
+  AuthSecretArn:
+    Type: String
+  AuthSecretVersionId:
+    Type: String
+  CertificateArn:
+    Type: String
+    Description: us-east-1 的 curryxu.com 证书
+  AttachDomain:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Description: 分发是否带 curryxu.com 别名；切换前为 false
+
+Conditions:
+  HasDomain: !Equals [!Ref AttachDomain, 'true']
+
+Resources:
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'curryxu-com-web-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${WebBucket.Arn}/site/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+          # 没有它，缺文件时 S3 回 403 而不是 404
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:ListBucket
+            Resource: !GetAtt WebBucket.Arn
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+              # 判断缺文件该回 404 时请求里没有 prefix 参数，所以必须是 IfExists；
+              # 不带 prefix 的列举因此没被拦住，靠分发只能发出 /site/ 下的对象请求
+              StringLikeIfExists:
+                s3:prefix: 'site/*'
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: curryxu-com-web
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # viewer-request 里 Host 只读，只能改回源用的 Host；ALB 按它匹配规则和证书
+  ApiOriginFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: curryxu-com-api-origin
+      AutoPublish: true
+      FunctionConfig:
+        Comment: curryxu.com /api origin host
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        import cf from 'cloudfront';
+        function handler(event) {
+          cf.updateRequestOrigin({ hostHeader: 'curryxu.com' });
+          return event.request;
+        }
+
+  # 内联的是 apps/home/edge/viewer-request.js，只改源文件再整段抄过来（测试比对逐字一致）
+  PageFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: curryxu-com-page-paths
+      AutoPublish: true
+      FunctionConfig:
+        Comment: curryxu.com page path rewrite
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        // CloudFront Functions（runtime cloudfront-js-2.0），只挂在默认行为上。
+        // 不用自定义错误页：它对整个分发生效，会把 /api 的 403、404 换成网页。
+
+        // 新增页面路由时同步改这里，测试会和 src/app/routes.tsx 比对
+        const PAGES = [
+          '/',
+          '/login',
+          '/register',
+          '/forgot-password',
+          '/account',
+          '/legal/terms',
+          '/legal/privacy',
+        ]
+
+        // 函数读不了文件，且自己生成的响应不能指望分发的响应头策略；测试和 headers.json 比对
+        const SECURITY_HEADERS = {
+          'content-security-policy': {
+            value:
+              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+          },
+          'strict-transport-security': { value: 'max-age=31536000' },
+          'x-content-type-options': { value: 'nosniff' },
+          'x-frame-options': { value: 'DENY' },
+          'referrer-policy': { value: 'strict-origin-when-cross-origin' },
+        }
+
+        function notFound(request) {
+          const header = request.headers['accept-language']
+          const language = header ? header.value.trim().toLowerCase() : ''
+          const zh = language === '' || language.startsWith('zh')
+          const title = zh ? '页面不存在' : 'Page not found'
+          const home = zh ? '回到主页' : 'Back to home'
+          return {
+            statusCode: 404,
+            statusDescription: 'Not Found',
+            headers: Object.assign(
+              { 'content-type': { value: 'text/html; charset=utf-8' } },
+              SECURITY_HEADERS,
+            ),
+            body: {
+              encoding: 'text',
+              data: `<!doctype html>
+        <html lang="${zh ? 'zh-CN' : 'en'}">
+        <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>${title}</title>
+        <link rel="stylesheet" href="/404.css">
+        </head>
+        <body>
+        <main>
+        <h1>${title}</h1>
+        <p><a href="/">${home}</a></p>
+        </main>
+        </body>
+        </html>
+        `,
+            },
+          }
+        }
+
+        // CloudFront 按函数名调用，这里没有 export
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        function handler(event) {
+          const request = event.request
+          const uri = request.uri
+          const path = uri.length > 1 && uri.endsWith('/') ? uri.slice(0, -1) : uri
+          if (PAGES.includes(path)) {
+            request.uri = '/index.html'
+            return request
+          }
+          // /index.html 只是改写的目标，不是页面地址
+          if (uri !== '/index.html' && /\.[A-Za-z0-9]+$/.test(uri)) return request
+          return notFound(request)
+        }
+
+  PageHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: curryxu-com-pages
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: >-
+              default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self';
+              base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+
+  ApiHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: curryxu-com-api
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: curryxu.com
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Aliases: !If [HasDomain, [curryxu.com], !Ref AWS::NoValue]
+        # 没有别名时也带证书：移别名要求目标分发的证书已经覆盖该域名
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        # 不设 DefaultRootObject、CustomErrorResponses：见 openspec/changes/archive/2026-12-25-add-home-site/design.md 的约束
+        Origins:
+          - Id: web
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginPath: /site
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+          - Id: api
+            DomainName: !Ref AlbDnsName
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_SEND::${AuthSecretVersionId}}}'
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          # CachingOptimized：不把查询串发给 S3，访客拼不出列举请求
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref PageHeadersPolicy
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt PageFunction.FunctionMetadata.FunctionARN
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            # CachingDisabled 与 AllViewer
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+            ResponseHeadersPolicyId: !Ref ApiHeadersPolicy
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ApiOriginFunction.FunctionMetadata.FunctionARN
+
+Outputs:
+  DistributionId:
+    Value: !Ref Distribution
+  DistributionDomainName:
+    Value: !GetAtt Distribution.DomainName
+  WebBucketName:
+    Value: !Ref WebBucket
