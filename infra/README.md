@@ -532,7 +532,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ## 收信转发
 
-发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，设计见 `openspec` 里的 change `add-support-mail-forwarding`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
+发到 `support@curryxu.com` 的信转到 owner 的私人邮箱。栈是 `support-mail`，规格见 `openspec/specs/support-mail/spec.md`，设计见 `openspec/changes/archive/2026-12-26-add-support-mail-forwarding/design.md`。**本节所有 AWS 命令都用【管理员】**：日常身份读不了收信规则集，也建不了这个栈。
 
 原信在 S3 保存 30 天，日志保存 14 天。桶名是 `support-mail-<栈 ID 里的 UUID>`，刻意不带 `curryxu-com-` 前缀：日常身份能读、删、改所有 `curryxu-com-*` 桶，客户来信不能放在里面。栈名 `support-mail` 和告警名 `support-mail-*` 不带这个前缀也是同一个原因：日常身份能改、能删带前缀的栈和告警，改栈能把收件邮箱读出来。费用仍按标签 `Project=curryxu-com` 记在本站预算里。
 
