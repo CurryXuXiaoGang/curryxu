@@ -45,7 +45,7 @@ for p in curryxu-com-boundary curryxu-com-deploy; do
 done
 ```
 
-权限够不够只有首次部署能验证。遇到 `AccessDenied`：按报错（CI 里看 CloudTrail）的动作名，改 `infra/iam/` 里的文件和本节对应的 JSON（测试要求两处一致），owner 在控制台给策略建新版本；边界策略只能 owner 改，CI 角色的权限还要同步 `infra/cfn/ci.yaml`。
+权限够不够只有首次部署能验证。`ValidatePolicy` 通过也不代表控制台能建成：2026-12-26 就遇到过控制台报 `The policy failed legacy parsing`，`ValidatePolicy` 没有发现问题。遇到 `AccessDenied`：按报错（CI 里看 CloudTrail）的动作名，改 `infra/iam/` 里的文件和本节对应的 JSON（测试要求两处一致），owner 在控制台给策略建新版本；边界策略只能 owner 改，CI 角色的权限还要同步 `infra/cfn/ci.yaml`。
 
 第一段 `curryxu-com-boundary`：
 
@@ -93,7 +93,7 @@ done
 {"Effect":"Allow","Action":["cloudwatch:PutMetricAlarm","cloudwatch:DeleteAlarms","cloudwatch:SetAlarmState","cloudwatch:*Tag*Resource"],"Resource":"arn:aws:cloudwatch:ap-southeast-1:*:alarm:curryxu-com-*"},
 {"Effect":"Allow","Action":["acm:RemoveTagsFromCertificate","ec2:DeleteTags"],"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Project":"curryxu-com"},"ForAllValues:StringEquals":{"aws:TagKeys":"Project"},"Null":{"aws:TagKeys":"false"}}},
 {"Effect":"Allow","Action":["budgets:ViewBudget","budgets:ModifyBudget","budgets:TagResource","budgets:UntagResource","budgets:ListTagsForResource"],"Resource":"arn:aws:budgets::*:budget/curryxu-com-*"},
-{"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:DeleteRolePolicy","iam:DeleteRole","iam:UpdateAssumeRolePolicy"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"],"Condition":{"ArnEquals":{"iam:PermissionsBoundary":"arn:aws:iam::${aws:PrincipalAccount}:policy/curryxu-com-boundary"}}},
+{"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:DeleteRolePolicy","iam:DeleteRole","iam:UpdateAssumeRolePolicy"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"],"Condition":{"ArnLike":{"iam:PermissionsBoundary":"arn:aws:iam::*:policy/curryxu-com-boundary"}}},
 {"Effect":"Allow","Action":["iam:GetRole","iam:GetRolePolicy","iam:List*RolePolicies","iam:TagRole","iam:UntagRole"],"Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task","arn:aws:iam::*:role/curryxu-com-ci"]},
 {"Effect":"Allow","Action":"iam:PassRole","Resource":["arn:aws:iam::*:role/curryxu-com-execution","arn:aws:iam::*:role/curryxu-com-task"],"Condition":{"StringEquals":{"iam:PassedToService":"ecs-tasks.amazonaws.com"}}},
 {"Effect":"Deny","Action":["iam:PutRolePermissionsBoundary","iam:DeleteRolePermissionsBoundary"],"Resource":"arn:aws:iam::*:role/curryxu-com-*"},
