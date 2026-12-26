@@ -129,21 +129,12 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 ### Task 5: 步 9 的退回 `shared.sh rollback u4`
 - OpenSpec tasks: 2.2
 - Proves: shared-infrastructure / 共用资源防误改
-- Files: 新建 `infra/cfn/shared-u4i.yaml`、`shared-u3r.yaml`、`shared-u2r.yaml`、`shared-u1r.yaml`；改 `infra/shared.sh`、测试、`infra/README.md`、design.md
-- 事实：`AWS::CertificateManager::Certificate` 和 `AWS::Route53::RecordSet` 不支持导入，另 4 个（`Repository`、`TaskSecurityGroup`、`TargetGroup`、`AppDbSecret`）支持。所以退回后旧证书和解析记录留在栈外。
-- 模板（逐项断言）：
-  - `u4i` = `shared.yaml` 加回那 4 个资源（带两种 `Retain`，属性与 u3 逐字一致）和参数 `ContainerPort`，输出与 `shared.yaml` 相同（导入时不能改输出）。
-  - `u3r` = `u4i` 加回 4 个输出及导出；等于 u3 去掉 `Certificate`、`DnsRecord`、参数 `DomainName`、输出 `Url`。
-  - `u2r` = `u3r` 加回内联入站规则；等于 u2 做同样删减。
-  - `u1r` = u1 做同样删减，监听器默认证书改为参数 `OldCertificateArn`（默认动作仍转发 `TargetGroup`）。
-- `rollback u4`：
-  - 前提（只读，建变更集前）：栈里没有那 4 个逻辑 ID；`mysecretary-site` 不存在或其资源里没有那 4 个（还在就停，提示先从 B 移出）；4 个实物各查到恰好一个（仓库 `mysecretary-backend`、目标组 `mysecretary-tg`、密钥 `mysecretary/app-db`、安全组按模板里的 `GroupDescription` 加 VPC）。
-  - 第一步 `--change-set-type IMPORT`，清单必须恰好 4 个 `Import`；输入 `yes` 执行，等 `IMPORT_COMPLETE`。第二步用 `u3r` 更新补输出，清单必须没有资源变更，再问一次 `yes`。第一步已完成时重跑只做第二步。
-  - 完成后实物编号与导入前查到的一致。
-- 退回之后继续退：栈里没有 `DnsRecord` 时，`rollback u3` 用 `u2r`、`rollback u2` 用 `u1r`（旧证书 ARN 取域名 `mysecretary.curryxu.com`、`ISSUED`、且不是 `mysecretary-site` 管的那张，恰好一张）；`apply u4` 要求移出的是栈里实际还有的那几个。`apply u3` 同理用 `u3r`。
-- 参数：栈里已有的用 `UsePreviousValue`；新参数用模板默认值（`ContainerPort`）或脚本给值（`OldCertificateArn`）。
-- 手册：步 9 两种情况（`apply u4` 后、B 未导入；B 已导入，先从 B 移出）的逐字命令；留在栈外的两样怎么处理；退回后怎么确认秘书能发版；「演练没有覆盖的」写明导回 A 没用 A 的真实模板试过；「不停在中间」保留。
-- Verify: `bash infra/tests/run.sh shared`、Python 全部、cfn-lint、shellcheck、排队全量。
+- Files: 新建 `infra/cfn/shared-u4i.yaml`、`shared-u3r.yaml`；改 `infra/shared.sh`、测试
+- 只做到 `u4`（协调方 2026-12-26）：owner 批准的 design 对步 9 只写「从 B 移出，导回 A」。不做继续退到 u3、u2 的模板。
+- `ACM 证书`、`Route 53 记录` 不支持导入，退回后这两样留在栈外；导回的是 `Repository`、`TaskSecurityGroup`、`TargetGroup`、`AppDbSecret`。
+- `u4i` = `shared.yaml` 加回这 4 个（与 u3 逐字一致，带两种 `Retain`）和参数 `ContainerPort`；`u3r` = `u4i` 加回 4 个输出及导出。
+- `rollback u4`：查前提（这 4 个不在本栈、也不在 `mysecretary-site`，实物各恰好一个）→ 导入（清单恰好 4 个 `Import`，`yes`）→ 用 `u3r` 补输出（无资源变更，`yes`）。之后可再次 `apply u4`（只移出 4 个）。
+- 栈里没有 `Certificate` 或 `DnsRecord` 时，`rollback u3`、`rollback u2` 在建变更集之前拒绝。
 - 提交：`feat(infra): shared.sh 支持退回步 9`
 
 ## 上线时注意
