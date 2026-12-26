@@ -762,11 +762,67 @@ describe('载明客服来信的处理：不发转发的信', () => {
     [
       'zh',
       '（十二）客服来信：',
-      ['扫描未通过或没有结论', '的信不转发', '过大或无法原样转发的信，只向 QQ 邮箱发一封'],
+      ['扫描未通过或没有结论', '的信不转发', '过大或无法原样转发的信，通常只向 QQ 邮箱发一封'],
     ],
     ['en', '(12) Support emails:', ['not forwarded', 'only a notice']],
   ] as const)('%s', (language, marker, expected) => {
     contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('载明客服来信的处理：例外、日志和取出的副本如实说明', () => {
+  it.each([
+    [
+      'zh',
+      '（十二）客服来信：',
+      [
+        '能识别出的退信和自动回复',
+        '通常只向 QQ 邮箱发一封',
+        '少数信因为发送失败或超过上限，可能既没有转发也没有通知，原信仍按 30 天保存',
+        '看完即删除取出的副本',
+        '原因代号、错误类型和运行信息，不含邮箱地址、主题和正文',
+      ],
+    ],
+    [
+      'en',
+      '(12) Support emails:',
+      [
+        'bounces or automatic replies that we can identify',
+        'usually only a notice',
+        'because sending fails or a limit is exceeded, an email may be neither forwarded nor announced by a notice; the original is still kept for 30 days',
+        'delete the retrieved copy after reading it',
+        'a reason code, error types, and runtime information, not email addresses, subjects, or message bodies',
+      ],
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('载明客服来信的处理：腾讯行和直接发到 QQ 邮箱的后续来信', () => {
+  it.each([
+    [
+      'zh',
+      '腾讯',
+      '发件人名字和邮箱地址、发送时间、主题',
+      '（一）存储地点：',
+      '您直接回到该邮箱的后续来信',
+      '客服来信在 QQ 邮箱里的副本',
+      '含您直接回到该邮箱的后续来信',
+    ],
+    [
+      'en',
+      'Tencent',
+      'The sender name and email address, time sent, subject',
+      '(1) Storage location:',
+      'any follow-up you send directly to that inbox',
+      'Copies of support emails',
+      'including follow-ups you send directly to that inbox',
+    ],
+  ] as const)('%s', (language, name, data, marker, stored, copyRow, kept) => {
+    expect(row(recipients(language), name)).toContain(data)
+    expect(paragraph(html('privacy', language), marker)).toContain(stored)
+    expect(row(retention(language), copyRow)).toContain(kept)
   })
 })
 
