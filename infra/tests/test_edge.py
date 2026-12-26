@@ -225,7 +225,10 @@ class DistributionTest(EdgeTest):
         self.assertTrue(function["AutoPublish"])
         code = function["FunctionCode"]
         self.assertIn("cf.updateRequestOrigin(", code)
+        # 回源域名是负载均衡的 DNS 名，Host、SNI、证书校验名都要指到本站域名
         self.assertIn("hostHeader: 'curryxu.com'", code)
+        self.assertIn("sni: 'curryxu.com'", code)
+        self.assertIn("allowedCertificateNames: ['curryxu.com']", code)
         # viewer-request 里 Host 只读，赋值会 502
         self.assertIsNone(re.search(r"headers(\.host|\['host'\])\s*=", code))
 
