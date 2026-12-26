@@ -62,7 +62,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Test: `infra/tests/test_readme.py`
 - Interfaces: Consumes Task 1 的 `V3.1`。
 - RED: 新增 `test_mail_yearly_cleanup`（docstring「载明客服来信的处理：QQ 邮箱每年清理」），在「收信转发」一节里断言含 `每年清一次`、`已发送`、`已删除`、`1 年`。预期因缺少小节而失败。
-- GREEN: 小节写 owner 要做的动作：收件箱、「已发送」、「已删除」三处都删。清哪些信必须保证政策里「处理完后 1 年内删除」成立，具体规则以派单时给出的协调方答复为准。
+- GREEN: 小节写 owner 要做的动作：收件箱、「已发送」、「已删除」三处都删。每年清一次，两次之间不超过 12 个月；处理完的客服来信和回信全部删，未处理完的留着（design.md D15）。
 - Verify: `make infra-check`，通过。
 - Commit: `docs(infra): 每年清一次 QQ 邮箱里的客服来信`
 
