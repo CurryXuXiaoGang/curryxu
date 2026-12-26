@@ -67,12 +67,18 @@ r1_outputs() {
 }
 
 r1_ids() {
-  printf '%s %s %s %s' "$(physical "$1" Sg)" "$(physical "$1" Tg)" "$(physical "$1" Repo)" "$(physical "$1" Secret)"
+  local logical id ids=""
+  for logical in Sg Tg Repo Secret; do
+    id="$(physical "$1" "$logical")" || return 1
+    need "$logical 的物理编号" "$id"
+    ids="$ids${ids:+ }$id"
+  done
+  printf '%s' "$ids"
 }
 
 secret_version() {
   aws_cli secretsmanager list-secret-version-ids --secret-id "$1" \
-    --query "Versions[?contains(VersionStages,'AWSCURRENT')].VersionId | [0]" --output text
+    --query "Versions[?contains(to_string(VersionStages),'AWSCURRENT')].VersionId | [0]" --output text
 }
 
 r1_import_list() {
@@ -109,15 +115,17 @@ case_r1() {
   aws_cli cloudformation update-termination-protection --stack-name "$a_id" --enable-termination-protection >/dev/null
   ids="$(r1_ids "$a_id")"
   ver="$(secret_version "rehearsal-r1-secret-$RUN_ID")"
+  need "密钥当前版本" "$ver"
 
   { tpl_head 1; r1_moved yes; } >"$a"
   plan "$a_id" "$a"
+  need "变更内容" "${CHANGES#无变更}"
   expect "加保留策略的变更集不替换任何资源（列出会替换的）" "" "$(replaced)"
   apply "$a_id"
 
   tpl_head 1 >"$a"
   plan "$a_id" "$a"
-  expect "移出时只有 4 个 Remove" "Remove:Repo:- Remove:Secret:- Remove:Sg:- Remove:Tg:-" "$CHANGES"
+  expect "移出时只有 4 个 Remove，全是保留" "Remove:Repo:Retain Remove:Secret:Retain Remove:Sg:Retain Remove:Tg:Retain" "$CHANGES"
   apply "$a_id"
   expect "开着终止保护也能移出，栈状态" UPDATE_COMPLETE "$(stack_state "$a_id")"
 
@@ -135,7 +143,10 @@ case_r1() {
   { tpl_head 0; r1_moved yes; r1_outputs; } >"$b"
   plan "$b_id" "$b"
   apply "$b_id"
-  expect "导入后只补输出能生效" "$(physical "$b_id" Sg)" "$(aws_cli cloudformation describe-stacks \
+  local sg_id
+  sg_id="$(physical "$b_id" Sg)"
+  need "Sg 的物理编号" "$sg_id"
+  expect "导入后只补输出能生效" "$sg_id" "$(aws_cli cloudformation describe-stacks \
     --stack-name "$b_id" --query "Stacks[0].Outputs[?OutputKey=='SgId'].OutputValue | [0]" --output text)"
   expect "导入后没有漂移" IN_SYNC "$(drift "$b_id")"
 
@@ -227,9 +238,14 @@ case_r2() {
   db="$(physical "$a_id" Db)"
   app="$(physical "$a_id" App)"
   other="$(physical "$a_id" Other)"
+  need "Db 安全组" "$db"
+  need "App 安全组" "$app"
+  need "Other 安全组" "$other"
   r2_rule "$db" "$other" >"$o"
   create_stack "rehearsal-r2-other-$RUN_ID" "$o"
   expect "开始时有内联和别人的独立规则" "$(sorted "$app" "$other")" "$(sources "$db")"
+
+  expect "开始时内联规则放行" "5432-5432" "$(ports "$db" "$app")"
 
   # 临时规则：同一来源，端口段不同，所以能和内联规则并存。它不进任何栈，编号记本地
   temp="$(temp_rule "$db" "$app")"
@@ -238,6 +254,7 @@ case_r2() {
 
   r2_shared "" >"$a"
   plan "$a_id" "$a"
+  expect "U3 的变更集恰好一项、不替换" "Modify:Db:False" "$CHANGES"
   apply "$a_id"
   expect "删掉内联属性后只撤内联那条，别人的规则还在" "$(sorted "$app" "$other")" "$(sources "$db")"
   expect "这时靠临时规则放行" "5432-5433" "$(ports "$db" "$app")"
@@ -253,11 +270,15 @@ case_r2() {
   # 退回
   temp="$(temp_rule "$db" "$app")"
   record sgrule "$db|$temp"
+  expect "退回：垫上临时规则后两条并存" "5432-5432 5432-5433" "$(ports "$db" "$app")"
   delete_stack "$mine_id"
   mark_done stack "$mine_id"
+  expect "退回：删掉独立规则后靠临时规则放行" "5432-5433" "$(ports "$db" "$app")"
   r2_shared inline >"$a"
   plan "$a_id" "$a"
+  expect "退回内联的变更集恰好一项、不替换" "Modify:Db:False" "$CHANGES"
   apply "$a_id"
+  expect "退回：内联规则恢复后两条并存" "5432-5432 5432-5433" "$(ports "$db" "$app")"
   revoke_rule "$db|$temp"
   mark_done sgrule "$db|$temp"
   expect "退回后内联规则回来" "5432-5432" "$(ports "$db" "$app")"
@@ -281,6 +302,7 @@ import_cert() { # 标签 域名
   [[ $2 =~ ^rehearsal-[a-z0-9-]+\.example\.com$ ]] || die "拒绝：自签证书的名字不对：$2"
   openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$2" -addext "subjectAltName=DNS:$2" \
     -keyout "$key" -out "$crt" 2>/dev/null || die "自签证书生成失败"
+  record certname "$2"
   CERT_ARN="$(aws_cli acm import-certificate --certificate "fileb://$crt" --private-key "fileb://$key" \
     --tags Key=Project,Value=rehearsal --query CertificateArn --output text)"
   record cert "$CERT_ARN"
@@ -360,9 +382,15 @@ acm_serial() {
 # 握手拿到的证书序号；参数 2 为空表示不带 SNI
 served_serial() {
   local sni="-noservername" out
+  # macOS 自带的 LibreSSL 不认 -noservername，它不给 -servername 就不带 SNI
+  case "$(openssl version 2>/dev/null)" in
+    LibreSSL*) sni="" ;;
+  esac
   [ -z "$2" ] || sni="-servername $2"
   # shellcheck disable=SC2086
-  out="$(openssl s_client -connect "$1:443" $sni </dev/null 2>/dev/null |
+  # 握手可能连上了却不往下走，s_client 自己没有时限；macOS 没有 timeout 命令
+  out="$(perl -e 'alarm shift; exec @ARGV' "${REHEARSAL_HANDSHAKE_TIMEOUT:-15}" \
+    openssl s_client -connect "$1:443" $sni </dev/null 2>/dev/null |
     openssl x509 -noout -serial 2>/dev/null)" || {
     printf '连不上'
     return 0
@@ -389,7 +417,7 @@ settle() { # 预期 命令…
 case_r3() {
   default_vpc
   R3_SUBNETS="$(aws_cli ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" Name=default-for-az,Values=true \
-    --query 'sort(Subnets[].SubnetId)[:2]' --output text | tr '\t' ',')"
+    --query 'sort(not_null(Subnets[].SubnetId, `[]`))[:2]' --output text | tr '\t' ',')"
   R3_SITE="rehearsal-a-$RUN_ID.example.com"
   R3_NEUTRAL="rehearsal-neutral-$RUN_ID.example.com"
   local a="$WORK/r3-a.yaml" b="$WORK/r3-b.yaml" a_id listener tg dns old neutral new
@@ -412,6 +440,9 @@ case_r3() {
   old="$(acm_serial "$R3_OLD")"
   neutral="$(acm_serial "$R3_NEUTRAL_CERT")"
   new="$(acm_serial "$R3_NEW")"
+  need "原默认证书序号" "$old"
+  need "中性证书序号" "$neutral"
+  need "新证书序号" "$new"
   expect "换之前不带 SNI 拿到原默认证书" "$old" "$(settle "$old" served_serial "$dns" "")"
 
   r3_shared neutral >"$a"
@@ -425,6 +456,7 @@ case_r3() {
 
   r3_shared old >"$a"
   plan "$a_id" "$a"
+  expect "退回默认的变更集恰好一项、不替换" "Modify:Listener:False" "$CHANGES"
   apply "$a_id"
   expect "退回后不带 SNI 又拿到原默认证书" "$old" "$(settle "$old" served_serial "$dns" "")"
   expect "退回后别的域名又走默认目标组" 503 "$(settle 503 http_code "$dns" "$R3_NEUTRAL")"
@@ -446,7 +478,9 @@ case_r4() {
   harvest_validation "$first"
   name="$(aws_cli acm describe-certificate --certificate-arn "$first" \
     --query 'Certificate.DomainValidationOptions[0].ResourceRecord.Name' --output text)"
+  need "验证记录名" "$name"
   before="$(cname_of "$name")"
+  need "验证记录的值" "$before"
   { tpl_head 0; cert_yaml Cert "$domain" ""; } >"$b"
   create_stack "rehearsal-r4-b-$RUN_ID" "$b"
   b_id="$STACK_ID"
@@ -490,7 +524,7 @@ case_r5() {
   apply "$a_id"
   r5_template 1 "" "" >"$a"
   plan "$a_id" "$a"
-  expect "移出记录的变更集只有一个 Remove" "Remove:Record:-" "$CHANGES"
+  expect "移出记录的变更集只有一个 Remove，且保留" "Remove:Record:Retain" "$CHANGES"
   apply "$a_id"
   expect "移出后仍能解析" 192.0.2.1 "$(answer)"
   aws_cli route53 change-resource-record-sets --hosted-zone-id "$ZONE_ID" --change-batch \
@@ -545,8 +579,11 @@ case_r6() {
   expect "拒绝策略下改现有资源的更新失败" 失败 "$([ "$rc" -eq 0 ] && echo 成功 || echo 失败)"
   expect "失败后栈回到原样" UPDATE_ROLLBACK_COMPLETE "$(stack_state "$a_id")"
   expect "现有资源没被改" old "$(rev_tag "$sg")"
-  expect "顺带要新建的资源没留下" "" "$(aws_cli ec2 describe-security-groups \
+  local extra
+  # 单独赋值：写在参数里的话，查询失败得到空串，正好等于预期
+  extra="$(aws_cli ec2 describe-security-groups \
     --filters "Name=group-name,Values=rehearsal-r6-extra-$RUN_ID" --query 'SecurityGroups[].GroupId' --output text)"
+  expect "顺带要新建的资源没留下" "" "$extra"
 
   stack_policy "$a_id" Allow
   r6_template 0 new >"$a"
