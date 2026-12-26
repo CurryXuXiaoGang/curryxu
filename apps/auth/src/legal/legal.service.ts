@@ -5,7 +5,7 @@ import type { Language } from '../i18n/language'
 import { currentLanguage } from '../i18n/language-context'
 
 // 换协议文案必须同时改版本号，否则已同意旧文案的账号不会被要求重新同意
-export const LEGAL_VERSION = '2026-12-31'
+export const LEGAL_VERSION = '2026-12-26'
 
 export type LegalDocumentType = 'terms' | 'privacy'
 
