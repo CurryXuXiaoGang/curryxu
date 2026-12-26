@@ -80,7 +80,7 @@ Resources:
       FunctionCode: |
         import cf from 'cloudfront';
         function handler(event) {
-          cf.updateRequestOrigin({ hostHeader: 'curryxu.com' });
+          cf.updateRequestOrigin({ hostHeader: 'curryxu.com', sni: 'curryxu.com', allowedCertificateNames: ['curryxu.com'] });
           return event.request;
         }
 
