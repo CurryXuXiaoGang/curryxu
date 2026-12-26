@@ -10,9 +10,11 @@ import subprocess
 import tempfile
 import unittest
 
+import jmespath
 import yaml
 
 import cfn
+import test_query
 
 SOURCE = os.path.join(os.path.dirname(cfn.CFN_DIR), "mail", "index.js")
 TEMPLATE = os.path.join(cfn.CFN_DIR, "mail.yaml")
@@ -21,6 +23,11 @@ RULE_ARN = {
     "receipt-rule-set/curryxu-com-mail:receipt-rule/support"
 }
 ALERT_TOPIC = [{"Ref": "AlertTopicArn"}]
+README = os.path.join(os.path.dirname(cfn.CFN_DIR), "README.md")
+# 日常身份读收信日志的内联策略，文件名就是策略名
+LOG_READ = "support-mail-log-read"
+LOG_GROUP = "/aws/lambda/curryxu-com-mail"
+LOG_GROUP_ARN = f"arn:aws:logs:ap-southeast-1:*:log-group:{LOG_GROUP}:*"
 RENDERER = os.path.join(os.path.dirname(SOURCE), "render.py")
 NODE_SUITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mail_forwarder.test.js")
 
@@ -49,10 +56,10 @@ WILDCARD_OK = {
 
 
 def grants(service):
-    """日常身份、权限边界与 CI 角色里放行某服务动作的全部 (动作, 资源模式)。"""
+    """日常身份（含读日志的内联策略）、权限边界与 CI 角色里放行某服务动作的全部 (动作, 资源模式)。"""
     iam = os.path.join(os.path.dirname(cfn.CFN_DIR), "iam")
     statements = []
-    for name in ("curryxu-com-deploy.json", "curryxu-com-boundary.json"):
+    for name in ("curryxu-com-deploy.json", "curryxu-com-boundary.json", LOG_READ + ".json"):
         statements += json.loads(read(os.path.join(iam, name)))["Statement"]
     for policy in cfn.load("ci.yaml")["Resources"]["CiRole"]["Properties"]["Policies"]:
         statements += policy["PolicyDocument"]["Statement"]
@@ -292,6 +299,78 @@ class NameTest(MailTest):
             allow["Condition"],
             {"StringEquals": {"AWS:SourceAccount": {"Ref": "AWS::AccountId"}, "AWS:SourceArn": RULE_ARN}},
         )
+
+
+class LogReadTest(MailTest):
+    """日常身份只能读处理日志，读不到来信和收件邮箱"""
+
+    def mail_section(self):
+        return re.search(r"^## 收信转发$(.*?)(?=^## )", read(README), re.M | re.S)[1]
+
+    def bash_blocks(self):
+        return re.findall(r"^```bash\n(.*?)^```$", self.mail_section(), re.M | re.S)
+
+    def log_commands(self):
+        return [line for block in self.bash_blocks() for line in block.splitlines()
+                if line.startswith("aws logs ")]
+
+    def test_policy_is_one_action_on_one_log_group(self):
+        path = os.path.join(os.path.dirname(cfn.CFN_DIR), "iam", LOG_READ + ".json")
+        self.assertEqual(json.loads(read(path)), {
+            "Version": "2012-10-17",
+            "Statement": [{"Effect": "Allow", "Action": "logs:FilterLogEvents", "Resource": LOG_GROUP_ARN}],
+        })
+        self.assertEqual(self.one("AWS::Logs::LogGroup")[1]["LogGroupName"], LOG_GROUP)
+
+    def test_mail_log_gets_only_filtering_beyond_describe(self):
+        arn = f"arn:aws:logs:ap-southeast-1:123456789012:log-group:{LOG_GROUP}:*"
+        found = {a for actions, _ in reachable("logs", arn) for a in actions}
+        self.assertEqual(found, {"logs:Describe*", "logs:FilterLogEvents"})
+        other = arn.replace("curryxu-com-mail", "curryxu-com-other")
+        self.assertNotIn("logs:FilterLogEvents", {a for actions, _ in reachable("logs", other) for a in actions})
+
+    def test_function_configuration_stays_unreadable(self):
+        """函数环境变量里有收件邮箱"""
+        name = self.one("AWS::Lambda::Function")[1]["FunctionName"]
+        self.assertEqual(reachable("lambda", f"arn:aws:lambda:ap-southeast-1:123456789012:function:{name}"), [])
+
+    def test_manual_adds_and_removes_the_inline_policy(self):
+        text = self.mail_section()
+        target = f"--user-name curryxu --policy-name {LOG_READ}"
+        self.assertIn(
+            f"aws iam put-user-policy {target} --policy-document file://infra/iam/{LOG_READ}.json", text)
+        self.assertIn(f"aws iam delete-user-policy {target}", text)
+        self.assertNotIn("本节所有 AWS 命令都用【管理员】", text)
+        teardown = re.search(r"^## 拆除顺序$(.*)", read(README), re.M | re.S)[1]
+        self.assertIn(LOG_READ, teardown)
+
+    def test_log_commands_run_as_daily_identity(self):
+        commands = self.log_commands()
+        self.assertEqual(len(commands), 3)
+        for command in commands:
+            self.assertIn(f"aws logs filter-log-events --region ap-southeast-1 --log-group-name {LOG_GROUP} ", command)
+        for block in self.bash_blocks():
+            if "aws logs " in block:
+                self.assertIn("# 【curryxu】", block)
+                self.assertNotIn("【管理员】", block)
+
+    def test_log_queries_return_the_messages(self):
+        events = {"events": [{"message": "m1", "logStreamName": "s"}, {"message": "m2"}]}
+        for command in self.log_commands():
+            ((_, _, query),) = test_query.parse("README", command)
+            self.assertEqual(jmespath.search(query, events), ["m1", "m2"])
+
+    def test_weekly_command_takes_a_time_range(self):
+        (block,) = [b for b in self.bash_blocks() if "held_scan" in b]
+        self.assertIn('--start-time "$start" --end-time "$end"', block)
+        assignments = "".join(f"{line}\n" for line in block.splitlines() if re.match(r"(days|start|end)=", line))
+        out = subprocess.run(
+            ["bash", "-euc", assignments + 'echo "$start $end"'], check=True, capture_output=True, text=True
+        ).stdout
+        start, end = map(int, out.split())
+        # 毫秒时间戳，默认最近 7 天
+        self.assertEqual(end - start, 7 * 86400 * 1000)
+        self.assertGreater(start, 1_700_000_000_000)
 
 
 class FunctionTest(MailTest):
