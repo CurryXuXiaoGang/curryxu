@@ -580,7 +580,7 @@ ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-
 
 **owner 必须在场**：步 7（5 分钟内用手机打开三个站）、步 8（手机登录秘书查数据）、步 9 和步 10 结束时（手机打开三个站）；步 10 由管理员和 owner 一起做。
 
-**预计时长**：没有整段实测，不给总数。已知（协调方转述）：R7（临时资源上走步 6–10）连等待共 13 分钟，单次栈更新约 4 秒；步 7 验证最多 5 分钟。数据库快照和正式证书签发要多久没有数据。
+**预计时长**：没有整段实测，不给总数。已知：演练 R7（临时资源上走步 6–10）连等待共 13 分 21 秒，步 10 和退回的两次栈更新各约 4 秒；步 7 验证最多 5 分钟。数据库快照和正式证书签发要多久没有数据。
 
 **手机验收的三个地址**（步 7、9、10 说的“打开三个站”；用手机流量，任何一个打不开或浏览器报证书问题就算不过）：`https://curryxu.com` 主页正常显示；`https://mysecretary.curryxu.com` 秘书网页版打开；`https://blog.curryxu.com` 博客首页打开。
 
@@ -1056,7 +1056,7 @@ gh pr merge 21 -R CurryXuXiaoGang/curryxu --merge
 git -C "$MYS" switch main && git -C "$MYS" pull --ff-only
 ```
 
-变更清单里 **`DbIngress` 标 `Replacement=True` 是预期的**（预览误报：`SourceSecurityGroupId` 的值没变，只是从参数改成引用本栈资源；R7 实测（协调方转述）执行时栈事件里没有它，规则编号不变，不中断）。脚本先核对现有规则，单独问一次 `yes`，再问执行的 `yes`。其他任何资源标替换，或脚本说核对不通过：它会停下，不要绕过。
+变更清单里 **`DbIngress` 标 `Replacement=True` 是预期的**（预览误报：`SourceSecurityGroupId` 的值没变，只是从参数改成引用本栈资源；R7 里栈事件没有 `DbIngress`、`HostRule`，CloudTrail 没有撤、加、改规则的操作，两条规则编号不变：**没有动过，所以预计不中断**。更新只约 4 秒，4 次请求探测都没落在里面，没有实测过中断与否）。脚本先核对现有规则，单独问一次 `yes`，再问执行的 `yes`。其他任何资源标替换，或脚本说核对不通过：它会停下，不要绕过。
 
 ```bash
 (cd "$MYS" && bash deploy/infra.sh)
@@ -1181,7 +1181,15 @@ aws cloudformation set-stack-policy --region ap-southeast-1 --stack-name mysecre
 
 ### 演练记录
 
-R1–R6 于 2026-12-26 全部通过，记录在分支 `feature/shared-rehearsal` 的 `openspec/changes/refactor-shared-infra-ownership/verification.md`（提交 `ec25974`），还没合并到这里。R7（脚本提交 `635552c`）当晚跑过并清理完，以下及步 10 里引用的 R7 结果和时长按协调方转述，结果由另一个会话提交中。R7 的采样没有落在更新执行的几秒内，“不中断”的依据是栈事件和规则编号不变。
+R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/refactor-shared-infra-ownership/verification.md`。
+
+**步 10 里演练没有覆盖的，当天要多看一眼**：
+
+| 演练里 | 当天实际 | 多看什么 |
+|---|---|---|
+| R7 直接建、执行变更集，没有经秘书的 `infra.sh` | 步 10 走 `infra.sh`，它还接手解析记录 | 变更清单和两次 `yes` 的提示是否和步 10 写的一样；解析记录值前后一致 |
+| 证书是自签后导入的 | 步 6 向 ACM 现申请正式证书 | 步 6 返回后证书是 `ISSUED`；步 10 的清单里 `Certificate` 不能标替换 |
+| 导入的是临时建的资源 | 导入的是秘书正在用的 4 个真实资源 | 步 9 的 `check` 和漂移检查全过；物理 ID、密钥版本不变；健康检查 |
 
 ## 收信转发
 
