@@ -6,7 +6,7 @@
 bash rehearsal/rehearse.sh run          # 六项同时跑
 bash rehearsal/rehearse.sh run R2 R5    # 只跑几项
 bash rehearsal/rehearse.sh cleanup      # 看完结果后清理，可重复运行
-bash rehearsal/tests/run.sh             # 脚本自测：假 aws，不碰真实账号
+bash rehearsal/tests/run.sh             # 脚本自测：假 aws，不碰真实账号（要装 uv，用来跑 jmespath）
 ```
 
 | 项 | 试什么 | 估计 |
@@ -21,7 +21,15 @@ bash rehearsal/tests/run.sh             # 脚本自测：假 aws，不碰真实�
 总共：六项同时跑约 15–20 分钟，清理约 10 分钟，合计约半小时。时间是估计，没有实跑过。
 
 - 只建、改、删 `rehearsal-` 开头的东西；正式区域 `curryxu.com` 里只写 `rehearsal-` 开头的记录（含证书服务为这些域名写的验证记录）。
-- 建过的编号记在 `rehearsal/.state/records.tsv`（不进仓库）。清理只按这份记录删。**清理前不要删这个目录。**
+- 建过的名字和编号记在 `rehearsal/.state/records.tsv`（不进仓库，栈和导入证书在创建请求发出前就记名字）。清理只按这份记录删，删之前再核对名字或 ARN 是 `rehearsal-` 开头。
+- **清理前不要删这个目录，也不要删掉所在的 worktree**，否则记录就丢了，只能手工删。
+- 有删不掉的、查不全的、账号里还看得到的，`cleanup` 返回失败并保留记录；过几分钟重跑。
+- `run` 中途按 Ctrl+C（或关终端）会停下所有项；之后运行 `cleanup`。
 - 每项打印预期、实际、过没过。某项中途停下不影响别的项，照样运行 `cleanup`。
 - R3 会建一个临时的公网负载均衡。费用合计不到 1 美元。
 - R3 用自签证书（`rehearsal-*.example.com`，导入 ACM），因为公司网络会掐断握手里带 `curryxu.com` 的连接。不带 SNI 的握手能不能通没有试过。R4、R5 只走 AWS 接口。
+
+## 已知局限
+
+- R1 用的是只带最少属性的临时资源，证明不了秘书那 4 个真实资源的模板与现状一致；上线时仍要靠漂移检查。
+- R5 只在移出后和脚本写入后两个时间点查解析，没有连续监测。
