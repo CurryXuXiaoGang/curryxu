@@ -1,0 +1,340 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: curryxu-com-mail - receive support@curryxu.com and forward it to the owner
+
+# 由管理员用 infra/mail.sh 部署：函数源码在部署时填进占位行。
+# 规则集要脚本在部署后激活，CloudFormation 做不到。
+
+Parameters:
+  ForwardTo:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+'
+  SesIdentityArn:
+    Type: String
+  AlertTopicArn:
+    Type: String
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+
+Resources:
+  # 删栈时保留：里面是还没到期的来信，生命周期规则继续按期删除
+  MailBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-mail
+            Status: Enabled
+            ExpirationInDays: 30
+
+  MailBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MailBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt MailBucket.Arn
+              - !Sub ${MailBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub ${MailBucket.Arn}/inbound/*
+            Condition:
+              StringEquals:
+                AWS:SourceAccount: !Ref AWS::AccountId
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/curryxu-com-mail:receipt-rule/support
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/curryxu-com-mail
+      RetentionInDays: 14
+
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: curryxu-com-mail
+
+  # 账号级的退信率看不出是哪封；单独按转发链路计数
+  ForwardEventDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Enabled: true
+        MatchingEventTypes:
+          - bounce
+          - complaint
+        CloudWatchDestination:
+          DimensionConfigurations:
+            - DimensionName: mail-flow
+              DimensionValueSource: messageTag
+              DefaultDimensionValue: forward
+
+  # 不套 curryxu-com-boundary：现有边界不含这里需要的权限
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: curryxu-com-mail
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: forward
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${MailBucket.Arn}/inbound/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt StateTable.Arn
+              # 离线无法确认 v2 发原始邮件认哪个动作，两个都给，条件相同
+              - Effect: Allow
+                Action:
+                  - ses:SendEmail
+                  - ses:SendRawEmail
+                Resource:
+                  - !Ref SesIdentityArn
+                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSet}
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: forwarder@curryxu.com
+                  ForAllValues:StringEquals:
+                    ses:Recipients:
+                      - !Ref ForwardTo
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: curryxu-com-mail
+      Runtime: nodejs26.x
+      Architectures:
+        - arm64
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 60
+      Role: !GetAtt FunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+      Environment:
+        Variables:
+          BUCKET: !Ref MailBucket
+          TABLE: !Ref StateTable
+          FORWARD_TO: !Ref ForwardTo
+          FROM_ADDRESS: forwarder@curryxu.com
+          CONFIG_SET: !Ref ConfigurationSet
+          MAX_PER_HOUR: '20'
+          MAX_FORWARD_BYTES: '10485760'
+      Code:
+        ZipFile: __FORWARDER_SOURCE__
+
+  FunctionRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 2
+
+  SesInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: ses.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/curryxu-com-mail:receipt-rule/support
+
+  RuleSet:
+    Type: AWS::SES::ReceiptRuleSet
+    Properties:
+      RuleSetName: curryxu-com-mail
+
+  # SES 建规则时就会试写桶、试调函数，授权要先就位
+  SupportRule:
+    Type: AWS::SES::ReceiptRule
+    DependsOn:
+      - MailBucketPolicy
+      - SesInvokePermission
+    Properties:
+      RuleSetName: !Ref RuleSet
+      Rule:
+        Name: support
+        Enabled: true
+        ScanEnabled: true
+        Recipients:
+          - support@curryxu.com
+        Actions:
+          - S3Action:
+              BucketName: !Ref MailBucket
+              ObjectKeyPrefix: inbound/
+          - LambdaAction:
+              FunctionArn: !GetAtt Function.Arn
+              InvocationType: Event
+
+  # 只加这一条：DKIM、DMARC、SPF 与验证码发信不动
+  MailExchangeRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: curryxu.com.
+      Type: MX
+      TTL: '300'
+      ResourceRecords:
+        - 10 inbound-smtp.ap-southeast-1.amazonaws.com
+
+  AlertFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: MAIL_ALERT
+      MetricTransformations:
+        - MetricNamespace: curryxu-com
+          MetricName: MailAlert
+          MetricValue: '1'
+
+  AlertAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlertFilter
+    Properties:
+      AlarmName: curryxu-com-mail-alert
+      Namespace: curryxu-com
+      MetricName: MailAlert
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  # 超时与 5xx 只以抛错的形式出现，没有 MAIL_ALERT 行
+  ErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-mail-errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Function
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  DroppedEventsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-mail-dropped
+      Namespace: AWS/Lambda
+      MetricName: AsyncEventsDropped
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Function
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  BounceAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-mail-bounce
+      Namespace: AWS/SES
+      MetricName: Bounce
+      Dimensions:
+        - Name: mail-flow
+          Value: forward
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+  ComplaintAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: curryxu-com-mail-complaint
+      Namespace: AWS/SES
+      MetricName: Complaint
+      Dimensions:
+        - Name: mail-flow
+          Value: forward
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopicArn
+
+Outputs:
+  MailBucket:
+    Value: !Ref MailBucket
+  RuleSetName:
+    Value: !Ref RuleSet
+  FunctionName:
+    Value: !Ref Function
+  LogGroupName:
+    Value: !Ref LogGroup
