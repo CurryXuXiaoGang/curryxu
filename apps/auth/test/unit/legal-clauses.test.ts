@@ -98,9 +98,21 @@ describe('载明运营者与产品名：不出现旧称呼和占位信息', () =
 
 describe('载明接收方与所在地：接收方表完整', () => {
   it.each([
-    ['zh', ['亚马逊云科技', 'DeepSeek', '飞书', 'Tavily', '支付宝', 'Apple', 'GitHub']],
-    ['en', ['Amazon Web Services', 'DeepSeek', 'Feishu', 'Tavily', 'Alipay', 'Apple', 'GitHub']],
-  ] as const)('七个接收方各占一行且四格非空：%s', (language, names) => {
+    ['zh', ['亚马逊云科技', '腾讯', 'DeepSeek', '飞书', 'Tavily', '支付宝', 'Apple', 'GitHub']],
+    [
+      'en',
+      [
+        'Amazon Web Services',
+        'Tencent',
+        'DeepSeek',
+        'Feishu',
+        'Tavily',
+        'Alipay',
+        'Apple',
+        'GitHub',
+      ],
+    ],
+  ] as const)('八个接收方各占一行且四格非空：%s', (language, names) => {
     const rows = recipients(language)
     expect(rows).toHaveLength(names.length)
     for (const name of names) row(rows, name)
@@ -120,6 +132,18 @@ describe('载明接收方与所在地：接收方表完整', () => {
     )
     expect(deepseek[3]).toContain(place)
     expect(paragraph(html('privacy', language), storage)).toContain(city)
+  })
+
+  it.each([
+    ['zh', '腾讯', '中国境内'],
+    ['en', 'Tencent', 'mainland China'],
+  ] as const)('接收方表完整：腾讯行的所在地：%s', (language, name, place) => {
+    const tencent = only(
+      recipients(language).filter((cells) => cells[0].startsWith(name)),
+      name,
+    )
+    // 英文所在地在格首，首字母大写
+    expect(tencent[3].toLowerCase()).toContain(place.toLowerCase())
   })
 
   it('英文飞书行含公司全称', () => {
@@ -701,5 +725,66 @@ describe('不声称没有的功能', () => {
       'first 40 characters',
       'part of a reply',
     ])
+  })
+})
+
+describe('载明客服来信的处理：收集、转发和保存期限', () => {
+  it.each([
+    [
+      'zh',
+      ['客服来信', '主题、正文和附件', '转发到我们的 QQ 邮箱', '收到后30天自动删除'],
+      '客服来信在 QQ 邮箱里的副本',
+      '处理完您的来信后 1 年内删除（包括已发送和已删除邮件夹）',
+    ],
+    [
+      'en',
+      [
+        'Support emails',
+        'subject, message body, and attachments',
+        'forwarded to our QQ Mail inbox',
+        'Deleted automatically 30 days after receipt',
+      ],
+      'Copies of support emails',
+      'Deleted within 1 year after we finish handling your email (including the Sent and Deleted folders)',
+    ],
+  ] as const)('%s', (language, expected, copyRow, period) => {
+    contains(html('privacy', language), [...expected])
+    expect(row(retention(language), copyRow)).toContain(period)
+  })
+
+  it.each(LANGUAGES)('四份正文没有留着占位：%s', (language) => {
+    for (const doc of all(language)) lacks(doc, ['待定', 'TO BE DECIDED'])
+  })
+})
+
+describe('载明客服来信的处理：不发转发的信', () => {
+  it.each([
+    [
+      'zh',
+      '（十二）客服来信：',
+      ['扫描未通过或没有结论', '的信不转发', '过大或无法原样转发的信，只向 QQ 邮箱发一封'],
+    ],
+    ['en', '(12) Support emails:', ['not forwarded', 'only a notice']],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('载明客服来信的处理：注销账号与回信', () => {
+  it.each([
+    ['zh', '注销账号不会删除它们', '您会看到那个邮箱地址'],
+    ['en', 'not deleted when you delete it', 'you will see that address'],
+  ] as const)('%s', (language, kept, reply) => {
+    for (const doc of all(language)) expect(doc).toContain(kept)
+    expect(html('privacy', language)).toContain(reply)
+  })
+})
+
+describe('载明客服来信的处理：邮件加密如实说明', () => {
+  it.each([
+    ['zh', '（二）跨境传输：', '电子邮件是例外'],
+    ['en', '(2) International transfers:', 'email is the exception'],
+  ] as const)('%s', (language, marker, expected) => {
+    expect(paragraph(html('privacy', language), marker)).toContain(expected)
   })
 })
