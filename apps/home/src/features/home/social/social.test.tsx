@@ -1,0 +1,376 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nProvider } from '../../../lib/i18n'
+import { SwitchLang } from '../../../lib/i18n/testing'
+import { contrastRatio, parseColor, readTokens } from '../../../styles/contrast'
+import type { SocialConfig } from './config'
+import { visiblePlatforms } from './platforms'
+import styles from './social.module.css'
+import { SocialRow } from './SocialRow'
+
+function open(config?: SocialConfig) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+  return render(
+    <I18nProvider>
+      <SwitchLang to="en" />
+      <SocialRow config={config} />
+    </I18nProvider>,
+  )
+}
+
+const ALL: SocialConfig = {
+  wechat: { qr: '/qr.png' },
+  youtube: { url: 'https://example.com/youtube' },
+  reddit: { url: 'https://example.com/reddit' },
+  x: { url: 'https://example.com/x' },
+  telegram: { url: 'https://example.com/telegram' },
+  instagram: { url: 'https://example.com/instagram' },
+  facebook: { url: 'https://example.com/facebook' },
+  xiaohongshu: { url: 'https://example.com/xiaohongshu' },
+  douyin: { url: 'https://example.com/douyin', handle: '@curry' },
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.resetModules()
+})
+
+describe('自媒体入口', () => {
+  it('自媒体入口 / 只显示配置了的平台', () => {
+    open({
+      youtube: { url: 'https://example.com/youtube' },
+      douyin: { url: 'https://example.com/douyin', handle: '@curry' },
+    })
+    expect(screen.getByRole('heading', { level: 2, name: '在这些平台找到我' })).toBeInTheDocument()
+    const links = screen.getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual(['抖音@curry', 'YouTube'])
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://example.com/douyin',
+      'https://example.com/youtube',
+    ])
+    for (const link of links) {
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener')
+    }
+    expect(screen.queryByRole('button', { name: /暂停|微信公众号/ })).toBeNull()
+  })
+
+  it('自媒体入口：九个平台按固定顺序，公众号是按钮', () => {
+    open(ALL)
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '抖音@curry',
+      '小红书',
+      'Facebook',
+      'Instagram',
+      'Telegram',
+      'X',
+      'Reddit',
+      'YouTube',
+      '微信公众号',
+    ])
+    expect(screen.getByRole('button', { name: '微信公众号' })).toHaveAttribute('type', 'button')
+  })
+
+  it('自媒体入口：英文界面的标题和平台名', async () => {
+    open(ALL)
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Find me on' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Douyin\s*@curry$/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Xiaohongshu' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'WeChat' })).toBeInTheDocument()
+  })
+
+  it('自媒体入口 / 一个都没配置', () => {
+    open({})
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('自媒体入口：空串、http、javascript 链接和空二维码当作没配置', () => {
+    const config: SocialConfig = {
+      douyin: { url: '' },
+      xiaohongshu: { url: 'http://example.com/a' },
+      facebook: { url: 'javascript:alert(1)' },
+      instagram: { url: '//example.com/a' },
+      wechat: { qr: '' },
+    }
+    expect(visiblePlatforms(config)).toEqual([])
+    open(config)
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('自媒体入口：仓库里的缺省配置是空的', async () => {
+    vi.stubEnv('VITE_SOCIAL_FIXTURE', '')
+    const { defaults, socialConfig } = await import('./config')
+    expect(defaults).toEqual({})
+    expect(socialConfig).toEqual({})
+  })
+
+  it('自媒体入口：测试构建可以用 VITE_SOCIAL_FIXTURE 换掉配置', async () => {
+    vi.stubEnv('VITE_SOCIAL_FIXTURE', '{"x":{"url":"https://example.com/x"}}')
+    const { socialConfig } = await import('./config')
+    expect(socialConfig).toEqual({ x: { url: 'https://example.com/x' } })
+  })
+
+  it('自媒体入口：图标是装饰图，深色版按系统外观切换', () => {
+    const { container } = open(ALL)
+    for (const image of container.querySelectorAll('img')) expect(image).toHaveAttribute('alt', '')
+    const first = [...container.querySelectorAll('li:not([aria-hidden])')]
+    expect(first.flatMap((item) => [...item.querySelectorAll('img')])).toHaveLength(9)
+    const sources = first.flatMap((item) => [...item.querySelectorAll('source')])
+    expect(sources.map((source) => source.getAttribute('srcset'))).toEqual(
+      ['douyin', 'instagram', 'x'].map((id) => expect.stringContaining(`${id}-dark`)),
+    )
+    for (const source of sources) {
+      expect(source).toHaveAttribute('media', '(prefers-color-scheme: dark)')
+    }
+  })
+})
+
+/** 可切换的"减少动态效果"系统设置 */
+function stubReducedMotion(initial: boolean) {
+  let matches = initial
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() {
+      return media === '(prefers-reduced-motion: reduce)' && matches
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  return (next: boolean) =>
+    act(() => {
+      matches = next
+      listeners.forEach((listener) => listener())
+    })
+}
+
+/** 键盘能停到的链接与按钮 */
+const focusable = (container: HTMLElement) => [
+  ...container.querySelectorAll<HTMLElement>(
+    'li a:not([tabindex="-1"]), li button:not([tabindex="-1"])',
+  ),
+]
+
+const items = (container: HTMLElement) => [...container.querySelectorAll('li')]
+
+/** social.module.css 里声明了动画（none 除外）的选择器 */
+function animatedSelectors() {
+  const css = readFileSync(join(import.meta.dirname, 'social.module.css'), 'utf8')
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /(^|;)\s*animation(-name)?\s*:(?!\s*none\b)/.test(body))
+    .flatMap(([, selectors]) => selectors.split(',').map((selector) => selector.trim()))
+}
+
+describe('自媒体滚动可停', () => {
+  it('自媒体滚动可停 / 悬停与键盘：九个平台重复四份，只有第一份可读可聚焦', () => {
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(36)
+    expect(screen.getAllByRole('listitem')).toHaveLength(9)
+    expect(focusable(container)).toEqual(
+      items(container)
+        .slice(0, 9)
+        .map((item) => item.firstElementChild),
+    )
+    for (const item of items(container).slice(9)) {
+      expect(item).toHaveAttribute('aria-hidden', 'true')
+      expect(item.firstElementChild).toHaveAttribute('tabindex', '-1')
+    }
+    expect(screen.getByRole('list').style.getPropertyValue('--loop-duration')).toBe('90s')
+  })
+
+  it('自媒体滚动可停：鼠标按下重复的方格不取得焦点，第一份照常', () => {
+    const { container } = open(ALL)
+    const tiles = items(container).map((item) => item.firstElementChild!)
+    // fireEvent 在默认行为被阻止时返回 false
+    expect(tiles.slice(0, 9).map((tile) => fireEvent.mouseDown(tile))).toEqual(Array(9).fill(true))
+    expect(tiles.slice(9).map((tile) => fireEvent.mouseDown(tile))).toEqual(Array(27).fill(false))
+  })
+
+  it('自媒体滚动可停：四个平台每半段重复三份', () => {
+    const { douyin, x, reddit, youtube } = ALL
+    const { container } = open({ douyin, x, reddit, youtube })
+    expect(items(container)).toHaveLength(24)
+    expect(screen.getByRole('list').style.getPropertyValue('--loop-duration')).toBe('60s')
+    expect(screen.getByRole('button', { name: '暂停' })).toBeInTheDocument()
+  })
+
+  it('自媒体滚动可停 / 暂停与继续：按钮文字随状态和语言切换', async () => {
+    open(ALL)
+    await userEvent.click(screen.getByRole('button', { name: '暂停' }))
+    await userEvent.click(screen.getByRole('button', { name: '继续' }))
+    expect(screen.getByRole('button', { name: '暂停' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  })
+
+  it.each([2, 3])('自媒体滚动可停 / 只有两个平台：%i 个平台静止，各一次，没有暂停按钮', (count) => {
+    const { douyin, x, youtube } = ALL
+    const { container } = open(count === 2 ? { douyin, youtube } : { douyin, x, youtube })
+    expect(items(container)).toHaveLength(count)
+    expect(focusable(container)).toHaveLength(count)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+    // jsdom 不跑动画：这一排套的是静止样式，样式表里只有 .loop 之下的规则能让它动
+    const wrapper = screen.getByRole('list').parentElement!
+    expect(wrapper).toHaveClass(styles.still)
+    expect(wrapper).not.toHaveClass(styles.loop)
+    const animated = animatedSelectors()
+    expect(animated).not.toHaveLength(0)
+    expect(animated.filter((selector) => !/^\.loop[ :]/.test(selector))).toEqual([])
+  })
+
+  it.each([
+    ['横向划动时拦下 touchmove，不留惯性滑动', { clientX: 150, clientY: 105 }, 1, true],
+    ['手指抖动时不拦 touchmove', { clientX: 188, clientY: 100 }, 1, false],
+    ['竖向划动时不拦 touchmove', { clientX: 190, clientY: 20 }, 1, false],
+    ['偏竖的斜划时不拦 touchmove', { clientX: 150, clientY: 40 }, 1, false],
+    ['划动中放下第二根手指后不拦 touchmove', { clientX: 150, clientY: 105 }, 2, false],
+  ])('自媒体滚动可停 / 触屏划动：%s', (_, to, fingers, blocked) => {
+    open(ALL)
+    const row = screen.getByRole('list')
+    const animation = { currentTime: 0, effect: { getTiming: () => ({ duration: 90_000 }) } }
+    row.getAnimations = () => [animation as unknown as Animation]
+    const finger = { pointerType: 'touch', isPrimary: true }
+    const touches = Array.from({ length: fingers }, () => ({}))
+    fireEvent.pointerDown(row, { ...finger, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(row, { ...finger, ...to })
+    // fireEvent 在默认行为被阻止时返回 false
+    expect(fireEvent.touchMove(row, { touches })).toBe(!blocked)
+    fireEvent.pointerUp(row, finger)
+    expect(fireEvent.touchMove(row, { touches })).toBe(true)
+  })
+
+  it('减少动态效果时不滚动 / 打开前已设置：只渲染一份，没有暂停按钮', () => {
+    stubReducedMotion(true)
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(9)
+    expect(focusable(container)).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+  })
+
+  it('减少动态效果时不滚动 / 打开后才设置', () => {
+    const setReduced = stubReducedMotion(false)
+    const { container } = open(ALL)
+    setReduced(true)
+    expect(items(container)).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+    setReduced(false)
+    expect(items(container)).toHaveLength(36)
+  })
+
+  it('减少动态效果时不滚动：没有 matchMedia 时按未设置处理', () => {
+    vi.stubGlobal('matchMedia', undefined)
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(36)
+  })
+})
+
+describe('公众号二维码', () => {
+  // jsdom 没有实现 showModal / close
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+      this.dispatchEvent(new Event('close'))
+    }
+  })
+
+  const WECHAT: SocialConfig = { wechat: { qr: '/qr.png', handle: '示例号' } }
+  // 配了名字时，方格的可访问名称里还带着名字
+  const tile = () => screen.getByRole('button', { name: /^微信公众号/ })
+  const dialog = () => screen.queryByRole('dialog', { name: '微信公众号' })
+
+  it('公众号二维码 / 打开与关闭：点方格打开，关闭按钮关闭，焦点回方格', async () => {
+    open(WECHAT)
+    expect(dialog()).toBeNull()
+    expect(screen.queryByRole('img', { name: '公众号二维码' })).toBeNull()
+
+    await userEvent.click(tile())
+    expect(dialog()).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '公众号二维码' })).toHaveAttribute('src', '/qr.png')
+
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(dialog()).toBeNull()
+    expect(tile()).toHaveFocus()
+
+    // 关掉后还能再打开
+    await userEvent.keyboard('{Enter}')
+    expect(dialog()).toBeInTheDocument()
+  })
+
+  it('公众号二维码 / 打开与关闭：从重复的方格打开，焦点回第一份', async () => {
+    const { container } = open(ALL)
+    const tiles = [...container.querySelectorAll<HTMLElement>('li button')]
+    expect(tiles.length).toBeGreaterThan(1)
+    await userEvent.click(tiles.at(-1)!)
+    // Esc 走浏览器自己的关闭流程，组件只收到 close 事件
+    act(() => screen.getByRole<HTMLDialogElement>('dialog').close())
+    expect(dialog()).toBeNull()
+    expect(tiles[0]).toHaveFocus()
+  })
+
+  it('公众号二维码 / 说明里带公众号名字：中英文', async () => {
+    open(WECHAT)
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「示例号」')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('dialog', { name: 'WeChat' })).toHaveAccessibleDescription(
+      'Scan with WeChat, or search for “示例号” in WeChat',
+    )
+    expect(screen.getByRole('img', { name: 'WeChat official account QR code' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it('公众号二维码 / 没有配置名字：中英文', async () => {
+    open({ wechat: { qr: '/qr.png' } })
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Scan with WeChat')
+  })
+
+  it('公众号二维码 / 没有二维码：没有方格，也没有弹窗', () => {
+    const { container } = open({ youtube: ALL.youtube, wechat: { qr: '' } })
+    expect(screen.queryByRole('button', { name: '微信公众号' })).toBeNull()
+    expect(container.querySelector('dialog')).toBeNull()
+  })
+})
+
+describe('自媒体图标', () => {
+  const dir = join(import.meta.dirname, 'icons')
+  const files = readdirSync(dir).filter((name) => name.endsWith('.svg'))
+  const read = (name: string) => readFileSync(join(dir, name), 'utf8')
+
+  it('自媒体入口：图标只有图形，没有脚本、元数据和外部引用', () => {
+    expect(files).toHaveLength(12)
+    for (const name of files) {
+      expect(read(name), name).not.toMatch(
+        /<(script|style|metadata|image|foreignObject)|href=|data:|currentColor| on\w+=/,
+      )
+    }
+  })
+
+  it('外观与小屏可访问：深色下每个平台图标与方格底色的对比度 ≥ 3:1', () => {
+    const tokens = readFileSync(join(import.meta.dirname, '../../../styles/tokens.css'), 'utf8')
+    const tile = parseColor(readTokens(tokens, 'dark')['surface-warm'])
+    for (const { id, icon, darkIcon } of visiblePlatforms(ALL)) {
+      const svg = read(`${id}${darkIcon ? '-dark' : ''}.svg`)
+      expect(darkIcon ?? icon).toContain(id)
+      // 抖音错位的青、红两层只是衬边，辨认靠主体（最后一层）
+      const colours = [...svg.matchAll(/(?:fill|stop-color)="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1])
+      expect(colours.length, id).toBeGreaterThan(0)
+      for (const colour of id === 'douyin' ? colours.slice(-1) : colours) {
+        expect(contrastRatio(parseColor(colour), tile), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+})

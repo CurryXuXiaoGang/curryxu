@@ -216,7 +216,7 @@ test.describe('中文', () => {
 test.describe('英文', () => {
   test.use({ locale: 'en-US' })
 
-  test('页面语言跟随浏览器：英文浏览器', async ({ page }) => {
+  test('页面语言跟随访客选择：英文浏览器', async ({ page }) => {
     await page.goto('/login')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -230,7 +230,7 @@ test.describe('英文', () => {
 test.describe('其他中文变体', () => {
   test.use({ locale: 'zh-TW' })
 
-  test('页面语言跟随浏览器：其他中文变体', async ({ page }) => {
+  test('页面语言跟随访客选择：其他中文变体', async ({ page }) => {
     await page.goto('/login')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('登录')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')

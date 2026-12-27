@@ -4,6 +4,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { LegalPage } from './LegalPage'
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
@@ -16,6 +17,7 @@ function open(kind: 'terms' | 'privacy', browser: string, ...replies: Response[]
   vi.stubGlobal('fetch', fetch)
   render(
     <I18nProvider>
+      <SwitchLang to="en" />
       <LegalPage kind={kind} />
     </I18nProvider>,
   )
@@ -161,5 +163,24 @@ describe('协议页面安全展示 / 只去掉正文开头的重复标题', () =
 
     await screen.findByText('协议正文')
     expect(screen.getAllByRole('heading', { name: '用户协议' })).toHaveLength(2)
+  })
+})
+
+describe('页面语言跟随访客选择 / 协议页面切换', () => {
+  it('切换后旧正文消失，带 Accept-Language: en 重新取并显示英文', async () => {
+    const fetch = open('terms', 'zh-CN', reply(200, DOCUMENT))
+    await screen.findByText('协议正文')
+    let answer: (response: Response) => void = () => {}
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms of Service')
+    expect(screen.queryByText('协议正文')).toBeNull()
+    expect(new Headers(fetch.mock.calls[1][1]?.headers).get('Accept-Language')).toBe('en')
+    await act(async () =>
+      answer(reply(200, { ...DOCUMENT, html: '<p>English terms</p>', language: 'en' })),
+    )
+    expect(await screen.findByText('English terms')).toBeInTheDocument()
   })
 })

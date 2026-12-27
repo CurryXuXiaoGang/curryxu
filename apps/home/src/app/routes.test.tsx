@@ -1,6 +1,9 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SwitchLang } from '../lib/i18n/testing'
+import { LocalizedShell } from './LocalizedShell'
 import { routes } from './routes'
 
 function open(path: string, language = 'en-US') {
@@ -15,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('页面语言跟随浏览器', () => {
+describe('页面语言跟随访客选择', () => {
   it.each(['/login', '/register', '/forgot-password', '/account'])(
     '英文浏览器：%s 的 lang 与跳过链接是英文',
     (path) => {
@@ -35,15 +38,16 @@ describe('页面语言跟随浏览器', () => {
     expect(document.documentElement.lang).toBe('en')
   })
 
-  it('主页固定中文：英文浏览器不改 lang', () => {
+  it('英文浏览器：主页的 lang 与跳过链接是英文', () => {
     open('/')
-    expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
-    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('en')
   })
 })
 
-describe('页面语言跟随浏览器 / 标签页标题', () => {
+describe('页面语言跟随访客选择 / 标签页标题', () => {
   it.each([
+    ['/download', '我的秘书', 'mysecretary'],
     ['/login', '登录', 'Sign in'],
     ['/register', '注册', 'Sign up'],
     ['/forgot-password', '重置密码', 'Reset password'],
@@ -58,8 +62,20 @@ describe('页面语言跟随浏览器 / 标签页标题', () => {
     expect(document.title).toBe(`${en} - curryxu`)
   })
 
+  it('切换语言后标签页标题跟着换', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    render(
+      <LocalizedShell title="signIn">
+        <SwitchLang to="en" />
+      </LocalizedShell>,
+    )
+    expect(document.title).toBe('登录 - curryxu')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(document.title).toBe('Sign in - curryxu')
+  })
+
   it('主页的标题是站名，不随语言变', () => {
-    document.title = 'curryxu'
+    document.title = '别的页面'
     open('/')
     expect(document.title).toBe('curryxu')
   })

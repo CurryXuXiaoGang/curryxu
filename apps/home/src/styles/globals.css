@@ -6,7 +6,7 @@
   box-sizing: border-box;
 }
 
-/* Page gutter: shared by header inner container and main so text edges align. */
+/* Page gutter: shared by .container and main so text edges align. */
 :root {
   --page-gutter: var(--container-gutter-phone);
 }
@@ -103,9 +103,24 @@ textarea {
   }
 }
 
-/* Main content container: mirrors header .inner so body text left-edges align. */
+/* Page container: header, footer, showcase sections and main share it so left edges align. */
+.container,
 main {
   max-width: var(--container-max);
   margin-inline: auto;
-  padding: var(--space-8) var(--page-gutter);
+  padding-inline: var(--page-gutter);
+}
+
+main {
+  padding-block: var(--space-8);
+}
+
+/* 主页与下载页：换底色；正文不限宽，各区块自己套 .container */
+html[data-page='showcase'] {
+  background-color: var(--bg-showcase);
+}
+
+html[data-page='showcase'] main {
+  max-width: none;
+  padding: 0;
 }

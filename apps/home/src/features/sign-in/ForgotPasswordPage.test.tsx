@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { ForgotPasswordPage } from '.'
 
@@ -39,6 +40,7 @@ function open(replies: Record<string, Reply[]> = {}, { language = 'zh-CN', searc
   render(
     <MemoryRouter initialEntries={[`/forgot-password${search}`]}>
       <I18nProvider>
+        <SwitchLang to="en" />
         <ForgotPasswordPage />
       </I18nProvider>
     </MemoryRouter>,
@@ -311,7 +313,7 @@ describe('用验证码重置密码', () => {
   })
 })
 
-describe('页面语言跟随浏览器 / 找回密码页', () => {
+describe('页面语言跟随访客选择 / 找回密码页', () => {
   it('英文浏览器：界面是英文', async () => {
     open({}, { language: 'en-US' })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reset password')
@@ -339,5 +341,41 @@ describe('失败提示在操作处可见 / 找回密码页字段错误再次通�
     await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('alert')).toHaveTextContent(first.textContent)
     expect(screen.getByRole('alert')).not.toBe(first)
+  })
+})
+
+describe('页面语言跟随访客选择', () => {
+  it('填到一半切换：字段错误和两处服务端提示消失，已填内容保留', async () => {
+    open({
+      'auth/email/send-code': [error(429, '验证码发送太频繁')],
+      'auth/password/reset': [error(400, '验证码不对')],
+    })
+    type('邮箱', 'alice@example.com')
+    await userEvent.click(screen.getByRole('button', { name: '获取验证码' }))
+    await screen.findByText('验证码发送太频繁')
+    type('验证码', '123456')
+    type('新密码', 'abc12345')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(screen.queryByText('验证码发送太频繁')).toBeNull()
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('Verification code')).toHaveValue('123456')
+    expect(screen.getByLabelText('New password')).toHaveValue('abc12345')
+  })
+
+  it('填到一半切换：提交失败的服务端提示和字段错误消失', async () => {
+    open({ 'auth/password/reset': [error(400, '验证码不对')] })
+    type('邮箱', 'alice@example.com')
+    type('验证码', '123456')
+    type('新密码', 'abc12345')
+    await userEvent.click(screen.getByRole('button', { name: '重置密码' }))
+    await screen.findByText('验证码不对')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.queryByText('验证码不对')).toBeNull()
+
+    type('Email', 'alice@')
+    await userEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Please enter a valid email address.')
   })
 })

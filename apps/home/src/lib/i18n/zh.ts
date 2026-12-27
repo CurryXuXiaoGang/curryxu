@@ -72,6 +72,21 @@ export const zh = {
   deleting: '注销中…',
   deleteFailed: '注销失败，请稍后重试',
   accountDeleted: '账号已注销。',
+  blog: '博客',
+  secretary: '我的秘书',
+  secretaryTagline: '用说话就能管日程的 AI 秘书',
+  download: '下载',
+  mainNav: '主导航',
+  menu: '菜单',
+  pause: '暂停',
+  play: '继续',
+  wechatTitle: '微信公众号',
+  wechatQrAlt: '公众号二维码',
+  wechatScan: '用微信扫一扫',
+  wechatScanOrSearch: '用微信扫一扫，或在微信里搜「{name}」',
+  close: '关闭',
+  otherLanguage: 'English',
+  backToTop: '回到顶部',
 }
 
 export type MessageKey = keyof typeof zh
