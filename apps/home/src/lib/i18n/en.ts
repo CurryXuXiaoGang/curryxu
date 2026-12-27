@@ -91,4 +91,7 @@ export const en: Messages = {
   close: 'Close',
   otherLanguage: '中文',
   backToTop: 'Back to top',
+
+  // 每日 AI 新闻页
+  dailyNews: 'Daily AI News',
 }

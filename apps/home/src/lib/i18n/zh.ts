@@ -87,6 +87,9 @@ export const zh = {
   close: '关闭',
   otherLanguage: 'English',
   backToTop: '回到顶部',
+
+  // 每日 AI 新闻页
+  dailyNews: '每日 AI 新闻',
 }
 
 export type MessageKey = keyof typeof zh
