@@ -6,8 +6,8 @@
 - [x] 1.3 实现共用页眉：导航数组、下载展开、手机菜单、语言按钮（Req: 顶部导航、下载入口；Verify: 组件测试与端到端键盘用例）
 
 ## 2. 下载页
-- [ ] 2.1 实现 `/download` 与应用图标（Req: 下载页内容；Verify: 组件测试）
-- [ ] 2.2 把 `/download` 加进 CloudFront 函数与 `edge.yaml`（Req: 地址可直接打开；Verify: 边缘测试、`make infra-check`）
+- [x] 2.1 实现 `/download` 与应用图标（Req: 下载页内容；Verify: 组件测试）
+- [x] 2.2 把 `/download` 加进 CloudFront 函数与 `edge.yaml`（Req: 地址可直接打开；Verify: 边缘测试、`make infra-check`）
 
 ## 3. 首页内容
 - [x] 3.1 增加 `bg-showcase` 与五个字号令牌并同步两份 `tokens.css`，修订 design、prod 基线（Req: 外观与小屏可访问、首页区块标题字号、下载页内容；Verify: 令牌测试与人工审阅）
