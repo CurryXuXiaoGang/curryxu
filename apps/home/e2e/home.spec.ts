@@ -9,12 +9,14 @@ import { ALICE, expectAccessible, overlaps } from './support/pages.ts'
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
   ['我的秘书', 'https://mysecretary.curryxu.com'],
+  ['每日 AI 新闻', '/news'],
   ['账号', '/account'],
 ] as const
 
 const ENTRIES_EN = [
   ['Blog', 'https://blog.curryxu.com'],
   ['mysecretary', 'https://mysecretary.curryxu.com'],
+  ['Daily AI News', '/news'],
   ['Account', '/account'],
 ] as const
 
@@ -59,6 +61,7 @@ test.describe('顶部导航', () => {
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '账号',
       '我的秘书',
     ])
@@ -83,6 +86,22 @@ test.describe('顶部导航', () => {
     // 展开的下载列表不能撑出横向滚动条
     await page.getByRole('button', { name: '下载' }).click()
     await expectAccessible(page, '下载展开')
+  })
+
+  test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 720 })
+    await page.goto('/')
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px'
+    })
+    const header = page.getByRole('banner')
+    const account = (await header.getByRole('link', { name: '账号' }).boundingBox())!
+    const language = (await header.getByRole('button', { name: 'English' }).boundingBox())!
+    expect(language.y).toBeGreaterThanOrEqual(account.y + account.height)
+    // 与内容区右缘对齐（768px 起两侧留白相同）
+    const site = (await header.getByRole('link', { name: 'curryxu' }).boundingBox())!
+    expect(language.x + language.width).toBeCloseTo(800 - site.x, 0)
+    expect(await overlaps(page)).toEqual([])
   })
 })
 
@@ -372,11 +391,12 @@ test.describe('外观与小屏可访问', () => {
   test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
     await page.goto('/')
     await expectEntries(page)
-    expect(await tabThrough(page, 22)).toEqual([
+    expect(await tabThrough(page, 23)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '下载',
       '账号',
       'English',
@@ -412,7 +432,13 @@ test.describe('外观与小屏可访问', () => {
       expect(await tabThrough(page, 4)).toEqual(['跳到正文', 'curryxu', 'English', '菜单'])
       await page.keyboard.press('Enter')
       await expectAccessible(page, '菜单展开')
-      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '账号', '我的秘书'])
+      expect(await tabThrough(page, 5)).toEqual([
+        '博客',
+        '我的秘书',
+        '每日 AI 新闻',
+        '账号',
+        '我的秘书',
+      ])
     })
   }
 })

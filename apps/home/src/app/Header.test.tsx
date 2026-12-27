@@ -45,6 +45,7 @@ describe('顶部导航', () => {
       'href',
       origins.secretary,
     )
+    expect(header().getByRole('link', { name: '每日 AI 新闻' })).toHaveAttribute('href', '/news')
     expect(header().getByRole('button', { name: '下载' })).toHaveAttribute('aria-expanded', 'false')
     expect(header().getByRole('link', { name: '账号' })).toHaveAttribute('href', '/account')
     expect(header().getByRole('button', { name: 'English' })).toHaveAttribute('lang', 'en')
@@ -58,6 +59,7 @@ describe('顶部导航', () => {
     for (const name of ['Blog', 'mysecretary', 'Account']) {
       expect(header().getByRole('link', { name })).toBeInTheDocument()
     }
+    expect(header().getByRole('link', { name: 'Daily AI News' })).toHaveAttribute('href', '/news')
     expect(header().getByRole('button', { name: 'Download' })).toBeInTheDocument()
     expect(header().getByRole('button', { name: '中文' })).toHaveAttribute('lang', 'zh-CN')
   })
@@ -79,7 +81,7 @@ describe('顶部导航', () => {
       within(menu)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual([origins.blog, origins.secretary, '/account', '/download'])
+    ).toEqual([origins.blog, origins.secretary, '/news', '/account', '/download'])
     expect(
       within(within(menu).getByRole('list', { name: '下载' })).getByRole('link', {
         name: '我的秘书',
