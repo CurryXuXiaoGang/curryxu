@@ -173,7 +173,7 @@ describe('注销账号需二次确认', () => {
   it('打开确认说明：焦点在标题，逐字显示说明，还没有发请求', async () => {
     const { sent } = open()
     const panel = await openPanel()
-    expect(screen.getByRole('heading', { level: 2, name: '确认注销账号' })).toHaveFocus()
+    expect(screen.getByRole('heading', { level: 3, name: '确认注销账号' })).toHaveFocus()
     expect(panel).toHaveTextContent(
       '这个账号在 curryxu.com、我的秘书和博客通用。注销后账号立即停用，三个站的个人数据都会清除，包括「我的秘书」里的聊天记录、任务和日历数据，此操作不可逆。充值订单和点数流水会匿名保留。',
     )
@@ -249,7 +249,7 @@ describe('页面语言跟随访客选择 / 账号页', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Delete your account?' }),
+      screen.getByRole('heading', { level: 3, name: 'Delete your account?' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Delete your account?' })).toHaveTextContent(
       'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary. This cannot be undone. Top-up orders and credit records are kept anonymously.',

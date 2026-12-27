@@ -96,9 +96,9 @@ function DeleteConfirm({
 
   return (
     <section aria-labelledby={headingId} className={styles.delete}>
-      <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
+      <h3 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
         {t.deleteConfirmTitle}
-      </h2>
+      </h3>
       <p className={styles.explanation}>{t.deleteConfirmBody}</p>
       <div ref={actions} className={form.actions}>
         {failed && <FormAlert tone="danger">{t.deleteFailed}</FormAlert>}
