@@ -1,0 +1,61 @@
+.page {
+  padding-block: var(--space-8) var(--section-y-phone);
+}
+
+.column {
+  max-width: 55rem;
+  margin-inline: auto;
+  overflow-wrap: break-word;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-page-title-phone);
+}
+
+.intro,
+.date {
+  color: var(--fg-2);
+  font-size: var(--text-xl);
+}
+
+.intro {
+  margin-block: var(--space-3) var(--space-6);
+}
+
+.date {
+  margin-block: 0 var(--space-1);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* 页面很长，分隔线让人快速滑动时也能认出换了部分 */
+.section {
+  margin-block-start: var(--space-8);
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--border);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-section-phone);
+  line-height: var(--leading-snug);
+}
+
+.source {
+  margin-block-start: var(--space-12);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--text-page-title);
+  }
+
+  .sectionTitle {
+    font-size: var(--text-2xl);
+  }
+}

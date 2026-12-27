@@ -1,0 +1,35 @@
+import type { SectionKey } from '../../lib/daily-feed'
+import type { Lang } from '../../lib/i18n'
+
+type Content = {
+  intro: string
+  aiNotice: string
+  sections: Record<SectionKey, string>
+  /** 页末一句：链接前后的文字 */
+  builtOn: [before: string, after: string]
+}
+
+export const content: Record<Lang, Content> = {
+  zh: {
+    intro: '每天从 300 多个来源里，用 AI 挑出最值得看的几条。',
+    aiNotice: '内容由 AI 生成，请以原文为准。',
+    sections: {
+      rss: '重点新闻',
+      github: 'GitHub 趋势',
+      hackernews: 'Hacker News 热议',
+      insights: '今日洞察',
+    },
+    builtOn: ['基于开源项目 ', '。'],
+  },
+  en: {
+    intro: 'Every day, AI picks the few most worth reading from more than 300 sources.',
+    aiNotice: 'AI-generated content. Check the original sources.',
+    sections: {
+      rss: 'Top stories',
+      github: 'GitHub trending',
+      hackernews: 'Hacker News',
+      insights: 'Insights',
+    },
+    builtOn: ['Built on the open-source project ', '.'],
+  },
+}

@@ -15,6 +15,10 @@ const DownloadPage = lazy(() =>
   import('../features/download').then((module) => ({ default: module.DownloadPage })),
 )
 
+const NewsPage = lazy(() =>
+  import('../features/daily-news').then((module) => ({ default: module.NewsPage })),
+)
+
 const legal = (kind: 'terms' | 'privacy') => (
   <Suspense>
     {/* key：换一份协议时重新加载，不留着上一份正文 */}
@@ -48,6 +52,21 @@ export const routes = [
     errorElement: (
       <LocalizedShell variant="showcase">
         <ShowcaseError />
+      </LocalizedShell>
+    ),
+  },
+  {
+    path: '/news',
+    element: (
+      <LocalizedShell title="dailyNews" variant="showcase">
+        <Suspense>
+          <NewsPage />
+        </Suspense>
+      </LocalizedShell>
+    ),
+    errorElement: (
+      <LocalizedShell title="dailyNews" variant="showcase">
+        <ShowcaseError title="dailyNews" />
       </LocalizedShell>
     ),
   },
