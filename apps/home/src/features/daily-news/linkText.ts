@@ -8,6 +8,10 @@ const RUN = new RegExp(`(://)?((?:(?!${CJK})[\\p{L}\\p{M}\\p{N}.-])+|\\[[\\da-f:
 const PATH = /(?::\d*)?[/?#][!-~]*/y
 const SUFFIX = /^(?:(?:\p{L}\p{M}*){2,}|xn--[a-z\d-]+)$/u
 const ADDRESS = /https?:\/\/|www\./
+// 点两边加了空格，读者照样读成网址。点前面的空格正常句子里没有，一律去掉；
+// 只有后面带空格时和英文句号分不开，仅在后面是常见域名后缀时去掉
+const SPACED_DOT =
+  /(?<=[\p{L}\p{M}\p{N}])(?:\s+\.\s*(?=[\p{L}\p{N}])|\.\s+(?=(?:com|cn|net|org|gov|edu|hk)(?![a-z\d])))/gu
 
 // 全角与半角、大小写、看不见的字符都不影响读者把它读成哪个网址
 function normalize(text: string): string {
@@ -16,6 +20,7 @@ function normalize(text: string): string {
     .replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu, '')
     .replaceAll('。', '.')
     .toLowerCase()
+    .replace(SPACED_DOT, '.')
 }
 
 function claimedHost(run: string, afterScheme: boolean): string {
