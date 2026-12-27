@@ -1,0 +1,109 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  padding-block: var(--section-y-phone);
+  font-size: var(--text-lg);
+}
+
+.intro {
+  min-width: 0;
+}
+
+.icon {
+  display: block;
+  width: 88px;
+  height: 88px;
+  margin-block-end: var(--space-6);
+  border-radius: var(--radius-lg);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-page-title-phone);
+  /* 根字号放大后「mysecretary」一个词会比 320px 宽 */
+  overflow-wrap: anywhere;
+}
+
+.tagline {
+  margin-block: var(--space-3) var(--space-6);
+  color: var(--fg-2);
+  font-size: var(--text-xl);
+}
+
+.points {
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  color: var(--fg-2);
+  list-style: none;
+}
+
+.points li,
+.steps li {
+  padding-block: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* 表单按钮默认占满一行，这里两个并排 */
+.actions .button {
+  width: auto;
+  padding-inline: var(--space-6);
+}
+
+.meta {
+  margin-block: var(--space-4) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.install {
+  min-width: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.installTitle {
+  margin: 0 0 var(--space-3);
+  color: var(--fg);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.steps {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+
+.other {
+  margin-block: var(--space-4) 0;
+  padding-block-start: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--text-page-title);
+  }
+
+  .install {
+    padding: var(--space-8);
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--space-12);
+    padding-block: var(--section-y-desktop);
+  }
+}

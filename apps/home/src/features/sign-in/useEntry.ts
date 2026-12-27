@@ -22,18 +22,23 @@ export function useEntry({
 }) {
   const [attempt, setAttempt] = useState(0)
   const [entry, setEntry] = useState<Entry | null>(null)
-  const started = useRef<{ attempt: number; result: Promise<Entry> } | null>(null)
+  const started = useRef<{ attempt: number; result: Promise<Entry>; applied: boolean } | null>(null)
 
   useEffect(() => {
     if (skip) return
     // 开发模式会把 effect 跑两遍，同一次判断只能续期、跳转一次
     if (started.current?.attempt !== attempt) {
       const guard = createJumpGuard(getSessionStorage())
-      started.current = { attempt, result: resolveEntry({ api, destination, guard }) }
+      const result = resolveEntry({ api, destination, guard })
+      started.current = { attempt, result, applied: false }
     }
+    const check = started.current
     let current = true
-    void started.current.result.then((resolved) => {
-      if (current) setEntry(resolved)
+    void check.result.then((resolved) => {
+      // 结果只用一次：切换语言会换 api、重跑这里，不能把确认协议等后来的步骤盖掉
+      if (!current || check.applied) return
+      check.applied = true
+      setEntry(resolved)
     })
     return () => {
       current = false

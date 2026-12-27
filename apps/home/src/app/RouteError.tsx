@@ -1,7 +1,6 @@
 import { FormAlert } from '../components/form/FormAlert'
 import form from '../components/form/form.module.css'
 import { useI18n, type MessageKey } from '../lib/i18n'
-import { zh } from '../lib/i18n/zh'
 import { navigate } from '../lib/navigate'
 import styles from './RouteError.module.css'
 
@@ -20,9 +19,18 @@ function RouteError({ title, message, retry }: Props) {
   )
 }
 
-/** 主页固定中文 */
-export function HomeError() {
-  return <RouteError title="curryxu" message={zh.serviceUnavailable} retry={zh.retry} />
+/** 主页与下载页：正文不限宽，自己套 .container。主页没有页面名字，标题用站名 */
+export function ShowcaseError({ title }: { title?: MessageKey }) {
+  const { t } = useI18n()
+  return (
+    <div className={`container ${styles.showcase}`}>
+      <RouteError
+        title={title ? t[title] : 'curryxu'}
+        message={t.serviceUnavailable}
+        retry={t.retry}
+      />
+    </div>
+  )
 }
 
 export function LocalizedError({ title, message }: { title: MessageKey; message: MessageKey }) {

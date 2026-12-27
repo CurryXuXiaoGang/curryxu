@@ -584,13 +584,13 @@ describe('用验证码重置密码（约定 §3、§5）', () => {
   })
 })
 
-describe('页面语言跟随浏览器：认证服务的提示（约定 §9、§11）', () => {
+describe('页面语言跟随访客选择：认证服务的提示（约定 §9、§11）', () => {
   it.each([
     ['en-US,en;q=0.9', 'Incorrect email or password'],
     ['zh-CN', '邮箱或密码错误'],
     [undefined, '邮箱或密码错误'],
     ['fr', '邮箱或密码错误'],
-  ])('页面语言跟随浏览器：Accept-Language 为 %s', async (lang, message) => {
+  ])('页面语言跟随访客选择：Accept-Language 为 %s', async (lang, message) => {
     expect((await login('wrong', { lang })).body.message).toBe(message)
   })
 

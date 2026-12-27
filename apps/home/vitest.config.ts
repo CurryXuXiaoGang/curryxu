@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // 与 vite.config.ts 一致：小图片不内联成 data:
+  build: { assetsInlineLimit: 0 },
   test: {
     globals: true,
     environment: 'jsdom',

@@ -106,11 +106,11 @@ describe('失败提示在操作处可见：接口客户端', () => {
   })
 })
 
-describe('页面语言跟随浏览器：接口请求', () => {
+describe('页面语言跟随访客选择：接口请求', () => {
   it.each([
     ['zh', 'zh-CN'],
     ['en', 'en'],
-  ] as const)('页面语言跟随浏览器：%s 界面的请求头', async (lang, header) => {
+  ] as const)('页面语言跟随访客选择：%s 界面的请求头', async (lang, header) => {
     const { api, sent } = setup(() => json(200, { status: 'active' }), lang)
     await api.login(LOGIN)
     const headers = new Headers(sent[0].init.headers)

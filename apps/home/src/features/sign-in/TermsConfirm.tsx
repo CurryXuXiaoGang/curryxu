@@ -4,11 +4,10 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
 import { useTermsVersion } from './useTermsVersion'
-
-type Failure = { tone: 'danger' | 'info'; text: string }
 
 export function TermsConfirm({
   api,
@@ -25,7 +24,9 @@ export function TermsConfirm({
   const { t } = useI18n()
   const { version, reload } = useTermsVersion(api)
   const [pending, setPending] = useState<'agree' | 'signOut' | null>(null)
-  const [agreeFailure, setAgreeFailure] = useState<Failure | null>(null)
+  const [agreeFailure, setAgreeFailure] = useLangBound<string>()
+  // 不按语言绑定：切换语言也不能丢，否则用户会不知情地同意新版
+  const [termsChanged, setTermsChanged] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
   const [agreeFailures, setAgreeFailures] = useState(0)
@@ -42,6 +43,7 @@ export function TermsConfirm({
     busy.current = true
     setPending(action)
     setAgreeFailure(null)
+    setTermsChanged(false)
     setSignOutFailed(false)
     return true
   }
@@ -51,10 +53,15 @@ export function TermsConfirm({
     setPending(null)
   }
 
-  function failAgree(text: string | null, tone: Failure['tone'] = 'danger') {
+  /** 同意这一步没成功：恢复按钮，把新出现的提示滚出来 */
+  function stopAgree() {
     stop()
-    setAgreeFailure({ tone, text: text ?? t.serviceUnavailable })
     setAgreeFailures((n) => n + 1)
+  }
+
+  function failAgree(text: string | null) {
+    stopAgree()
+    setAgreeFailure(text ?? t.serviceUnavailable)
   }
 
   async function agree() {
@@ -69,7 +76,10 @@ export function TermsConfirm({
       if (agreed.status === 401) return onSignedOut()
       // 400 可能是版本又更新了：重新取一次，变了就请用户重新阅读
       const latest = agreed.status === 400 ? await reload() : null
-      if (latest !== null && latest !== version) return failAgree(t.termsChanged, 'info')
+      if (latest !== null && latest !== version) {
+        stopAgree()
+        return setTermsChanged(true)
+      }
       return failAgree(agreed.message)
     }
     const refreshed = await api.refresh()
@@ -111,10 +121,10 @@ export function TermsConfirm({
           ))}
         </ul>
         <div ref={agreeActions} className={form.actions}>
-          {agreeFailure && (
-            // key：同样的提示再次出现也换成新节点，读屏才会再念
-            <FormAlert key={agreeFailures} tone={agreeFailure.tone} live="alert">
-              {agreeFailure.text}
+          {/* 两种提示不会同时出现。key：同样的提示再次出现也换成新节点，读屏才会再念 */}
+          {(termsChanged || agreeFailure) && (
+            <FormAlert key={agreeFailures} tone={termsChanged ? 'info' : 'danger'} live="alert">
+              {termsChanged ? t.termsChanged : agreeFailure}
             </FormAlert>
           )}
           <button
