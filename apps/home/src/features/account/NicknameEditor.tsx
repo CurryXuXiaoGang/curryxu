@@ -1,4 +1,11 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { FormAlert } from '../../components/form/FormAlert'
 import { LiveStatus } from '../../components/form/LiveStatus'
@@ -20,6 +27,7 @@ export function NicknameEditor({
   user,
   loginHref,
   held,
+  codesUnsaved,
   onSaved,
 }: {
   api: AuthApi
@@ -27,6 +35,8 @@ export function NicknameEditor({
   loginHref: string
   /** 现在不能改：恢复码还没确认保存（保存时会话失效会跳走），或正在退出、注销 */
   held: boolean
+  /** 恢复码正在生成或还没确认保存 */
+  codesUnsaved: boolean
   onSaved(next: { nickname: string; nicknameRev: number }): void
 }) {
   const { t } = useI18n()
@@ -47,6 +57,21 @@ export function NicknameEditor({
   const formElement = useRef<HTMLFormElement>(null)
   const actions = useRef<HTMLDivElement>(null)
   useRevealOnChange(actions, failures)
+
+  // 回复到达时要看当时的值：请求发出去之后，恢复码可能才开始生成
+  const unsavedCodes = useRef(codesUnsaved)
+  useLayoutEffect(() => {
+    unsavedCodes.current = codesUnsaved
+  }, [codesUnsaved])
+
+  // 从后退缓存回来后这一块已经换掉，迟到的 401 不能再把页面带走
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const input = () => formElement.current?.querySelector('input')
 
@@ -100,18 +125,20 @@ export function NicknameEditor({
     busy.current = true
     setPending(true)
     const result = await api.setNickname(value.trim())
-    if (!result.ok && result.status === 401) {
+    // 恢复码没确认保存时不能跳走：按保存失败处理，确认之后再保存才去登录
+    if (!result.ok && result.status === 401 && !unsavedCodes.current) {
       // 保持进行中：页面马上离开
-      navigate.replace(loginHref)
+      if (mounted.current) navigate.replace(loginHref)
       return
     }
     busy.current = false
     setPending(false)
     if (!result.ok) {
-      // 只有 400 的提示说得清要改什么；其余一律「保存失败」
+      // 只有 400 的提示说得清要改什么。保存途中换了语言时它写不进去，还有「保存失败」兜底
       if (result.status === 400 && result.message !== null) setServerMessage(result.message)
-      else setSaveFailed(true)
-      setFailures((n) => n + 1)
+      setSaveFailed(true)
+      // 恢复码正在眼前时不滚动页面
+      if (!unsavedCodes.current) setFailures((n) => n + 1)
       return
     }
     // 拿带新昵称的访问令牌；失败也算保存成功，下次续期自然带上
