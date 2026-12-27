@@ -80,6 +80,11 @@ export const zh = {
   menu: '菜单',
   pause: '暂停',
   play: '继续',
+  wechatTitle: '微信公众号',
+  wechatQrAlt: '公众号二维码',
+  wechatScan: '用微信扫一扫',
+  wechatScanOrSearch: '用微信扫一扫，或在微信里搜「{name}」',
+  close: '关闭',
   otherLanguage: 'English',
   backToTop: '回到顶部',
 }

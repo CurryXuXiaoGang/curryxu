@@ -161,6 +161,52 @@
   font-size: var(--text-sm);
 }
 
+/* 公众号二维码弹窗。宽度在 320px 屏上两边仍留白 */
+.dialog {
+  width: calc(var(--space-12) * 6);
+  max-width: calc(100% - var(--space-8));
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  color: var(--fg);
+  text-align: center;
+}
+
+.dialogTitle {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.hint {
+  margin: var(--space-4) 0;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  width: 100%;
+  min-height: var(--space-12);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.close:hover {
+  background-color: var(--surface-warm);
+}
+
 @media (min-width: 768px) {
   .head {
     margin-block-end: var(--space-6);

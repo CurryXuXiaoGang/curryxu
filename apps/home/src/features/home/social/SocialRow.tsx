@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useMediaQuery } from '../../../components/useMediaQuery'
 import { useI18n } from '../../../lib/i18n'
 import { content } from '../content'
@@ -6,6 +6,7 @@ import sections from '../sections.module.css'
 import { socialConfig, type SocialConfig } from './config'
 import { visiblePlatforms, type VisiblePlatform } from './platforms'
 import styles from './social.module.css'
+import { WeChatDialog } from './WeChatDialog'
 
 function TileContent({ platform }: { platform: VisiblePlatform }) {
   const { lang } = useI18n()
@@ -37,8 +38,18 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const { lang, t } = useI18n()
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [paused, setPaused] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
+  const wechatTile = useRef<HTMLButtonElement>(null)
   const platforms = visiblePlatforms(config)
   if (platforms.length === 0) return null
+  const wechat = platforms.find((platform) => platform.qr)
+
+  // 焦点交给第一份的方格：点开弹窗的可能是重复份，它不能取得焦点。
+  // preventScroll：鼠标用户的页面不跟着跳；键盘用户由下面的 onFocus 滚到可见
+  const closeQr = () => {
+    setQrOpen(false)
+    wechatTile.current?.focus({ preventScroll: true })
+  }
 
   const looping = platforms.length >= MIN_LOOPING && !reduced
   // 动画平移整条的一半：两半完全相同，每半段各重复 repeats 份
@@ -102,7 +113,13 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                       <TileContent platform={platform} />
                     </a>
                   ) : (
-                    <button type="button" className={styles.tileLink} tabIndex={tabIndex}>
+                    <button
+                      type="button"
+                      className={styles.tileLink}
+                      tabIndex={tabIndex}
+                      ref={copy === 0 ? wechatTile : undefined}
+                      onClick={() => setQrOpen(true)}
+                    >
                       <TileContent platform={platform} />
                     </button>
                   )}
@@ -112,6 +129,9 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
           )}
         </ul>
       </div>
+      {wechat && (
+        <WeChatDialog qr={wechat.qr!} handle={wechat.handle} open={qrOpen} onClose={closeQr} />
+      )}
     </section>
   )
 }

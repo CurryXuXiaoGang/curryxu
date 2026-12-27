@@ -84,6 +84,11 @@ export const en: Messages = {
   menu: 'Menu',
   pause: 'Pause',
   play: 'Play',
+  wechatTitle: 'WeChat',
+  wechatQrAlt: 'WeChat official account QR code',
+  wechatScan: 'Scan with WeChat',
+  wechatScanOrSearch: 'Scan with WeChat, or search for “{name}” in WeChat',
+  close: 'Close',
   otherLanguage: '中文',
   backToTop: 'Back to top',
 }
