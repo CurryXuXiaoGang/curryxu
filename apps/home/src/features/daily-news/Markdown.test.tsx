@@ -1,4 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react'
+import { marked } from 'marked'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from './Markdown'
 
@@ -298,5 +299,73 @@ describe('早报按不可信内容显示', () => {
   it.each(['> ', '- '])('没见过的写法与宽表格：嵌套过深（%s）时按原文显示', (mark) => {
     const source = `${mark.repeat(5000)}底`
     expect(show(source).textContent).toBe(source)
+  })
+})
+
+describe('中文与标点相邻的加粗', () => {
+  it.each([
+    ['**内容总结：**作者', '内容总结：'],
+    ['**50%**的人', '50%'],
+    ['使用**“开源”**模型', '“开源”'],
+    ['**影响（重要）**开发者', '影响（重要）'],
+    ['见**（附录）**。', '（附录）'],
+    ['中**%**文', '%'],
+    ['**注：**是**好**的', '注：'],
+    ['说：**是**的', '是'],
+    ['**`npm i`**命令', 'npm i'],
+    ['运行**`npm i`**即可', 'npm i'],
+    ['详见**[文档](https://x.test/d)**。', '文档'],
+    ['- **要点：**内容', '要点：'],
+    ['| a |\n|-|\n| **涨幅：**很大 |', '涨幅：'],
+    ['見**「かな」**です', '「かな」'],
+  ])('%s 显示为加粗且不留星号', (source, bold) => {
+    const el = show(source)
+    expect(el.querySelector('strong')?.textContent).toBe(bold)
+    expect(el.textContent).not.toContain('**')
+  })
+
+  it('裸地址后面剩下的话里同样生效', () => {
+    const el = show('https://x.test/a，**结论：**可行')
+    expect(el.querySelector('strong')?.textContent).toBe('结论：')
+    expect(el.textContent).not.toContain('**')
+  })
+
+  it.each([
+    '`**内容总结：**作者`',
+    '```\n**内容总结：**作者\n```',
+    'https://x.test/?q=**中**文',
+    '<https://x.test/a?q=**中>',
+    '\\*\\*内容总结：\\*\\*作者',
+    'a ** 中文 ** b',
+    '2**n 的值',
+  ])('%s 不因此变成加粗', (source) => {
+    expect(show(source).querySelector('strong')).toBeNull()
+  })
+
+  it('不改动全局的 marked', () => {
+    show('**内容总结：**作者')
+    expect(marked.parseInline('**内容总结：**作者')).toBe('**内容总结：**作者')
+  })
+
+  it.each([
+    ['星号与标点交替', '中**：'.repeat(3000)],
+    ['只有开头', '中**“'.repeat(3000)],
+    ['长星号串', `中${'*'.repeat(20000)}“`],
+    ['像地址的长串', `${'https://'.repeat(3000)}**中`],
+  ])('恶意输入（%s）在限时内显示完', (_, source) => {
+    const start = performance.now()
+    show(source)
+    expect(performance.now() - start).toBeLessThan(3000)
+  })
+})
+
+describe('没有文字的链接', () => {
+  it.each([
+    '[](https://x.test/p)',
+    '[![](https://x.test/i.png)](https://x.test/p)',
+    '[ ](https://x.test/p)',
+    '[`  `](https://x.test/p)',
+  ])('%s 用地址作链接文字', (source) => {
+    expect(show(source).querySelector('a')?.textContent).toBe('https://x.test/p')
   })
 })

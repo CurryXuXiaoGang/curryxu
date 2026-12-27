@@ -1,4 +1,5 @@
 .root {
+  color: var(--fg-reading);
   font-size: var(--text-lg);
   line-height: var(--leading-reading);
   overflow-wrap: break-word;
@@ -18,11 +19,6 @@
 .root h4 {
   font-size: var(--text-lg);
   line-height: var(--leading-snug);
-}
-
-.root a {
-  color: var(--accent-text);
-  text-decoration: underline;
 }
 
 .root blockquote {
