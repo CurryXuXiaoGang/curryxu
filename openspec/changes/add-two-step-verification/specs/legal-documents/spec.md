@@ -24,3 +24,21 @@
 - **WHEN** 读取 `cx_access` 行、账号和登录信息段落、亚马逊云科技行
 - **THEN** 中文分别含「两步验证标记」「还包括验证码和恢复码」「两步验证数据」
 - **AND** 英文分别含 `two-step verification marker`、`including wrong verification or recovery codes`、`two-step verification data`
+
+## MODIFIED Requirements
+
+### Requirement: 载明博客不收集个人数据
+两种语言的隐私政策 MUST 载明博客目前不收集个人数据、增加评论等功能前先更新政策，并 MUST 写明访问日志照常记录。
+
+#### Scenario: 博客说明
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「博客目前不收集个人数据」「先更新本政策」，英文含 `blog currently collects no personal data`、`update this Policy first`
+
+#### Scenario: 不隐瞒访问日志和 Cookie
+- **WHEN** 读取博客部分
+- **THEN** 写明访问日志仍会记录、已登录时浏览器会把 `cx_access` 发给博客
+
+#### Scenario: 写作后台读取登录标记
+- **WHEN** 读取中文和英文隐私政策的博客部分
+- **THEN** 中文含「看文章时，博客不读取它」「打开写作后台或在那里操作时，博客会读取它」「是不是博客作者、是否通过了两步验证」「博客不保存它」
+- **AND** 英文含 `When you read posts, the blog does not read it`、`writing dashboard`、`whether you are the blog author and whether you passed two-step verification`、`The blog does not store it`
