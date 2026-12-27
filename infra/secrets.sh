@@ -56,9 +56,31 @@ exec(code)
 ' "$DIR" "$1" 2>/dev/null
 }
 
+# 参数：这次有意改动的键（空格分开，删掉的键前面加 -），改 d 的 python 代码。
+# 写盘要用 with：不然写失败会被吞掉，传上去的是半截内容
 edit() {
-  py "$1
-json.dump(d, open(os.path.join(folder, 'next.json'), 'w'))" || die "处理密钥 ${SECRET} 的内容失败"
+  py "$2
+with open(os.path.join(folder, 'next.json'), 'w') as fh:
+    json.dump(d, fh)" || die "处理密钥 ${SECRET} 的内容失败，没有上传"
+  check_next "$1" || die "改完的密钥 ${SECRET} 回读核对不过，没有上传"
+}
+
+# 上传前从磁盘回读 next.json：有意改动之外的键和值必须和原来一模一样
+check_next() {
+  python3 -I -c '
+import json, os, sys
+def load(name):
+    with open(os.path.join(sys.argv[1], name)) as fh:
+        return json.load(fh)
+old = load("current.json") if os.path.exists(os.path.join(sys.argv[1], "current.json")) else {}
+new = load("next.json")
+names = sys.argv[2].split()
+removed = {n[1:] for n in names if n.startswith("-")}
+written = {n for n in names if not n.startswith("-")}
+kept = lambda d: {k: v for k, v in d.items() if k not in written | removed}
+if not (kept(new) == kept(old) and written <= set(new) and not removed & set(new)):
+    sys.exit(1)
+' "$DIR" "$1" 2>/dev/null
 }
 
 read_secret() {
@@ -166,7 +188,8 @@ init() {
   gen_hex hmac
   gen_hex origin
   gen_hex totp
-  edit 'origin = f("origin")
+  edit 'AUTH_SIGNING_PRIVATE_KEY AUTH_EXTRA_PUBLIC_KEYS AUTH_CODE_HMAC_SECRET AUTH_ORIGIN_SECRETS ORIGIN_SEND ORIGIN_ALT AUTH_TOTP_KEY' \
+    'origin = f("origin")
 d = {"AUTH_SIGNING_PRIVATE_KEY": f("key.pem"), "AUTH_EXTRA_PUBLIC_KEYS": " ",
      "AUTH_CODE_HMAC_SECRET": f("hmac"), "AUTH_ORIGIN_SECRETS": origin,
      "ORIGIN_SEND": origin, "ORIGIN_ALT": origin, "AUTH_TOTP_KEY": f("totp")}'
@@ -198,7 +221,7 @@ origin() {
     1:idle)
       NEXT="运行 infra/secrets.sh origin 2（origin 1 已经写入，不能重跑；origin 2 会先重做重启和 base 部署）"
       gen_hex new
-      edit 'd["ORIGIN_ALT"] = f("new")
+      edit 'ORIGIN_ALT AUTH_ORIGIN_SECRETS' 'd["ORIGIN_ALT"] = f("new")
 d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
       upload
       restart_service
@@ -209,7 +232,7 @@ d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
       restart_service
       apply_base
       reread_secret origin_state added
-      edit 'd["ORIGIN_SEND"], d["ORIGIN_ALT"] = d["ORIGIN_ALT"], d["ORIGIN_SEND"]'
+      edit 'ORIGIN_SEND ORIGIN_ALT' 'd["ORIGIN_SEND"], d["ORIGIN_ALT"] = d["ORIGIN_ALT"], d["ORIGIN_SEND"]'
       upload
       apply_edge
       ;;
@@ -218,7 +241,7 @@ d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"] + "," + d["ORIGIN_ALT"]'
       # 分发还在发旧值时去掉它，全部请求都会 403
       apply_edge
       reread_secret origin_state swapped
-      edit 'd["ORIGIN_ALT"] = d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"]'
+      edit 'ORIGIN_ALT AUTH_ORIGIN_SECRETS' 'd["ORIGIN_ALT"] = d["AUTH_ORIGIN_SECRETS"] = d["ORIGIN_SEND"]'
       upload
       apply_base
       restart_service
@@ -278,7 +301,7 @@ signing() {
       NEXT="运行 infra/secrets.sh signing 2（signing 1 已经写入，不能重跑；signing 2 会先重做重启）"
       gen_key new.pem
       public_of new.pem new.pub
-      edit 'd["AUTH_EXTRA_PUBLIC_KEYS"] = f("new.pub")
+      edit 'AUTH_EXTRA_PUBLIC_KEYS AUTH_NEXT_PRIVATE_KEY' 'd["AUTH_EXTRA_PUBLIC_KEYS"] = f("new.pub")
 d["AUTH_NEXT_PRIVATE_KEY"] = f("new.pem")'
       upload
       restart_service
@@ -290,7 +313,8 @@ d["AUTH_NEXT_PRIVATE_KEY"] = f("new.pem")'
       py 'open(os.path.join(folder, "old.pem"), "w").write(d["AUTH_SIGNING_PRIVATE_KEY"] + "\n")' ||
         die "读不出当前私钥"
       public_of old.pem old.pub
-      edit 'd["AUTH_SIGNING_PRIVATE_KEY"] = d.pop("AUTH_NEXT_PRIVATE_KEY")
+      edit 'AUTH_SIGNING_PRIVATE_KEY AUTH_EXTRA_PUBLIC_KEYS -AUTH_NEXT_PRIVATE_KEY' \
+        'd["AUTH_SIGNING_PRIVATE_KEY"] = d.pop("AUTH_NEXT_PRIVATE_KEY")
 d["AUTH_EXTRA_PUBLIC_KEYS"] = f("old.pub")'
       upload
       restart_service
@@ -298,7 +322,7 @@ d["AUTH_EXTRA_PUBLIC_KEYS"] = f("old.pub")'
     2:switched) restart_service ;;
     3:switched)
       check_old_key_expired
-      edit 'd["AUTH_EXTRA_PUBLIC_KEYS"] = " "'
+      edit 'AUTH_EXTRA_PUBLIC_KEYS' 'd["AUTH_EXTRA_PUBLIC_KEYS"] = " "'
       upload
       restart_service
       ;;
@@ -315,7 +339,8 @@ signing_leaked() {
   NEXT="重跑 infra/secrets.sh signing-leaked（会再换一把新私钥后重启）"
   read_secret
   gen_key new.pem
-  edit 'd["AUTH_SIGNING_PRIVATE_KEY"] = f("new.pem")
+  edit 'AUTH_SIGNING_PRIVATE_KEY AUTH_EXTRA_PUBLIC_KEYS -AUTH_NEXT_PRIVATE_KEY' \
+    'd["AUTH_SIGNING_PRIVATE_KEY"] = f("new.pem")
 d["AUTH_EXTRA_PUBLIC_KEYS"] = " "
 d.pop("AUTH_NEXT_PRIVATE_KEY", None)'
   upload
@@ -326,7 +351,7 @@ code_hmac() {
   NEXT="重跑 infra/secrets.sh code-hmac（会再换一次值后重启）"
   read_secret
   gen_hex new
-  edit 'd["AUTH_CODE_HMAC_SECRET"] = f("new")'
+  edit 'AUTH_CODE_HMAC_SECRET' 'd["AUTH_CODE_HMAC_SECRET"] = f("new")'
   upload
   restart_service
 }
@@ -336,14 +361,23 @@ code_hmac() {
 totp_key() {
   local state
   read_secret
-  state="$(py 'print("present" if "AUTH_TOTP_KEY" in d else "missing")')" ||
+  # 和登录服务一样先去首尾空白再校验
+  state="$(py 'import re
+if "AUTH_TOTP_KEY" not in d:
+    print("missing")
+else:
+    print("present" if re.fullmatch("[0-9a-fA-F]{64}", str(d["AUTH_TOTP_KEY"]).strip()) else "invalid")')" ||
     die "读不懂密钥 ${SECRET} 的内容"
-  if [ "$state" = present ]; then
-    log "AUTH_TOTP_KEY 已经存在，保持原值"
-    return 0
-  fi
+  case "$state" in
+    present)
+      log "AUTH_TOTP_KEY 已经存在，保持原值"
+      return 0
+      ;;
+    missing) ;;
+    *) die "密钥 ${SECRET} 里的 AUTH_TOTP_KEY 是空的或不是 64 位十六进制，没有覆盖。登录服务带着它起不来，先手工查清" ;;
+  esac
   gen_hex new
-  edit 'd["AUTH_TOTP_KEY"] = f("new")'
+  edit 'AUTH_TOTP_KEY' 'd["AUTH_TOTP_KEY"] = f("new")'
   upload
 }
 

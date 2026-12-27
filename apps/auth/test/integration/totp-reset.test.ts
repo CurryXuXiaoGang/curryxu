@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
 import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { stepOf, totpAt } from '../../src/totp/totp.util'
+import { waitForLockWaiters } from './gate'
 import { databaseConfig, startTestApp, type TestApp } from './harness'
 
 const EMAIL = 'alice@example.com'
@@ -100,7 +101,7 @@ async function enabledUser(email: string) {
   const bits = [...secret].map((c) => BASE32.indexOf(c).toString(2).padStart(5, '0')).join('')
   const key = Buffer.from(bits.match(/.{8}/g)?.map((byte) => parseInt(byte, 2)) ?? [])
   await manage('enable', { code: totpAt(key, stepOf(testApp.clock.now())) }).expect(200)
-  return { id, refreshToken }
+  return { id, refreshToken, key }
 }
 
 // 一个账号在库里的全部两步验证、会话和锁定状态
@@ -157,6 +158,61 @@ describe('运维清除两步验证', { timeout: 30_000 }, () => {
     })
     expect(output).not.toContain(EMAIL)
     expect(output).not.toContain(emailHash(EMAIL))
+  })
+
+  it('清除中途失败：整个事务回滚，什么都没改', async () => {
+    const alice = await enabledUser(EMAIL)
+    await lock(alice.id)
+    const before = await state(alice.id)
+    // 删会话是最后一步：让它失败时，前面解锁、删恢复码和密钥都已经执行过
+    await query(`CREATE FUNCTION fail_delete() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN RAISE EXCEPTION 'injected'; END $$`)
+    await query(`CREATE TRIGGER fail_delete BEFORE DELETE ON auth_sessions
+                 FOR EACH ROW EXECUTE FUNCTION fail_delete()`)
+    try {
+      const { code, output } = await reset(emailHash(EMAIL))
+
+      expect(code).toBe(1)
+      expect(output).toContain('totp_reset_failed')
+      expect(output).not.toContain('totp_cleared')
+      expect(await state(alice.id)).toEqual(before)
+      expect(before).toEqual({ totp: 1, codes: 10, sessions: 1, failures: 3, locked: true })
+    } finally {
+      await query('DROP FUNCTION fail_delete() CASCADE')
+    }
+  })
+
+  it('清除和登录并发：登录建出的会话不会留下来', async () => {
+    const alice = await enabledUser(EMAIL)
+    // 开启时用掉了当前时段的验证码
+    testApp.clock.advance(30_000)
+    const code = totpAt(alice.key, stepOf(testApp.clock.now()))
+    // 让登录停在插入会话的那一刻：账号已核对、事务没提交
+    await query(`CREATE FUNCTION pause_insert() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN PERFORM pg_advisory_xact_lock(7); RETURN NEW; END $$`)
+    await query(`CREATE TRIGGER pause_insert BEFORE INSERT ON auth_sessions
+                 FOR EACH ROW EXECUTE FUNCTION pause_insert()`)
+    const gate = testApp.dataSource.createQueryRunner()
+    try {
+      await gate.startTransaction()
+      await gate.query('SELECT pg_advisory_xact_lock(7)')
+      const signingIn = login(EMAIL, code).then((res) => res)
+      await waitForLockWaiters(testApp.dataSource, 1)
+      const clearing = reset(emailHash(EMAIL))
+      // 正确时清除在等账号行；不互斥时它会直接做完
+      await Promise.race([waitForLockWaiters(testApp.dataSource, 2), clearing])
+      await gate.commitTransaction()
+
+      expect((await signingIn).status).toBe(200)
+      expect((await clearing).code).toBe(0)
+      expect(await state(alice.id)).toMatchObject({ totp: 0, codes: 0, sessions: 0 })
+      const { refreshToken } = (await signingIn).body as { refreshToken: string }
+      await refresh(refreshToken).expect(401)
+    } finally {
+      if (gate.isTransactionActive) await gate.rollbackTransaction()
+      await gate.release()
+      await query('DROP FUNCTION pause_insert() CASCADE')
+    }
   })
 
   it('账号不存在：非零退出，不改任何数据', async () => {

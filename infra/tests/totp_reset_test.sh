@@ -39,6 +39,16 @@ _totp_no_leak() {
   assert_output_lacks "$OUT" 123456789012
 }
 
+# 结果不明时：照实说，给出查日志的办法，不说没改
+_totp_unsure() {
+  assert_contains "$OUT" '不确定有没有清除'
+  assert_output_lacks "$OUT" '什么都没改'
+  assert_contains "$OUT" "aws logs filter-log-events --region ap-southeast-1 --log-group-name /ecs/curryxu-com/auth --log-stream-name-prefix migrate/migrate/$1 --start-time "
+  assert_contains "$OUT" 'totp_cleared'
+  assert_contains "$OUT" '重跑是安全的'
+  assert_not_called 'aws logs'
+}
+
 _totp_begin "运维清除两步验证 / 找回账号：用迁移任务定义覆盖命令和环境变量，只传邮箱摘要"
 run_cmd bash "$_TOTP" '  Alice@EXAMPLE.com '
 assert_exit "$RC" 0
@@ -53,13 +63,13 @@ assert_contains "$OUT" 'task0001'
 _totp_no_leak
 end_case
 
-for _code in 1 None; do
+for _code in 1 137 None; do
   _totp_begin "运维清除两步验证 / 账号不存在：任务退出码 ${_code} 时非零"
   set_resp 'aws ecs describe-tasks' "$_code"
   run_cmd bash "$_TOTP" alice@example.com
   assert_exit "$RC" 1
   assert_contains "$OUT" "退出码 ${_code}"
-  assert_contains "$OUT" 'migrate/migrate/task0001'
+  _totp_unsure task0001
   _totp_no_leak
   end_case
 done
@@ -69,6 +79,7 @@ set_resp 'aws ecs run-task' None
 run_cmd bash "$_TOTP" alice@example.com
 assert_exit "$RC" 1
 assert_not_called 'ecs wait tasks-stopped'
+assert_contains "$OUT" '什么都没改'
 _totp_no_leak
 end_case
 
@@ -78,6 +89,25 @@ run_cmd bash "$_TOTP" alice@example.com
 assert_exit "$RC" 1
 assert_contains "$OUT" '可能还在运行'
 assert_not_called 'ecs describe-tasks'
+_totp_unsure task0001
+_totp_no_leak
+end_case
+
+_totp_begin "运维清除两步验证：启动结果不明时不说没改"
+set_resp 'aws ecs run-task' 'Read timeout on endpoint URL' 255
+run_cmd bash "$_TOTP" alice@example.com
+assert_exit "$RC" 1
+assert_not_called 'ecs wait tasks-stopped'
+_totp_unsure ''
+_totp_no_leak
+end_case
+
+_totp_begin "运维清除两步验证：读不到退出码时不说没改"
+set_resp 'aws ecs describe-tasks' 'An error occurred (ServerException)' 255
+run_cmd bash "$_TOTP" alice@example.com
+assert_exit "$RC" 1
+_totp_unsure task0001
+_totp_no_leak
 end_case
 
 _totp_begin "运维清除两步验证：参数不对时什么都不调用"
