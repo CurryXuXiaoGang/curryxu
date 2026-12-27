@@ -5,6 +5,7 @@ import type { createJumpGuard } from './jumpGuard'
 export type Entry =
   | { kind: 'form' }
   | { kind: 'terms' }
+  | { kind: 'mfa-setup' }
   | { kind: 'jumped' }
   | { kind: 'signed-in'; href: string }
   | { kind: 'unavailable' }
@@ -14,18 +15,30 @@ export async function resolveEntry({
   api,
   destination,
   guard,
+  requireMfa = false,
+  afterSignIn = false,
 }: {
   api: AuthApi
   destination: string
   guard: ReturnType<typeof createJumpGuard>
+  /** 地址带 mfa=1：本会话通过了两步验证才跳走（约定 §8） */
+  requireMfa?: boolean
+  /** 用户刚在本页登录或确认了协议 */
+  afterSignIn?: boolean
 }): Promise<Entry> {
   const session = await api.session()
-  if (!session.ok || session.value.status === 'anonymous') return { kind: 'form' }
+  // 刚登录完却查不到状态：给出重试，不能不声不响地退回空表单
+  if (!session.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
+  if (session.value.status === 'anonymous') return { kind: 'form' }
   if (session.value.status === 'terms_required') return { kind: 'terms' }
+  if (requireMfa && !session.value.mfa) {
+    return { kind: session.value.totpEnabled ? 'form' : 'mfa-setup' }
+  }
 
   const refreshed = await api.refresh()
   if (refreshed.ok) {
-    if (!guard.allow(destination)) return { kind: 'signed-in', href: destination }
+    // 用户自己刚操作过，不是两个站在来回跳
+    if (!afterSignIn && !guard.allow(destination)) return { kind: 'signed-in', href: destination }
     navigate.replace(destination)
     return { kind: 'jumped' }
   }

@@ -82,6 +82,7 @@ export function createFakeAuth(o: {
       const body = state.session(token)
       return { status: 200, body, cookies: body.status === 'anonymous' ? cleared : undefined }
     },
+    'auth/totp': ({ state, token }) => ({ status: 200, body: state.totpStatus(token) }),
     'legal/version': ({ state }) => ({ status: 200, body: state.legalVersions() }),
     'legal/terms': legal('terms'),
     'legal/privacy': legal('privacy'),
@@ -129,6 +130,29 @@ export function createFakeAuth(o: {
         return success()
       },
     },
+    'auth/totp/setup': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpSetup(token, body) }),
+    },
+    'auth/totp/enable': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpEnable(token, body) }),
+    },
+    'auth/totp/disable': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => {
+        state.totpDisable(token, body)
+        return success()
+      },
+    },
+    'auth/totp/recovery-codes': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpRegenerate(token, body) }),
+    },
     'auth/refresh': {
       origins: [home, secretary, blog],
       cors: true,
@@ -175,14 +199,14 @@ export function createFakeAuth(o: {
   }
 
   function errorReply(error: ApiError, call: Call): Reply {
-    const { status, retryAfterSeconds } = error
+    const { status, retryAfterSeconds, mfaRequired } = error
     // 会话失效时两个 Cookie 都清；没同意新协议时会话还在，只清 cx_access；密码错误都不清
     let cookies: string[] | undefined
     if (error.key === 'sessionExpired') cookies = cleared
     else if (error.key === 'refreshNeedsTerms') cookies = [clearedAccess]
     return {
       status,
-      body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds },
+      body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds, mfaRequired },
       cookies,
     }
   }

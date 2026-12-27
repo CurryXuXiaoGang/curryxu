@@ -5,6 +5,7 @@ import { useViewFocus } from '../../components/useViewFocus'
 import { createAuthApi } from '../../lib/auth-api'
 import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
+import { navigate } from '../../lib/navigate'
 import { parseNext, withNext } from '../../lib/next-url'
 import { EntryStatus } from './EntryStatus'
 import { LoginForm } from './LoginForm'
@@ -21,7 +22,14 @@ export function LoginPage() {
   const destination = next ?? '/'
   // 刚重置完密码：别的账号可能还登录着，自动跳走就看不到结果
   const reset = new URLSearchParams(search).get('reset') === '1'
-  const { entry, attempt, setEntry, restart } = useEntry({ api, destination, skip: reset })
+  // 对方站要求两步验证：登录成功也不能直接跳，要看本会话通过没有
+  const requireMfa = new URLSearchParams(search).get('mfa') === '1'
+  const { entry, attempt, setEntry, restart, recheck } = useEntry({
+    api,
+    destination,
+    skip: reset,
+    requireMfa,
+  })
   const [heading, expectChange] = useViewFocus(entry?.kind ?? null)
 
   function show(next: Entry) {
@@ -32,6 +40,11 @@ export function LoginPage() {
   function retry() {
     expectChange()
     restart()
+  }
+
+  function checkAgain() {
+    expectChange()
+    recheck()
   }
 
   switch (entry?.kind) {
@@ -50,7 +63,7 @@ export function LoginPage() {
             <LoginForm
               key={attempt}
               api={api}
-              destination={destination}
+              onSignedIn={requireMfa ? checkAgain : () => navigate.replace(destination)}
               onTermsRequired={() => show({ kind: 'terms' })}
             />
             <a href={withNext('/forgot-password', next)} className={styles.entry}>
@@ -70,6 +83,7 @@ export function LoginPage() {
         <TermsConfirm
           api={api}
           destination={destination}
+          onAgreed={requireMfa ? checkAgain : undefined}
           headingRef={heading}
           onSignedOut={() => show({ kind: 'form' })}
         />
