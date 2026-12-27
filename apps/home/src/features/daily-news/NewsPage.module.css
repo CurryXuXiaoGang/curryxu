@@ -14,12 +14,9 @@
 }
 
 .intro {
+  margin-block: var(--space-3) var(--space-6);
   color: var(--fg-2);
   font-size: var(--text-xl);
-}
-
-.intro {
-  margin-block: var(--space-3) var(--space-6);
 }
 
 .pending {
@@ -89,10 +86,6 @@
   color: var(--fg);
   font: inherit;
   font-size: var(--text-lg);
-}
-
-.missing {
-  margin-block-start: var(--space-4);
 }
 
 .note {

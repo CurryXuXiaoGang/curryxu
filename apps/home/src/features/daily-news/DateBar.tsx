@@ -31,7 +31,8 @@ export function DateBar({ dates, current }: { dates: string[]; current: string }
   const at = dates.indexOf(current)
   return (
     <div className={styles.bar}>
-      <time className={styles.date} dateTime={current}>
+      {/* 翻页后只播报日期，不把整篇正文念一遍 */}
+      <time className={styles.date} dateTime={current} aria-live="polite">
         {current}
       </time>
       <div className={styles.pager}>
