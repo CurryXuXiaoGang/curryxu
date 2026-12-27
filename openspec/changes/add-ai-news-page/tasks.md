@@ -8,8 +8,8 @@
 
 - [x] 1.1 编写公开数据契约 `docs/contracts/daily-digest.md`，登记 `daily-news` 能力并更新 arch.md §1（Req: 公开版只含给读者看的内容；Verify: 文档含两种文件格式、字段、缓存头与写入顺序）
 - [ ] 1.2 增加 `/daily/*` 的文件名放行函数与 `/news` 页面地址（Req: 早报数据不可当网页打开、地址可直接打开；Verify: 边缘测试覆盖放行、404、编码与 `..` 路径）
-- [ ] 1.3 在边缘栈增加只读源、缓存行为（不缓存）和响应头策略（Req: 公开范围限于公开副本、早报数据不可当网页打开、更新与撤下的生效时间；Verify: 模板测试含 CachingDisabled 与不转发查询串、Cookie、请求头，cfn-lint）
-- [ ] 1.4 补网页发布与回退只写本站桶的脚本测试（Req: 网页发布不影响早报；Verify: `make infra-check`）
+- [x] 1.3 在边缘栈增加只读源、缓存行为（不缓存）和响应头策略（Req: 公开范围限于公开副本、早报数据不可当网页打开、更新与撤下的生效时间；Verify: 模板测试含 CachingDisabled 与不转发查询串、Cookie、请求头，cfn-lint）
+- [x] 1.4 补网页发布与回退只写本站桶的脚本测试（Req: 网页发布不影响早报；Verify: `make infra-check`）
 
 ## 2. 阅读最新一期
 
