@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { FormAlert } from '../../components/form/FormAlert'
 import form from '../../components/form/form.module.css'
@@ -43,20 +43,51 @@ export function TwoStepPanel({
   const [status, setStatus] = useState<TotpStatus>({ enabled: false, recoveryCodesLeft: 0 })
   /** 恢复码可能没拿到：一直提示，直到换了一组或关闭 */
   const [notice, setNotice] = useState<MessageKey | null>(null)
+  /** 恢复码正在生成或还没确认保存 */
+  const [held, setHeld] = useState(false)
+  /** 操作结果不明，状态也没查到：status 不能再当真，回到状态画面前要重新查 */
+  const stale = useRef(false)
+  const warningId = useId()
   const [heading, expectChange] = useViewFocus(step.name === 'loading' ? null : step.name)
+
+  // 从后退缓存回来后这一块已经换掉，迟到的 401 不能再把页面带走
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const goToLogin = useCallback(() => {
+    if (mounted.current) navigate.replace(loginHref)
+  }, [loginHref])
+
+  // iPhone 没有这个确认，所以账号页同时停用退出、注销和修改密码
+  useEffect(() => {
+    if (!held) return
+    const confirmLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', confirmLeaving)
+    return () => window.removeEventListener('beforeunload', confirmLeaving)
+  }, [held])
+
+  function hold(value: boolean) {
+    setHeld(value)
+    onHoldChange(value)
+  }
 
   const showLoaded = useCallback(
     (result: Result<TotpStatus>) => {
       if (result.ok) {
+        stale.current = false
         setStatus(result.value)
         setStep({ name: 'status' })
       } else if (result.status === 401) {
-        navigate.replace(loginHref)
+        goToLogin()
       } else {
         setStep({ name: 'failed' })
       }
     },
-    [loginHref],
+    [goToLogin],
   )
 
   // 只查一次：切换语言会换 api、重跑这里
@@ -72,12 +103,13 @@ export function TwoStepPanel({
     setStep(next)
   }
 
-  function retry() {
+  function reload() {
     go({ name: 'loading' })
     void api.totpStatus().then(showLoaded)
   }
 
   function showStatus(next: TotpStatus, nextNotice: MessageKey | null = null) {
+    stale.current = false
     setStatus(next)
     setNotice(nextNotice)
     go({ name: 'status' })
@@ -97,13 +129,17 @@ export function TwoStepPanel({
           showStatus(result.value, wantedNotice)
           return null
         }
+        stale.current = false
         setStatus(result.value)
       } else {
         expired = result.status === 401
+        stale.current = true
+        // 重新查到已开启时要显示；没开启时不显示
+        if (wantedNotice) setNotice(wantedNotice)
       }
     }
     if (!expired) return failure
-    navigate.replace(loginHref)
+    goToLogin()
     return null
   }
 
@@ -115,14 +151,14 @@ export function TwoStepPanel({
   }
 
   async function enable(code: string): Promise<Problem> {
-    onHoldChange(true)
+    hold(true)
     const result = await api.totpEnable(code)
     if (result.ok) {
       go({ name: 'codes', codes: result.value.recoveryCodes })
       return null
     }
     const problem = await settle(result, true, 'totpCodesMissing')
-    onHoldChange(false)
+    hold(false)
     return problem
   }
 
@@ -134,14 +170,14 @@ export function TwoStepPanel({
   }
 
   async function regenerate(password: string, code: string): Promise<Problem> {
-    onHoldChange(true)
+    hold(true)
     const result = await api.totpRegenerate(password, code)
     if (result.ok) {
       go({ name: 'codes', codes: result.value.recoveryCodes })
       return null
     }
     const problem = await settle(result, false)
-    onHoldChange(false)
+    hold(false)
     // 从状态看不出换没换成
     if (problem === null || !isUnclear(result)) return problem
     setNotice('totpRegenerateUnclear')
@@ -149,11 +185,11 @@ export function TwoStepPanel({
   }
 
   function saved(codes: string[]) {
-    onHoldChange(false)
+    hold(false)
     showStatus({ enabled: true, recoveryCodesLeft: codes.length })
   }
 
-  const cancel = () => go({ name: 'status' })
+  const cancel = () => (stale.current ? reload() : go({ name: 'status' }))
   const open = (name: 'password' | 'disable' | 'regenerate') => () => {
     if (!disabled) go({ name })
   }
@@ -174,7 +210,7 @@ export function TwoStepPanel({
       content = (
         <div className={form.actions}>
           <FormAlert tone="danger">{t.totpStatusFailed}</FormAlert>
-          <button type="button" className={form.secondaryButton} onClick={retry}>
+          <button type="button" className={form.secondaryButton} onClick={reload}>
             {t.retry}
           </button>
         </div>
@@ -184,7 +220,7 @@ export function TwoStepPanel({
       const { enabled } = status
       const left = String(status.recoveryCodesLeft)
       const low = enabled && status.recoveryCodesLeft <= LOW
-      const warning = notice ? t[notice] : low && t.totpCodesLow.replace('{count}', left)
+      const warning = enabled && notice ? t[notice] : low && t.totpCodesLow.replace('{count}', left)
       const entry = (name: 'password' | 'disable' | 'regenerate', label: string) => (
         <button
           type="button"
@@ -199,7 +235,13 @@ export function TwoStepPanel({
         <div key="status" className={styles.panel}>
           <div className={styles.row}>
             <div className={styles.summary}>
-              <h2 ref={heading} tabIndex={-1} className={styles.name}>
+              {/* 焦点移到标题时，读屏连同下面的提示一起念 */}
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className={styles.name}
+                aria-describedby={warning ? warningId : undefined}
+              >
                 {t.totpTitle}{' '}
                 <span className={`${styles.tag} ${enabled ? styles.on : styles.off}`}>
                   {enabled ? t.totpOn : t.totpOff}
@@ -220,7 +262,11 @@ export function TwoStepPanel({
               )}
             </div>
           </div>
-          {warning && <FormAlert tone="info">{warning}</FormAlert>}
+          {warning && (
+            <FormAlert id={warningId} tone="info" live={false}>
+              {warning}
+            </FormAlert>
+          )}
         </div>
       )
     }

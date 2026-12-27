@@ -58,6 +58,12 @@
   border-block: 1px solid var(--border);
 }
 
+.row[aria-disabled='true'] {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
 /* 行尾箭头用边框画：字符在有些手机上会变成表情 */
 .row::after {
   content: '';

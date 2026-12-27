@@ -116,6 +116,8 @@
   margin-inline: auto;
   background-color: var(--surface);
   border-radius: var(--radius-sm);
+  /* 高对比度模式会改颜色，改了就扫不出来 */
+  forced-color-adjust: none;
 }
 
 .qr svg {
@@ -138,7 +140,7 @@
 .codes {
   --code-min: 8rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--code-min), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--code-min)), 1fr));
   gap: var(--space-2) var(--space-4);
   margin: 0;
   list-style: none;
