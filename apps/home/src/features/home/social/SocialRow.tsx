@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useMediaQuery } from '../../../components/useMediaQuery'
 import { useI18n } from '../../../lib/i18n'
 import { content } from '../content'
@@ -32,6 +32,8 @@ const MIN_LOOPING = 4
 /** 循环时每半段至少这么多个方格，才能铺满宽屏 */
 const HALF_TILES = 12
 const SECONDS_PER_TILE = 5
+/** 触屏上横向移动超过这么多像素才算划动。与 Chrome 的点按容差一致：不会一下又停住又打开 */
+const SWIPE_SLOP = 15
 
 /** 自媒体入口：一个平台都没配置时连标题也不渲染 */
 export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) {
@@ -40,6 +42,8 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const [paused, setPaused] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const wechatTile = useRef<HTMLButtonElement>(null)
+  /** 正在按着的手指：x 是上次处理到的位置 */
+  const finger = useRef<{ x: number; y: number; swiping: boolean }>(null)
   const platforms = visiblePlatforms(config)
   if (platforms.length === 0) return null
   const wechat = platforms.find((platform) => platform.qr)
@@ -59,6 +63,36 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const duration = {
     '--loop-duration': `${platforms.length * repeats * SECONDS_PER_TILE}s`,
   } as CSSProperties
+
+  // 触屏划动直接拨动画的时间：位置不跳，首尾相接没有尽头。竖向划动由 touch-action 留给浏览器
+  const press = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' || !event.isPrimary) return
+    finger.current = { x: event.clientX, y: event.clientY, swiping: false }
+  }
+  const swipe = (event: PointerEvent<HTMLUListElement>) => {
+    const from = finger.current
+    // 键盘聚焦时没有动画，这一排本身就能原生滚动
+    const animation = event.currentTarget.getAnimations?.()[0]
+    if (!from || !event.isPrimary || !animation) return
+    const moved = event.clientX - from.x
+    if (!from.swiping) {
+      if (Math.abs(moved) <= SWIPE_SLOP || Math.abs(moved) <= Math.abs(event.clientY - from.y)) {
+        return
+      }
+      from.swiping = true
+      setPaused(true)
+    } else {
+      const duration = Number(animation.effect!.getTiming().duration)
+      // 动画的一个周期正好移过整条的一半
+      const shift = (moved / (event.currentTarget.offsetWidth / 2)) * duration
+      const time = (Number(animation.currentTime) - shift) % duration
+      animation.currentTime = (time + duration) % duration
+    }
+    from.x = event.clientX
+  }
+  const release = () => {
+    finger.current = null
+  }
 
   return (
     <section className={sections.section} aria-labelledby="social-title">
@@ -83,6 +117,10 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
         <ul
           className={paused ? `${styles.track} ${styles.paused}` : styles.track}
           style={looping ? duration : undefined}
+          onPointerDown={looping ? press : undefined}
+          onPointerMove={looping ? swipe : undefined}
+          onPointerUp={release}
+          onPointerCancel={release}
           // 浏览器不会把只露出一部分的焦点元素滚进来，这里补上
           onFocus={({ target }) => {
             if (target.matches(':focus-visible')) {

@@ -72,6 +72,11 @@
   animation: loop var(--loop-duration) linear infinite;
 }
 
+/* 横向划动交给脚本，竖向滚动和双指缩放仍归浏览器；键盘聚焦时这一排原生横滑 */
+.loop:not(:has(:focus-visible)) .track {
+  touch-action: pan-y pinch-zoom;
+}
+
 .loop .track.paused {
   animation-play-state: paused;
 }
