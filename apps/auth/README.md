@@ -54,6 +54,14 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 生产环境的三个地址必须是 `https`；三个地址都只写协议、域名和端口（不带路径和结尾斜杠）。密钥不进仓库和镜像。
 
+## 两步验证
+
+接口、状态码和试错限制见 [接口约定 3.1](../../docs/contracts/login.md#31-两步验证)：登录接口的可选字段 `code`，以及只给网页会话的 `GET /api/auth/totp`、`POST /api/auth/totp/{setup,enable,disable,recovery-codes}`。代码在 `src/totp/`。
+
+- 加密密钥是上表的 `AUTH_TOTP_KEY`。
+- 验证器和恢复码都丢了时用 `infra/totp-reset.sh <邮箱>` 清除，它在 ECS 一次性任务里运行 `dist/totp-reset.js`。用法、密钥的补充和上线步骤见 [infra/README.md「两步验证」](../../infra/README.md#两步验证)。
+- 日志事件只带账号编号：`totp_enabled`、`totp_disabled`、`totp_recovery_codes_regenerated`、`totp_recovery_code_used`、`totp_code_rejected`、`totp_limit_reached`。
+
 ## 本机联调
 
 `make auth-dev` 的默认配置如下，环境变量可覆盖：
@@ -117,7 +125,7 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 数据保留
 
-每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。
+每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话；同时删掉超过 24 小时仍未确认的两步验证密钥。
 
 ## 注销通知
 
