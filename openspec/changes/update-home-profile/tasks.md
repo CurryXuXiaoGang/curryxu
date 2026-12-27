@@ -23,7 +23,7 @@
 - [x] 4.5 注入端到端假链接，并让发布脚本清掉它（Req: 自媒体入口；Verify: infra 脚本测试）
 
 ## 5. 整站验收
-- [ ] 5.1 改写旧的主页端到端用例，补两种外观、小屏、200% 字号与 axe（Req: 外观与小屏可访问；Verify: `make e2e E2E_APP=home` 与 `make check`）
+- [x] 5.1 改写旧的主页端到端用例，补两种外观、小屏、200% 字号与 axe（Req: 外观与小屏可访问；Verify: `make e2e E2E_APP=home` 与 `make check`）
 
 ## Workflow follow-up
 - owner 先更新 curryxu.com 边缘栈，再手动发布静态页
