@@ -379,7 +379,10 @@ class ReadmeTest(unittest.TestCase):
         for block in blocks:
             self.assertRegex(block, r"\A# 【(curryxu|GitHub)】")
         commands = "".join(blocks)
-        self.assertLess(commands.index("infra/secrets.sh totp-key"), commands.index("action=release-all"))
+        # 与账号页改版同一天上线：网页 → 补密钥 → 登录服务；release-all 会先发登录服务
+        order = ("action=release-web", "infra/secrets.sh totp-key", "action=release-auth")
+        self.assertEqual(sorted(order, key=commands.index), list(order))
+        self.assertNotIn("action=release-all", commands)
         for needle in ("infra/totp-reset.sh <邮箱>", "action=rollback-auth"):
             self.assertIn(needle, commands)
         for needle in ("LEGAL_VERSION", "恢复码", "无痕窗口", "docs/contracts/login.md"):
