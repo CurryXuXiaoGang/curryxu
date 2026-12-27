@@ -46,7 +46,7 @@
 **D2 数据只能当数据读**（A、B 都需要，因为内容都从 curryxu.com 这个来源发出）—— 来源（Agent 自定，随方案一起批准）：
 - `/daily/*` 单独的响应头策略，全部覆盖源站：`Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`、`X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`，加现有的 HSTS、X-Frame-Options、Referrer-Policy。直接打开只会下载；即使浏览器仍呈现，也没有脚本、没有本站来源、不能提交表单。
 - 单独的 viewer-request 函数：只放行 `^/daily/(index|\d{4}-\d{2}-\d{2})\.json$`，其余 404。源文件放 `apps/home/edge/`，`edge.yaml` 内联，测试比对一致（沿用现有做法）。
-- 行为只允许 GET、HEAD，用本站自建的缓存策略（D5）。页面请求用 `credentials: 'omit'`、`cache: 'no-cache'`。
+- 行为只允许 GET、HEAD，边缘不缓存（D5）。页面请求用 `credentials: 'omit'`、`cache: 'no-cache'`。
 - IAM 没法限制上传内容的类型，所以防线放在 CloudFront，不依赖 aidaily 上传时写对。
 
 **D3 公开格式是 JSON，四段正文仍是 Markdown** —— 备选：整份结构化 JSON（要求模型输出 JSON 或解析它多变的写法，一变就丢字）；原样放 Markdown 文件（浏览器要解析 YAML 和分段标记，且会带出标题、导语等不用的字段）—— 来源（Agent 自定，随方案一起批准）。
@@ -71,8 +71,9 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 **D5 日期列表由 `index.json` 给出，长期保留** —— 备选：CloudFront 列目录（要给 `ListBucket`，返回 XML）；前端按日期逐个试（缺期多一次失败请求）—— 来源（Agent 自定，随方案一起批准）。
 - aidaily 发布时先写当日文件，再按公开目录里实有的文件重写 `index.json`（丢了能自愈）。
 - `public/` 不设过期。一天约 20–30 KB，一年约 11 MB。
-- 缓存上限由本站定，不依赖上传方：`/daily/*` 用自建缓存策略，查询串、Cookie、请求头都不进缓存键，`MinTTL` 0、`DefaultTTL` 60 秒、`MaxTTL` 300 秒。aidaily 仍带 `Cache-Control`（index `max-age=60`，日文件 `max-age=300`），漏带时边缘按 60 秒。
-- 浏览器缓存算在这 5 分钟里：页面用 `cache: 'no-cache'` 读取，每次向边缘复核，漏带缓存头时也不会被浏览器按启发式缓存。CachingOptimized 不用，它在缺缓存头时默认存 24 小时。
+- 边缘不缓存：`/daily/*` 用 AWS 托管的 CachingDisabled（`4135ea2d-6df8-44a3-9df3-4b5a84be39ad`，`/api/*` 已在用），不挂 OriginRequestPolicy，查询串、Cookie、请求头都不转发给源。新发布、重发、撤下几乎马上生效，不依赖上传方写对缓存头。来源（Agent 自定，协调者评审决定）：自建缓存策略要扩大部署权限，能不扩大就不扩大。备选：自建缓存策略（默认 60 秒、最长 300 秒）。aidaily 上传时仍带 `Cache-Control`（index `max-age=60`，日文件 `max-age=300`）。
+- 代价：每次打开页面回源读两个小文件；缓存关闭时 CloudFront 不压缩，日文件按约 20–30 KB 原样传输。个人站访问量下费用仍在每月 0.1 美元以内，访问量大了再加缓存。源的 403、404 按 CloudFront 默认的错误缓存时间最多留 10 秒。
+- 页面用 `cache: 'no-cache'` 读取，免得浏览器自己缓存。
 - 不回填历史：aidaily 的改动先于页面上线合入，上线时已攒下几天。上线前的旧早报带内部说明，不补。
 
 **D6 页面地址 `/news`，某一期用 `/news?date=YYYY-MM-DD`** —— 备选：`/news/2026-12-27`（函数白名单要做模式匹配，与路由一致性测试变复杂）—— 来源（Agent 自定，随方案一起批准）。查询串不参与缓存键，函数看不到它，白名单只加 `/news` 一项。
@@ -121,8 +122,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 
 **D12 依赖 `update-home-profile`** —— 它合入 main 后本 change 才开工；`home-page` 的 MODIFIED 按它的 delta 写，它归档后要按主规格重新核对 —— 来源（人确认）。
 
-**D13 写 plan 时补充的决定**（2026-12-27，批准之后做出）—— 来源（Agent 自定，**owner 尚未看过**）：
-- **给本机部署策略加缓存策略权限**：`infra/iam/curryxu-com-deploy.json` 现在只有 `cloudfront:GetCachePolicy`，D5 的自建缓存策略会让 `edge.sh` 报 AccessDenied。加 `cloudfront:*CachePolicy*`。owner 要在控制台给该策略建新版本，之后才能部署边缘栈；**这一项是权限扩大，需要 owner 同意**。备选：用旧式 `ForwardedValues` 加行为上的 TTL，不改权限，但偏离 D5 的做法。
+**D13 写 plan 时补充的决定**（2026-12-27，批准之后做出）—— 来源（Agent 自定；协调者已看过，owner 未看过）：
 - 源没有 `ListBucket`，缺文件时返回 403：页面把某日文件的 403、404 当作「这一天没有早报」，日期列表的任何非 200 当作读取失败。
 - 读取超过 15 秒按失败处理。某日文件里的 `date` 与请求的日期不一致按无法识别处理。
 - 英文界面文字见 plan.md Task 5、6、7。
@@ -132,6 +132,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
 |---|---|---|
 | arch.md §1 CloudFront 静态页来自私有桶、`/api` 回源 ALB | 加第三个源：另一项目桶的 `public/*` | **改基线**：§1 表格记一句（D1） |
+| arch.md §1 CloudFront 缓存公开内容、遵循源站 `Cache-Control` | `/daily/*` 不缓存（D5） | **偏离**：不扩大部署权限；访问量小（协调者评审决定） |
 | arch.md §1、§3 前端栈与分层 | Vite + React Router；`features / lib / components` | 否 |
 | arch.md §2、§5 绿灯与测试分层 | 见 Test Strategy，不访问真实 AWS | 否 |
 | arch.md §3 接口约定（公开读接口在 `/api/v1/`） | `/daily/*` 是静态数据文件，不是接口；契约另写文档 | **偏离**：没有后端进程，走 `/api` 要新增服务 |
@@ -177,8 +178,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 2. aidaily 出 PR 并合入（自动部署 app 栈，任务角色获得 `public/daily/*` 写权限）。
 3. owner 手动部署 `ai-daily-ci` 栈，传本站分发 ID（桶策略）。
 4. aidaily 开启公开发布，开始攒数据；owner 看一两期公开版文件。
-5. owner 在控制台给 `curryxu-com-deploy` 建新版本（D13）。
-6. 本站合入；owner 运行 `infra/edge.sh`（新源、行为、函数、响应头、`PAGES` 加 `/news`），再发布静态页。
+5. 本站合入；owner 运行 `infra/edge.sh`（新源、行为、函数、响应头、`PAGES` 加 `/news`），再发布静态页。
 
 回退：静态页按版本回滚，早报数据不在本站桶，不受影响；边缘栈多出的行为无害；要停止公开，关 aidaily 开关并删公开目录，或撤掉桶策略（本页显示读取失败）。
 
@@ -191,7 +191,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 | Vitest 单元（`lib/daily-feed`、渲染器） | 数据校验与无法识别；标签与脚本；非 https 链接与图片；没见过的写法；当天判定（北京时间边界） |
 | Vitest 组件 | 早报公开阅读、内容与版式、页面语言、翻看往期、缺期、加载与失败重试、导航两项 |
 | 边缘测试（`apps/home/edge`） | 其他文件名 404、编码与 `..` 路径、`PAGES` 与路由一致、直接打开某一期 |
-| 模板测试（`infra/tests`） | 新源只读、`OriginPath`、响应头策略、缓存策略（默认 60、最长 300、不带查询串与 Cookie）、只允许 GET/HEAD、内联函数一致 |
+| 模板测试（`infra/tests`） | 新源只读、`OriginPath`、响应头策略、缓存关闭（CachingDisabled、无 OriginRequestPolicy）、只允许 GET/HEAD、内联函数一致 |
 | 脚本测试（`infra/tests`） | 网页发布与回退只写本站桶 |
 | Playwright（含 axe） | 320px 宽表格、两种外观、键盘、`/news` 状态码与刷新、浏览器后退、不发 `/api` 与外部请求 |
 | 体积检查 | `/news` 首屏 JS ≤ 150 KB |

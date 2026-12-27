@@ -20,7 +20,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
    - `apps/home/edge/{viewer-request.js,load.ts,edge.test.ts,headers.json}`
    - `apps/home/e2e/support/{site-server.ts,fixtures.ts,pages.ts}`：`startSite({port, api})`、`expectAccessible(page, name)`
    - `apps/home/scripts/check-size.mjs`、`apps/home/src/check-size.test.ts`
-   - `infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`、`infra/iam/curryxu-com-deploy.json`、`infra/README.md`「权限」一节
+   - `infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`
 3. 对比 `.openspec.yaml` 的 `x-baseline-rev` 与 `docs/baseline/` 现状。
 4. aidaily 不用等：全部用样例数据实现和测试。
 
@@ -48,28 +48,27 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - OpenSpec tasks: 1.1
 - Proves: daily-news / 公开版只含给读者看的内容（契约层）
 - Files: Create `docs/contracts/daily-digest.md`；Modify `docs/baseline/prod.md` §3（加行：内容站 `daily-news`「公开阅读每日 AI 早报与往期（`add-ai-news-page`）」）、`docs/baseline/arch.md` §1 CloudFront 行（加一句：`curryxu.com` 的 `/daily/*` 回源到 aidaily 桶的 `public/*`，只读）
-- Interfaces: Produces 契约，内容为 design.md D1、D2、D3、D5、D9、D10：路径、两种 JSON（`{"version":1,"dates":[…]}`、`{"version":1,"date","publishedAt","sections":{"rss","github","hackernews","insights"}}`）、缺省与空串含义、写入顺序（先日文件后 index）、`Cache-Control`（index `max-age=60`、日文件 `max-age=300`）、D9 的 6 步与四种情况、词表、撤下与开关、桶策略要求。
+- Interfaces: Produces 契约，内容为 design.md D1、D2、D3、D5、D9、D10：路径、两种 JSON（`{"version":1,"dates":[…]}`、`{"version":1,"date","publishedAt","sections":{"rss","github","hackernews","insights"}}`）、缺省与空串含义、写入顺序（先日文件后 index）、`Cache-Control`（index `max-age=60`、日文件 `max-age=300`；本站边缘不缓存，页面以 `cache: 'no-cache'` 读取）、D9 的 6 步与四种情况、词表、撤下与开关、桶策略要求。
 - RED: 纯文档，不适用 TDD；替代验证为下面的逐项检查。
 - GREEN: 写出文档与两处基线修改。
 - Verify: `grep -cE 'max-age=60|max-age=300|publishedAt|输入中|index.json' docs/contracts/daily-digest.md` 非 0 且逐项对照 design 无遗漏。
 - Commit: `docs: add daily digest contract`
 
-### Task 2: 边缘：只读源、放行函数、缓存与响应头、部署权限
+### Task 2: 边缘：只读源、放行函数与响应头
 
 - OpenSpec tasks: 1.2（`/daily/*` 部分）、1.3、1.4
 - Proves: daily-news / 早报数据不可当网页打开 / 其他文件名；公开范围限于公开副本 / 读不到原始早报、直接访问存储；更新与撤下的生效时间；网页发布不影响早报 / 回退网页、只发早报
-- Files: Create `apps/home/edge/daily-request.js`、`apps/home/edge/daily-headers.json`；Modify `apps/home/edge/{load.ts,edge.test.ts}`、`infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`、`infra/iam/curryxu-com-deploy.json`、`infra/README.md`
+- Files: Create `apps/home/edge/daily-request.js`、`apps/home/edge/daily-headers.json`；Modify `apps/home/edge/{load.ts,edge.test.ts}`、`infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`、`infra/README.md`
 - Interfaces: Produces `loadDailyRequest(): Handler`（load.ts）；`daily-headers.json` 是「头名 → 值」对象（Task 9 的假站点读它）。
 - RED:
   - edge.test.ts「早报数据不可当网页打开 / 其他文件名」：`/daily/index.json`、`/daily/2026-12-27.json` 原样放行；`/daily/x.html`、`/daily/x.js`、`/daily/a/index.json`、`/daily/2026-1-1.json`、`/daily/index.json/`、`/daily/%2e%2e/config/config.json`、`/daily/..%2fnews-data%2fa.json`、`/daily/index%2ejson`、`/daily/` 均 `statusCode 404`，响应带 `x-content-type-options: nosniff`。
-  - test_edge.py：行为列表为 `["/api/*", "/daily/*"]`（改 `api_behavior()` 为按 PathPattern 取）；`/daily/*` 只 `GET, HEAD`、`redirect-to-https`、无 `OriginRequestPolicyId`；源 `OriginPath == "/public"`、用现有 OAC、`DomainName == {"Fn::Sub": "ai-daily-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"}`；缓存策略 `MinTTL 0 / DefaultTTL 60 / MaxTTL 300`，查询串、Cookie、请求头行为均为 `none`；响应头策略还原后等于 `daily-headers.json` 且全部 `Override: true`；内联函数与 `daily-request.js` 逐字节一致、名字 `curryxu-com-daily-paths`。
+  - test_edge.py：行为列表为 `["/api/*", "/daily/*"]`（改 `api_behavior()` 为按 PathPattern 取）；`/daily/*` 只 `GET, HEAD`、`redirect-to-https`；`CachePolicyId` 是 CachingDisabled（`4135ea2d-6df8-44a3-9df3-4b5a84be39ad`），无 `OriginRequestPolicyId`、无 `ForwardedValues`（查询串、Cookie、请求头不转发给源）；源 `OriginPath == "/public"`、用现有 OAC、`DomainName == {"Fn::Sub": "ai-daily-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"}`；模板里没有 `AWS::CloudFront::CachePolicy` 资源；响应头策略还原后等于 `daily-headers.json` 且全部 `Override: true`；内联函数与 `daily-request.js` 逐字节一致、名字 `curryxu-com-daily-paths`。
   - release_web_test.sh「网页发布不影响早报」：发布与回退的日志中每个 `s3 cp` 的 `s3://` 目标都是 `$_BUCKET`，且不含 `ai-daily-`。这一条对现有脚本应当直接通过：临时在断言里换一个错误桶名确认它会失败，再改回。
-  - test_base.py / test_readme.py：新增断言部署策略含 `cloudfront:*CachePolicy*`。
 - GREEN:
   - `daily-request.js`：`handler(event)`，`/^\/daily\/(index|\d{4}-\d{2}-\d{2})\.json$/` 命中返回 `request`，否则 404（`content-type: text/plain; charset=utf-8`、nosniff、CSP 同下）。
   - `daily-headers.json`：`Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'`、`X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Strict-Transport-Security: max-age=31536000`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`。
-  - `edge.yaml`：`DailyFunction`、`DailyCachePolicy`（名 `curryxu-com-daily`，开 gzip 与 brotli）、`DailyHeadersPolicy`（名 `curryxu-com-daily`，`Content-Disposition` 用 `CustomHeadersConfig`）、源 `daily`、行为 `/daily/*`。不加模板参数。
-  - 部署策略：第 6 条语句加 `"cloudfront:*CachePolicy*"`，删第 4 条里冗余的 `cloudfront:GetCachePolicy`；`infra/README.md` 内嵌 JSON 同步，总长仍 ≤ 6144。README 写明：升级时先在控制台建策略新版本再跑 `edge.sh`；aidaily 的桶策略要传本站分发 ID，换分发后要一起更新。
+  - `edge.yaml`：`DailyFunction`、`DailyHeadersPolicy`（名 `curryxu-com-daily`，`Content-Disposition` 用 `CustomHeadersConfig`）、源 `daily`、行为 `/daily/*`（`CachePolicyId` 用 CachingDisabled 的固定 ID）。不加模板参数。部署策略 `infra/iam/` 不改。
+  - `infra/README.md` 写明：aidaily 的桶策略要传本站分发 ID，换分发后要一起更新。
 - Verify: `pnpm --dir apps/home exec vitest run edge/edge.test.ts` 与 `make infra-check` 通过。
 - Commit: `feat(infra): serve daily digest files from the aidaily bucket`
 
