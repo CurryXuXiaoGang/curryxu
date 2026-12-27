@@ -142,4 +142,13 @@ export const en: Messages = {
   noNickname: 'No nickname yet',
   joinedOn: 'Joined {date}',
   blogTagline: 'Posts and notes',
+  // account page: nickname editing
+  editNickname: 'Edit nickname',
+  setNickname: 'Set nickname',
+  nicknameLength: '1 to 20 characters',
+  save: 'Save',
+  saving: 'Saving…',
+  nicknameSaved: 'Nickname saved',
+  saveFailed: 'Could not save. Please try again later.',
+  nicknameShared: 'mysecretary uses the same nickname and updates within 15 minutes.',
 }

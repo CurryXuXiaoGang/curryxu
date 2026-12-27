@@ -135,6 +135,15 @@ export const zh = {
   noNickname: '还没有昵称',
   joinedOn: '注册于 {date}',
   blogTagline: '文章和笔记',
+  // 账号页：改昵称
+  editNickname: '修改昵称',
+  setNickname: '设置昵称',
+  nicknameLength: '1 到 20 个字符',
+  save: '保存',
+  saving: '保存中…',
+  nicknameSaved: '昵称已保存',
+  saveFailed: '保存失败，请稍后重试',
+  nicknameShared: '我的秘书用同一个昵称，那边最多 15 分钟后跟着变',
 }
 
 export type MessageKey = keyof typeof zh

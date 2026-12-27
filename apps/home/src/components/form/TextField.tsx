@@ -11,6 +11,7 @@ export function TextField({
   errorKey,
   autoComplete,
   inputMode,
+  enterKeyHint,
   hint,
   verbatim,
   action,
@@ -26,6 +27,8 @@ export function TextField({
   errorKey?: number
   autoComplete?: string
   inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
+  /** 手机键盘回车键上的字 */
+  enterKeyHint?: HTMLAttributes<HTMLInputElement>['enterKeyHint']
   /** 框下常驻的说明 */
   hint?: ReactNode
   /** 照原样输入：手机键盘不自动大写和纠错 */
@@ -46,6 +49,7 @@ export function TextField({
       className={styles.input}
       autoComplete={autoComplete}
       inputMode={inputMode}
+      enterKeyHint={enterKeyHint}
       autoCapitalize={verbatim ? 'none' : undefined}
       autoCorrect={verbatim ? 'off' : undefined}
       spellCheck={verbatim ? false : undefined}

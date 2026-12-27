@@ -51,6 +51,12 @@ export function parseSession(body: unknown): Session | null {
   }
 }
 
+export function parseNickname(body: unknown): { nickname: string; nicknameRev: number } | null {
+  const { nickname, nicknameRev } = fields(body)
+  if (typeof nickname !== 'string' || typeof nicknameRev !== 'number') return null
+  return { nickname, nicknameRev }
+}
+
 export function parseTotpStatus(body: unknown): TotpStatus | null {
   const { enabled, recoveryCodesLeft } = fields(body)
   if (typeof enabled !== 'boolean' || typeof recoveryCodesLeft !== 'number') return null

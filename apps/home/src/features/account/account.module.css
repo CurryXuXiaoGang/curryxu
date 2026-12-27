@@ -121,6 +121,36 @@
   text-align: start;
 }
 
+/* ─── 改昵称 ─── */
+
+.nickname {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: start;
+}
+
+/* 盖过 textButton 的靠左 */
+.nickname .nicknameEntry {
+  align-self: center;
+  min-width: var(--space-12);
+  /* 焦点环不贴着字 */
+  padding-inline: var(--space-3);
+}
+
+.nickname .nicknameEntry[aria-disabled='true'] {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.nicknameNote {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 /* ─── 站点方格：和首页的方格同一个样子 ─── */
 
 /* 放得下就并排；字号放大后放不下就换行 */

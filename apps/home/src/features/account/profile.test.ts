@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { avatarText, formatDay } from './profile'
 
 const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
@@ -21,5 +21,23 @@ describe('账号页名片', () => {
     ['2027-01-04T16:00:00Z', '2027-01-05'],
   ])('账号页名片 / 中文昵称：%s 按 Asia/Shanghai 是 %s', (iso, day) => {
     expect(formatDay(iso)).toBe(day)
+  })
+
+  it('账号页名片：没有 Intl.Segmenter 的旧浏览器照常启动，头像取第一个码点', async () => {
+    const segmenter = Intl.Segmenter
+    Reflect.deleteProperty(Intl, 'Segmenter')
+    vi.resetModules()
+    try {
+      const old = await import('./profile')
+      expect(old.avatarText('curry', 'a@example.com')).toBe('C')
+      expect(old.avatarText('\u{1F600}x', 'a@example.com')).toBe('\u{1F600}')
+      expect(old.avatarText(null, '')).toBe('')
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', {
+        value: segmenter,
+        configurable: true,
+        writable: true,
+      })
+    }
   })
 })

@@ -6,6 +6,7 @@ import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
+import { NicknameEditor } from './NicknameEditor'
 import { ProfileCard } from './ProfileCard'
 import { SiteLinks } from './SiteLinks'
 import { TwoStepPanel } from './TwoStepPanel'
@@ -24,6 +25,8 @@ export function AccountPanel({
   loginHref: string
 }) {
   const { t } = useI18n()
+  // 改昵称成功后名片和头像跟着换，不重查整页
+  const [profile, setProfile] = useState(user)
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
   // 恢复码正在生成或还没确认保存：离开就再也看不到，退出、注销、修改密码和两个站点入口都停用
   const [codesUnsaved, setCodesUnsaved] = useState(false)
@@ -62,7 +65,16 @@ export function AccountPanel({
 
   return (
     <div className={styles.columns}>
-      <ProfileCard user={user}>
+      <ProfileCard user={profile}>
+        {profile.nicknameRev !== undefined && (
+          <NicknameEditor
+            api={api}
+            user={profile}
+            loginHref={loginHref}
+            held={locked}
+            onSaved={(next) => setProfile({ ...profile, ...next })}
+          />
+        )}
         <div ref={signOutActions} className={`${form.actions} ${styles.signOut}`}>
           {signOutFailed && <FormAlert tone="danger">{t.signOutFailed}</FormAlert>}
           <button
