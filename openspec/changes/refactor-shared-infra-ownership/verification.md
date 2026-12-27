@@ -347,7 +347,7 @@ R7 通过
 
 ## 上线：步 7–11（2026-12-27 10:15–10:58 CST）
 
-协调会话运行。下表的过程来自它的结果记录和本机原始输出（`~/curryxuxiaogang/cutover-run/*.log`，含账号号码，不入库）。“核对”一列是写本记录的 Agent 当天 11:1x–11:4x 用只读接口、CloudTrail、`gh` 查的。步 11 没有原始输出文件，靠 CloudTrail 和现状核对。
+协调会话运行。下表的过程来自它的结果记录和本机原始输出（`~/curryxuxiaogang/cutover-run/*.log`，含账号号码，不入库）。“核对”一列是写本记录的 Agent 当天 11:18–11:28 用只读接口、CloudTrail、`gh` 查的。步 10 末尾的两次空变更集和步 11 没有原始输出文件，输出在协调会话里，下面照录（来源：协调会话）。
 
 | 步 | 结果（协调会话） | 核对 |
 |---|---|---|
@@ -355,13 +355,23 @@ R7 通过
 | 7 第二次 | 10:30:23 `apply u2` 完成；smoke 通过；owner 回「都正常」 | CloudTrail 10:30:14；smoke 运行 52044733841。现状：默认证书 `shared.curryxu.com`，默认动作固定 404，证书列表有秘书、博客、本站三张且都 `ISSUED`，规则 100、110、111、120，三个目标组健康 |
 | 8 | 临时规则 → `apply u3` → 秘书栈加 `DbIngress` → 撤临时规则；owner 回「数据都在」 | CloudTrail 顺序：加临时 10:33:29、撤内联 10:34:40、加独立 10:36:23、撤临时 10:37:17，全程至少一条放行。现状恰好 2 条 5432 入站规则，秘书那条是 `mysecretary-site/DbIngress` |
 | 9 | `apply u4` 6 个 `Remove` 全 `Retain`；导入 4 个，漂移检查通过；补 4 个输出 | `u4.log`、`import9.log`、`out9.log`。现状 4 个物理 ID 与切换前记下的一致，应用库密钥版本不变；共用栈 22 个资源，秘书栈 8 个 |
-| 10 | 合并秘书 PR 133、本仓库 PR 21；`infra.sh` 问两次；解析记录没变；两栈变更集为空 | PR 133 `721b8bb`（10:49:13）、PR 21 `578b0ed`（10:49:17）。`infra10.log`：只有 `DbIngress` 标替换，规则编号没变。smoke 运行 52047065182 通过，无提示行。“两栈变更集为空”没有原始输出；现状 `compare final` 一致 |
+| 10 | 合并秘书 PR 133、本仓库 PR 21；`infra.sh` 问两次；解析记录没变；两栈变更集为空 | PR 133 `721b8bb`（10:49:13）、PR 21 `578b0ed`（10:49:17）。`infra10.log`：只有 `DbIngress` 标替换，规则编号没变。smoke 运行 52047065182 通过，无提示行。两栈变更集为空，原文见下（来源：协调会话）；现状 `compare final` 一致 |
 | 11 | `lock`、`apply final`、删旧证书、开回发版和分诊 | CloudTrail：栈策略 10:55:19 拒绝、10:55:31 放开、10:55:32 收回，其间共用栈没有执行变更集；10:56:08 删旧证书；10:56:49 更新 `ops`（新建 `ErrorSubscription`）。现状栈策略拒绝一切更新，旧证书 `ResourceNotFound`，验证记录在，`TriageRunning=true`，`Deploy backend` 为 `active`，账号内 21 个告警全部 `OK`；smoke 运行 52047487017 通过 |
+
+步 7 第一次的时间：`apply u2` 10:19:03 结束；到点没有结果，10:24:17 启动退回，10:25:34 完成。
+
+步 10、11 的输出原文（来源：协调会话）：
+
+- 步 10，`deploy/infra.sh </dev/null`，退出码 0：`[10:52:48] 变更集为空，栈 mysecretary-site 没有要改的`
+- 步 10，`shared.sh apply final </dev/null`，退出码 0，10:53:24 结束：`变更集为空，没有要改的`
+- 步 11，`shared.sh lock`：`[10:55:20] 栈 mysecretary-base 已锁定`
+- 步 11，`shared.sh apply final </dev/null`，退出码 0，10:55:33 结束：`变更集为空，没有要改的`、`栈策略放开并收回正常`
+- 步 11，开回分诊：`密钥 mysecretary/github-issue-token 内容没有变化，不更新`、`错误分诊：运行中`
+- 步 11，删证书后再查旧证书：`ResourceNotFoundException`
 
 和手册不同的地方：
 
 - 步 7 第一次只在群里请 owner 看手机，owner 没看到；重做时同时放到待办上。
-- 步 7 第一次的退回比手册的 5 分钟限时晚：`apply u2` 10:19:03 结束，退回命令 10:24:17 启动，10:25:34 完成。
 - 步 8 记的“日志没有数据库连接错误”证明力很弱：`/ecs/mysecretary` 最后一条日志在当天 04:00，切换时段内一行都没有。能查数据靠 owner 的手机结果。
 
 另行核对：
@@ -407,12 +417,12 @@ REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博�
 **CRITICAL（2，都要 owner 处理）**
 
 - C1 任务 2.3 未完成：它的验证方式是「owner 评审」，没有任何评审记录（PR 21 的 reviews 为空）。
-- C2 G2 条件不满足（sdd-standard §5「关键代码经过人工 review」）：代码只经过子 Agent 评审（design D21）。
+- C2 G2 条件不满足（sdd-standard §5「关键代码经过人工 review」）：代码只经过子 Agent 评审（design D20）。
 - 处理结论：待 owner。要看的文件见「Human Acceptance」。没有归档。
 
 **WARNING（3）**
 
-- W1 验收标准 2 规定的办法没有做全：切换后没有对 `-app`、`-ops` 生成变更集来查看。替代依据：两栈的资源清单里没有共用资源（变更集只会列本栈的资源），`-ops` 在步 11 的实际更新只动了 `ErrorSubscription`。处理：按 design D23 接受。
+- W1 验收标准 2 规定的办法没有做全：切换后没有对 `-app`、`-ops` 生成变更集来查看。替代依据：两栈的资源清单里没有共用资源（变更集只会列本栈的资源），`-ops` 在步 11 的实际更新只动了 `ErrorSubscription`。处理：按 design D21 接受。
 - W2 arch.md §5 要求测试名含 Requirement 或 Scenario 名称：`shared_test.sh`、`test_shared.py` 的用例名没有。处理：本次不改代码，待 owner 接受或另开 change。
 - W3 切换后秘书的发版工作流还没有跑过，「从 `mysecretary-site` 读值发版」只有权限和代码层面的证据。处理：下一次秘书发版时看结果。
 
