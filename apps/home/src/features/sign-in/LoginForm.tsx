@@ -33,6 +33,8 @@ export function LoginForm({
   const [pending, setPending] = useState(false)
   // state 要等重新渲染才生效，挡不住连点
   const busy = useRef(false)
+  // 邮箱、密码改过几次：请求途中改了，回来的失败就过期了
+  const edits = useRef(0)
   const actions = useRef<HTMLDivElement>(null)
   useRevealOnChange(actions, failures)
   const formElement = useRef<HTMLFormElement>(null)
@@ -47,6 +49,7 @@ export function LoginForm({
 
   /** 换了账号或密码：原来的验证码步骤不再算数 */
   function leaveCodeStep() {
+    edits.current++
     if (!codeStep) return
     setCodeStep(false)
     setCode('')
@@ -66,6 +69,7 @@ export function LoginForm({
     busy.current = true
     setPending(true)
     const sentCode = codeStep ? code.trim() : undefined
+    const edit = edits.current
     const result = await api.login({ email: email.trim(), password, code: sentCode })
     if (result.ok) {
       // 按钮保持进行中：页面马上离开，或者换成确认页
@@ -75,6 +79,8 @@ export function LoginForm({
     }
     busy.current = false
     setPending(false)
+    // 说的是改之前的邮箱或密码：不提示，也不抢焦点
+    if (edit !== edits.current) return
     if (result.mfaRequired) {
       setCodeStep(true)
       // 第一次只是要验证码，不算出错

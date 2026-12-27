@@ -419,13 +419,14 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     },
 
     login(body: Record<string, unknown>) {
+      // 和真实服务的请求体校验一样，排在一切核对之前
+      const code = body.code == null ? '' : codeText(body.code).trim()
       const user = typeof body.email === 'string' ? users.get(normalize(body.email)) : undefined
       if (user) assertNotLocked(user)
       if (!user || user.password !== body.password) {
         if (user) recordFailure(user)
         throw new ApiError(401, 'loginFailed')
       }
-      const code = body.code === undefined ? '' : codeText(body.code).trim()
       const enabled = user.recoveryCodes !== null
       if (enabled) {
         // 没给验证码不算一次失败，也不清零
@@ -523,6 +524,8 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     totpDisable(token: string | undefined, body: Record<string, unknown>) {
       const user = checkManage(token, body)
       user.recoveryCodes = null
+      // 真实服务删掉整行，错误次数跟着没了
+      user.codeFailures = { count: 0, endsAt: 0 }
       // 重新开启后，这些会话也不恢复通过状态
       for (const session of sessions.values()) if (session.user === user) session.mfa = false
     },

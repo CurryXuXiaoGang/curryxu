@@ -54,11 +54,17 @@ export function useEntry({
     setEntry(null)
     setRun(({ attempt }) => ({ attempt: attempt + 1, afterSignIn }))
   }, [])
+  /** 从后退缓存回来：当作重新打开 */
   const restart = useCallback(() => run(false), [run])
+  /** 点「重试」：是不是刚登录过照旧 */
+  const retry = useCallback(() => {
+    setEntry(null)
+    setRun((last) => ({ ...last, attempt: last.attempt + 1 }))
+  }, [])
   /** 在本页登录或确认协议之后，重新判断一次 */
   const recheck = useCallback(() => run(true), [run])
 
   useBackCacheRestore(restart)
 
-  return { entry: entry ?? (skipped ? FORM : null), attempt, setEntry, restart, recheck }
+  return { entry: entry ?? (skipped ? FORM : null), attempt, setEntry, retry, recheck }
 }
