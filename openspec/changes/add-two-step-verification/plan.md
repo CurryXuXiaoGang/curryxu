@@ -121,6 +121,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - OpenSpec tasks: 3.1、3.2
 - Proves: auth-service / 运维清除两步验证（找回账号、账号不存在）、验证器密钥加密存放（部署）
+- 备注：`app.yaml` 的 `AUTH_TOTP_KEY` 密钥项及其测试（`test_app.py`）因 CI 失败已提前完成；`secrets.sh totp-key` 等其余内容仍在本 Task。
 - Files:
   - Create: `apps/auth/src/totp-reset.ts`、`infra/totp-reset.sh`、`infra/tests/totp_reset_test.sh`
   - Modify: `infra/secrets.sh`、`infra/cfn/app.yaml`、`infra/tests/{secrets_test.sh,test_app.py,run.sh}`、`infra/README.md`
