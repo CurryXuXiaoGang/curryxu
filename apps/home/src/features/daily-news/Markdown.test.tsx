@@ -106,6 +106,88 @@ describe('早报按不可信内容显示', () => {
     expect(el.querySelector('table')).toBeNull()
   })
 
+  it('没见过的写法与宽表格：3 列以内的表格包在不带 region 的滚动层里', () => {
+    const el = show(`| a | b |\n|-|-|\n| 1 | ${'x'.repeat(80)} |`)
+    const wrapper = el.querySelector('table')!.parentElement!
+    expect(wrapper.tagName).toBe('DIV')
+    expect(wrapper.parentElement).toBe(el.firstElementChild)
+    expect(wrapper.className).not.toBe('')
+    expect(wrapper.getAttribute('role')).toBeNull()
+    expect(wrapper.getAttribute('tabindex')).toBeNull()
+  })
+
+  it('没见过的写法与宽表格：区域名带上调用方给的前缀', () => {
+    const source = '|a|b|c|d|\n|-|-|-|-|\n|1|2|3|4|'
+    const { container } = render(<Markdown source={source} label="重点新闻" />)
+    expect(container.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe(
+      '重点新闻表格 1',
+    )
+  })
+
+  it('没见过的写法与宽表格：两个反斜杠后的竖线仍分隔单元格，不丢字', () => {
+    const el = show('|a|b|\n|-|-|\n|1|2\\\\|多出|')
+    expect(el.textContent).toContain('多出')
+    expect(el.querySelector('table')).toBeNull()
+    cleanup()
+    expect(show('|a|b|\n|-|-|\n|1|2\\\\\\|3|').querySelector('table')).not.toBeNull()
+  })
+
+  it.each([
+    ['``` 说明文字\nx\n```', '说明文字'],
+    ['```js title="x" 更多\nx\n```', 'title="x" 更多'],
+    ['~~~说明 文字\nx\n~~~', '说明 文字'],
+  ])('没见过的写法与宽表格：代码围栏首行的多余文字可见（%s）', (source, extra) => {
+    const el = show(source)
+    expect(el.textContent).toContain(extra)
+    expect(el.querySelector('pre')?.textContent).toBe('x')
+  })
+
+  it('没见过的写法与宽表格：单独的语言名不显示', () => {
+    expect(show('```c++\nx\n```').textContent).toBe('x')
+  })
+
+  it.each([
+    ['列表', `${'- '.repeat(300)}底`, 'ul'],
+    ['引用', `${'> '.repeat(900)}底`, 'blockquote'],
+    ['删除线', `${'~~a '.repeat(200)}底${' a~~'.repeat(200)}`, 'del'],
+    ['强调', `${'*a **'.repeat(100)}底${'** a*'.repeat(100)}`, 'em, strong'],
+  ])('没见过的写法与宽表格：%s嵌套超过 8 层后按原文显示', (_, source, selector) => {
+    const el = show(source)
+    let deepest = 0
+    for (const node of el.querySelectorAll(selector)) {
+      let depth = 0
+      for (let n: Element | null = node; n && n !== el; n = n.parentElement) {
+        if (n.matches('ul, blockquote, del, em, strong')) depth += 1
+      }
+      deepest = Math.max(deepest, depth)
+    }
+    expect(deepest).toBe(8)
+    expect(el.textContent).toContain('底')
+  })
+
+  it.each([
+    ['https://zh.wikipedia.org/wiki/苹果（公司）', 'https://zh.wikipedia.org/wiki/苹果（公司）'],
+    ['（见 https://x.test/w/甲（乙））', 'https://x.test/w/甲（乙）'],
+    ['https://x.test/a（未闭合', 'https://x.test/a'],
+    ['https://x.test/a…后', 'https://x.test/a'],
+    ['https://x.test/a‘引’', 'https://x.test/a'],
+    ['https://x.test/a\u3000后', 'https://x.test/a'],
+  ])('非 https 链接与图片：裸地址 %s 的结束位置', (source, address) => {
+    const el = show(source)
+    expect(el.querySelector('a')?.textContent).toBe(address)
+    expect(el.textContent).toBe(source)
+  })
+
+  it.each([
+    'https://good.com@evil.test/',
+    '[好](https://good.com@evil.test/)',
+    '<https://u:p@evil.test/>',
+  ])('非 https 链接与图片：带用户信息的地址 %s 不成为链接', (source) => {
+    const el = show(source)
+    expect(el.querySelector('a')).toBeNull()
+    expect(el.textContent).not.toBe('')
+  })
+
   it('没见过的写法与宽表格：标题降级', () => {
     const el = show('# 一\n\n## 二\n\n### 三\n\n#### 四\n\n###### 六')
     expect(Array.from(el.querySelectorAll('h3'), (h) => h.textContent)).toEqual(['一', '二', '三'])
