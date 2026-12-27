@@ -4,8 +4,8 @@
 
 ## 1. 开启、关闭与恢复码
 
-- [ ] 1.1 添加迁移（`user_totp`、`totp_recovery_codes`、`auth_sessions.mfa_at`）和 `AUTH_TOTP_KEY` 配置、镜像检查与本机默认值（Req: 验证器密钥加密存放；Verify: 迁移与配置测试，`make auth-image-check`）
-- [ ] 1.2 实现 TOTP 算法、密钥加解密和恢复码生成（Req: 同一个验证码只能用一次、恢复码；Verify: 单元测试含 RFC 6238 向量与挪用密文）
+- [x] 1.1 添加迁移（`user_totp`、`totp_recovery_codes`、`auth_sessions.mfa_at`）和 `AUTH_TOTP_KEY` 配置、镜像检查与本机默认值（Req: 验证器密钥加密存放；Verify: 迁移与配置测试，`make auth-image-check`）
+- [x] 1.2 实现 TOTP 算法、密钥加解密和恢复码生成（Req: 同一个验证码只能用一次、恢复码；Verify: 单元测试含 RFC 6238 向量与挪用密文）
 - [ ] 1.3 实现状态、开启、关闭、换恢复码接口及其日志，每天清理超过 24 小时的未确认密钥（Req: 开启两步验证、两步验证管理只给本人的网页会话、关闭两步验证、恢复码、两步验证操作记入日志；Verify: 集成测试含越权与隔离）
 
 ## 2. 登录与令牌
