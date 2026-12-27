@@ -125,6 +125,13 @@
 - [ ] 拿到真实二维码后：深色下能扫
 - [ ] 线上 `/download` 返回 200，安装包能下载
 
+2026-12-27 合并与上线的同意（待办 78，事件 e1805）。协调者问：「看过关键代码了，同意合并并上线吗?」owner 答：「同意」。
+
+- 给他看的是协调者摘的一页代码，不是整个 PR。直接展开的：`infra/cfn/edge.yaml`、`infra/release-web.sh`、`infra/smoke.sh` 的全部改动，以及 `social/config.ts` 的链接配置、`years.ts`、下载地址、`i18n/detect.ts` 的语言选择。折叠起来的：手指划动、划动后点按的修复、`nav.ts`。
+- 同意的范围：归档、合并 PR 25、更新 curryxu.com 的 CloudFront 配置、发布网页。不含登录服务。
+- 当时的代码 `2e9a4cc`，GitHub 检查全部通过（[run 52112993154](https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52112993154)，协调者回报）。
+- 上面的 iPhone 等项目仍是「上线后验收」，未勾。
+
 ## OpenSpec Verify
 
 时间：2026-12-27 20:42 +0800。commit：`f4ced58`（代码到 `89c73fb`）。**新上下文，没有参与实现**，没有用子代理。只改了文档。
