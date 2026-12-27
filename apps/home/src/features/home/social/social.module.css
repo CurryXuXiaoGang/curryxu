@@ -1,16 +1,92 @@
-/* 这一排通栏横向滚动；首个方格与页面标题左对齐。上下内边距给焦点环留位置 */
-.row {
+/* 标题与暂停按钮同一行 */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+}
+
+.pause {
+  --pause-size: calc(var(--space-12) - var(--space-1));
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--pause-size);
+  height: var(--pause-size);
+  padding: 0;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.pause:hover {
+  background-color: var(--surface-warm);
+}
+
+.pause svg {
+  width: var(--space-3);
+  height: var(--space-3);
+  fill: currentColor;
+}
+
+/* 这一排通栏。上下内边距给焦点环留位置 */
+.track {
+  --row-gap: var(--space-3);
+  display: flex;
+  gap: var(--row-gap);
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+/* 静止与键盘聚焦时：可横向滚动，首个方格与页面标题左对齐 */
+.still .track,
+.loop:has(:focus-visible) .track {
   --row-inset: max(
     var(--page-gutter),
     calc((100% - var(--container-max)) / 2 + var(--page-gutter))
   );
-  display: flex;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-1) var(--row-inset);
+  padding-inline: var(--row-inset);
   overflow-x: auto;
   scroll-padding-inline: var(--row-inset);
-  list-style: none;
+}
+
+/* 循环时用 clip 而不是 hidden：不形成滚动容器，聚焦时的滚动位置不会带回动画里 */
+.loop {
+  overflow-x: clip;
+}
+
+/* 末尾补一个间距，整条的一半才正好等于一个半段 */
+.loop .track {
+  --loop-duration: 60s;
+  width: max-content;
+  padding-inline-end: var(--row-gap);
+  animation: loop var(--loop-duration) linear infinite;
+}
+
+.loop:hover .track,
+.loop .track.paused {
+  animation-play-state: paused;
+}
+
+/* 键盘聚焦时取消位移，被聚焦的方格才能完整可见 */
+.loop:has(:focus-visible) .track {
+  width: auto;
+  animation: none;
+}
+
+@keyframes loop {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 .item {
@@ -80,8 +156,16 @@
 }
 
 @media (min-width: 768px) {
-  .row {
-    gap: var(--space-4);
+  .head {
+    margin-block-end: var(--space-6);
+  }
+
+  .pause {
+    --pause-size: calc(var(--space-8) + var(--space-1) / 2);
+  }
+
+  .track {
+    --row-gap: var(--space-4);
   }
 
   .item {

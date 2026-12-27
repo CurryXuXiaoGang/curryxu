@@ -78,6 +78,8 @@ export const zh = {
   download: '下载',
   mainNav: '主导航',
   menu: '菜单',
+  pause: '暂停',
+  play: '继续',
   otherLanguage: 'English',
   backToTop: '回到顶部',
 }

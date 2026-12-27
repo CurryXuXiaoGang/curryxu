@@ -198,9 +198,9 @@ test.describe('自媒体入口', () => {
       await expect(link).toHaveCSS('background-color', tile)
       await expect(link).toHaveCSS('border-radius', '20px')
 
-      // 图标都能画出来，是单独的同源文件（CSP 不放行 data:），深色下换成深色版
+      // 图标都能画出来，是单独的同源文件（CSP 不放行 data:），深色下换成深色版。
+      // 这一排在移动，不能对里面的元素用 scrollIntoViewIfNeeded
       for (const image of await region.locator('img').all()) {
-        await image.scrollIntoViewIfNeeded()
         await expect(image).not.toHaveJSProperty('naturalWidth', 0)
         expect(await image.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(
           /^https:\/\/curryxu\.com\/assets\/.+\.svg$/,
@@ -368,7 +368,7 @@ test.describe('外观与小屏可访问', () => {
   test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
     await page.goto('/')
     await expectEntries(page)
-    expect(await tabThrough(page, 21)).toEqual([
+    expect(await tabThrough(page, 22)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
@@ -378,6 +378,7 @@ test.describe('外观与小屏可访问', () => {
       'English',
       '更多介绍',
       '我的秘书',
+      '暂停',
       '抖音',
       '小红书',
       'Facebook',

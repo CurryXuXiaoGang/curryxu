@@ -82,6 +82,8 @@ export const en: Messages = {
   download: 'Download',
   mainNav: 'Main',
   menu: 'Menu',
+  pause: 'Pause',
+  play: 'Play',
   otherLanguage: '中文',
   backToTop: 'Back to top',
 }

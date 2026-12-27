@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -34,6 +34,7 @@ const ALL: SocialConfig = {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.resetModules()
 })
@@ -118,14 +119,111 @@ describe('自媒体入口', () => {
   it('自媒体入口：图标是装饰图，深色版按系统外观切换', () => {
     const { container } = open(ALL)
     for (const image of container.querySelectorAll('img')) expect(image).toHaveAttribute('alt', '')
-    expect(container.querySelectorAll('img')).toHaveLength(9)
-    const sources = [...container.querySelectorAll('source')]
+    const first = [...container.querySelectorAll('li:not([aria-hidden])')]
+    expect(first.flatMap((item) => [...item.querySelectorAll('img')])).toHaveLength(9)
+    const sources = first.flatMap((item) => [...item.querySelectorAll('source')])
     expect(sources.map((source) => source.getAttribute('srcset'))).toEqual(
       ['douyin', 'instagram', 'x'].map((id) => expect.stringContaining(`${id}-dark`)),
     )
     for (const source of sources) {
       expect(source).toHaveAttribute('media', '(prefers-color-scheme: dark)')
     }
+  })
+})
+
+/** 可切换的"减少动态效果"系统设置 */
+function stubReducedMotion(initial: boolean) {
+  let matches = initial
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() {
+      return media === '(prefers-reduced-motion: reduce)' && matches
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  return (next: boolean) =>
+    act(() => {
+      matches = next
+      listeners.forEach((listener) => listener())
+    })
+}
+
+/** 键盘能停到的链接与按钮 */
+const focusable = (container: HTMLElement) => [
+  ...container.querySelectorAll<HTMLElement>(
+    'li a:not([tabindex="-1"]), li button:not([tabindex="-1"])',
+  ),
+]
+
+const items = (container: HTMLElement) => [...container.querySelectorAll('li')]
+
+describe('自媒体滚动可停', () => {
+  it('自媒体滚动可停 / 悬停与键盘：九个平台重复四份，只有第一份可读可聚焦', () => {
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(36)
+    expect(screen.getAllByRole('listitem')).toHaveLength(9)
+    expect(focusable(container)).toEqual(
+      items(container)
+        .slice(0, 9)
+        .map((item) => item.firstElementChild),
+    )
+    for (const item of items(container).slice(9)) {
+      expect(item).toHaveAttribute('aria-hidden', 'true')
+      expect(item.firstElementChild).toHaveAttribute('tabindex', '-1')
+    }
+    expect(screen.getByRole('list').style.getPropertyValue('--loop-duration')).toBe('90s')
+  })
+
+  it('自媒体滚动可停：四个平台每半段重复三份', () => {
+    const { douyin, x, reddit, youtube } = ALL
+    const { container } = open({ douyin, x, reddit, youtube })
+    expect(items(container)).toHaveLength(24)
+    expect(screen.getByRole('list').style.getPropertyValue('--loop-duration')).toBe('60s')
+    expect(screen.getByRole('button', { name: '暂停' })).toBeInTheDocument()
+  })
+
+  it('自媒体滚动可停 / 暂停与继续：按钮文字随状态和语言切换', async () => {
+    open(ALL)
+    await userEvent.click(screen.getByRole('button', { name: '暂停' }))
+    await userEvent.click(screen.getByRole('button', { name: '继续' }))
+    expect(screen.getByRole('button', { name: '暂停' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  })
+
+  it.each([2, 3])('自媒体滚动可停 / 只有两个平台：%i 个平台各一次，没有暂停按钮', (count) => {
+    const { douyin, x, youtube } = ALL
+    const { container } = open(count === 2 ? { douyin, youtube } : { douyin, x, youtube })
+    expect(items(container)).toHaveLength(count)
+    expect(focusable(container)).toHaveLength(count)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+  })
+
+  it('减少动态效果时不滚动 / 打开前已设置：只渲染一份，没有暂停按钮', () => {
+    stubReducedMotion(true)
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(9)
+    expect(focusable(container)).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+  })
+
+  it('减少动态效果时不滚动 / 打开后才设置', () => {
+    const setReduced = stubReducedMotion(false)
+    const { container } = open(ALL)
+    setReduced(true)
+    expect(items(container)).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+    setReduced(false)
+    expect(items(container)).toHaveLength(36)
+  })
+
+  it('减少动态效果时不滚动：没有 matchMedia 时按未设置处理', () => {
+    vi.stubGlobal('matchMedia', undefined)
+    const { container } = open(ALL)
+    expect(items(container)).toHaveLength(36)
   })
 })
 
