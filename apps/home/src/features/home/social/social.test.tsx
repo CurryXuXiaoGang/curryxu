@@ -124,7 +124,8 @@ describe('自媒体入口', () => {
       urls,
     )
     expect(wechat?.handle).toBe('小刚AI搭子')
-    expect(wechat?.qr).toBeTruthy()
+    // 下面核对哈希的是这个文件，这里把配置和它绑在一起
+    expect(wechat?.qr).toBe((await import('./wechat-qr.png')).default)
 
     open(defaults)
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([

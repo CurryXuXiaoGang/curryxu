@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { expectAccessible } from './support/pages.ts'
+import { SOCIAL_FIXTURE } from './support/social-fixture.ts'
 
 // 动画中的方格永远不"稳定"：不对它们用 click / hover / scrollIntoViewIfNeeded
 
@@ -760,13 +761,36 @@ test.describe('自媒体图标按需加载', () => {
       failed++
       return route.abort()
     })
+    // 方格指向站外，打开的新页面由测试应答
+    await page
+      .context()
+      .route('https://example.com/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '' }),
+      )
     await openFarAbove(page)
     await scrollToRow(page)
-    await expect.poll(() => failed).toBeGreaterThan(0)
+    await expect.poll(() => failed).toBe(NAMES.length)
 
-    await expect(firstTile(page)).toBeVisible()
-    await expect(firstTile(page)).toHaveAttribute('href', 'https://example.com/douyin')
-    await expect(firstTile(page)).toHaveText('抖音')
+    const { wechat, ...links } = SOCIAL_FIXTURE
+    const urls = Object.values(links).map((link) => link.url)
+    for (const [index, name] of NAMES.entries()) {
+      // 公众号排在最后，是按钮；其余是链接
+      const isLink = index < urls.length
+      const tile = region(page).getByRole(isLink ? 'link' : 'button', { name, exact: true })
+      await expect(tile.getByText(name.split(' ')[0], { exact: true })).toBeVisible()
+      // 聚焦后这一排停住，回车就是访客的打开动作
+      await tile.focus()
+      if (isLink) {
+        const opened = page.waitForEvent('popup')
+        await page.keyboard.press('Enter')
+        const popup = await opened
+        await expect(popup).toHaveURL(urls[index])
+        await popup.close()
+      } else {
+        await page.keyboard.press('Enter')
+        await expect(page.getByRole('dialog')).toContainText(wechat!.handle!)
+      }
+    }
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
