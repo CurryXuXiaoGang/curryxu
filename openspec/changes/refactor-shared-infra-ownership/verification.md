@@ -344,3 +344,120 @@ R7 通过
 - 导入清单的写法与 R1、R7 成功用过的一致。
 - `ask`、`answer` 在协调会话里跨几次调用试过：停在提问处，能回答，没在等时不发。
 - 导入本身没有在真实的栈上试过。
+
+## 上线：步 7–11（2026-12-27 10:15–10:58 CST）
+
+协调会话运行。下表的过程来自它的结果记录和本机原始输出（`~/curryxuxiaogang/cutover-run/*.log`，含账号号码，不入库）。“核对”一列是写本记录的 Agent 当天 11:1x–11:4x 用只读接口、CloudTrail、`gh` 查的。步 11 没有原始输出文件，靠 CloudTrail 和现状核对。
+
+| 步 | 结果（协调会话） | 核对 |
+|---|---|---|
+| 7 第一次 | 10:19 `apply u2` 完成，清单只有 `HttpsListener`；smoke 通过；没有等到 owner 的手机结果，`rollback u2` 退回 | CloudTrail：两次 `ModifyListener`（10:18:54、10:25:26）。smoke 运行 52043524070、52044220917 通过 |
+| 7 第二次 | 10:30:23 `apply u2` 完成；smoke 通过；owner 回「都正常」 | CloudTrail 10:30:14；smoke 运行 52044733841。现状：默认证书 `shared.curryxu.com`，默认动作固定 404，证书列表有秘书、博客、本站三张且都 `ISSUED`，规则 100、110、111、120，三个目标组健康 |
+| 8 | 临时规则 → `apply u3` → 秘书栈加 `DbIngress` → 撤临时规则；owner 回「数据都在」 | CloudTrail 顺序：加临时 10:33:29、撤内联 10:34:40、加独立 10:36:23、撤临时 10:37:17，全程至少一条放行。现状恰好 2 条 5432 入站规则，秘书那条是 `mysecretary-site/DbIngress` |
+| 9 | `apply u4` 6 个 `Remove` 全 `Retain`；导入 4 个，漂移检查通过；补 4 个输出 | `u4.log`、`import9.log`、`out9.log`。现状 4 个物理 ID 与切换前记下的一致，应用库密钥版本不变；共用栈 22 个资源，秘书栈 8 个 |
+| 10 | 合并秘书 PR 133、本仓库 PR 21；`infra.sh` 问两次；解析记录没变；两栈变更集为空 | PR 133 `721b8bb`（10:49:13）、PR 21 `578b0ed`（10:49:17）。`infra10.log`：只有 `DbIngress` 标替换，规则编号没变。smoke 运行 52047065182 通过，无提示行。“两栈变更集为空”没有原始输出；现状 `compare final` 一致 |
+| 11 | `lock`、`apply final`、删旧证书、开回发版和分诊 | CloudTrail：栈策略 10:55:19 拒绝、10:55:31 放开、10:55:32 收回，其间共用栈没有执行变更集；10:56:08 删旧证书；10:56:49 更新 `ops`（新建 `ErrorSubscription`）。现状栈策略拒绝一切更新，旧证书 `ResourceNotFound`，验证记录在，`TriageRunning=true`，`Deploy backend` 为 `active`，账号内 21 个告警全部 `OK`；smoke 运行 52047487017 通过 |
+
+和手册不同的地方：
+
+- 步 7 第一次只在群里请 owner 看手机，owner 没看到；重做时同时放到待办上。
+- 步 7 第一次的退回比手册的 5 分钟限时晚：`apply u2` 10:19:03 结束，退回命令 10:24:17 启动，10:25:34 完成。
+- 步 8 记的“日志没有数据库连接错误”证明力很弱：`/ecs/mysecretary` 最后一条日志在当天 04:00，切换时段内一行都没有。能查数据靠 owner 的手机结果。
+
+另行核对：
+
+- `shared.sh compare final`（11:18 CST）：`一致：线上模板与 shared.yaml`。
+- 共用栈终止保护开；8 个导出都没有被引用；线上模板里没有秘书的资源（`ImportValue` 只出现在一行注释里）。
+- 秘书 `origin/main`（`00f61e4`）的脚本对 `mysecretary-base` 只读，`deploy/cfn/` 里没有基础栈模板。
+- CI 角色 `mysecretary-github-deploy` 能 `DescribeStacks` `mysecretary-site`。切换后秘书的发版工作流还没有跑过。
+
+## Implementation Evidence
+
+apply 阶段没有写这一节；以下是 G2 时在提交 `578b0ed` 上补记的。
+
+- `make check`（排队锁内，2026-12-27）：通过。`infra` 部分 185 个模板与脚本断言 `OK (skipped=1)`，`infra/tests/run.sh`、`cfn-lint`、shellcheck 通过；`actionlint` 本机未装，跳过。
+- `openspec validate refactor-shared-infra-ownership --strict`：`Change ... is valid`。
+
+| Requirement / Scenario | 自动化测试 | 线上或演练证据 |
+|---|---|---|
+| 停掉秘书 / 部署分开 | `test_shared.py` `test_final_shape` | 两栈资源清单、`list-imports`、线上模板 |
+| 停掉秘书 / 数据库规则归属 | `test_u3_only_db_ingress` | 安全组规则、秘书栈 `DbIngress` |
+| 秘书碰不到 / 部署自己的部分 | 秘书仓库 `test_infra.sh`（本次没有重跑） | 秘书栈清单；步 10 部署后共用栈无更新 |
+| 秘书碰不到 / 旧版本脚本 | `shared_test.sh`「lock 设拒绝策略」 | 演练 R6；现状栈策略。没有对真实栈试旧模板 |
+| 统一管理 / 从本仓库核对 | `shared_test.sh`「apply final 空变更集且锁着」 | 步 11；`compare final` |
+| 统一管理 / 读取共用值 | `test_reader_outputs` | `infra/base.sh`、秘书 `lib/common.sh`、博客 `lib/common.sh` 都按输出名读 |
+| 默认证书 / 主机名不属于任何站点 | `test_u2_only_listener` | 监听器现状 |
+| 默认证书 / 秘书域名照常 | `smoke_test.sh`「全部通过」 | smoke 运行 52047487017 |
+| 防误改 / 超出范围、符合预期 | `shared_test.sh` 的拒绝与放行用例 | 步 7–9 清单与物理 ID |
+| 不影响秘书与博客（两条） | `base_test.sh`（本次未改） | 现状规则与默认动作 |
+| 线上检查（三条） | `smoke_test.sh` | smoke 运行 |
+
+## OpenSpec Verify
+
+### 2026-12-27，提交 `578b0ed`，新上下文（没有参与实现）
+
+| Dimension | Status |
+|---|---|
+| Completeness | 10/11 tasks；5 个 ADDED、2 个 MODIFIED 需求都有实现，1 个 REMOVED 已确认 |
+| Correctness | 7/7 需求有实现证据；场景见上表 |
+| Coherence | design 的 Decisions 与实现一致 |
+
+REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博客发布工作流 `deploy` 为 `disabled_manually`，博客由 `blog` 仓库发布。本仓库 `deploy/` 目录还在（见 S2）。
+
+**CRITICAL（2，都要 owner 处理）**
+
+- C1 任务 2.3 未完成：它的验证方式是「owner 评审」，没有任何评审记录（PR 21 的 reviews 为空）。
+- C2 G2 条件不满足（sdd-standard §5「关键代码经过人工 review」）：代码只经过子 Agent 评审（design D21）。
+- 处理结论：待 owner。要看的文件见「Human Acceptance」。没有归档。
+
+**WARNING（3）**
+
+- W1 验收标准 2 规定的办法没有做全：切换后没有对 `-app`、`-ops` 生成变更集来查看。替代依据：两栈的资源清单里没有共用资源（变更集只会列本栈的资源），`-ops` 在步 11 的实际更新只动了 `ErrorSubscription`。处理：按 design D23 接受。
+- W2 arch.md §5 要求测试名含 Requirement 或 Scenario 名称：`shared_test.sh`、`test_shared.py` 的用例名没有。处理：本次不改代码，待 owner 接受或另开 change。
+- W3 切换后秘书的发版工作流还没有跑过，「从 `mysecretary-site` 读值发版」只有权限和代码层面的证据。处理：下一次秘书发版时看结果。
+
+**SUGGESTION（3）**
+
+- S1 `site-deployment` 主规格的 Purpose 仍写「与『我的秘书』共用负载均衡而不影响它」，删掉那条需求后过时；并入 design 里说的清理 change。
+- S2 本仓库 `deploy/` 是搬走前的博客部署，`lib/common.sh` 仍按内部资源编号读共用栈；随清理 change 删掉。
+- S3 `shared.sh` 给模板的每个参数传 `UsePreviousValue`，以后给 `shared.yaml` 加参数会建不出变更集；清理迁移代码时一起处理。
+
+结论：2 critical issue(s) found. Fix before archiving.
+
+清理建议（只列，不做；另开 change）：
+
+1. `infra/README.md`「切换共用栈」整节（约一千行）删掉；「共用栈」一节里「切换完成之前，不要……运行 `apply`」那段同时删掉。长期有用的只有 `shared.sh` 用法表和超时处理。
+2. 迁移用的 `infra/cfn/shared-u0、u1、u2、u3、u3r、u4i.yaml` 删掉，连同 `shared.sh` 的 `u1`–`u4` 阶段、`rollback`、前提检查和对应测试。旧证书已删，这些退回路径已经走不通或只剩一部分。`compare` 保留 `final`。
+3. 和 S1–S3 一起处理。
+
+## Baseline Compliance
+
+| 基线条款 | 证据 | 结论 |
+|---|---|---|
+| arch.md §1 CloudFormation + bash | `infra/cfn/shared.yaml`、`infra/shared.sh`；解析记录由秘书脚本维护 | 符合 |
+| arch.md §1 共用 ALB、数据库归属 | arch.md 两行已更新，和线上一致 | 符合（改基线本身，归属由 owner 2026-12-26 批准；文字还没经 owner 评审，见 C1） |
+| arch.md §2 绿灯 = `make check` | 见「Implementation Evidence」 | 符合 |
+| arch.md §5 测试不访问真实 AWS | 假 `aws`、假 `curl` | 符合 |
+| arch.md §5 测试名可追溯 | 见 W2 | 偏离，未批准 |
+| arch.md §6 备份 | 切换前手动快照 `available`（见「上线：步 4–6」） | 符合 |
+| arch.md §7 IAM 最小权限 | CI 角色对 `mysecretary-site` 只有 `DescribeStacks` | 符合 |
+| arch.md §8 发布与回滚 | 本站发布流程未改 | 符合 |
+| design.md（界面基线）、prod.md §8 | 不涉及界面和个人数据 | 不适用 |
+
+## Human Acceptance
+
+- 验收人：owner，在待办 59 回复四次（2026-12-27）。
+
+| 回复 | 对应 |
+|---|---|
+| 「同意，我在」 | 开始步 7 |
+| 「都正常」 | 步 7：手机打开三个站 |
+| 「数据都在」 | 步 8：登录秘书查数据 |
+| 「都正常」 | 步 10 之后（含步 9）：三个站加登录 |
+
+- 结论：关键功能人工验收通过。步 7 第一次没等到结果退回后，owner 另回过「我在，重来」。
+- **人工看关键代码：没有做过。** 文档评审（任务 2.3）：没有做过。要 owner 看：
+  1. `infra/shared.sh`：`check_changes`、`check_preconditions`、`change_set`、`rollback_u4`、栈策略放开与收回（`on_exit`、`unlock`）。
+  2. `infra/cfn/shared.yaml`：长期使用的共用栈模板。
+  3. `infra/smoke.sh` 本次改动：直连改用 `shared.curryxu.com`、秘书检查只提示。
+  4. `infra/README.md`「共用栈」一节和 `docs/baseline/arch.md` 本次改的几行（任务 2.3）。
