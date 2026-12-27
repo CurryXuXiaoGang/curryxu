@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashPassword } from '../../src/auth/password.util'
 import { LEGAL_VERSION } from '../../src/legal/legal.service'
 import { stepOf, totpAt } from '../../src/totp/totp.util'
@@ -15,6 +15,8 @@ const OTHER = 'bob@example.com'
 const PASSWORD = 'abc12345'
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const APP_ROOT = resolve(__dirname, '../..')
+// 清除进程用这个名字连库，数据库里只有它会停在闸门上
+const CLEAR_APP = 'totp-reset-under-test'
 
 const run = promisify(execFile)
 
@@ -125,6 +127,20 @@ async function lock(userId: string): Promise<void> {
   )
 }
 
+// 清除进程是否正卡在账号行上，且挡住它的是停在闸门上的登录
+async function clearBlockedByLogin(): Promise<boolean> {
+  const rows = await query(
+    `SELECT 1 FROM pg_stat_activity clear
+       JOIN pg_locks row_lock ON row_lock.pid = clear.pid
+        AND row_lock.locktype = 'tuple' AND row_lock.relation = 'users'::regclass
+       JOIN pg_stat_activity login ON login.pid = ANY (pg_blocking_pids(clear.pid))
+        AND login.wait_event = 'advisory'
+      WHERE clear.application_name = $1`,
+    [CLEAR_APP],
+  )
+  return rows.length > 0
+}
+
 // 每个用例要启动独立进程，全量并跑时默认的 5 秒不够
 describe('运维清除两步验证', { timeout: 30_000 }, () => {
   it('找回账号：只凭密码可登录，旧会话续期 401，锁定解除，其他账号不变', async () => {
@@ -187,21 +203,40 @@ describe('运维清除两步验证', { timeout: 30_000 }, () => {
     // 开启时用掉了当前时段的验证码
     testApp.clock.advance(30_000)
     const code = totpAt(alice.key, stepOf(testApp.clock.now()))
-    // 让登录停在插入会话的那一刻：账号已核对、事务没提交
+    // 两道闸门：清除停在改账号行之前（还没拿任何行锁），登录停在插入会话的那一刻
+    // （账号已核对、事务没提交）。先等清除进程就位再发起登录，进程启动多慢都不会
+    // 算进登录语句的 5 秒查询时限
+    await query(`CREATE FUNCTION pause_clear() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN
+                   IF current_setting('application_name') = '${CLEAR_APP}' THEN
+                     PERFORM pg_advisory_xact_lock(8);
+                   END IF;
+                   RETURN NULL;
+                 END $$`)
+    // 语句级触发器在锁住任何一行之前执行
+    await query(`CREATE TRIGGER pause_clear BEFORE UPDATE ON users
+                 FOR EACH STATEMENT EXECUTE FUNCTION pause_clear()`)
     await query(`CREATE FUNCTION pause_insert() RETURNS trigger LANGUAGE plpgsql
                  AS $$ BEGIN PERFORM pg_advisory_xact_lock(7); RETURN NEW; END $$`)
     await query(`CREATE TRIGGER pause_insert BEFORE INSERT ON auth_sessions
                  FOR EACH ROW EXECUTE FUNCTION pause_insert()`)
     const gate = testApp.dataSource.createQueryRunner()
     try {
-      await gate.startTransaction()
-      await gate.query('SELECT pg_advisory_xact_lock(7)')
+      await gate.query('SELECT pg_advisory_lock(7), pg_advisory_lock(8)')
+      const clearing = reset(emailHash(EMAIL), { PGAPPNAME: CLEAR_APP })
+      await Promise.race([waitForLockWaiters(testApp.dataSource, 1), clearing])
       const signingIn = login(EMAIL, code).then((res) => res)
-      await waitForLockWaiters(testApp.dataSource, 1)
-      const clearing = reset(emailHash(EMAIL))
+      await waitForLockWaiters(testApp.dataSource, 2)
+
+      let cleared = false
+      void clearing.then(() => (cleared = true))
+      await gate.query('SELECT pg_advisory_unlock(8)')
       // 正确时清除在等账号行；不互斥时它会直接做完
-      await Promise.race([waitForLockWaiters(testApp.dataSource, 2), clearing])
-      await gate.commitTransaction()
+      await vi.waitUntil(async () => cleared || (await clearBlockedByLogin()), {
+        timeout: 20_000,
+        interval: 10,
+      })
+      await gate.query('SELECT pg_advisory_unlock(7)')
 
       expect((await signingIn).status).toBe(200)
       expect((await clearing).code).toBe(0)
@@ -209,9 +244,10 @@ describe('运维清除两步验证', { timeout: 30_000 }, () => {
       const { refreshToken } = (await signingIn).body as { refreshToken: string }
       await refresh(refreshToken).expect(401)
     } finally {
-      if (gate.isTransactionActive) await gate.rollbackTransaction()
+      await gate.query('SELECT pg_advisory_unlock_all()')
       await gate.release()
       await query('DROP FUNCTION pause_insert() CASCADE')
+      await query('DROP FUNCTION pause_clear() CASCADE')
     }
   })
 
