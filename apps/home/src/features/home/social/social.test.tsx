@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -104,11 +105,41 @@ describe('自媒体入口', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('自媒体入口：仓库里的缺省配置是空的', async () => {
+  it('线上的自媒体账号 / 八个平台与各自的地址', async () => {
     vi.stubEnv('VITE_SOCIAL_FIXTURE', '')
     const { defaults, socialConfig } = await import('./config')
-    expect(defaults).toEqual({})
-    expect(socialConfig).toEqual({})
+    expect(socialConfig).toBe(defaults)
+    const urls = {
+      douyin:
+        'https://www.douyin.com/user/MS4wLjABAAAAtZkLGJqBIAvTzsKUoFxxIDqleDRl93eauRTDgx61ihJnneVJM3TVSZ1qENP-dxQQ',
+      xiaohongshu: 'https://www.rednote.com/user/profile/69168574000000003202bcc3',
+      facebook: 'https://www.facebook.com/profile.php?id=61597215337189',
+      instagram: 'https://www.instagram.com/curry.xuxiaogang/',
+      telegram: 'https://t.me/curryxu',
+      x: 'https://x.com/CurryXuXiaoGang',
+      youtube: 'https://www.youtube.com/channel/UCSstJCw0XpIyArLLf7IC60w',
+    }
+    const { wechat, ...links } = defaults
+    expect(Object.fromEntries(Object.entries(links).map(([id, entry]) => [id, entry.url]))).toEqual(
+      urls,
+    )
+    expect(wechat?.handle).toBe('小刚AI搭子')
+    expect(wechat?.qr).toBeTruthy()
+
+    open(defaults)
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '抖音',
+      '小红书',
+      'Facebook',
+      'Instagram',
+      'Telegram',
+      'X',
+      'YouTube',
+      '微信公众号小刚AI搭子',
+    ])
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
+      Object.values(urls),
+    )
   })
 
   it('自媒体入口：测试构建可以用 VITE_SOCIAL_FIXTURE 换掉配置', async () => {
@@ -328,6 +359,22 @@ describe('公众号二维码', () => {
     )
     expect(screen.getByRole('img', { name: 'WeChat official account QR code' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it('线上的自媒体账号 / 公众号二维码可扫：弹窗说明带公众号名字', async () => {
+    const { defaults } = await import('./config')
+    open(defaults)
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「小刚AI搭子」')
+  })
+
+  it('线上的自媒体账号 / 公众号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
+    const png = readFileSync(join(import.meta.dirname, 'wechat-qr.png'))
+    expect(createHash('sha256').update(png).digest('hex')).toBe(
+      '795657b53cb4f041597b1344a2fd0b4f272cdd3075956a66e87d7d76af1e83c6',
+    )
+    // IHDR 紧跟在 8 字节签名和 8 字节块头之后
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([720, 720])
   })
 
   it('公众号二维码 / 没有配置名字：中英文', async () => {
