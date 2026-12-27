@@ -95,6 +95,8 @@
 - 改昵称也停用：「修改昵称」「设置昵称」入口和已经展开的「保存」（保存时会话失效会跳登录页，恢复码同样会丢）；「取消」不停用。
 - 恢复码那一步的提示改为：「手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。」英文后半句 `They are shown only this time, and you can use the rest of this page only after you choose "I have saved them".`（英文措辞为 Agent 自定）。
 
+**D23 实施 `/api/auth/nickname/sync` 时定的细节** —— Agent 自定：`ifRev` 为 `null` 或超出安全整数返回 400 `request.invalid`；超过 int4 的安全整数不报错，按条件不满足返回 `applied: false`（SQL 里的比较用 `bigint`）；昵称和 `ifRev` 都不合格时提示昵称；`applied: false` 时不记日志。
+
 ## 一起变：各种情况的结果
 
 | 情况 | 结果 |
