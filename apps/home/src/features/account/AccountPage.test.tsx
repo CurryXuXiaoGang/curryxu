@@ -25,6 +25,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
     'auth/session': [ok({ status: 'active', user })],
     'auth/logout': [ok()],
     'auth/account/delete': [ok()],
+    'auth/totp': [ok({ enabled: false, recoveryCodesLeft: 0 })],
     ...replies,
   }
   const fetch = vi.fn<typeof globalThis.fetch>((url) => {
@@ -158,9 +159,9 @@ describe('账号页与退出', () => {
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     })
     await screen.findByRole('button', { name: 'Sign out' })
-    const languages = fetch.mock.calls.map(([, init]) =>
-      new Headers(init?.headers).get('accept-language'),
-    )
+    const languages = fetch.mock.calls
+      .filter(([url]) => url === '/api/auth/session')
+      .map(([, init]) => new Headers(init?.headers).get('accept-language'))
     expect(languages).toEqual(['zh-CN', 'en'])
   })
 })
@@ -244,7 +245,9 @@ describe('页面语言跟随访客选择 / 账号页', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Account')
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Delete your account?')
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Delete your account?' }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('region')).toHaveTextContent(
       'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary. This cannot be undone. Top-up orders and credit records are kept anonymously.',
     )

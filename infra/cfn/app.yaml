@@ -72,6 +72,7 @@ Resources:
             - { Name: AUTH_EXTRA_PUBLIC_KEYS, ValueFrom: !Sub '${AuthSecretArn}:AUTH_EXTRA_PUBLIC_KEYS::' }
             - { Name: AUTH_CODE_HMAC_SECRET, ValueFrom: !Sub '${AuthSecretArn}:AUTH_CODE_HMAC_SECRET::' }
             - { Name: AUTH_ORIGIN_SECRETS, ValueFrom: !Sub '${AuthSecretArn}:AUTH_ORIGIN_SECRETS::' }
+            - { Name: AUTH_TOTP_KEY, ValueFrom: !Sub '${AuthSecretArn}:AUTH_TOTP_KEY::' }
           # 镜像里没有 curl。用 /healthz 不用 /readyz：数据库抖动不该让任务被杀
           HealthCheck:
             Command:

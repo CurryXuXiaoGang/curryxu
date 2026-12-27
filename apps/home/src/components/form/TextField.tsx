@@ -11,6 +11,8 @@ export function TextField({
   errorKey,
   autoComplete,
   inputMode,
+  hint,
+  verbatim,
   action,
 }: {
   /** 同时用作 name，提交时按它找到出错的框 */
@@ -24,10 +26,16 @@ export function TextField({
   errorKey?: number
   autoComplete?: string
   inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
+  /** 框下常驻的说明 */
+  hint?: ReactNode
+  /** 照原样输入：手机键盘不自动大写和纠错 */
+  verbatim?: boolean
   /** 与输入框同一行的按钮 */
   action?: ReactNode
 }) {
   const errorId = `${id}-error`
+  const hintId = `${id}-hint`
+  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ')
   const input = (
     <input
       id={id}
@@ -38,8 +46,11 @@ export function TextField({
       className={styles.input}
       autoComplete={autoComplete}
       inputMode={inputMode}
+      autoCapitalize={verbatim ? 'none' : undefined}
+      autoCorrect={verbatim ? 'off' : undefined}
+      spellCheck={verbatim ? false : undefined}
       aria-invalid={error ? true : undefined}
-      aria-describedby={error ? errorId : undefined}
+      aria-describedby={describedBy || undefined}
     />
   )
   return (
@@ -54,6 +65,11 @@ export function TextField({
         </div>
       ) : (
         input
+      )}
+      {hint && (
+        <span id={hintId} className={styles.hint}>
+          {hint}
+        </span>
       )}
       {error && (
         <span key={errorKey} id={errorId} role="alert" className={styles.error}>

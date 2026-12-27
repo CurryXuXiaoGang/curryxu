@@ -50,8 +50,18 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 | `AUTH_EXTRA_PUBLIC_KEYS`   | 空                     | 零个或多个 `BEGIN PUBLIC KEY` 公钥 PEM，只用于发布和校验（换密钥用）                                                                                                                            |
 | `AUTH_CODE_HMAC_SECRET`    | 本机启动时随机生成     | 验证码摘要密钥，至少 32 个字符；生产必填                                                                                                                                                        |
 | `AUTH_ORIGIN_SECRETS`      | 空                     | 回源密钥，可配多个，**英文逗号分隔**，每个值去掉首尾空白，忽略空项；**每个值至少 32 个字符**；生产环境一个有效值都没有时拒绝启动。配置后除 `/healthz`、`/readyz` 外的请求须带 `X-Origin-Verify` |
+| `AUTH_TOTP_KEY`            | 本机启动时随机生成     | 加密验证器密钥用，64 位十六进制（32 字节）；生产必填。本机不固定它的话，重启后已开启的验证码全部失效（恢复码仍能用）                                                                            |
 
 生产环境的三个地址必须是 `https`；三个地址都只写协议、域名和端口（不带路径和结尾斜杠）。密钥不进仓库和镜像。
+
+## 两步验证
+
+接口、状态码和试错限制见 [接口约定 3.1](../../docs/contracts/login.md#31-两步验证)：登录接口的可选字段 `code`，以及只给网页会话的 `GET /api/auth/totp`、`POST /api/auth/totp/{setup,enable,disable,recovery-codes}`。代码在 `src/totp/`。
+
+- 加密密钥是上表的 `AUTH_TOTP_KEY`。
+- 验证器和恢复码都丢了时用 `infra/totp-reset.sh <邮箱>` 清除，它在 ECS 一次性任务里运行 `dist/totp-reset.js`。用法、密钥的补充和上线步骤见 [infra/README.md「两步验证」](../../infra/README.md#两步验证)。
+- 服务的日志事件只带事件名和账号编号（`userId`）：`totp_enabled`、`totp_disabled`、`totp_recovery_codes_regenerated`、`totp_recovery_code_used`、`totp_code_rejected`、`totp_limit_reached`。
+- 清除任务的日志：成功是 `totp_cleared`（带 `userId`）；失败是 `totp_reset_failed`（不带 `userId`，只带原因、出错的变量名，或错误类型与调用栈，不记错误文字）。
 
 ## 本机联调
 
@@ -89,7 +99,7 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 发布新版协议
 
-协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；同时更新正文里写死的 `V3.1`、「主要变化」段落和版本历史（测试断言了 `V3.1`，一并改）。
+协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；同时更新正文里写死的 `V3.2`、「主要变化」段落和版本历史（测试断言了 `V3.2`，一并改）。
 
 `LEGAL_VERSION` 应等于实际发布日期；改好后当天没发出去，合并和部署前改成实际发布日期。
 
@@ -116,7 +126,7 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 数据保留
 
-每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话。
+每天 3 点（容器时间；未设 `TZ` 时为 UTC）清理：创建超过 24 小时的验证码记录和发信额度记录，以及已过期的会话；同时删掉超过 24 小时仍未确认的两步验证密钥。
 
 ## 注销通知
 

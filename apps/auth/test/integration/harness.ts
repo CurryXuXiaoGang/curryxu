@@ -96,6 +96,7 @@ function testConfig(name: string, db: Partial<AuthConfig['db']> = {}): AuthConfi
     extraPublicKeys: [],
     codeHmacSecret: randomBytes(32).toString('hex'),
     originSecrets: [randomBytes(32).toString('hex')],
+    totpKey: randomBytes(32).toString('hex'),
   }
 }
 

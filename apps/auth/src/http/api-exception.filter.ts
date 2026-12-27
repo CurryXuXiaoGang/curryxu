@@ -13,7 +13,10 @@ interface ErrorBody {
   statusCode: number
   message: string
   retryAfterSeconds?: number
+  mfaRequired?: true
 }
+
+type ErrorExtra = Pick<ErrorBody, 'mfaRequired'>
 
 // 单独的子类：只有它的提示可以原样给访客
 class ApiError extends HttpException {}
@@ -23,11 +26,13 @@ function body(
   key: MessageKey,
   params?: Record<string, string | number>,
   retryAfterSeconds?: number,
+  extra?: ErrorExtra,
 ): ErrorBody {
   return {
     statusCode,
     message: t(key, params),
     ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+    ...extra,
   }
 }
 
@@ -36,8 +41,9 @@ export function apiError(
   key: MessageKey,
   params?: Record<string, string | number>,
   retryAfterSeconds?: number,
+  extra?: ErrorExtra,
 ): HttpException {
-  return new ApiError(body(status, key, params, retryAfterSeconds), status)
+  return new ApiError(body(status, key, params, retryAfterSeconds, extra), status)
 }
 
 // 普通 Express 中间件里的错误到不了过滤器，用这个保持同样的格式和语言
