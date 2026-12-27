@@ -198,6 +198,10 @@
   overflow-wrap: anywhere;
 }
 
+.hintName {
+  display: inline-block;
+}
+
 .close {
   width: 100%;
   min-height: var(--space-12);

@@ -361,6 +361,12 @@ describe('公众号二维码', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
+  it('公众号二维码 / 说明里带公众号名字：特殊字符原样显示', async () => {
+    open({ wechat: { qr: '/qr.png', handle: '$&号' } })
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「$&号」')
+  })
+
   it('线上的自媒体账号 / 公众号二维码可扫：弹窗说明带公众号名字', async () => {
     const { defaults } = await import('./config')
     open(defaults)

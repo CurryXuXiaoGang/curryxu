@@ -391,7 +391,7 @@ test.describe('外观与小屏可访问', () => {
       'X',
       'Reddit',
       'YouTube@example',
-      '微信公众号',
+      '微信公众号小刚AI搭子',
       '用户协议',
       '隐私政策',
       '回到顶部',
@@ -545,7 +545,8 @@ test.describe('语言选择（整站验收）', () => {
     await expect(page.locator('h1')).toHaveText('Hi, I’m Curry')
     await expect(page.getByRole('button', { name: '中文' })).toHaveCount(1)
     const text = await page.locator('body').innerText()
-    expect(text.replace('中文', '')).not.toMatch(/\p{Script=Han}/u)
+    // 公众号名字是账号本身的名称，任何语言下都照原样显示
+    expect(text.replace('中文', '').replaceAll('小刚AI搭子', '')).not.toMatch(/\p{Script=Han}/u)
   })
 })
 

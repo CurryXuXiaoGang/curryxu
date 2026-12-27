@@ -62,7 +62,7 @@ const NAMES = [
   'X',
   'Reddit',
   'YouTube @example',
-  '微信公众号',
+  '微信公众号 小刚AI搭子',
 ]
 
 test.describe('自媒体滚动可停', () => {
@@ -214,7 +214,8 @@ test.describe('公众号二维码', () => {
 
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeVisible()
-    await expect(dialog(page)).toHaveAccessibleDescription('用微信扫一扫')
+    // 可访问描述在 inline-block 两侧会多出空格，核对段落文字
+    await expect(dialog(page).locator('p')).toHaveText('用微信扫一扫，或在微信里搜「小刚AI搭子」')
     const qr = dialog(page).getByRole('img', { name: '公众号二维码' })
     await expect(qr).toBeVisible()
     await expect
@@ -224,7 +225,7 @@ test.describe('公众号二维码', () => {
 
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toBeHidden()
-    await expectFocusedFullyVisible(page, '微信公众号')
+    await expectFocusedFullyVisible(page, '微信公众号 小刚AI搭子')
     await expect(wechat(page)).toBeFocused()
 
     // close 事件比弹窗消失晚一帧；组件收到后撤掉图片，这时再按回车
@@ -235,7 +236,7 @@ test.describe('公众号二维码', () => {
     await close(page).focus()
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeHidden()
-    await expectFocusedFullyVisible(page, '微信公众号')
+    await expectFocusedFullyVisible(page, '微信公众号 小刚AI搭子')
   })
 
   test('公众号二维码 / 打开与关闭：320px、根字号 200% 时放得下，关闭按钮够得着', async ({
@@ -594,5 +595,77 @@ test.describe('减少动态效果时不滚动', () => {
     await expect(row(page).locator('li')).toHaveCount(9)
     expect(await row(page).evaluate((el) => el.getAnimations().length)).toBe(0)
     await expectStill(page)
+  })
+})
+
+test.describe('公众号二维码：名字不断行', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
+      }),
+    )
+    // 方格停住不动才能聚焦后按回车
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+  })
+
+  /** 打开弹窗，返回说明段落 */
+  async function openDialog(page: Page, tile: RegExp) {
+    await page.getByRole('button', { name: tile }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    return page.getByRole('dialog').locator('p')
+  }
+
+  const overflow = (page: Page) =>
+    page.getByRole('dialog').evaluate((el) => el.scrollWidth - el.clientWidth)
+
+  for (const width of [320, 375]) {
+    for (const lang of ['中文', '英文']) {
+      test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${width}px ${lang}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 640 })
+        await page.goto('/')
+        if (lang === '英文') await page.getByRole('button', { name: 'English' }).click()
+        const hint = await openDialog(page, lang === '英文' ? /^WeChat/ : /^微信公众号/)
+        await expect(hint).toContainText('小刚AI搭子')
+
+        // 按文字位置选中左引号到右引号，不依赖里面怎么分元素
+        const { height, fontSize } = await hint.evaluate((el) => {
+          const text = el.textContent!
+          const range = document.createRange()
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+          const start = text.search(/[「“]/)
+          const end = text.search(/[」”]/) + 1
+          let seen = 0
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const next = seen + node.textContent!.length
+            if (start >= seen && start < next) range.setStart(node, start - seen)
+            if (end > seen && end <= next) range.setEnd(node, end - seen)
+            seen = next
+          }
+          return {
+            height: range.getBoundingClientRect().height,
+            fontSize: parseFloat(getComputedStyle(el).fontSize),
+          }
+        })
+        expect(height).toBeLessThanOrEqual(2 * fontSize)
+        expect(await overflow(page)).toBeLessThanOrEqual(0)
+      })
+    }
+  }
+
+  test('弹窗里的公众号名字不断行 / 字号放大到放不下', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto('/')
+    // 经 CSSOM 设置，不受 style-src 'self' 限制
+    await page.evaluate(() => (document.documentElement.style.fontSize = '32px'))
+    const hint = await openDialog(page, /^微信公众号/)
+    await expect(hint).toContainText('小刚AI搭子')
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
   })
 })
