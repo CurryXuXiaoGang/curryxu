@@ -20,7 +20,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 ## Global Constraints
 
-- 每个 Task 过评审并提交后停下报告，由协调者推送并把 GitHub 上 `make check`、`make e2e` 的结果告诉会话；结果为绿才算该 Task 完成。`ci.yml` 只在 PR 和 `main` 推送时运行，需要协调者开草稿 PR。不合并、不发布。
+- 每个 Task 过评审并提交后给协调者发一封请推送的信，不等结果直接做下一个；GitHub 上 `make check`、`make e2e` 为绿才算通过，之前一律记「还没通过」。发信前本机先跑 `apps/home` 的单元测试、类型、lint、格式和构建（含体积检查），改到登录服务时再跑它的全部测试和 `make infra-check`。`ci.yml` 只在 PR 和 `main` 推送时运行，需要协调者开草稿 PR。不合并、不发布。
 - 本机只跑相关测试。确要在本机跑全量检查或构建镜像：`lockf -k -t 3600 /tmp/curryxu-full-check.lock <命令>`。
 - 「测试名包含 Requirement 或 Scenario 的名称。」（sdd-standard §4）
 - 「不 mock 数据库：涉及数据读写的测试必须连真实 PostgreSQL」（arch.md §5）
@@ -28,6 +28,10 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - 「`strict` 打开；禁止 `any`」「禁止：组件内散落 `fetch`」（arch.md §4）
 - 首屏 JS ≤ 150 KB（arch.md §6）；WCAG 2.2 AA，只用现有设计令牌和表单组件（docs/baseline/design.md）。
 - 依赖只加 `qrcode-generator@2.0.4`。
+- 语言可随时切换（首页归档 D22、D31）：切换时保留已填内容和当前步骤；服务端文字用 `useLangBound` 丢弃，按键名存的提示换语言继续显示；切换语言不重发请求、不重新查会话或两步验证状态。
+- 从后退缓存回来（`useBackCacheRestore`）按现有做法整页重新判断：验证码步骤收起；账号页两步验证卡片回到状态视图，密钥和恢复码丢弃。
+- 词条加在 `zh.ts`、`en.ts` 末尾自己的一组里，不重排别人的。不改 `src/app/` 的导航和路由、`edge/`、`infra/cfn/edge.yaml`。
+- 验收设备是 iPhone Safari：验证码框能自动填、默认数字键盘；要能在同一台手机上完成开启。
 - 不改 `apps/auth/src/legal/content/`（Task 10 除外）、不改 `../mysecretary`、不手改 `openspec/specs/`。
 - 不运行 AWS 命令。提交用 Conventional Commits，结尾带 `Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>`。
 
@@ -149,7 +153,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - OpenSpec tasks: 4.1、4.2
 - Proves: sign-in-pages / 登录时输入验证码、按要求重新做两步验证、已登录时不再要求输密码
 - Files（`apps/home/`）:
-  - Modify: `src/lib/auth-api/{types,guards,client}.ts`、`src/features/sign-in/{LoginForm,LoginPage,useEntry,entry,EntryStatus}.ts(x)`、`src/lib/i18n/{zh,en}.ts`、`e2e/support/fake-auth/{state,server}.ts`
+  - Modify: `src/lib/auth-api/{types,guards,client}.ts`、`src/features/sign-in/{LoginForm,LoginPage,TermsConfirm,useEntry,entry,EntryStatus}.ts(x)`、`src/features/sign-in/sign-in.module.css`、`src/components/form/{TextField.tsx,form.module.css}`、`src/lib/i18n/{zh,en}.ts`、`e2e/support/fake-auth/{state,server}.ts`
   - Test: `src/lib/auth-api/client.test.ts`、`src/features/sign-in/{entry.test.ts,LoginPage.test.tsx}`、`e2e/support/fake-auth/server.test.ts`
 - Interfaces（Produces）:
   - `login({ email, password, code? })`；`Failure.mfaRequired?: true`
@@ -158,7 +162,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - `resolveEntry({ api, destination, guard, requireMfa })`；`Entry` 加 `{ kind: 'mfa-setup' }`
   - 假服务实现 D18 五个接口，固定接受验证码 `246810`
 - RED: 上列场景；另含改邮箱后验证码框收起、英文界面文案。预期：没有验证码框。
-- GREEN: 第一次 `mfaRequired` 只显示并聚焦「验证码」框（`autoComplete="one-time-code"`，说明可填恢复码），带 `code` 再失败才提示。`mfa=1`：已通过则续期跳走；未通过且已开启显示表单；未开启显示提示和 `/account` 链接。
+- GREEN: 第一次 `mfaRequired` 只显示并聚焦「验证码」框（`autoComplete="one-time-code"`，`inputMode="numeric"`，说明可填恢复码），带 `code` 再失败才提示。数字键盘打不出恢复码里的字母，框下给「改用恢复码」按钮切成文字键盘（不自动大写和纠错），可切回。验证码框空着提交给本地提示，不发请求。`mfa=1`：已通过则续期跳走；未通过且已开启显示表单；未开启显示提示和 `/account` 链接。带 `mfa=1` 时，表单登录成功或确认协议之后不直接跳 next，重新判断一次（未开启的账号停在提示上）。
+- 另含 RED：切换语言后邮箱、密码、验证码和验证码框保留、服务端提示消失；请求途中切换语言仍能出现验证码框。
 - Verify: `pnpm --dir apps/home exec vitest run`、`pnpm --dir apps/home exec tsc --noEmit` 全过。
 - Commit: `feat(home): 登录页支持两步验证`
 
@@ -168,12 +173,13 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Proves: sign-in-pages / 账号页开启两步验证、账号页关闭两步验证与换恢复码
 - Files（`apps/home/`）:
   - Create: `src/features/account/TwoStepPanel.tsx`、`src/features/account/TwoStepPanel.test.tsx`、`src/lib/qr.ts`
-  - Modify: `src/features/account/{AccountPanel.tsx,account.module.css}`、`src/lib/i18n/{zh,en}.ts`、`package.json`、`pnpm-lock.yaml`
+  - Modify: `src/features/account/{AccountPanel.tsx,DeleteAccountPanel.tsx,account.module.css}`、`src/lib/i18n/{zh,en}.ts`、`package.json`、`pnpm-lock.yaml`
 - Interfaces:
   - Consumes: Task 7 的五个方法。
   - `qrPath(text: string): Promise<{ size: number; path: string }>`（`import('qrcode-generator')` 按需加载，页面画成内联 SVG）
-- RED: 上列场景；另含恢复码页未点「我已保存」时刷新或关闭会弹浏览器确认、开启请求失败后重新查状态。预期：账号页没有两步验证卡片。
-- GREEN: 步骤为密码 → 二维码与可复制密钥（附旧版 App 写法说明）→ 验证码 → 10 个恢复码与「复制」。剩 2 个及以下提示重新生成。二维码在深浅主题下都是浅底深块；没有合适的固定令牌就停下来报告。状态只放组件内存。
+- RED: 上列场景；另含恢复码页未点「我已保存」时刷新或关闭会弹浏览器确认、开启请求失败后重新查状态、切换语言保留步骤和已填内容且丢掉服务端提示、从后退缓存回来丢掉密钥和恢复码。预期：账号页没有两步验证卡片。
+- GREEN: 步骤为密码 → 二维码与可复制密钥（附旧版 App 写法说明）和验证码框 → 10 个恢复码与「复制」。密钥与验证码框在同一屏：手机上要切到验证器再回来填。密钥和「复制密钥」排在二维码前面（同一台手机扫不了自己的屏幕），密钥分 4 位一组显示、复制时不带空格。剩 2 个及以下提示重新生成。二维码在深浅主题下都是浅底深块：没有两种主题下不变的令牌，用媒体查询在现有令牌间对调（浅色 `--surface` 底 `--fg` 块，深色 `--fg` 底 `--bg` 块），不加令牌。状态只放组件内存。
+- 关闭两步验证的验证码框同样给「改用恢复码」；换恢复码只认验证码。iPhone Safari 不支持离开前确认，所以恢复码未点「我已保存」时，本页的退出和注销按钮停用。
 - Verify: `pnpm --dir apps/home exec vitest run` 全过；`pnpm --dir apps/home build` 体积检查通过。
 - Commit: `feat(home): 账号页管理两步验证`
 
@@ -188,14 +194,15 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Verify: `make e2e E2E_APP=home` 全过。
 - Commit: `test(home): 两步验证端到端与无障碍`
 
-### Task 10: 发布协议正文（owner 同意后）
+### Task 10: 发布协议正文（owner 已同意）
 
 - OpenSpec tasks: 6.1
 - Proves: legal-documents / 载明两步验证的数据（四个场景）、载明博客不收集个人数据（写作后台读取登录标记）、正文版本号一致
 - Files:
   - Modify: `apps/auth/src/legal/content/{terms,privacy}.{zh,en}.html`、`legal/legal.service.ts`、`apps/auth/README.md`、`infra/README.md`
   - Test: `apps/auth/test/unit/{legal-content,legal-clauses}.test.ts`、`test/integration/terms-agree.test.ts`
-- Interfaces: `LEGAL_VERSION` = 协调者给的发布日期，晚于 `2026-12-27`。
+- Interfaces: `LEGAL_VERSION` = 实际上线日期，晚于 `2026-12-27`。上线日期未定，协调者定先写 `2026-12-28`，上线前改。
+- owner 同意 `drafts/` 正文：2026-12-27，待办 80，事件 e1727。一个字不改；发现非改不可就停下来问。
 - 开始前核对：`main` 上的正文仍与起草时一致（有别的协议改动就停下）；V3.1 实际发布日期是 2026-12-27（不是就停下，版本历史要改并给 owner 看）；对照实现代码逐句核对两步验证段落，不符只报告、不改正文。
 - RED: 版本标签断言改 `V3.2`；版本号晚于 `2026-12-27`；`legal-clauses` 加 `describe('载明两步验证的数据：…')`，字符串逐字取自本 change 的 delta；「写作后台读取登录标记」也按 delta 的中英文字符串断言；同意过 `2026-12-27` 的账号网页得 `terms_required`、App 续期照常。预期：标签和字符串不符。
 - GREEN: 用 `cp` 把 `drafts/` 四份复制到 `content/`；改常量；README 里写死的版本标签改 `V3.2`。
