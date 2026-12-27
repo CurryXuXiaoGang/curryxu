@@ -376,10 +376,20 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     expect(clicks).toEqual([true])
   })
 
-  it.each(['我的秘书', '博客'])(
-    '账号页的登录和安全 / 恢复码未确认时 / 确认保存后恢复：「%s」入口点击和回车都不跳转，确认后恢复',
-    async (name) => {
-      open()
+  it.each([
+    ['我的秘书', /^我的秘书/],
+    ['博客', /^博客/],
+    ['用户协议', '用户协议'],
+    ['隐私政策', '隐私政策'],
+    ['去确认', '去确认'],
+  ])(
+    '账号页的登录和安全 / 恢复码未确认时 / 确认保存后恢复：「%s」链接点击和回车都不跳转，确认后恢复',
+    async (_, name) => {
+      const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
+      // 「去确认」只在要重新确认协议时出现
+      open({
+        'auth/session': [ok({ status: 'terms_required', user, totpEnabled: false })],
+      })
       const clicks: boolean[] = []
       const record = (event: Event) => {
         clicks.push(!event.defaultPrevented)
@@ -388,9 +398,9 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
       await toCodes()
       window.addEventListener('click', record)
       onTestFinished(() => window.removeEventListener('click', record))
-      const link = screen.getByRole('link', { name: new RegExp(`^${name}`) })
+      const link = screen.getByRole('link', { name })
       const href = link.getAttribute('href')
-      expect(href).toMatch(/^https:/)
+      expect(href).toMatch(/^(https:|\/)/)
       expect(link).toHaveAttribute('aria-disabled', 'true')
       await userEvent.click(link)
       link.focus()
@@ -406,6 +416,20 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
       expect(clicks).toEqual([true, true])
     },
   )
+
+  it('账号页的登录和安全 / 恢复码未确认时：账号内容里的链接全部停用，提示说明点「我已保存」之后才能用', async () => {
+    const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
+    open({ 'auth/session': [ok({ status: 'terms_required', user, totpEnabled: false })] })
+    await toCodes()
+    expect(
+      screen.getByText(
+        '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+      ),
+    ).toBeInTheDocument()
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(6)
+    for (const link of links) expect(link).toHaveAttribute('aria-disabled', 'true')
+  })
 
   it('正在退出时不能再操作两步验证', async () => {
     open({ 'auth/logout': [later().reply] })

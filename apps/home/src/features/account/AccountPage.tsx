@@ -77,6 +77,7 @@ export function AccountPage() {
       <AccountPanel
         api={api}
         user={result.value.user}
+        status={result.value.status}
         totpEnabled={result.value.totpEnabled}
         loginHref={LOGIN_HREF}
       />

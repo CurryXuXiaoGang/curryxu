@@ -5,9 +5,12 @@ import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
+import { AgreementSection } from './AgreementSection'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
+import { leaveGuard } from './leaveGuard'
 import { NicknameEditor } from './NicknameEditor'
 import { ProfileCard } from './ProfileCard'
+import { SecuritySection } from './SecuritySection'
 import { SiteLinks } from './SiteLinks'
 import { TwoStepPanel } from './TwoStepPanel'
 import styles from './account.module.css'
@@ -15,11 +18,13 @@ import styles from './account.module.css'
 export function AccountPanel({
   api,
   user,
+  status,
   totpEnabled,
   loginHref,
 }: {
   api: AuthApi
   user: User
+  status: 'active' | 'terms_required'
   /** undefined：登录服务还不支持两步验证 */
   totpEnabled?: boolean
   loginHref: string
@@ -28,7 +33,7 @@ export function AccountPanel({
   // 改昵称成功后名片和头像跟着换，不重查整页
   const [profile, setProfile] = useState(user)
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
-  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出、注销、修改密码和两个站点入口都停用
+  // 恢复码正在生成或还没确认保存：离开就再也看不到，账号内容里会离开本页的和改昵称都停用
   const [codesUnsaved, setCodesUnsaved] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
@@ -65,8 +70,20 @@ export function AccountPanel({
 
   return (
     <div className={styles.columns}>
+      {status === 'terms_required' && (
+        <div className={styles.notice}>
+          <FormAlert tone="info" live={false}>
+            {t.termsNotice}
+          </FormAlert>
+          {/* 次要样式：本页的主要按钮只有两步验证「开启」 */}
+          <a href={loginHref} className={form.secondaryButton} {...leaveGuard(codesUnsaved)}>
+            {t.termsReview}
+          </a>
+        </div>
+      )}
       <ProfileCard user={profile}>
-        {profile.nicknameRev !== undefined && (
+        {/* 没同意当前协议时登录服务不让改昵称 */}
+        {status === 'active' && profile.nicknameRev !== undefined && (
           <NicknameEditor
             api={api}
             user={profile}
@@ -92,18 +109,7 @@ export function AccountPanel({
       </ProfileCard>
       <div className={styles.main}>
         <SiteLinks disabled={codesUnsaved} />
-        <div className={styles.card}>
-          <a
-            href="/forgot-password"
-            aria-disabled={codesUnsaved || undefined}
-            className={styles.row}
-            onClick={(event) => {
-              // 点按和回车都走这里
-              if (codesUnsaved) event.preventDefault()
-            }}
-          >
-            {t.changePassword}
-          </a>
+        <SecuritySection user={profile} codesUnsaved={codesUnsaved}>
           {totpEnabled !== undefined && (
             <TwoStepPanel
               api={api}
@@ -112,14 +118,16 @@ export function AccountPanel({
               onHoldChange={setCodesUnsaved}
             />
           )}
-        </div>
-        <DeleteAccountPanel
-          api={api}
-          loginHref={loginHref}
-          disabled={locked}
-          deleting={pending === 'delete'}
-          run={(request) => run('delete', request)}
-        />
+        </SecuritySection>
+        <AgreementSection user={profile} status={status} codesUnsaved={codesUnsaved}>
+          <DeleteAccountPanel
+            api={api}
+            loginHref={loginHref}
+            disabled={locked}
+            deleting={pending === 'delete'}
+            run={(request) => run('delete', request)}
+          />
+        </AgreementSection>
       </div>
     </div>
   )

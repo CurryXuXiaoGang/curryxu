@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import form from '../../components/form/form.module.css'
 import { I18nProvider } from '../../lib/i18n'
 import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
@@ -250,7 +251,7 @@ describe('页面语言跟随访客选择 / 账号页', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'Delete your account?' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('region')).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'Delete your account?' })).toHaveTextContent(
       'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary. This cannot be undone. Top-up orders and credit records are kept anonymously.',
     )
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -355,5 +356,150 @@ describe('账号页缺少数据时的显示', () => {
     expect(screen.getByRole('status')).toHaveTextContent('正在检查登录状态')
     expect(screen.queryByRole('link')).toBeNull()
     expectNoAccount()
+  })
+})
+
+const security = () => screen.findByRole('region', { name: '登录和安全' })
+const agreements = () => screen.findByRole('region', { name: '协议和数据' })
+const NOTICE = '协议有更新，确认后才能继续使用三个站。'
+const pending = (extra: object = {}) => ({
+  'auth/session': [ok({ status: 'terms_required', user: { ...user, ...extra } })],
+})
+
+describe('账号页的登录和安全', () => {
+  it.each([
+    ['2026-12-25T17:00:00Z', '上次修改：2026-12-26'],
+    [null, '注册后还没改过'],
+  ])('账号页的登录和安全 / 改过与没改过：%s 显示「%s」', async (passwordUpdatedAt, text) => {
+    open({ 'auth/session': [signedInAs({ passwordUpdatedAt })] })
+    const region = await security()
+    expect(region).toHaveTextContent(text)
+    expect(within(region).getByRole('link', { name: '修改密码' })).toHaveAccessibleDescription(text)
+  })
+
+  it('账号页的登录和安全：旧版认证服务没给改密时间，整行说明不显示', async () => {
+    open()
+    const link = within(await security()).getByRole('link', { name: '修改密码' })
+    expect(link).not.toHaveAttribute('aria-describedby')
+    expect(document.body).not.toHaveTextContent(/上次修改|还没改过/)
+  })
+
+  it('账号页的登录和安全：两步验证面板在这一块里', async () => {
+    open()
+    const region = await security()
+    expect(
+      await within(region).findByRole('heading', { name: '两步验证 未开启' }),
+    ).toBeInTheDocument()
+  })
+
+  it('账号页的登录和安全：英文界面', async () => {
+    open({ 'auth/session': [signedInAs({ passwordUpdatedAt: null })] }, 'en-US')
+    const region = await screen.findByRole('region', { name: 'Sign-in and security' })
+    expect(region).toHaveTextContent('Not changed since you registered')
+  })
+})
+
+describe('账号页的协议状态', () => {
+  const agreed = { termsVersion: '2026-12-27', termsAgreedAt: '2026-12-27T17:00:00Z' }
+
+  it('账号页的协议状态 / 已同意当前版本：版本、日期和两个链接，没有「去确认」', async () => {
+    open({ 'auth/session': [signedInAs(agreed)] })
+    const region = await agreements()
+    expect(region).toHaveTextContent('已同意 2026-12-27 版，2026-12-28 同意')
+    expect(within(region).getByRole('link', { name: '用户协议' })).toHaveAttribute(
+      'href',
+      '/legal/terms',
+    )
+    expect(within(region).getByRole('link', { name: '隐私政策' })).toHaveAttribute(
+      'href',
+      '/legal/privacy',
+    )
+    expect(screen.queryByRole('link', { name: '去确认' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('协议有更新')
+  })
+
+  it('账号页的协议状态：没有版本字段时只有两个链接', async () => {
+    open()
+    const region = await agreements()
+    expect(region).not.toHaveTextContent(/已同意|尚未同意|undefined/)
+    expect(within(region).getAllByRole('link')).toHaveLength(2)
+  })
+
+  it('账号页的协议状态 / 需要重新确认：顶部提示和「去确认」，没有改昵称，退出和注销可用', async () => {
+    open(pending({ ...agreed, nicknameRev: 0 }))
+    const link = await screen.findByRole('link', { name: '去确认' })
+    expect(link).toHaveAttribute('href', LOGIN)
+    expect(link).not.toHaveAttribute('aria-disabled')
+    const notice = screen.getByText(NOTICE)
+    // 排在名片前面
+    expect(
+      notice.compareDocumentPosition(screen.getByRole('heading', { level: 2, name: '小艾' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(await agreements()).toHaveTextContent(
+      '有新版协议，尚未同意。上次同意的是 2026-12-27 版。',
+    )
+    expect(screen.queryByRole('button', { name: /昵称/ })).toBeNull()
+    expect(document.body).not.toHaveTextContent('我的秘书用同一个昵称')
+    expect(await signOut()).not.toHaveAttribute('aria-disabled')
+    await openPanel()
+  })
+
+  it('账号页的协议状态 / 需要重新确认：从没同意过任何版本时只说尚未同意', async () => {
+    open(pending({ termsVersion: null, termsAgreedAt: null }))
+    const region = await agreements()
+    expect(region).toHaveTextContent('有新版协议，尚未同意。')
+    expect(region).not.toHaveTextContent(/上次同意|null/)
+  })
+
+  it('账号页的协议状态：英文界面', async () => {
+    open(pending({ ...agreed }), 'en-US')
+    expect(await screen.findByRole('link', { name: 'Review and confirm' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Agreements and data' })).toHaveTextContent(
+      'There are new terms you have not agreed to. You last agreed to version 2026-12-27.',
+    )
+  })
+})
+
+describe('注销账号需二次确认 / 协议和数据里的入口', () => {
+  const NOTE = '清除账号和个人数据，不能恢复。'
+
+  it('入口带一句说明；确认就地展开在「协议和数据」里，取消后说明回来', async () => {
+    open()
+    const region = await agreements()
+    expect(within(region).getByRole('button', { name: '注销账号' })).toHaveAccessibleDescription(
+      NOTE,
+    )
+    const panel = await openPanel()
+    expect(region).toContainElement(panel)
+    expect(screen.queryByText(NOTE)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+  })
+})
+
+describe('账号页布局与可访问性 / 照样图的行', () => {
+  it('账号页的登录和安全：「登录密码」一行，右边是次要样式的「修改密码」', async () => {
+    open({ 'auth/session': [signedInAs({ passwordUpdatedAt: null })] })
+    const region = await security()
+    expect(within(region).getByText('登录密码')).toBeInTheDocument()
+    const link = within(region).getByRole('link', { name: '修改密码' })
+    expect(link).toHaveClass(form.secondaryButton!)
+    expect(link).toHaveAccessibleDescription('注册后还没改过')
+  })
+
+  it('账号页的协议状态：「用户协议和隐私政策」一行，「注销账号」一行有标题', async () => {
+    open()
+    const region = await agreements()
+    expect(within(region).getByText('用户协议和隐私政策')).toBeInTheDocument()
+    expect(within(region).getByText('注销账号', { selector: 'p' })).toBeInTheDocument()
+  })
+
+  it('账号页修改昵称：「取消」在左、「保存」在右', async () => {
+    open({ 'auth/session': [signedInAs({ nicknameRev: 0 })] })
+    await userEvent.click(await screen.findByRole('button', { name: '修改昵称' }))
+    const cancel = screen.getByRole('button', { name: '取消' })
+    expect(cancel.compareDocumentPosition(screen.getByRole('button', { name: '保存' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 })

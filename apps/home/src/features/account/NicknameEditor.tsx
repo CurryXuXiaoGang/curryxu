@@ -191,19 +191,19 @@ export function NicknameEditor({
             )}
             <div className={styles.choices}>
               <button
-                type="submit"
-                className={form.secondaryButton}
-                aria-disabled={pending || held || undefined}
-              >
-                {pending ? t.saving : t.save}
-              </button>
-              <button
                 type="button"
                 className={form.secondaryButton}
                 aria-disabled={pending || undefined}
                 onClick={cancel}
               >
                 {t.cancel}
+              </button>
+              <button
+                type="submit"
+                className={form.secondaryButton}
+                aria-disabled={pending || held || undefined}
+              >
+                {pending ? t.saving : t.save}
               </button>
             </div>
           </div>
