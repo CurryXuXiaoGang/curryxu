@@ -405,6 +405,36 @@ describe('翻看往期', () => {
   })
 })
 
+describe('翻看往期：读屏播报', () => {
+  it('上一期与浏览器后退：日期栏的日期是常驻的 polite 区域，正文不是', async () => {
+    open()
+    await loaded()
+    const date = main().querySelector('time')!
+    expect(date).toHaveAttribute('aria-live', 'polite')
+    await userEvent.click(pager('上一期'))
+    expect(date).toBeInTheDocument()
+    expect(date).toHaveTextContent('2026-12-26')
+    await loaded()
+    expect(main().querySelector('article')!.closest('[aria-live]')).toBeNull()
+  })
+
+  it('指定日期没有早报：提示写进事先就在的 polite 区域', async () => {
+    let answer = () => {}
+    open('/news?date=2026-12-26', 'zh-CN', (name) =>
+      name === '2026-12-26'
+        ? new Promise((resolve) => {
+            answer = () => resolve(new Response('', { status: 403 }))
+          })
+        : undefined,
+    )
+    await vi.waitFor(() => expect(signals[day('2026-12-26')]).toBeDefined())
+    const region = main().querySelector('div[aria-live="polite"]')!
+    expect(region).toBeEmptyDOMElement()
+    await act(async () => answer())
+    await vi.waitFor(() => expect(region).toHaveTextContent('这一天没有早报'))
+  })
+})
+
 describe('缺期与当天未发布：指定日期与当天', () => {
   it.each([
     ['zh-CN', '这一天没有早报', '查看最新一期'],
@@ -418,14 +448,29 @@ describe('缺期与当天未发布：指定日期与当天', () => {
     expect(requests).toEqual([INDEX_URL])
   })
 
-  it('指定日期没有早报：不是日期的参数同样处理；点链接看到最新一期，焦点到标题', async () => {
+  it('指定日期没有早报：不是日期的参数同样处理', async () => {
     const requests = open('/news?date=abc')
     await screen.findByText('这一天没有早报')
     expect(requests).toEqual([INDEX_URL])
+  })
+
+  it('指定日期没有早报：「查看最新一期」整页重新打开，日期列表重新读取', async () => {
+    open('/news?date=2026-12-27', 'zh-CN', (name) =>
+      name === '2026-12-27' ? json('', 403) : undefined,
+    )
+    await screen.findByText('这一天没有早报')
+    let handledInPage: boolean | undefined
+    // 页面内跳转会拦下点击；没拦下就由浏览器整页打开。jsdom 不会跳转，这里挡掉
+    window.addEventListener(
+      'click',
+      (event) => {
+        handledInPage = event.defaultPrevented
+        event.preventDefault()
+      },
+      { once: true },
+    )
     await userEvent.click(screen.getByRole('link', { name: '查看最新一期' }))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
-    await loaded()
-    expect(shownDate()).toBe('2026-12-27')
+    expect(handledInPage).toBe(false)
   })
 
   it.each([403, 404])('撤下一期：列表里的日期但日文件 %i，显示没有早报', async (status) => {

@@ -74,10 +74,9 @@ export function NewsPage() {
   const todayPending = !asked && dates.length > 0 && dates[0] < todayInShanghai(new Date())
 
   const heading = useRef<HTMLHeadingElement>(null)
-  // 「重试」和「查看最新一期」点完就消失，焦点不能跟着丢
-  const focusHeading = () => heading.current?.focus()
   function retry() {
-    focusHeading()
+    // 「重试」马上消失，焦点不能跟着丢
+    heading.current?.focus()
     retryFailed?.()
   }
 
@@ -110,13 +109,13 @@ export function NewsPage() {
           </div>
         )}
         {empty && <p>{text.empty}</p>}
+        {/* 区域一直在，读屏才能播报后来写进去的提示 */}
+        <div aria-live="polite">{missing && <p>{text.missing}</p>}</div>
         {missing && (
-          <div className={styles.missing}>
-            <p>{text.missing}</p>
-            <Link to="/news" className={styles.latest} onClick={focusHeading}>
-              {text.readLatest}
-            </Link>
-          </div>
+          // 整页重新打开：最新一天刚被撤下或页面开了很久时，要重读日期列表
+          <Link to="/news" reloadDocument className={styles.latest}>
+            {text.readLatest}
+          </Link>
         )}
         {digest && (
           <article key={digest.date}>
