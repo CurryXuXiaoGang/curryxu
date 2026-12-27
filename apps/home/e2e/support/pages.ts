@@ -50,6 +50,21 @@ export async function recordOutput(page: Page) {
   page.on('console', (message) => seen.push(message.text()))
   page.on('pageerror', (error) => seen.push(`${error.message}\n${error.stack}`))
   await page.addInitScript(() => {
+    // message.text() 里的对象只是截短的预览：另外把完整内容打出来，藏在深处的也查得到
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      const original = console[method].bind(console)
+      console[method] = (...args: unknown[]) =>
+        original(
+          ...args.flatMap((arg) => {
+            if (typeof arg !== 'object' || arg === null || arg instanceof Error) return [arg]
+            try {
+              return [JSON.stringify(arg), arg]
+            } catch {
+              return [arg]
+            }
+          }),
+        )
+    }
     document.addEventListener('securitypolicyviolation', (event) => {
       console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
     })
