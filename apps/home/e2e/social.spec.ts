@@ -623,6 +623,30 @@ test.describe('公众号二维码：名字不断行', () => {
   const overflow = (page: Page) =>
     page.getByRole('dialog').evaluate((el) => el.scrollWidth - el.clientWidth)
 
+  /** 按文字位置选中左引号到右引号量尺寸，不依赖里面怎么分元素 */
+  const measureName = (hint: Locator) =>
+    hint.evaluate((el) => {
+      const text = el.textContent!
+      const range = document.createRange()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const start = text.search(/[「“]/)
+      const end = text.search(/[」”]/) + 1
+      let seen = 0
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const next = seen + node.textContent!.length
+        if (start >= seen && start < next) range.setStart(node, start - seen)
+        if (end > seen && end <= next) range.setEnd(node, end - seen)
+        seen = next
+      }
+      const box = range.getBoundingClientRect()
+      const dialog = el.closest('dialog')!.getBoundingClientRect()
+      return {
+        height: box.height,
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+        inside: box.left >= dialog.left && box.right <= dialog.right,
+      }
+    })
+
   for (const width of [320, 375]) {
     for (const lang of ['中文', '英文']) {
       test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${width}px ${lang}`, async ({
@@ -634,25 +658,9 @@ test.describe('公众号二维码：名字不断行', () => {
         const hint = await openDialog(page, lang === '英文' ? /^WeChat/ : /^微信公众号/)
         await expect(hint).toContainText('小刚AI搭子')
 
-        // 按文字位置选中左引号到右引号，不依赖里面怎么分元素
-        const { height, fontSize } = await hint.evaluate((el) => {
-          const text = el.textContent!
-          const range = document.createRange()
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-          const start = text.search(/[「“]/)
-          const end = text.search(/[」”]/) + 1
-          let seen = 0
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const next = seen + node.textContent!.length
-            if (start >= seen && start < next) range.setStart(node, start - seen)
-            if (end > seen && end <= next) range.setEnd(node, end - seen)
-            seen = next
-          }
-          return {
-            height: range.getBoundingClientRect().height,
-            fontSize: parseFloat(getComputedStyle(el).fontSize),
-          }
-        })
+        const { height, fontSize } = await measureName(hint)
+        // 没找到引号时选区是空的，高度为 0
+        expect(height).toBeGreaterThan(0)
         expect(height).toBeLessThanOrEqual(2 * fontSize)
         expect(await overflow(page)).toBeLessThanOrEqual(0)
       })
@@ -662,10 +670,21 @@ test.describe('公众号二维码：名字不断行', () => {
   test('弹窗里的公众号名字不断行 / 字号放大到放不下', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await page.goto('/')
-    // 经 CSSOM 设置，不受 style-src 'self' 限制
-    await page.evaluate(() => (document.documentElement.style.fontSize = '32px'))
     const hint = await openDialog(page, /^微信公众号/)
     await expect(hint).toContainText('小刚AI搭子')
-    expect(await overflow(page)).toBeLessThanOrEqual(0)
+
+    // 32px 时整块还放得进一行，48px 才真的放不下
+    for (const rootSize of [32, 48]) {
+      // 经 CSSOM 设置，不受 style-src 'self' 限制
+      await page.evaluate(
+        (size) => (document.documentElement.style.fontSize = `${size}px`),
+        rootSize,
+      )
+      const { height, fontSize, inside } = await measureName(hint)
+      if (rootSize === 48) expect(height).toBeGreaterThan(2 * fontSize)
+      // 文字内容在 DOM 里不等于看得见，量位置
+      expect(inside, `${rootSize}px`).toBe(true)
+      expect(await overflow(page), `${rootSize}px`).toBeLessThanOrEqual(0)
+    }
   })
 })
