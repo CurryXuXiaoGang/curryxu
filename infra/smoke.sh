@@ -154,6 +154,7 @@ main() {
     expect_cache "$asset 长期缓存" immutable
   done
   check_page /login 200
+  check_page /download 200
   check_page /no-such-page 404
 
   if [ "$live" -eq 1 ]; then

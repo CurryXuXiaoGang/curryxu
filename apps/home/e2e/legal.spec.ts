@@ -105,7 +105,7 @@ test.describe('中文', () => {
 test.describe('英文', () => {
   test.use({ locale: 'en-US' })
 
-  test('页面语言跟随浏览器：英文浏览器看到英文协议页', async ({ page }) => {
+  test('页面语言跟随访客选择：英文浏览器看到英文协议页', async ({ page }) => {
     await page.goto('/legal/terms')
     await expect(page.locator('h1')).toHaveText('Terms of Service')
     await expect(page.getByText('Version 2026-12-25')).toBeVisible()

@@ -26,3 +26,54 @@ export async function expectAccessible(page: Page, name: string) {
   )
   expect.soft(overflow, `${name} 横向溢出`).toBeLessThanOrEqual(0)
 }
+
+/**
+ * 页面上看得见的文字、图片和控件两两不重叠，文字和图不超出自己所在的控件。
+ * 返回出问题的几处，没有问题是空数组。
+ */
+export function overlaps(page: Page) {
+  return page.evaluate(() => {
+    const CONTROL = 'a, button'
+    const atoms: { el: Element; label: string; box: DOMRect }[] = []
+    const visible = (el: Element) =>
+      el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      !el.closest('.skip-link')
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement!
+      const text = node.textContent!.trim()
+      if (!text || el.closest('svg, script') || !visible(el)) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        // 字体的内容区比行盒高，上下各收掉 15%，不把相邻两行算作重叠
+        const trim = rect.height * 0.15
+        const box = new DOMRect(rect.x, rect.y + trim, rect.width, rect.height - 2 * trim)
+        atoms.push({ el, label: text.slice(0, 20), box })
+      }
+    }
+    for (const el of document.body.querySelectorAll(`img, svg, ${CONTROL}`)) {
+      if (!visible(el)) continue
+      atoms.push({
+        el,
+        label: `<${el.localName}> ${el.textContent}`,
+        box: el.getBoundingClientRect(),
+      })
+    }
+
+    const found: string[] = []
+    atoms.forEach((a, i) => {
+      const control = a.el.closest(CONTROL)?.getBoundingClientRect()
+      if (control && (a.box.left < control.left - 1 || a.box.right > control.right + 1)) {
+        found.push(`${a.label} 超出所在控件`)
+      }
+      for (const b of atoms.slice(i + 1)) {
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue
+        const width = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
+        const height = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
+        if (width > 1 && height > 1) found.push(`${a.label} × ${b.label}`)
+      }
+    })
+    return found
+  })
+}

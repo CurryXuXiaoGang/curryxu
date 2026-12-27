@@ -6,6 +6,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import { validateLogin } from './validation'
 
@@ -24,7 +25,7 @@ export function LoginForm({
   const [errors, setErrors] = useState<ReturnType<typeof validateLogin>>({})
   // 提交次数，给字段错误换节点用
   const [submits, setSubmits] = useState(0)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useLangBound<string>()
   const [failures, setFailures] = useState(0)
   const [pending, setPending] = useState(false)
   // state 要等重新渲染才生效，挡不住连点

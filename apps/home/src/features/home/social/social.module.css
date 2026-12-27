@@ -1,0 +1,233 @@
+/* 标题与暂停按钮同一行 */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.head h2 {
+  min-width: 0;
+  margin: 0;
+}
+
+.pause {
+  --pause-size: calc(var(--space-12) - var(--space-1));
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--pause-size);
+  height: var(--pause-size);
+  padding: 0;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.pause:hover {
+  background-color: var(--surface-warm);
+}
+
+.pause svg {
+  width: var(--space-3);
+  height: var(--space-3);
+  fill: currentColor;
+}
+
+/* 这一排通栏。上下内边距给焦点环留位置 */
+.track {
+  --row-gap: var(--space-3);
+  display: flex;
+  gap: var(--row-gap);
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+/* 静止与键盘聚焦时：可横向滚动，首个方格与页面标题左对齐 */
+.still .track,
+.loop:has(:focus-visible) .track {
+  --row-inset: max(
+    var(--page-gutter),
+    calc((100% - var(--container-max)) / 2 + var(--page-gutter))
+  );
+  padding-inline: var(--row-inset);
+  overflow-x: auto;
+  scroll-padding-inline: var(--row-inset);
+}
+
+/* 循环时用 clip 而不是 hidden：不形成滚动容器，聚焦时的滚动位置不会带回动画里 */
+.loop {
+  overflow-x: clip;
+}
+
+/* 末尾补一个间距，整条的一半才正好等于一个半段 */
+.loop .track {
+  --loop-duration: 60s;
+  width: max-content;
+  padding-inline-end: var(--row-gap);
+  animation: loop var(--loop-duration) linear infinite;
+}
+
+/* 横向划动交给脚本，竖向滚动和双指缩放仍归浏览器；键盘聚焦时这一排原生横滑 */
+.loop:not(:has(:focus-visible)) .track {
+  touch-action: pan-y pinch-zoom;
+}
+
+.loop .track.paused {
+  animation-play-state: paused;
+}
+
+/* 触屏点过之后 :hover 会一直留着，只在能悬停的设备上用它停 */
+@media (hover: hover) {
+  .loop:hover .track {
+    animation-play-state: paused;
+  }
+}
+
+/* 键盘聚焦时取消位移，被聚焦的方格才能完整可见 */
+.loop:has(:focus-visible) .track {
+  width: auto;
+  animation: none;
+}
+
+@keyframes loop {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.item {
+  --tile-size: calc(var(--space-12) * 3);
+  --tile-padding: var(--space-4);
+  display: flex;
+  flex: none;
+  width: var(--tile-size);
+  min-height: var(--tile-size);
+}
+
+/* 链接方格与公众号按钮同一个样子 */
+.tileLink {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--tile-padding);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tileLink:hover,
+.tileLink:focus-visible {
+  text-decoration: underline;
+}
+
+.icon {
+  --icon-size: calc(var(--space-8) + var(--space-1));
+  display: block;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.arrow {
+  position: absolute;
+  top: var(--tile-padding);
+  right: var(--tile-padding);
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.name {
+  margin-block-start: auto;
+  padding-block-start: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.handle {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* 公众号二维码弹窗。宽度在 320px 屏上两边仍留白 */
+.dialog {
+  width: calc(var(--space-12) * 6);
+  max-width: calc(100% - var(--space-8));
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  color: var(--fg);
+  text-align: center;
+}
+
+.dialogTitle {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.hint {
+  margin: var(--space-4) 0;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  width: 100%;
+  min-height: var(--space-12);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.close:hover {
+  background-color: var(--surface-warm);
+}
+
+@media (min-width: 768px) {
+  .head {
+    margin-block-end: var(--space-6);
+  }
+
+  .pause {
+    --pause-size: calc(var(--space-8) + var(--space-1) / 2);
+  }
+
+  .track {
+    --row-gap: var(--space-4);
+  }
+
+  .item {
+    --tile-size: calc(var(--space-12) * 3 + var(--space-6));
+    --tile-padding: var(--space-5);
+  }
+}

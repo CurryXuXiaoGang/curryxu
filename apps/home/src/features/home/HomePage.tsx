@@ -1,29 +1,27 @@
-import { origins } from '../../lib/config/origins'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router'
+import { About } from './About'
 import { AccountDeletedNotice } from './AccountDeletedNotice'
-import styles from './HomePage.module.css'
-
-const ENTRIES = [
-  { label: '博客', href: origins.blog },
-  { label: '我的秘书', href: origins.secretary },
-  { label: '账号', href: '/account' },
-]
+import { Hero } from './Hero'
+import { LatestPosts } from './LatestPosts'
+import { SocialRow } from './social/SocialRow'
 
 export function HomePage() {
+  const { hash } = useLocation()
+
+  // 直接打开 /#about 时，浏览器找锚点时内容还没渲染出来
+  useEffect(() => {
+    if (hash === '#about') document.getElementById('about')?.scrollIntoView()
+  }, [hash])
+
   return (
-    <div className={styles.page}>
-      <h1>curryxu</h1>
-      <AccountDeletedNotice />
-      <nav aria-label="入口">
-        <ul className={styles.list}>
-          {ENTRIES.map(({ label, href }) => (
-            <li key={label}>
-              <a href={href} className={styles.entry}>
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </div>
+    <>
+      <Hero>
+        <AccountDeletedNotice />
+      </Hero>
+      <SocialRow />
+      <LatestPosts />
+      <About />
+    </>
   )
 }

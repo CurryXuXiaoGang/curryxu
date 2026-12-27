@@ -4,12 +4,15 @@ import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
 import type { MessageKey } from '../lib/i18n'
 import { LocalizedShell } from './LocalizedShell'
-import { HomeError, LocalizedError } from './RouteError'
-import { Shell } from './Shell'
+import { LocalizedError, ShowcaseError } from './RouteError'
 
 // 懒加载：dompurify 不进首屏
 const LegalPage = lazy(() =>
   import('../features/legal').then((module) => ({ default: module.LegalPage })),
+)
+
+const DownloadPage = lazy(() =>
+  import('../features/download').then((module) => ({ default: module.DownloadPage })),
 )
 
 const legal = (kind: 'terms' | 'privacy') => (
@@ -19,7 +22,7 @@ const legal = (kind: 'terms' | 'privacy') => (
   </Suspense>
 )
 
-// 账号与协议页面，语言跟随浏览器
+// 账号与协议页面
 const localized: { path: string; title: MessageKey; element: ReactNode; error?: MessageKey }[] = [
   { path: '/login', title: 'signIn', element: <LoginPage /> },
   { path: '/register', title: 'register', element: <RegisterPage /> },
@@ -35,18 +38,32 @@ const localized: { path: string; title: MessageKey; element: ReactNode; error?: 
 ]
 
 export const routes = [
-  // 主页固定中文
   {
     path: '/',
     element: (
-      <Shell>
+      <LocalizedShell variant="showcase">
         <HomePage />
-      </Shell>
+      </LocalizedShell>
     ),
     errorElement: (
-      <Shell>
-        <HomeError />
-      </Shell>
+      <LocalizedShell variant="showcase">
+        <ShowcaseError />
+      </LocalizedShell>
+    ),
+  },
+  {
+    path: '/download',
+    element: (
+      <LocalizedShell title="secretary" variant="showcase">
+        <Suspense>
+          <DownloadPage />
+        </Suspense>
+      </LocalizedShell>
+    ),
+    errorElement: (
+      <LocalizedShell title="secretary" variant="showcase">
+        <ShowcaseError title="secretary" />
+      </LocalizedShell>
     ),
   },
   ...localized.map(({ path, title, element, error = 'serviceUnavailable' }) => ({

@@ -1,9 +1,10 @@
 import { StrictMode } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { LoginPage } from '.'
 
@@ -41,6 +42,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
   const page = (
     <MemoryRouter initialEntries={[`/login?next=${encodeURIComponent(SECRETARY)}`]}>
       <I18nProvider>
+        <SwitchLang to="en" />
         <LoginPage />
       </I18nProvider>
     </MemoryRouter>
@@ -220,11 +222,58 @@ describe('重新确认新版协议', () => {
     expect(screen.queryByLabelText('密码')).toBeNull()
   })
 
-  it('页面语言跟随浏览器：英文', async () => {
+  it('页面语言跟随访客选择：英文', async () => {
     open({}, 'en-US')
     expect(await screen.findByRole('button', { name: 'Agree and continue' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms updated')
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+})
+
+describe('页面语言跟随访客选择', () => {
+  it('确认协议时切换语言仍在确认页，服务端提示消失', async () => {
+    const { sent } = open({ 'auth/terms/agree': [error(429, '尝试次数过多')] })
+    await ready()
+    await userEvent.click(screen.getByRole('button', { name: '同意并继续' }))
+    await screen.findByText('尝试次数过多')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms updated')
+    expect(screen.getByRole('button', { name: 'Agree and continue' })).toBeInTheDocument()
+    expect(screen.queryByText('尝试次数过多')).toBeNull()
+    expect(sent('auth/session')).toHaveLength(1)
+  })
+})
+
+describe('页面语言跟随访客选择 / 协议已更新的提示不因切换语言丢失', () => {
+  const switchToEnglish = () => userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+  const NOTICE = 'The terms have been updated. Please read them and confirm again.'
+  const replies = () => ({
+    'legal/version': [version('2026-12-25'), version('2026-12-26')],
+    'auth/terms/agree': [OUTDATED, ok()],
+  })
+
+  it('请求途中切换语言：回复回来后用新语言说明协议已更新', async () => {
+    open(replies())
+    await ready()
+    // 点下去、回复还没处理时就切换
+    fireEvent.click(screen.getByRole('button', { name: '同意并继续' }))
+    fireEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTICE)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('提示出现后切换语言：提示换成新语言，不消失', async () => {
+    open(replies())
+    await userEvent.click(await ready())
+    await screen.findByText('协议已更新，请阅读后再确认')
+
+    await switchToEnglish()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(NOTICE)
   })
 })

@@ -9,6 +9,7 @@ const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path
 
 const PATHS = [
   '/',
+  '/download',
   '/login',
   '/register',
   '/forgot-password',
