@@ -45,6 +45,7 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 | 内容站 | `site-search` | 站内搜索 |
 | 内容站 | `site-shell` | 站点外壳：导航、页脚、主题（跟随系统）、404 与错误页 |
 | 内容站 | `media` | 图片上传与托管 |
+| 内容站 | `daily-news` | 公开阅读每日 AI 早报与往期（`add-ai-news-page`） |
 | 运维 | `site-deployment` | 站点 `blog.curryxu.com` 的线上地址与 HTTPS、与「我的秘书」共用 ALB（不影响其正常访问）、一段式发布与镜像标签回滚、`curryxu-blog/auth-service-key` 密钥管理 |
 | 运维 | `curryxu-com-deployment` | `curryxu.com` 的线上地址与 HTTPS、接口与页面同源且只经 CDN、手动发布与回滚、切换与回退、密钥更换、故障告警（`add-curryxu-com-deployment`） |
 | 运维 | `support-mail` | 客服邮箱 `support@curryxu.com` 的收信与转发（`add-support-mail-forwarding`） |
