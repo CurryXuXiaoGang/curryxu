@@ -1,5 +1,5 @@
 import { marked, type Token, type Tokens } from 'marked'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './Markdown.module.css'
 
 // marked 把实体原样留在文字里。一次只解一个实体，解析器碰不到任何标签
@@ -31,13 +31,16 @@ function anchor(href: string, key: number, children: ReactNode): ReactNode {
   )
 }
 
-// 地址里成对的全角括号算作地址的一部分，落单的括号是句子的
+// 地址里成对的全角括号算作地址的一部分，落单的括号是句子的。
+// 紧跟主机名的括号是说明文字，算进去会变成另一个域名
 function addressEnd(raw: string): number {
   const open: number[] = []
   let end = 0
   for (; end < raw.length; end += 1) {
-    if (raw[end] === '（') open.push(end)
-    else if (raw[end] === '）') {
+    if (raw[end] === '（') {
+      if (!/:\/\/[^/?#]*[/?#]/.test(raw.slice(0, end))) break
+      open.push(end)
+    } else if (raw[end] === '）') {
       if (open.pop() === undefined) break
     } else if (/[。，、；：！？【】「」『』《》“”‘’…\u3000]/.test(raw[end])) break
   }
@@ -137,6 +140,28 @@ function inline(tokens: Token[], depth: number, inLink = false): ReactNode[] {
   })
 }
 
+// 拆不开的长串会让窄表格自己横向滚动，这时键盘用户要能聚焦它；不滚动时不占 Tab 顺序
+function NarrowTable({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    const box = ref.current!
+    const measure = () => setOverflows(box.scrollWidth > box.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    observer.observe(box.firstElementChild!)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div ref={ref} className={styles.narrow} tabIndex={overflows ? 0 : undefined}>
+      {children}
+    </div>
+  )
+}
+
 function table(token: Tokens.Table, key: number, context: Context, depth: number): ReactNode {
   if (losesCells(token)) return asWritten(token.raw, key)
 
@@ -160,11 +185,7 @@ function table(token: Tokens.Table, key: number, context: Context, depth: number
 
   // 单元格里有拆不开的长串时只让表格自己滚动，不撑宽页面
   if (token.header.length <= 3) {
-    return (
-      <div key={key} className={styles.narrow}>
-        {content}
-      </div>
-    )
+    return <NarrowTable key={key}>{content}</NarrowTable>
   }
   context.wideTables += 1
   return (
@@ -221,7 +242,7 @@ function blocks(tokens: Token[], context: Context, depth = 0): ReactNode[] {
         return <hr key={key} />
       case 'code': {
         // 首行里语言名之外的文字是作者写的话，不能丢
-        const extra = (t.lang ?? '').replace(/^[A-Za-z\d+#.-]+(?=\s|$)/, '').trim()
+        const extra = (t.lang ?? '').replace(/^[\w+#.-]+(?=\s|$)/, '').trim()
         return (
           <Fragment key={key}>
             {extra && asWritten(extra, 0)}

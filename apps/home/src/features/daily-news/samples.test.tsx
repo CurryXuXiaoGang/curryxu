@@ -23,7 +23,7 @@ function visibleWords(markdown: string): string[] {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\]\([^)\s]*\)/g, ']')
     .replace(/^[ \t>]*\d+[.)][ \t]/gm, '')
-    .replace(/^([ \t>]*(?:```|~~~))[ \t]*[A-Za-z0-9+#.-]+(?=\s|$)/gm, '$1')
+    .replace(/^([ \t>]*(?:```|~~~))[ \t]*[\w+#.-]+(?=\s|$)/gm, '$1')
   return text.match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
