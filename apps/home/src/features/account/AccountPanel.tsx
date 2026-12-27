@@ -90,6 +90,7 @@ export function AccountPanel({
             loginHref={loginHref}
             held={locked}
             codesUnsaved={codesUnsaved}
+            leaving={pending !== null}
             onSaved={(next) => setProfile({ ...profile, ...next })}
           />
         )}
