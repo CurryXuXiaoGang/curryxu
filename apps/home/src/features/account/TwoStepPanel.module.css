@@ -1,0 +1,145 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ─── 收起时的一行 ─── */
+
+/* 右边放不下按钮就换到下一行 */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.summary {
+  /* 说明文字窄于这个宽度就让按钮换行；用 rem 才会随字号放大 */
+  --summary-min: 12rem;
+  flex: 1 1 var(--summary-min);
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--leading-body);
+}
+
+.tag {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.off {
+  background-color: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.on {
+  background-color: var(--success-soft);
+  color: var(--success-text);
+}
+
+.text {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.entries > button {
+  width: auto;
+}
+
+/* ─── 密钥、二维码、恢复码 ─── */
+
+.label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.secret,
+.codes {
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--surface-warm);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+
+/* 长按一下就整段选中 */
+.secret {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+/* 保持行内：做成块的话，选中复制会多出换行 */
+.secret > span {
+  margin-inline-end: var(--space-3);
+}
+
+/* 并排放两个按钮；放不下就换行 */
+.buttons {
+  --button-min: 9rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.buttons > * {
+  flex: 1 1 var(--button-min);
+  width: auto;
+}
+
+.copied {
+  color: var(--success-text);
+  font-size: var(--text-sm);
+}
+
+.qr {
+  --qr-size: 14rem;
+  width: var(--qr-size);
+  max-width: 100%;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  background-color: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+.qr svg {
+  display: block;
+  fill: var(--fg);
+  shape-rendering: crispedges;
+}
+
+/* 两种主题下都要浅底深块，不然有的手机扫不出来；没有不随主题变的令牌，只好对调 */
+@media (prefers-color-scheme: dark) {
+  .qr {
+    background-color: var(--fg);
+  }
+
+  .qr svg {
+    fill: var(--bg);
+  }
+}
+
+.codes {
+  --code-min: 8rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--code-min), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  list-style: none;
+}

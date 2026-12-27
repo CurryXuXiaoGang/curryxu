@@ -6,6 +6,7 @@ import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
+import { TwoStepPanel } from './TwoStepPanel'
 import styles from './account.module.css'
 
 export function AccountPanel({
@@ -19,6 +20,8 @@ export function AccountPanel({
 }) {
   const { t } = useI18n()
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
+  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出和注销都停用
+  const [codesUnsaved, setCodesUnsaved] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
   const [signOutFailures, setSignOutFailures] = useState(0)
@@ -50,6 +53,8 @@ export function AccountPanel({
       return ok
     })
 
+  const locked = pending !== null || codesUnsaved
+
   return (
     <>
       <div className={styles.card}>
@@ -57,13 +62,21 @@ export function AccountPanel({
         <a href="/forgot-password" className={styles.row}>
           {t.changePassword}
         </a>
+        <TwoStepPanel
+          api={api}
+          loginHref={loginHref}
+          disabled={pending !== null}
+          onHoldChange={setCodesUnsaved}
+        />
         <div ref={signOutActions} className={form.actions}>
           {signOutFailed && <FormAlert tone="danger">{t.signOutFailed}</FormAlert>}
           <button
             type="button"
             className={form.secondaryButton}
-            aria-disabled={pending !== null || undefined}
-            onClick={() => void signOut()}
+            aria-disabled={locked || undefined}
+            onClick={() => {
+              if (!locked) void signOut()
+            }}
           >
             {pending === 'signOut' ? t.signingOut : t.signOut}
           </button>
@@ -72,7 +85,7 @@ export function AccountPanel({
       <DeleteAccountPanel
         api={api}
         loginHref={loginHref}
-        disabled={pending !== null}
+        disabled={locked}
         deleting={pending === 'delete'}
         run={(request) => run('delete', request)}
       />

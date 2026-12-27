@@ -97,4 +97,45 @@ export const en: Messages = {
   totpUseAuthenticator: 'Use an authenticator code',
   totpCodeRequired: 'Enter the verification code.',
   mfaSetupRequired: 'Turn on two-step verification first',
+  // two-step verification: account page
+  totpTitle: 'Two-step verification',
+  totpOn: 'On',
+  totpOff: 'Off',
+  totpOffHint: 'When on, signing in also needs a 6-digit code from your phone.',
+  totpOnHint: 'Signing in also needs a 6-digit code from your phone. Recovery codes left: {count}.',
+  totpTurnOn: 'Turn on',
+  totpTurnOff: 'Turn off two-step verification',
+  totpRegenerate: 'Get new recovery codes',
+  totpCodesLow: 'Recovery codes left: {count}. Please get a new set.',
+  totpCodesMissing:
+    'Two-step verification is on, but the recovery codes did not reach this page. If you have not saved them, get a new set.',
+  totpRegenerateUnclear:
+    'No reply was received, and your old recovery codes may no longer work. Wait for the next code in your authenticator app, then try again.',
+  totpChecking: 'Checking two-step verification',
+  totpStatusFailed: 'Could not check two-step verification. Please try again later.',
+  totpPasswordTitle: 'Turn on two-step verification',
+  totpPasswordHint:
+    'You need an authenticator app to show the codes. Passwords on iPhone works. Enter your sign-in password first.',
+  totpOldApp:
+    'Older versions of the mysecretary app have no field for the code. When you sign in there, type the 6-digit code right after your password, with no space.',
+  totpNext: 'Next',
+  totpSetupTitle: 'Add it to your authenticator',
+  totpSetupHint:
+    'Add the key to your authenticator app, then enter the 6-digit code it shows. If the app is on another device, scan the QR code below.',
+  totpSecret: 'Key',
+  totpCopySecret: 'Copy key',
+  totpOpenApp: 'Open in authenticator',
+  totpAppCodeHint: 'Enter the 6-digit code from your authenticator app',
+  totpQr: 'Two-step verification QR code',
+  totpQrFailed: 'The QR code cannot be shown right now. Please use the key above.',
+  totpCopied: 'Copied',
+  totpCopyFailed: 'Could not copy. Please select it and copy it yourself.',
+  totpCodesTitle: 'Save your recovery codes',
+  totpCodesHint:
+    'Use a recovery code to sign in when you do not have your phone. Each one works once. They are shown only this time, and you cannot sign out or delete your account until you confirm you saved them.',
+  totpCopyCodes: 'Copy',
+  totpSaved: 'I have saved them',
+  totpDisableHint:
+    'After this, signing in only needs your password, and your recovery codes stop working.',
+  totpRegenerateHint: 'You get 10 new recovery codes, and the old ones stop working.',
 }

@@ -93,6 +93,44 @@ export const zh = {
   totpUseAuthenticator: '改用验证器验证码',
   totpCodeRequired: '请输入验证码',
   mfaSetupRequired: '需要先开启两步验证',
+  // 两步验证：账号页
+  totpTitle: '两步验证',
+  totpOn: '已开启',
+  totpOff: '未开启',
+  totpOffHint: '开启后，登录时还要填手机上的 6 位验证码。',
+  totpOnHint: '登录时还要填手机上的 6 位验证码。恢复码还剩 {count} 个。',
+  totpTurnOn: '开启',
+  totpTurnOff: '关闭两步验证',
+  totpRegenerate: '重新生成恢复码',
+  totpCodesLow: '恢复码只剩 {count} 个，请重新生成一组。',
+  totpCodesMissing: '两步验证已经开启，但这里没有拿到恢复码。如果还没有保存过，请重新生成一组。',
+  totpRegenerateUnclear:
+    '没有收到结果，旧的恢复码可能已经作废。请等验证器换一个验证码，再重新生成一次。',
+  totpChecking: '正在查询两步验证的状态',
+  totpStatusFailed: '暂时查不到两步验证的状态，请稍后重试',
+  totpPasswordTitle: '开启两步验证',
+  totpPasswordHint: '需要一个验证器来显示验证码，iPhone 自带的「密码」就可以。先输入登录密码。',
+  totpOldApp:
+    '旧版「我的秘书」App 没有验证码输入框：登录时在密码后面直接接上 6 位验证码，中间不加空格。',
+  totpNext: '下一步',
+  totpSetupTitle: '添加到验证器',
+  totpSetupHint:
+    '把密钥添加到验证器，再填它显示的 6 位验证码。验证器在另一台设备上时，扫下面的二维码。',
+  totpSecret: '密钥',
+  totpCopySecret: '复制密钥',
+  totpOpenApp: '在验证器里打开',
+  totpAppCodeHint: '填验证器里的 6 位验证码',
+  totpQr: '两步验证二维码',
+  totpQrFailed: '二维码暂时无法显示，请用上面的密钥。',
+  totpCopied: '已复制',
+  totpCopyFailed: '没能复制，请手动选中后复制',
+  totpCodesTitle: '保存恢复码',
+  totpCodesHint:
+    '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，确认保存之前不能退出登录或注销账号。',
+  totpCopyCodes: '复制',
+  totpSaved: '我已保存',
+  totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',
+  totpRegenerateHint: '会生成 10 个新的恢复码，旧的全部作废。',
 }
 
 export type MessageKey = keyof typeof zh
