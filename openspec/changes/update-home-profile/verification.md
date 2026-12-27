@@ -28,7 +28,7 @@
 | 8c300d3、c84ecf4（Task 8、9，含放行规则 6e7139f） | 全部通过 |
 | e268800（Task 10） | check、security 通过；e2e 1 项失败、128 通过（`social.spec.ts`「划过之后点一下仍能打开链接和二维码」，run 52092407061） |
 | fd5ad63（终审修改之后） | check、security 通过；e2e 同一项失败、130 通过 |
-| 89c73fb（点按修复之后） | **还没通过**（待推送） |
+| 39bed91（代码到 89c73fb） | GitHub 检查全部通过，含划动后点按那一项（协调者回报，[run 52105396215](https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52105396215)） |
 
 ### 划动后点按丢失（e2e 失败的根因）
 
