@@ -18,7 +18,7 @@
 - [x] 3.1 在两步验证的 V3.2 正文上改昵称几处（Req: 载明昵称两处共用；Verify: 正文单元与集成测试）
 
 ## 4. 上线手册
-- [ ] 4.1 在 infra/README.md 写明与秘书的上线和退回顺序（Req: 账号页缺少数据时的显示；另写 owner 上线验收清单 acceptance.md；Verify: 文档评审，make infra-check）
+- [x] 4.1 在 infra/README.md 写明与秘书的上线和退回顺序（Req: 账号页缺少数据时的显示；另写 owner 上线验收清单 acceptance.md；Verify: 文档评审，make infra-check）
 
 ## Workflow follow-up
 - 按 design.md 的顺序上线：秘书、网页、登录服务
