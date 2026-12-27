@@ -104,6 +104,11 @@ type User = {
   password: string
   nickname: string | null
   termsVersion: string | null
+  /** 会话里的账号资料（约定 §3.2），时间是 ISO 8601 */
+  createdAt: string
+  passwordUpdatedAt: string | null
+  termsAgreedAt: string | null
+  nicknameRev: number
   failures: number
   lockedUntil: number
   /** 开启后才有；恢复码存归一化后的写法，用掉就删 */
@@ -218,8 +223,14 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   let termsVersion = DEFAULT_TERMS_VERSION
   let nextId = 10001
 
+  const timestamp = () => new Date(now()).toISOString()
+
   function addUser(u: Pick<User, 'email' | 'password' | 'nickname' | 'termsVersion'>) {
     const user: User = {
+      createdAt: timestamp(),
+      passwordUpdatedAt: null,
+      termsAgreedAt: u.termsVersion === null ? null : timestamp(),
+      nicknameRev: 0,
       ...u,
       id: String(nextId++),
       failures: 0,
@@ -333,9 +344,13 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       termsVersion?: string | null
       /** 已开启两步验证 */
       totp?: boolean
+      createdAt?: string
+      passwordUpdatedAt?: string
     }) {
       const { email, password, nickname = null, termsVersion: agreed = termsVersion } = u
       const user = addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
+      user.createdAt = u.createdAt ?? user.createdAt
+      user.passwordUpdatedAt = u.passwordUpdatedAt ?? null
       if (u.totp) issueRecoveryCodes(user)
     },
 
@@ -447,6 +462,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const user = users.get(email)
       if (!user) throw new ApiError(400, 'codeInvalid')
       Object.assign(user, { password, failures: 0, lockedUntil: 0 })
+      user.passwordUpdatedAt = timestamp()
       user.codeFailures = { count: 0, endsAt: 0 }
       closeSessions(user)
     },
@@ -454,10 +470,20 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     session(token: string | undefined) {
       const session = findSession(token)
       if (!session) return { status: 'anonymous' as const }
-      const { id, email, nickname } = session.user
+      const { id, email, nickname, createdAt, passwordUpdatedAt } = session.user
+      const { termsVersion: agreed, termsAgreedAt, nicknameRev } = session.user
       return {
         status: statusOf(session.user),
-        user: { id, email, nickname },
+        user: {
+          id,
+          email,
+          nickname,
+          createdAt,
+          passwordUpdatedAt,
+          termsVersion: agreed,
+          termsAgreedAt,
+          nicknameRev,
+        },
         totpEnabled: session.user.recoveryCodes !== null,
         mfa: session.mfa,
       }
@@ -477,6 +503,14 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const { user } = requireSession(token)
       if (version !== termsVersion) throw new ApiError(400, 'termsOutdated')
       user.termsVersion = termsVersion
+      user.termsAgreedAt = timestamp()
+    },
+
+    setNickname(token: string | undefined, body: Record<string, unknown>) {
+      const { user } = requireSession(token)
+      if (statusOf(user) === 'terms_required') throw new ApiError(403, 'termsOutdated')
+      user.nickname = validNickname(body.nickname)
+      return { nickname: user.nickname, nicknameRev: ++user.nicknameRev }
     },
 
     deleteAccount(token: string | undefined) {
