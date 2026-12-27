@@ -9,7 +9,7 @@ import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
-import { logFailure } from '../logging'
+import { logFailure, logger } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
 import { TotpService } from '../totp/totp.service'
 import { AccessTokenService } from '../tokens/access-token.service'
@@ -190,6 +190,21 @@ export class AuthService {
     if (!(await this.users.agreeTerms(user.id, LEGAL_VERSION, this.clock.now()))) {
       throw apiError(401, 'auth.tokenInvalid')
     }
+  }
+
+  // 返回 null 表示没有有效会话。先查会话再校验协议和昵称；不延长会话
+  async changeNicknameBySession(
+    token: string | undefined,
+    raw: unknown,
+  ): Promise<Pick<User, 'nickname' | 'nicknameRev'> | null> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return null
+    if (found.user.termsVersion !== LEGAL_VERSION) throw apiError(403, 'terms.required')
+    const nickname = parseProfileName(raw)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    const updated = await this.users.updateNickname(found.user.id, nickname, this.clock.now())
+    if (updated) logger.log({ event: 'nickname_changed', userId: found.user.id }, 'Account')
+    return updated
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
