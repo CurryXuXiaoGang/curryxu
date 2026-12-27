@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { AccountPage } from '.'
 
@@ -36,11 +37,15 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
   vi.stubGlobal('fetch', fetch)
   const page = (
     <I18nProvider>
+      <SwitchLang to="en" />
       <AccountPage />
     </I18nProvider>
   )
   render(strict ? <StrictMode>{page}</StrictMode> : page)
-  return { sent: (op: string) => fetch.mock.calls.filter(([url]) => url === `/api/${op}`).length }
+  return {
+    fetch,
+    sent: (op: string) => fetch.mock.calls.filter(([url]) => url === `/api/${op}`).length,
+  }
 }
 
 const signOut = () => screen.findByRole('button', { name: '退出登录' })
@@ -144,6 +149,20 @@ describe('账号页与退出', () => {
     expectNoAccount()
     await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
   })
+
+  it('从后退缓存回来且语言已在别处改过：用新语言的接口重新查状态', async () => {
+    const { fetch } = open()
+    await screen.findByText('小艾')
+    localStorage.setItem('lang', 'en')
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await screen.findByRole('button', { name: 'Sign out' })
+    const languages = fetch.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('accept-language'),
+    )
+    expect(languages).toEqual(['zh-CN', 'en'])
+  })
 })
 
 describe('注销账号需二次确认', () => {
@@ -218,7 +237,7 @@ describe('注销账号需二次确认', () => {
   })
 })
 
-describe('页面语言跟随浏览器 / 账号页', () => {
+describe('页面语言跟随访客选择 / 账号页', () => {
   it('英文浏览器：账号页与确认说明是英文', async () => {
     open({}, 'en-US')
     expect(await screen.findByRole('link', { name: 'Change password' })).toBeInTheDocument()
@@ -231,5 +250,21 @@ describe('页面语言跟随浏览器 / 账号页', () => {
     )
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument()
+  })
+})
+
+describe('页面语言跟随访客选择 / 账号页切换语言', () => {
+  it('打开着的注销确认保留、换成英文，auth/session 只查一次', async () => {
+    const { sent } = open({ 'auth/session': [ok({ status: 'active', user }), BROKEN] })
+    await openPanel()
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+
+    expect(screen.getByRole('region', { name: 'Delete your account?' })).toBeInTheDocument()
+    expect(screen.getByText('小艾')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(sent('auth/session')).toBe(1)
   })
 })

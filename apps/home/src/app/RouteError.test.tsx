@@ -43,7 +43,7 @@ const LEGAL_EN = 'The document could not be loaded. Please try again later.'
 describe('页面出错时显示本页语言的提示和「重试」', () => {
   it.each([
     ['/', 'zh-CN', 'curryxu', UNAVAILABLE, '重试'],
-    ['/', 'en-US', 'curryxu', UNAVAILABLE, '重试'],
+    ['/', 'en-US', 'curryxu', UNAVAILABLE_EN, 'Try again'],
     ['/login', 'zh-CN', '登录', UNAVAILABLE, '重试'],
     ['/register', 'en-US', 'Sign up', UNAVAILABLE_EN, 'Try again'],
     ['/forgot-password', 'zh-CN', '重置密码', UNAVAILABLE, '重试'],

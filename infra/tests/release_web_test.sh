@@ -82,6 +82,21 @@ assert_contains "$_DATA" 'PATH='
 assert_output_lacks "$_DATA" '_ORIGIN='
 end_case
 
+begin_case "构建时测试用的自媒体配置是空的"
+web_fixture
+export VITE_SOCIAL_FIXTURE='{"x":{"url":"https://example.com/x"}}'
+mkdir "$CASE_DIR/bin"
+printf '#!/bin/sh\nenv >>"%s/env"\n' "$CASE_DIR" >"$CASE_DIR/bin/pnpm"
+chmod +x "$CASE_DIR/bin/pnpm"
+PATH="$CASE_DIR/bin:$PATH" run_cmd bash "$RELEASE_WEB" "$_TAG"
+unset VITE_SOCIAL_FIXTURE
+assert_exit "$RC" 0
+_slurp "$CASE_DIR/env"
+assert_contains "$_DATA" 'PATH='
+# 要显式设成空串：只 unset 的话 Vite 还会从 apps/home 的 .env 文件里读到
+assert_contains $'\n'"$_DATA"$'\n' $'\nVITE_SOCIAL_FIXTURE=\n'
+end_case
+
 begin_case "构建失败时什么都不上传"
 web_fixture
 set_resp "pnpm --dir $HOME_APP_DIR build" 'boom' 1

@@ -1,34 +1,67 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Shell } from '../../app/Shell'
-import { origins } from '../../lib/config/origins'
+import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { HomePage } from '.'
 
 function open(search = '') {
   render(
     <MemoryRouter initialEntries={[`/${search}`]}>
-      <HomePage />
+      <I18nProvider>
+        <SwitchLang to="en" />
+        <HomePage />
+      </I18nProvider>
     </MemoryRouter>,
   )
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-describe('主页内容与入口', () => {
-  it('主页内容与入口 / 三个入口', () => {
+describe('主页内容与个人介绍', () => {
+  it('主页内容与个人介绍 / 访客看到个人介绍', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 6, 1))
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
     open()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('curryxu')
-    expect(screen.getAllByRole('link')).toHaveLength(3)
-    expect(screen.getByRole('link', { name: '博客' })).toHaveAttribute('href', origins.blog)
+    expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Curry' })).toBeInTheDocument()
+    expect(screen.getByText('解决方案架构师 · 上海')).toBeInTheDocument()
+    expect(screen.getByText(/超过 16 年/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Curry' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '更多介绍' })).toHaveAttribute('href', '#about')
     expect(screen.getByRole('link', { name: '我的秘书' })).toHaveAttribute(
       'href',
-      origins.secretary,
+      'https://mysecretary.curryxu.com',
     )
-    expect(screen.getByRole('link', { name: '账号' })).toHaveAttribute('href', '/account')
+    expect(screen.getByRole('heading', { level: 2, name: '关于我' })).toBeInTheDocument()
+  })
+
+  it('主页内容与个人介绍：切换成英文后个人介绍是英文', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    open()
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Hi, I’m Curry' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'More about me' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'mysecretary' })).toBeInTheDocument()
+  })
+
+  it('主页内容与个人介绍 / 跳到关于我：带 #about 打开时滚到「关于我」', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    open('#about')
+    expect(scroll).toHaveBeenCalled()
+    expect(scroll.mock.contexts[0]).toHaveProperty('id', 'about')
+  })
+
+  it('主页内容与个人介绍：不带 #about 打开时不滚动', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    open()
+    expect(scroll).not.toHaveBeenCalled()
   })
 })
 
@@ -45,9 +78,11 @@ describe('主页不需要登录', () => {
 describe('外观与小屏可访问', () => {
   it('外观与小屏可访问：外壳有「跳到正文」链接、页眉和正文地标', () => {
     render(
-      <Shell>
-        <p>正文</p>
-      </Shell>,
+      <I18nProvider>
+        <Shell>
+          <p>正文</p>
+        </Shell>
+      </I18nProvider>,
     )
     expect(screen.getByRole('link', { name: '跳到正文' })).toHaveAttribute('href', '#main')
     expect(screen.getByRole('banner')).toContainElement(
@@ -60,16 +95,21 @@ describe('外观与小屏可访问', () => {
 
 describe('注销账号需二次确认 / 主页上的结果提示', () => {
   it.each([
-    ['zh-CN', 'zh-CN', '账号已注销。'],
-    ['en-US', 'en', 'Your account has been deleted.'],
-  ])('%s：显示注销成功，不改主页的语言', (preferred, lang, text) => {
+    ['zh-CN', '账号已注销。'],
+    ['en-US', 'Your account has been deleted.'],
+  ])('%s：注销成功提示与主页同一种语言', (preferred, text) => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([preferred])
-    document.documentElement.lang = 'zh-CN'
     open('?notice=account-deleted')
     expect(screen.getByRole('status')).toHaveTextContent(text)
-    expect(screen.getByRole('status').closest('[lang]')).toHaveAttribute('lang', lang)
-    expect(document.documentElement.lang).toBe('zh-CN')
-    expect(screen.getByRole('link', { name: '博客' })).toBeInTheDocument()
+  })
+
+  it('语言选择：切换后注销提示一起换', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    open('?notice=account-deleted')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Your account has been deleted.')
   })
 
   it.each(['', '?notice=other'])('地址是 /%s 时不显示', (search) => {
