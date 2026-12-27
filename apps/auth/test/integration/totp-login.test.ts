@@ -238,6 +238,12 @@ describe('旧版 App 把验证码接在密码后面', () => {
       accessToken: expect.any(String) as string,
       refreshToken: expect.any(String) as string,
     })
+    const [, payload] = (res.body as { accessToken: string }).accessToken.split('.')
+    expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toHaveProperty('amr', [
+      'pwd',
+      'otp',
+      'mfa',
+    ])
   })
 
   it('App 拼接登录：密码本身以 6 位数字结尾也能登录', async () => {

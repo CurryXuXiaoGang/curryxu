@@ -313,10 +313,17 @@ describe('查询当前会话状态', () => {
     const active = await query(await newToken()).expect(200)
     const stale = await query(await newToken('bob@example.com')).expect(200)
 
-    expect(active.body).toEqual({ status: 'active', user: { id, email: EMAIL, nickname: '小明' } })
+    expect(active.body).toEqual({
+      status: 'active',
+      user: { id, email: EMAIL, nickname: '小明' },
+      totpEnabled: false,
+      mfa: false,
+    })
     expect(stale.body).toEqual({
       status: 'terms_required',
       user: { id: oldId, email: 'bob@example.com', nickname: '小明' },
+      totpEnabled: false,
+      mfa: false,
     })
     expect(active.headers['set-cookie']).toBeUndefined()
   })
