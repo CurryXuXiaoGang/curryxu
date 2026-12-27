@@ -27,7 +27,7 @@
 
 | 用途 | 服务 | 说明 |
 |---|---|---|
-| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入**。`curryxu.com`（`add-curryxu-com-deployment`）经 CloudFront：静态页来自私有 S3 桶，`/api` 回源到共用 ALB 且**不缓存** |
+| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入**。`curryxu.com`（`add-curryxu-com-deployment`）经 CloudFront：静态页来自私有 S3 桶，`/api` 回源到共用 ALB 且**不缓存**。`curryxu.com` 的 `/daily/*` 回源到 aidaily 桶的 `public/*`，只读（`add-ai-news-page`） |
 | 域名与证书 | Route 53 + ACM | 域名由维护人提供；当前站点域名 `blog.curryxu.com` |
 | 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change**。另有登录服务 auth（独立的 ARM64 Fargate 任务，起步 1 个任务），由 `add-curryxu-com-deployment` 部署在同一 ALB 与集群上（`infra/`）。共用 ALB、集群的模板与脚本在本仓库（`infra/cfn/shared.yaml`、`infra/shared.sh`），物理名字与栈名仍是 `mysecretary-*`；443 监听器的默认证书和默认动作（固定 404）不属于任何一个站，「我的秘书」自己的资源在 `mysecretary-site` 栈，由它的仓库管（`refactor-shared-infra-ownership`） |
 | 任务队列 | SQS（含死信队列） | 长任务与重计算经队列交给 worker |
