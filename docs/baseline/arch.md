@@ -1,6 +1,6 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.4 ｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.5 ｜ 作用于：design、tasks、plan、apply、verify
 >
 > 技术栈：React + Python FastAPI + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
@@ -146,6 +146,7 @@ tools/<tool>/  每个工具一个模块
 - 博客后端（`apps/api`）的库没有 users 表，user_id 指登录服务账号的编号，不建外键。
 - 登录服务的库里，`users` 表以 `id` 作为账号本身；验证码表按邮箱（账号可能还不存在）；发信额度表不含个人数据。这三张表不适用上面的 `user_id` 规则和登记制。
 - 登录服务的 `auth_sessions` 有三个操作不带 `user_id`，已批准（owner 2026-12-25），只限这三个：按令牌摘要查找、按令牌摘要删除（这时还不知道是谁，令牌是随机生成的，本身就是凭证）；清理过期会话（要跨所有用户）。这张表的其他操作仍必须接收并校验 `user_id`。
+- 登录服务的 `user_totp` 有一个操作不带 `user_id`，已批准（owner 2026-12-27），只限这一个：每天删除超过 24 小时的未确认密钥（要跨所有用户）。这张表的其他操作仍必须接收并校验 `user_id`。
 
 **前端**（`apps/web/src/`）：`app/`（路由）、`features/<capability>/`（按能力组织，每个工具一个目录）、`components/`（通用 UI）、`lib/`（工具与接口客户端）。
 - `features` 之间只能通过各自的 `index.ts` 互相引用，**工具之间不得互相引用**；`components` 不得导入 `features`。
