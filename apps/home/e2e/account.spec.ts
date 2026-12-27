@@ -221,6 +221,69 @@ test.describe('账号页的版式与入口', () => {
     expect(errors).toEqual([])
   })
 
+  test('账号页布局与可访问性：头像里的字撑不出圆框', async ({ page, auth }) => {
+    // 零宽连接符把一串表情连成一个字素：没有对应合字时，它们并排画出来
+    const nickname = Array(10).fill('👨').join('\u200d')
+    auth.seedUser({ ...ALICE, nickname })
+    await signIn(page)
+    const avatar = page.getByRole('main').locator('span[aria-hidden="true"]').first()
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/account')
+      await expect(avatar).toHaveText(nickname)
+      const size = await box(avatar)
+      expect(size.width, `${width}px 圆框宽`).toBe(size.bottom - size.top)
+      await expect(avatar).toHaveCSS('overflow', 'hidden')
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow, `${width}px 横向溢出`).toBeLessThanOrEqual(0)
+    }
+  })
+
+  test('恢复码未确认时：离开本页的链接看上去不可点，保存后恢复', async ({ page, auth }) => {
+    auth.seedUser(ALICE)
+    await signIn(page)
+    // 协议过期时才有「去确认」，五个链接一次测全
+    auth.setTermsVersion('2026-12-26')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/account')
+    const main = page.getByRole('main')
+    const links = [
+      ...SITES.map(({ tile }) => main.getByRole('link', { name: tile })),
+      ...['用户协议', '隐私政策', '去确认'].map((name) => main.getByRole('link', { name })),
+    ]
+    const looks = () =>
+      Promise.all(
+        links.map((link) =>
+          link.evaluate((el) => {
+            const { color, cursor } = getComputedStyle(el)
+            return { color, cursor }
+          }),
+        ),
+      )
+    await page.getByRole('button', { name: '开启', exact: true }).click()
+    await page.locator('[name=totp-password]').fill(ALICE.password)
+    await page.getByRole('button', { name: '下一步' }).click()
+    await page.locator('[name=totp-code]').fill(TOTP_CODE)
+    await expect(links[0]).toBeVisible()
+    const usual = await looks()
+    for (const { cursor } of usual) expect(cursor).toBe('pointer')
+
+    await page.getByRole('button', { name: '开启', exact: true }).click()
+    const saved = page.getByRole('button', { name: '我已保存' })
+    await expect(saved).toBeVisible()
+    for (const [i, link] of links.entries()) {
+      await expect(link).toHaveAttribute('aria-disabled', 'true')
+      await expect(link).toHaveCSS('cursor', 'default')
+      await expect(link).not.toHaveCSS('color', usual[i].color)
+    }
+
+    await saved.click()
+    await expect(saved).toHaveCount(0)
+    await expect.poll(looks).toEqual(usual)
+  })
+
   test('账号页的协议状态 / 需要重新确认：电脑上提示和按钮同一行，手机上下排', async ({
     page,
     auth,

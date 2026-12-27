@@ -90,6 +90,8 @@
   flex: none;
   place-items: center;
   align-self: center;
+  /* 一个字素也可能很宽（零宽连接符串起的表情），不能撑出圆框 */
+  overflow: hidden;
   width: var(--avatar-size);
   height: var(--avatar-size);
   border-radius: var(--radius-pill);
