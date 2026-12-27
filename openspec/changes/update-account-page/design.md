@@ -170,7 +170,7 @@
 | 七 主要变化 英 | ...and passed two-step verification. | ...and passed two-step verification; the nickname can now be changed on the account page, and your account and mysecretary use the same nickname. |
 
 **D28 核对后记下的三处现状，都不改代码**（核对报告 S3、S4、S1）：
-- 同步接口 `/api/auth/nickname/sync` 不看协议版本（`docs/contracts/login.md` §3.2）：调用方是秘书的服务器和 App，只带访问令牌，没有可以让用户看协议、点同意的地方，App 续期本来也不受协议版本影响。所以没同意当前协议的账号，网页改昵称返回 403，走同步接口仍能改自己的昵称 —— **Agent 自定，owner 未看过**。
+- 同步接口 `/api/auth/nickname/sync` 不看协议版本（`docs/contracts/login.md` §3.2）：要不要让用户先同意新协议，由秘书和 App 自己管（App 有 `POST /api/legal/agree`，续期也不看协议版本）；同步接口再拦一道，用户在秘书里只会看到说不清原因的保存失败。所以没同意当前协议的账号，网页改昵称返回 403，走同步接口仍能改自己的昵称 —— **Agent 自定，owner 未看过**。
 - 昵称写成功但回复丢了（断网、超时），账号页按保存失败提示；再保存一次写的是同一个名字，无害（`nicknameRev` 再加 1）—— Agent 自定。
 - 只由不可见字符（如零宽空格）组成的昵称能存下来，名片和头像看起来是空的。规则和注册相同，只影响本人，这次不改 —— Agent 自定。
 
