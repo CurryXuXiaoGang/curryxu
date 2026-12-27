@@ -13,7 +13,7 @@
 | `AIDAILY_SAMPLES=~/aidaily-samples npx vitest run src/features/daily-news/samples.test.tsx` | 1 通过：本机 5 期真实早报逐词比对，文字没有丢；样本不进仓库 |
 | `openspec validate add-ai-news-page --strict` | 通过 |
 
-GitHub 检查（协调者推送到 PR 27）：Task 1–8 各自的提交全部通过；Task 9（`aebd4e7`）端到端 147 过 1 失败，见下；`734a81e`（含 Task 10 与横滑修复）全部通过、未重跑。终审修正 `635982c`：全部通过、未重跑。其后只有文档提交。
+GitHub 检查（协调者推送到 PR 27）：Task 1–8 各自的提交全部通过；Task 9（`aebd4e7`）端到端 147 过 1 失败，见下；`734a81e`（含 Task 10 与横滑修复）全部通过、未重跑。终审修正 `635982c`：全部通过、未重跑。只多文档的 `cd64502`：同样全部通过、未重跑。其后只有文档提交。
 
 协调者在本机另做过一次联调（用的是假存储，不是线上）：用 aidaily PR 87 的代码处理 5 份样例，再用本分支的打包产物打开，5 天都能正常显示，没有露出星号，没有非 https 链接，手机上没有横向滚动。此项为协调者转述，本会话未复核。
 
