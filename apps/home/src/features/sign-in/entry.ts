@@ -46,6 +46,7 @@ export async function resolveEntry({
 
   // 续期被拒绝：会话可能刚失效，再查一次，但不再续期
   const again = await api.session()
-  if (!again.ok || again.value.status === 'anonymous') return { kind: 'form' }
+  if (!again.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
+  if (again.value.status === 'anonymous') return { kind: 'form' }
   return { kind: again.value.status === 'terms_required' ? 'terms' : 'unavailable' }
 }

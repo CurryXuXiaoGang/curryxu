@@ -829,3 +829,30 @@ describe('账号页关闭两步验证与换恢复码：假服务（约定 §3.1�
     expect((await loginWith(recoveryCodes[1])).status).toBe(401)
   })
 })
+
+describe('假服务与登录服务一致', () => {
+  it('关闭：验证码错误次数随两步验证一起清掉', async () => {
+    const { cookie } = await enabled()
+    for (let i = 0; i < 9; i++) {
+      // 避开按 IP 限流和账号锁定
+      clock += 16 * MINUTE
+      await loginWith('000000')
+    }
+    clock += 16 * MINUTE
+    await post('disable', cookie, { password: PASSWORD, code: CODE })
+    await post('setup', cookie, { password: PASSWORD })
+    await post('enable', cookie, { code: CODE })
+    expect((await loginWith('000000')).status).toBe(401)
+    // 这是连续第 5 次输错，过了账号锁定再试
+    clock += 16 * MINUTE
+    expect((await loginWith(CODE)).status).toBe(200)
+  })
+
+  it('两步登录：code 超过 32 个字符先于密码核对返回 400，不计失败', async () => {
+    await signedIn()
+    for (let i = 0; i < 5; i++) {
+      expect((await loginWith('1'.repeat(33), 'wrong-111')).status).toBe(400)
+    }
+    expect((await loginWith()).status).toBe(200)
+  })
+})

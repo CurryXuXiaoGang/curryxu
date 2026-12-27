@@ -142,3 +142,15 @@ describe('按要求重新做两步验证 / mfa=1', () => {
     expect(entry).toEqual({ kind: 'unavailable' })
   })
 })
+
+describe('按要求重新做两步验证 / 登录后续期被拒绝', () => {
+  it('旧会话被要求验证：刚登录过，再查一次失败时显示服务不可用', async () => {
+    const { entry } = await resolve({
+      sessions: [signedIn(true, true), failed(500)],
+      refresh: failed(401),
+      requireMfa: true,
+      afterSignIn: true,
+    })
+    expect(entry).toEqual({ kind: 'unavailable' })
+  })
+})

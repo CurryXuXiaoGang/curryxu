@@ -24,7 +24,13 @@ export function LoginPage() {
   const reset = new URLSearchParams(search).get('reset') === '1'
   // 对方站要求两步验证：登录成功也不能直接跳，要看本会话通过没有
   const requireMfa = new URLSearchParams(search).get('mfa') === '1'
-  const { entry, attempt, setEntry, restart, recheck } = useEntry({
+  const {
+    entry,
+    attempt,
+    setEntry,
+    retry: retryEntry,
+    recheck,
+  } = useEntry({
     api,
     destination,
     skip: reset,
@@ -39,7 +45,7 @@ export function LoginPage() {
 
   function retry() {
     expectChange()
-    restart()
+    retryEntry()
   }
 
   function checkAgain() {
