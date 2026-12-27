@@ -16,8 +16,8 @@
 
 ## 3. 运维
 
-- [ ] 3.1 添加清除命令 `totp-reset` 与 `infra/totp-reset.sh`（Req: 运维清除两步验证；Verify: 集成测试与 `make infra-check`）
-- [ ] 3.2 添加 `infra/secrets.sh totp-key`、任务定义的密钥项和 README 步骤（Req: 验证器密钥加密存放；Verify: `make infra-check`）
+- [x] 3.1 添加清除命令 `totp-reset` 与 `infra/totp-reset.sh`（Req: 运维清除两步验证；Verify: 集成测试与 `make infra-check`）
+- [x] 3.2 添加 `infra/secrets.sh totp-key`、任务定义的密钥项和 README 步骤（Req: 验证器密钥加密存放；Verify: `make infra-check`）
 
 ## 4. 页面
 
