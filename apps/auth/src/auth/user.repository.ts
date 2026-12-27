@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { DataSource, QueryFailedError } from 'typeorm'
 import { Session } from '../entities/session.entity'
 import { User } from '../entities/user.entity'
+import { UserTotp } from '../entities/user-totp.entity'
 
 const UNIQUE_VIOLATION = '23505'
 const MAX_FAILED_LOGINS = 5
@@ -52,6 +53,12 @@ export class UserRepository {
         updatedAt: now,
       })
       await manager.delete(Session, { userId: id })
+      // 重置密码解除验证码试错上限：否则知道旧密码的人能一直让本人登不上
+      await manager.update(
+        UserTotp,
+        { userId: id },
+        { failedCount: 0, failedWindowStartedAt: null, updatedAt: now },
+      )
     })
   }
 

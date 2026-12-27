@@ -89,6 +89,15 @@ export const MESSAGES = {
     en: 'Two-step verification is already on',
   },
   'totp.notEnabled': { zh: '两步验证没有开启', en: 'Two-step verification is not on' },
+  'totp.required': { zh: '请输入两步验证码', en: 'Enter your two-step verification code' },
+  'totp.appSuffix': {
+    zh: '请把验证器里的 6 位验证码直接接在密码后面再登录',
+    en: 'Add the 6-digit code from your authenticator right after your password',
+  },
+  'totp.tooMany': {
+    zh: '验证码错误次数过多，请 24 小时后再试',
+    en: 'Too many wrong codes. Try again in 24 hours.',
+  },
 } as const satisfies Record<string, Entry>
 
 export type MessageKey = keyof typeof MESSAGES

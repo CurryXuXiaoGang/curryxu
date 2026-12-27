@@ -47,7 +47,11 @@ export class TotpRepository {
   // 返回 false：密钥在核对之后被换掉、删掉或已经开启
   enable(
     session: TotpSession,
-    { secretCiphertext, codeHashes }: { secretCiphertext: string; codeHashes: string[] },
+    {
+      secretCiphertext,
+      codeHashes,
+      usedStep,
+    }: { secretCiphertext: string; codeHashes: string[]; usedStep: number },
     clock: Clock,
   ): Promise<boolean | null> {
     const { userId, sessionId } = session
@@ -55,7 +59,8 @@ export class TotpRepository {
       const { affected } = await manager.update(
         UserTotp,
         { userId, secretCiphertext, enabledAt: IsNull() },
-        { enabledAt: now, pendingExpiresAt: null, updatedAt: now },
+        // 开启用掉的验证码和开启一起记下：之后任何操作都不再接受它
+        { enabledAt: now, pendingExpiresAt: null, lastUsedStep: String(usedStep), updatedAt: now },
       )
       if (!affected) return false
       await this.insertRecoveryCodes(manager, userId, codeHashes, now)
@@ -105,6 +110,47 @@ export class TotpRepository {
       .getRepository(RecoveryCode)
       .update({ userId, codeHash, usedAt: IsNull() }, { usedAt: now, updatedAt: now })
     return !!affected
+  }
+
+  // 先占一次再比对，并发请求才突破不了上限。固定窗口：过期后从这一次重新起算。
+  // 返回占用后的次数；null 表示窗口内已经用满
+  async reserveAttempt(
+    userId: string,
+    { now, windowMs, limit }: { now: Date; windowMs: number; limit: number },
+  ): Promise<number | null> {
+    const expired = '(failed_window_started_at IS NULL OR failed_window_started_at <= $2)'
+    const [rows] = await this.dataSource.query<[{ failed_count: number }[], number]>(
+      `UPDATE user_totp SET
+         failed_count = CASE WHEN ${expired} THEN 1 ELSE failed_count + 1 END,
+         failed_window_started_at = CASE WHEN ${expired} THEN $3::timestamptz ELSE failed_window_started_at END,
+         updated_at = $3
+       WHERE user_id = $1 AND (${expired} OR failed_count < $4)
+       RETURNING failed_count`,
+      [userId, new Date(now.getTime() - windowMs), now, limit],
+    )
+    return rows[0]?.failed_count ?? null
+  }
+
+  // 比对正确：退回占用。窗口从第一次输错起算，没有错误记录时不能留下起点
+  async releaseAttempt(userId: string, now: Date): Promise<void> {
+    await this.dataSource.query(
+      `UPDATE user_totp SET
+         failed_count = failed_count - 1,
+         failed_window_started_at = CASE WHEN failed_count = 1 THEN NULL ELSE failed_window_started_at END,
+         updated_at = $2
+       WHERE user_id = $1 AND failed_count > 0`,
+      [userId, now],
+    )
+  }
+
+  // 返回 false：这个时段或更晚时段的验证码已经用过
+  async claimStep(userId: string, step: number, now: Date): Promise<boolean> {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `UPDATE user_totp SET last_used_step = $2, updated_at = $3
+        WHERE user_id = $1 AND (last_used_step IS NULL OR last_used_step < $2)`,
+      [userId, step, now],
+    )
+    return affected > 0
   }
 
   async deletePendingExpiredBefore(before: Date): Promise<void> {
