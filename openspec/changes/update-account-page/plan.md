@@ -13,6 +13,10 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
    - `apps/home`：`lib/auth-api/{types,guards,client}.ts`、假认证服务 `e2e/support/fake-auth/{state,server}.ts`、`features/account/` 的 `TwoStepPanel.tsx`（它的组件名、props、怎么让退出和注销停用）、`AccountPanel.tsx`、`DeleteAccountPanel.tsx`、`account.module.css`。
    - `docs/contracts/login.md`、`infra/README.md` 的「两步验证」与「发布与回滚」两节。
 4. 合并顺序：两步验证先合进 `main`，本 change 后合。
+5. **核对结果（2026-12-28）**：已把 `feature/add-two-step-verification`（`310d822`）合进本分支。上列引用都在；与写 plan 时不同或原来没写明的：
+   - `TwoStepPanel` 的 props 是 `{ api, loginHref, disabled, onHoldChange(hold) }`；`disabled` 传 `pending !== null`。恢复码正在生成或还没确认保存时它回调 `onHoldChange(true)`，`AccountPanel` 记为 `codesUnsaved`，停用退出、注销，**以及「修改密码」链接**（保留 `href`、`aria-disabled`、取消点击）。Task 8 搬动「修改密码」时原样带上。
+   - `LEGAL_VERSION` 现为 `2026-12-28`。
+   - 开始 Task 6 之前、全部做完之前，各再合一次该分支的最新提交。
 
 ## Global Constraints
 
@@ -150,7 +154,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Consumes: Task 6 的 `User`、`totpEnabled`、`formatDay`；Task 7 的 `NicknameEditor`；两步验证的 `TwoStepPanel`（props 以合并后的代码为准；它是独立一块、不带卡片和页面标题）。
   - `AccountPanel` 另收 `status: 'active' | 'terms_required'` 和 `totpEnabled?: boolean`。
 - RED: 上列场景；改密日期行「上次修改：YYYY-MM-DD」与「注册后还没改过」，`passwordUpdatedAt` 缺失时整行说明不显示；`totpEnabled` 为 `undefined` 时没有两步验证一行、`false` 时有；`termsVersion` 缺失时只有两个链接；`terms_required` 时顶部有「协议有更新，确认后才能继续使用三个站。」和「去确认」（`href` 为 `loginHref`，次要按钮样式，D16），没有改昵称按钮，退出和注销可用；注销确认就地展开，焦点与取消行为沿用。现有「注销账号需二次确认」「页面语言跟随访客选择」各用例保持通过。预期：没有这两块。
-- GREEN: 注销入口搬进「协议和数据」，`DeleteAccountPanel` 去掉自带的卡片外框；说明行「清除账号和个人数据，不能恢复。」。协议行「已同意 <版本> 版，<日期> 同意」；`terms_required` 时「有新版协议，尚未同意。上次同意的是 <版本> 版。」（版本为 `null` 时只留前一句）；「用户协议」「隐私政策」两个链接，不做整行可点。`TwoStepPanel` 让退出和注销停用的机制原样接上，不另写一套。一屏只有两步验证「开启」一个主要按钮。
+- GREEN: 注销入口搬进「协议和数据」，`DeleteAccountPanel` 去掉自带的卡片外框；说明行「清除账号和个人数据，不能恢复。」。协议行「已同意 <版本> 版，<日期> 同意」；`terms_required` 时「有新版协议，尚未同意。上次同意的是 <版本> 版。」（版本为 `null` 时只留前一句）；「用户协议」「隐私政策」两个链接，不做整行可点。`TwoStepPanel` 让退出、注销和「修改密码」停用的机制（`onHoldChange`）原样接上，不另写一套。一屏只有两步验证「开启」一个主要按钮。
 - Verify: `pnpm --dir apps/home exec vitest run` 全过。
 - Commit: `feat(home): 账号页分出安全与协议两块`
 
