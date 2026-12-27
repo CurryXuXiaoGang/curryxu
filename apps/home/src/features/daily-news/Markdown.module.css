@@ -83,6 +83,7 @@
 .narrow,
 .wide {
   overflow-x: auto;
+  margin-block: var(--space-4);
 }
 
 /* 中文可以逐字换行，不给最小宽度的话小屏上会挤成一字一行而不是滚动 */

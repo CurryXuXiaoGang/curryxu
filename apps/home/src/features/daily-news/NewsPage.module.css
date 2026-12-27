@@ -50,6 +50,76 @@
   margin-block-start: var(--space-12);
 }
 
+/* 加载与失败的样子同协议页 */
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--danger-soft);
+  border-radius: var(--radius-md);
+  color: var(--danger-text);
+}
+
+/* 图标用样式画：状态不能只靠颜色；生成内容的替代文字留空，不让读屏念出来 */
+.alert::before {
+  content: '!' / '';
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 2px solid var(--danger-text);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.retry {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-8);
+  background-color: transparent;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.retry:hover {
+  background-color: var(--surface-warm);
+}
+
+.skeleton {
+  height: calc(var(--space-12) * 4);
+  margin-top: var(--space-4);
+  background-color: var(--surface-warm);
+  border-radius: var(--radius-md);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (min-width: 768px) {
   .title {
     font-size: var(--text-page-title);

@@ -1,27 +1,47 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
 import { DAYS, INDEX } from './fixtures'
 
 const ZH_SECTIONS = ['重点新闻', 'GitHub 趋势', 'Hacker News 热议', '今日洞察']
 
-function open(path = '/news', language = 'zh-CN') {
+/** 返回 undefined 时照常用 fixtures；nth 是这个文件第几次被请求 */
+type Respond = (name: string, nth: number) => Promise<Response> | undefined
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status }))
+const later = (ms: number, body: unknown) =>
+  new Promise<Response>((resolve) =>
+    setTimeout(() => resolve(new Response(JSON.stringify(body))), ms),
+  )
+
+function open(path = '/news', language = 'zh-CN', respond?: Respond) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const requests: string[] = []
   vi.stubGlobal('fetch', (url: string) => {
     requests.push(url)
     const name = url.match(/^\/daily\/(.+)\.json$/)?.[1] ?? ''
+    const custom = respond?.(name, requests.filter((r) => r === url).length)
+    if (custom) return custom
     const body = name === 'index' ? INDEX : DAYS[name]
-    return Promise.resolve(
-      new Response(body ? JSON.stringify(body) : '', { status: body ? 200 : 500 }),
-    )
+    return body ? json(body) : json('', 500)
   })
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+  router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
   return requests
 }
 
+let router: ReturnType<typeof createMemoryRouter>
+const go = (path: string) => act(() => router.navigate(path))
+/** 只假掉超时用的计时器：读响应正文要靠真实的事件循环 */
+const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  })
 const loaded = () => screen.findByRole('heading', { level: 2, name: /重点新闻|Top stories/ })
 const h2s = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
 const main = () => screen.getByRole('main')
@@ -29,8 +49,18 @@ const bodies = () => Array.from(main().querySelectorAll('[lang="zh-CN"]'), (el) 
 const precedes = (a: Node, b: Node) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
+// 页面是懒加载的：先载入一次，假时钟的用例单独运行时也能立刻渲染
+beforeAll(async () => {
+  open()
+  await loaded()
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -130,5 +160,139 @@ describe('页面语言', () => {
     expect(screen.getByText('2026-12-26')).toBeInTheDocument()
     expect(bodies()).toEqual(before)
     expect(requests).toEqual(['/daily/index.json', '/daily/2026-12-26.json'])
+  })
+})
+
+const INDEX_URL = '/daily/index.json'
+const day = (date: string) => `/daily/${date}.json`
+const failure = () => screen.findByRole('alert')
+const retry = () => userEvent.click(screen.getByRole('button', { name: '重试' }))
+
+describe('加载与读取失败', () => {
+  it('读取慢：第 1 秒后出现加载占位，数据返回后占位消失、显示早报', async () => {
+    fakeClock()
+    open('/news', 'zh-CN', (name) => (name === 'index' ? undefined : later(3000, DAYS[name])))
+    // 先让日期列表读完，当日文件的请求才发出
+    await tick(0)
+    await tick(999)
+    expect(screen.queryByRole('status')).toBeNull()
+    await tick(1)
+    expect(screen.getByRole('status')).toHaveTextContent('加载中…')
+    await tick(2000)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+  })
+
+  it('读取慢：两步各不到 1 秒、合计超过时，占位按整次读取计时', async () => {
+    fakeClock()
+    open('/news', 'zh-CN', (name) => later(700, name === 'index' ? INDEX : DAYS[name]))
+    await tick(700)
+    await tick(300)
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await tick(400)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+  })
+
+  it('失败后重试：当日早报第一次 500，点「重试」只重读这一天，焦点回到标题', async () => {
+    const requests = open('/news', 'zh-CN', (name, nth) =>
+      name === '2026-12-27' && nth === 1 ? json('', 500) : undefined,
+    )
+    expect(await failure()).toHaveTextContent('早报没有读取到')
+    await retry()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    await loaded()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+    expect(requests).toEqual([INDEX_URL, day('2026-12-27'), day('2026-12-27')])
+  })
+
+  it('失败后重试：日期列表第一次 500，重试后显示最新一期', async () => {
+    const requests = open('/news', 'zh-CN', (name, nth) =>
+      name === 'index' && nth === 1 ? json('', 500) : undefined,
+    )
+    await failure()
+    await retry()
+    await loaded()
+    expect(requests).toEqual([INDEX_URL, INDEX_URL, day('2026-12-27')])
+  })
+
+  it('失败后重试：某日失败时仍可换别的期，不重读日期列表；换日期不带着上一期的正文', async () => {
+    let fail = () => {}
+    const requests = open('/news', 'zh-CN', (name) =>
+      name === '2026-12-26'
+        ? new Promise((resolve) => {
+            fail = () => resolve(new Response('', { status: 500 }))
+          })
+        : undefined,
+    )
+    await loaded()
+    await go('/news?date=2026-12-26')
+    expect(main().querySelector('article')).toBeNull()
+    await act(async () => fail())
+    expect(await failure()).toHaveTextContent('早报没有读取到')
+    expect(main().querySelector('article')).toBeNull()
+    await go('/news?date=2026-12-27')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await loaded()
+    expect(requests.filter((url) => url === INDEX_URL)).toHaveLength(1)
+  })
+
+  it('失败后重试：离开失败的那天再回来，重新读取时不沿用旧的失败提示', async () => {
+    open('/news?date=2026-12-26', 'zh-CN', (name, nth) => {
+      if (name === '2026-12-26') return nth === 1 ? json('', 500) : new Promise(() => {})
+      return name === '2026-12-27' ? new Promise(() => {}) : undefined
+    })
+    await failure()
+    await go('/news?date=2026-12-27')
+    await go('/news?date=2026-12-26')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['日期列表', 'index'],
+    ['日文件', '2026-12-27'],
+  ])('内容无法识别：%s不是约定格式时显示失败提示，页眉页脚照常', async (_, broken) => {
+    open('/news', 'zh-CN', (name) => (name === broken ? json({}) : undefined))
+    expect(await failure()).toHaveTextContent('早报没有读取到')
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+  })
+
+  it('读取慢、失败后重试：英文界面的占位与失败文字是英文', async () => {
+    fakeClock()
+    open('/news', 'en-US', () => later(2000, {}))
+    await tick(1000)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    await tick(1000)
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the digest.")
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})
+
+describe('缺期与当天未发布', () => {
+  it.each([
+    ['zh-CN', '还没有早报'],
+    ['en-US', 'No digests yet.'],
+  ])('一期都没有：显示空列表文字（%s）', async (language, message) => {
+    const requests = open('/news', language, () => json({ version: 1, dates: [] }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(requests).toEqual([INDEX_URL])
+  })
+})
+
+describe('早报按不可信内容显示', () => {
+  it('没见过的写法与宽表格：英文界面下表格区域名仍是中文部分标题', async () => {
+    const wide = '| a | b | c | d |\n| - | - | - | - |\n| 1 | 2 | 3 | 4 |'
+    open('/news', 'en-US', (name) =>
+      name === '2026-12-27'
+        ? json({ ...(DAYS[name] as object), sections: { github: wide } })
+        : undefined,
+    )
+    expect(await screen.findByRole('region', { name: 'GitHub 趋势表格 1' })).toBeInTheDocument()
   })
 })
