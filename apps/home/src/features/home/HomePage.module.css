@@ -7,13 +7,18 @@
   overflow-wrap: anywhere;
 }
 
+/* 紧跟 hero 的区块不再叠一层上间距，用 hero 的下内边距 */
+.hero + section {
+  padding-block-start: 0;
+}
+
 .notice {
   align-self: stretch;
   margin-block-end: var(--space-6);
 }
 
 .portrait {
-  --portrait-size: calc(var(--space-12) * 4 + var(--space-4));
+  --portrait-size: calc(var(--space-12) * 3 + var(--space-1));
   width: var(--portrait-size);
   height: var(--portrait-size);
   margin-block-end: var(--space-8);
@@ -56,6 +61,10 @@
 @media (min-width: 768px) {
   .hero {
     padding-block: var(--section-y-desktop);
+  }
+
+  .portrait {
+    --portrait-size: calc(var(--space-12) * 4 + var(--space-4));
   }
 
   .title {
