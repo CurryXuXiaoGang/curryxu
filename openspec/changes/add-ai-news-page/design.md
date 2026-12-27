@@ -71,7 +71,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 **D5 日期列表由 `index.json` 给出，长期保留** —— 备选：CloudFront 列目录（要给 `ListBucket`，返回 XML）；前端按日期逐个试（缺期多一次失败请求）—— 来源（Agent 自定，随方案一起批准）。
 - aidaily 发布时先写当日文件，再按公开目录里实有的文件重写 `index.json`（丢了能自愈）。
 - `public/` 不设过期。一天约 20–30 KB，一年约 11 MB。
-- 边缘不缓存：`/daily/*` 用 AWS 托管的 CachingDisabled（`4135ea2d-6df8-44a3-9df3-4b5a84be39ad`，`/api/*` 已在用），不挂 OriginRequestPolicy，查询串、Cookie、请求头都不转发给源。新发布、重发、撤下几乎马上生效，不依赖上传方写对缓存头。来源（Agent 自定，协调者评审决定）：自建缓存策略要扩大部署权限，能不扩大就不扩大。备选：自建缓存策略（默认 60 秒、最长 300 秒）。aidaily 上传时仍带 `Cache-Control`（index `max-age=60`，日文件 `max-age=300`）。
+- 边缘不缓存：`/daily/*` 用 AWS 托管的 CachingDisabled（`4135ea2d-6df8-44a3-9df3-4b5a84be39ad`，`/api/*` 已在用），不挂 OriginRequestPolicy，查询串、Cookie、请求头都不转发给源。新发布、重发、撤下几乎马上生效，不依赖上传方写对缓存头。来源（Agent 自定，协调者评审决定；**owner 已批准**：2026-12-27，待办 82，事件 e1763，答复「可以 | 只限早报数据」，批准范围只限早报数据不进缓存）：自建缓存策略要扩大部署权限，能不扩大就不扩大。备选：自建缓存策略（默认 60 秒、最长 300 秒）。aidaily 上传时仍带 `Cache-Control`（index `max-age=60`，日文件 `max-age=300`）。
 - 代价：每次打开页面回源读两个小文件；缓存关闭时 CloudFront 不压缩，日文件按约 20–30 KB 原样传输。个人站访问量下费用仍在每月 0.1 美元以内，访问量大了再加缓存。源的 403、404 按 CloudFront 默认的错误缓存时间最多留 10 秒。
 - 页面用 `cache: 'no-cache'` 读取，免得浏览器自己缓存。
 - 不回填历史：aidaily 的改动先于页面上线合入，上线时已攒下几天。上线前的旧早报带内部说明，不补。
@@ -132,7 +132,7 @@ public/daily/2026-12-27.json   {"version":1,"date":"2026-12-27","publishedAt":"<
 | 基线条款 | 本设计如何满足 | 是否偏离及理由 |
 |---|---|---|
 | arch.md §1 CloudFront 静态页来自私有桶、`/api` 回源 ALB | 加第三个源：另一项目桶的 `public/*` | **改基线**：§1 表格记一句（D1） |
-| arch.md §1 CloudFront 缓存公开内容、遵循源站 `Cache-Control` | `/daily/*` 不缓存（D5） | **偏离**：不扩大部署权限；访问量小（协调者评审决定） |
+| arch.md §1 CloudFront 缓存公开内容、遵循源站 `Cache-Control` | `/daily/*` 不缓存（D5） | **偏离**：不扩大部署权限；访问量小（已批准：owner 2026-12-27，待办 82，事件 e1763，只限早报数据） |
 | arch.md §1、§3 前端栈与分层 | Vite + React Router；`features / lib / components` | 否 |
 | arch.md §2、§5 绿灯与测试分层 | 见 Test Strategy，不访问真实 AWS | 否 |
 | arch.md §3 接口约定（公开读接口在 `/api/v1/`） | `/daily/*` 是静态数据文件，不是接口；契约另写文档 | **偏离**：没有后端进程，走 `/api` 要新增服务 |
