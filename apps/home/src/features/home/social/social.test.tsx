@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../../lib/i18n'
 import { SwitchLang } from '../../../lib/i18n/testing'
 import { contrastRatio, parseColor, readTokens } from '../../../styles/contrast'
@@ -232,6 +232,79 @@ describe('自媒体滚动可停', () => {
     vi.stubGlobal('matchMedia', undefined)
     const { container } = open(ALL)
     expect(items(container)).toHaveLength(36)
+  })
+})
+
+describe('公众号二维码', () => {
+  // jsdom 没有实现 showModal / close
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+      this.dispatchEvent(new Event('close'))
+    }
+  })
+
+  const WECHAT: SocialConfig = { wechat: { qr: '/qr.png', handle: '示例号' } }
+  // 配了名字时，方格的可访问名称里还带着名字
+  const tile = () => screen.getByRole('button', { name: /^微信公众号/ })
+  const dialog = () => screen.queryByRole('dialog', { name: '微信公众号' })
+
+  it('公众号二维码 / 打开与关闭：点方格打开，关闭按钮关闭，焦点回方格', async () => {
+    open(WECHAT)
+    expect(dialog()).toBeNull()
+    expect(screen.queryByRole('img', { name: '公众号二维码' })).toBeNull()
+
+    await userEvent.click(tile())
+    expect(dialog()).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '公众号二维码' })).toHaveAttribute('src', '/qr.png')
+
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(dialog()).toBeNull()
+    expect(tile()).toHaveFocus()
+
+    // 关掉后还能再打开
+    await userEvent.keyboard('{Enter}')
+    expect(dialog()).toBeInTheDocument()
+  })
+
+  it('公众号二维码 / 打开与关闭：从重复的方格打开，焦点回第一份', async () => {
+    const { container } = open(ALL)
+    const tiles = [...container.querySelectorAll<HTMLElement>('li button')]
+    expect(tiles.length).toBeGreaterThan(1)
+    await userEvent.click(tiles.at(-1)!)
+    // Esc 走浏览器自己的关闭流程，组件只收到 close 事件
+    act(() => screen.getByRole<HTMLDialogElement>('dialog').close())
+    expect(dialog()).toBeNull()
+    expect(tiles[0]).toHaveFocus()
+  })
+
+  it('公众号二维码 / 说明里带公众号名字：中英文', async () => {
+    open(WECHAT)
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「示例号」')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('dialog', { name: 'WeChat' })).toHaveAccessibleDescription(
+      'Scan with WeChat, or search for “示例号” in WeChat',
+    )
+    expect(screen.getByRole('img', { name: 'WeChat official account QR code' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it('公众号二维码 / 没有配置名字：中英文', async () => {
+    open({ wechat: { qr: '/qr.png' } })
+    await userEvent.click(tile())
+    expect(dialog()).toHaveAccessibleDescription('用微信扫一扫')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Scan with WeChat')
+  })
+
+  it('公众号二维码 / 没有二维码：没有方格，也没有弹窗', () => {
+    const { container } = open({ youtube: ALL.youtube, wechat: { qr: '' } })
+    expect(screen.queryByRole('button', { name: '微信公众号' })).toBeNull()
+    expect(container.querySelector('dialog')).toBeNull()
   })
 })
 

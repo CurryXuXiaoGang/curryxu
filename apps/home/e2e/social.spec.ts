@@ -189,6 +189,100 @@ test.describe('自媒体滚动可停', () => {
   })
 })
 
+test.describe('公众号二维码', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h4v4H0z"/></svg>',
+      }),
+    )
+  })
+
+  const dialog = (page: Page) => page.getByRole('dialog', { name: '微信公众号' })
+  const wechat = (page: Page) => region(page).getByRole('button', { name: '微信公众号' })
+  const close = (page: Page) => dialog(page).getByRole('button', { name: '关闭' })
+
+  test('公众号二维码 / 打开与关闭', async ({ page }) => {
+    await page.goto('/')
+    await expectMoving(page)
+    await pause(page).focus()
+    for (let i = 0; i < NAMES.length; i++) await page.keyboard.press('Tab')
+    await expect(wechat(page)).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeVisible()
+    await expect(dialog(page)).toHaveAccessibleDescription('用微信扫一扫')
+    const qr = dialog(page).getByRole('img', { name: '公众号二维码' })
+    await expect(qr).toBeVisible()
+    await expect
+      .poll(() => qr.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeGreaterThan(0)
+    await expectAccessible(page, '二维码弹窗')
+
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toBeHidden()
+    await expectFocusedFullyVisible(page, '微信公众号')
+    await expect(wechat(page)).toBeFocused()
+
+    // close 事件比弹窗消失晚一帧；组件收到后撤掉图片，这时再按回车
+    await expect(page.locator('dialog img')).toHaveCount(0)
+
+    // 关闭按钮同样把焦点送回来
+    await page.keyboard.press('Enter')
+    await close(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeHidden()
+    await expectFocusedFullyVisible(page, '微信公众号')
+  })
+
+  for (const width of [320, 1280]) {
+    test(`公众号二维码 / 打开与关闭：鼠标点重复的方格，关闭后这一排照常滚动（${width}px）`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 })
+      await page.goto('/')
+      await row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await pause(page).click()
+      await expectPlayState(page, 'paused')
+      // 把第二份的公众号方格拨到视口中间
+      const hidden = row(page).locator('li').nth(17)
+      await row(page).evaluate((el: HTMLElement) => {
+        const item = el.children[17] as HTMLElement
+        const animation = el.getAnimations()[0]
+        const { duration } = animation.effect!.getTiming()
+        const centre = item.offsetLeft - el.offsetLeft + item.offsetWidth / 2
+        const shift = centre - document.documentElement.clientWidth / 2
+        animation.currentTime = (shift / (el.scrollWidth / 2)) * Number(duration)
+      })
+      await region(page).getByRole('button', { name: '继续' }).click()
+      await page.mouse.move(0, 0)
+
+      const box = (await hidden.boundingBox())!
+      await page.mouse.move(width / 2, box.y + box.height / 2)
+      await expectPlayState(page, 'paused')
+      await page.mouse.down()
+      await page.mouse.up()
+      await expect(dialog(page)).toBeVisible()
+
+      const button = (await close(page).boundingBox())!
+      expect(button.height).toBeGreaterThanOrEqual(44)
+      expect(button.width).toBeGreaterThanOrEqual(44)
+      await expectAccessible(page, '二维码弹窗')
+
+      await close(page).click()
+      await expect(dialog(page)).toBeHidden()
+      await expect(wechat(page)).toBeFocused()
+      // 只用鼠标：不显示焦点样式，这一排不切到静止布局
+      expect(await wechat(page).evaluate((el) => el.matches(':focus-visible'))).toBe(false)
+      await page.mouse.move(0, 0)
+      await expectMoving(page)
+    })
+  }
+})
+
 test.describe('自媒体滚动可停（触屏）', () => {
   test.use({
     locale: 'zh-CN',
