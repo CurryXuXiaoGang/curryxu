@@ -705,6 +705,136 @@ describe('载明博客不收集个人数据：不隐瞒访问日志和 Cookie', 
   })
 })
 
+describe('载明博客不收集个人数据：写作后台读取登录标记', () => {
+  it.each([
+    [
+      'zh',
+      '（十一）博客',
+      [
+        '看文章时，博客不读取它',
+        '打开写作后台或在那里操作时，博客会读取它',
+        '是不是博客作者、是否通过了两步验证',
+        '博客不保存它',
+      ],
+    ],
+    [
+      'en',
+      '(11) Blog',
+      [
+        'When you read posts, the blog does not read it',
+        'writing dashboard',
+        'whether you are the blog author and whether you passed two-step verification',
+        'The blog does not store it',
+      ],
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+const twoStep = (language: Language) =>
+  paragraph(
+    html('privacy', language),
+    language === 'zh' ? '两步验证（自愿开启' : 'Two-step verification (optional',
+  )
+
+describe('载明两步验证的数据：保存的数据与用途', () => {
+  it.each([
+    [
+      'zh',
+      [
+        '加密后的验证器密钥',
+        '尚未确认的密钥的失效时间',
+        '开启时间',
+        '30秒时段',
+        '输错验证码或恢复码的次数和开始计数的时间',
+        '10个恢复码的摘要和各自的使用时间',
+        '账号编号、创建和更新时间',
+        '该会话通过两步验证的时间',
+        '登录时核对身份',
+      ],
+    ],
+    [
+      'en',
+      [
+        'authenticator secret, encrypted',
+        'not yet confirmed',
+        'time you turned it on',
+        '30-second period',
+        'when that count started',
+        'digests of 10 recovery codes and when each was used',
+        'created and updated',
+        'time that session passed two-step verification',
+        'check your identity',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(twoStep(language), [...expected])
+  })
+})
+
+describe('载明两步验证的数据：删除时机', () => {
+  it.each([
+    ['zh', '两步验证数据', ['关闭两步验证、注销账号', '超过24小时', '备份中再保留7天']],
+    [
+      'en',
+      'Two-step verification data',
+      [
+        'turn two-step verification off, delete your account',
+        'more than 24 hours old',
+        'up to another 7 days',
+      ],
+    ],
+  ] as const)('%s', (language, dataRow, expected) => {
+    contains(row(retention(language), dataRow), [...expected])
+  })
+})
+
+describe('载明两步验证的数据：保护办法与日志', () => {
+  it.each([
+    [
+      'zh',
+      '（五）安全措施',
+      ['加密用的密钥不在数据库里', '恢复码只保存摘要'],
+      ['事件名称和您的账号编号', '邮箱地址的摘要'],
+    ],
+    [
+      'en',
+      '(5) Security measures',
+      ['key that is not in the database', 'only as digests'],
+      ['event name and your account number', 'digest of your email address'],
+    ],
+  ] as const)('%s', (language, marker, protection, logs) => {
+    contains(paragraph(html('privacy', language), marker), [...protection])
+    contains(twoStep(language), [...logs])
+  })
+})
+
+describe('载明两步验证的数据：Cookie、锁定计数和接收方', () => {
+  it.each([
+    [
+      'zh',
+      '（一）账号和登录信息',
+      '亚马逊云科技',
+      ['两步验证标记', '还包括验证码和恢复码', '两步验证数据'],
+    ],
+    [
+      'en',
+      '(1) Account and login information',
+      'Amazon Web Services',
+      [
+        'two-step verification marker',
+        'including wrong verification or recovery codes',
+        'two-step verification data',
+      ],
+    ],
+  ] as const)('%s', (language, account, aws, [marker, lockout, data]) => {
+    expect(row(cookies(language), 'cx_access')).toContain(marker)
+    expect(paragraph(html('privacy', language), account)).toContain(lockout)
+    expect(row(recipients(language), aws)).toContain(data)
+  })
+})
+
 describe('不声称没有的功能', () => {
   it('中文版不含', () => {
     for (const doc of all('zh')) {
