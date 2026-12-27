@@ -6,7 +6,7 @@
 - [x] 1.1 增加昵称修改次数列、令牌声明和会话字段（Req: 访问令牌带昵称修改次数、会话状态带账号页资料；Verify: 真实 PostgreSQL 集成测试含迁移）
 - [x] 1.2 增加网页改昵称接口（Req: 网页修改昵称、网页写请求的来源校验；Verify: 集成测试含来源与越权）
 - [x] 1.3 增加凭访问令牌改昵称接口（Req: 凭访问令牌修改昵称；Verify: 集成测试含 ifRev、并发、各类无效令牌）
-- [ ] 1.4 更新接口约定 docs/contracts/login.md（Req: 凭访问令牌修改昵称；Verify: 文档评审，与 design.md 的接口一致）
+- [x] 1.4 更新接口约定 docs/contracts/login.md（Req: 凭访问令牌修改昵称；Verify: 文档评审，与 design.md 的接口一致）
 
 ## 2. 账号页
 - [ ] 2.1 按方案 B 重排：名片、站点入口、骨架屏、缺数据时隐藏（解析会话时区分字段缺失与 false；Req: 账号页名片、账号页的站点入口、账号页缺少数据时的显示；同时按 D18 把账号页补进 docs/baseline/design.md §4；Verify: 组件测试）
