@@ -77,3 +77,23 @@ export function overlaps(page: Page) {
     return found
   })
 }
+
+type Point = { x: number; y: number }
+
+/**
+ * 经 CDP 走浏览器自己的触摸输入管线：touch-action、滚动和点按都由浏览器决定。
+ * 不用 Input.synthesizeScrollGesture：它在 Linux 上只发 touchstart 和 touchend，什么都不滚。
+ */
+export async function swipe(page: Page, from: Point, to: Point) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  await send('touchStart', [from])
+  for (let i = 1; i <= 20; i++) {
+    await send('touchMove', [
+      { x: from.x + ((to.x - from.x) * i) / 20, y: from.y + ((to.y - from.y) * i) / 20 },
+    ])
+  }
+  await send('touchEnd', [])
+  await cdp.detach()
+}

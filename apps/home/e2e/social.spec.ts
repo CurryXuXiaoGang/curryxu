@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { expectAccessible } from './support/pages.ts'
+import { expectAccessible, swipe } from './support/pages.ts'
 
 // 动画中的方格永远不"稳定"：不对它们用 click / hover / scrollIntoViewIfNeeded
 
@@ -339,23 +339,6 @@ test.describe('自媒体滚动可停（触屏划动）', () => {
     hasTouch: true,
     isMobile: true,
   })
-
-  type Point = { x: number; y: number }
-
-  /** 经 CDP 走浏览器自己的触摸输入管线：touch-action、滚动和点按都由浏览器决定 */
-  async function swipe(page: Page, from: Point, to: Point) {
-    const cdp = await page.context().newCDPSession(page)
-    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
-    await send('touchStart', [from])
-    for (let i = 1; i <= 20; i++) {
-      await send('touchMove', [
-        { x: from.x + ((to.x - from.x) * i) / 20, y: from.y + ((to.y - from.y) * i) / 20 },
-      ])
-    }
-    await send('touchEnd', [])
-    await cdp.detach()
-  }
 
   /** 打开主页，把这一排放到屏幕中间，记下点击次数（不真的打开新标签页） */
   async function open(page: Page) {
