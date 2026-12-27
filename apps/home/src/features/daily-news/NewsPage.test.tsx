@@ -20,8 +20,10 @@ const later = (ms: number, body: unknown) =>
 function open(path = '/news', language = 'zh-CN', respond?: Respond) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const requests: string[] = []
-  vi.stubGlobal('fetch', (url: string) => {
+  signals = {}
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
     requests.push(url)
+    signals[url] = init.signal!
     const name = url.match(/^\/daily\/(.+)\.json$/)?.[1] ?? ''
     const custom = respond?.(name, requests.filter((r) => r === url).length)
     if (custom) return custom
@@ -34,6 +36,7 @@ function open(path = '/news', language = 'zh-CN', respond?: Respond) {
 }
 
 let router: ReturnType<typeof createMemoryRouter>
+let signals: Record<string, AbortSignal>
 const go = (path: string) => act(() => router.navigate(path))
 /** 只假掉超时用的计时器：读响应正文要靠真实的事件循环 */
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -46,6 +49,8 @@ const loaded = () => screen.findByRole('heading', { level: 2, name: /重点新�
 const h2s = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
 const main = () => screen.getByRole('main')
 const bodies = () => Array.from(main().querySelectorAll('[lang="zh-CN"]'), (el) => el.textContent)
+/** 日期栏里显示的日期（下拉里也有同样的字，不能按文字找） */
+const shownDate = () => main().querySelector('time')?.textContent
 const precedes = (a: Node, b: Node) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
@@ -79,7 +84,7 @@ describe('早报内容与版式', () => {
     const order = [
       screen.getByRole('heading', { level: 1, name: '每日 AI 新闻' }),
       screen.getByText('每天从 300 多个来源里，用 AI 挑出最值得看的几条。'),
-      screen.getByText('2026-12-27'),
+      main().querySelector('time')!,
       screen.getByText('内容由 AI 生成，请以原文为准。'),
       first,
     ]
@@ -94,7 +99,7 @@ describe('早报内容与版式', () => {
   it('某部分为空：没有 Hacker News 标题，其余部分照常', async () => {
     open('/news?date=2026-12-26')
     await loaded()
-    expect(screen.getByText('2026-12-26')).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-26')
     expect(h2s()).toEqual(['重点新闻', 'GitHub 趋势', '今日洞察'])
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -111,14 +116,6 @@ describe('早报内容与版式', () => {
     expect(after.join('')).not.toContain('讨论总结')
     expect(after.join('')).not.toContain('HN 关注点')
     expect(main().textContent?.match(/讨论总结/g)).toHaveLength(1)
-  })
-
-  it('指定日期没有早报：不请求日期列表之外的日文件', async () => {
-    const requests = open('/news?date=2026-12-19')
-    await screen.findByRole('heading', { level: 1 })
-    await vi.waitFor(() => expect(requests).toContain('/daily/index.json'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(requests).toEqual(['/daily/index.json'])
   })
 })
 
@@ -153,7 +150,7 @@ describe('页面语言', () => {
     const before = bodies()
     await userEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Top stories' })).toBeInTheDocument()
-    expect(screen.getByText('2026-12-26')).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-26')
     expect(bodies()).toEqual(before)
     expect(requests).toEqual(['/daily/index.json', '/daily/2026-12-26.json'])
   })
@@ -176,7 +173,7 @@ describe('加载与读取失败', () => {
     expect(screen.getByRole('status')).toHaveTextContent('加载中…')
     await tick(2000)
     expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-27')
   })
 
   it('读取慢：两步各不到 1 秒、合计超过时，占位按整次读取计时', async () => {
@@ -187,7 +184,7 @@ describe('加载与读取失败', () => {
     expect(screen.getByRole('status')).toBeInTheDocument()
     await tick(400)
     expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-27')
   })
 
   it('失败后重试：当日早报第一次 500，点「重试」只重读这一天，焦点回到标题', async () => {
@@ -228,7 +225,7 @@ describe('加载与读取失败', () => {
     await act(async () => fail())
     expect(await failure()).toHaveTextContent('早报没有读取到')
     expect(main().querySelector('article')).toBeNull()
-    await go('/news?date=2026-12-27')
+    await userEvent.selectOptions(pastIssues(), '2026-12-27')
     expect(screen.queryByRole('alert')).toBeNull()
     await loaded()
     expect(requests.filter((url) => url === INDEX_URL)).toHaveLength(1)
@@ -263,7 +260,7 @@ describe('加载与读取失败', () => {
       arrive()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-27')
     expect(bodies()).toEqual(shown)
     expect(screen.queryByRole('status')).toBeNull()
   })
@@ -313,5 +310,165 @@ describe('早报按不可信内容显示', () => {
         : undefined,
     )
     expect(await screen.findByRole('region', { name: 'GitHub 趋势表格 1' })).toBeInTheDocument()
+  })
+})
+
+const pastIssues = () => screen.getByRole('combobox', { name: '往期' })
+const pager = (name: string) => screen.getByRole('link', { name })
+const THREE = ['2026-12-27', '2026-12-26', '2026-12-25']
+const digestOf = (date: string) => ({
+  ...(DAYS['2026-12-26'] as object),
+  date,
+  sections: { rss: `### ${date} 的新闻` },
+})
+const threeDays: Respond = (name) =>
+  name === 'index' ? json({ version: 1, dates: THREE }) : json(digestOf(name))
+
+describe('翻看往期', () => {
+  it('上一期与浏览器后退：地址带 date，后退回到最新一期', async () => {
+    open()
+    await loaded()
+    expect(pager('上一期')).toHaveAttribute('href', '/news?date=2026-12-26')
+    await userEvent.click(pager('上一期'))
+    await screen.findByText('某浏览器更新了标签页分组')
+    expect(shownDate()).toBe('2026-12-26')
+    expect(router.state.location.search).toBe('?date=2026-12-26')
+    await act(() => router.navigate(-1))
+    await screen.findByText('某开源数据库发布新版本')
+    expect(shownDate()).toBe('2026-12-27')
+  })
+
+  it('两端：最早一期的「上一期」不是链接且不可用，「下一期」可用；焦点不丢', async () => {
+    open()
+    await loaded()
+    await userEvent.click(pager('上一期'))
+    const previous = pager('上一期')
+    expect(previous).toHaveAttribute('aria-disabled', 'true')
+    expect(previous).not.toHaveAttribute('href')
+    expect(previous).toHaveFocus()
+    expect(pager('下一期')).toHaveAttribute('href', '/news?date=2026-12-27')
+    expect(pager('下一期')).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(previous)
+    expect(router.state.location.search).toBe('?date=2026-12-26')
+  })
+
+  it('两端：最新一期的「下一期」不可用', async () => {
+    open()
+    await loaded()
+    expect(pager('下一期')).toHaveAttribute('aria-disabled', 'true')
+    expect(pager('下一期')).not.toHaveAttribute('href')
+  })
+
+  it('翻看往期：日期列表每天一项，选择后地址带该日期', async () => {
+    open('/news', 'zh-CN', threeDays)
+    await loaded()
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(THREE)
+    expect(pastIssues()).toHaveValue('2026-12-27')
+    await userEvent.selectOptions(pastIssues(), '2026-12-25')
+    expect(router.state.location.search).toBe('?date=2026-12-25')
+    expect(await screen.findByText('2026-12-25 的新闻')).toBeInTheDocument()
+    expect(pastIssues()).toHaveValue('2026-12-25')
+    expect(pastIssues()).toHaveFocus()
+  })
+
+  it('翻看往期：快速连点时晚到的上一期响应被放弃，不盖掉后选的日期', async () => {
+    let arrive = () => {}
+    open('/news', 'zh-CN', (name) =>
+      name === '2026-12-26'
+        ? new Promise((resolve) => {
+            arrive = () => resolve(new Response(JSON.stringify(digestOf(name))))
+          })
+        : threeDays(name, 1),
+    )
+    await loaded()
+    await userEvent.click(pager('上一期'))
+    // 读取中：日期是新的，上一期的正文不能留着
+    expect(shownDate()).toBe('2026-12-26')
+    expect(main().querySelector('article')).toBeNull()
+    await userEvent.click(pager('上一期'))
+    expect(signals[day('2026-12-26')].aborted).toBe(true)
+    await screen.findByText('2026-12-25 的新闻')
+    await act(async () => {
+      arrive()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(shownDate()).toBe('2026-12-25')
+    expect(screen.queryByText('2026-12-26 的新闻')).toBeNull()
+  })
+
+  it('翻看往期、页面语言：英文界面的翻页与日期列表文字', async () => {
+    open('/news', 'en-US')
+    await loaded()
+    expect(pager('Previous issue')).toBeInTheDocument()
+    expect(pager('Next issue')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Past issues' })).toBeInTheDocument()
+  })
+})
+
+describe('缺期与当天未发布：指定日期与当天', () => {
+  it.each([
+    ['zh-CN', '这一天没有早报', '查看最新一期'],
+    ['en-US', 'There is no digest for this date.', 'Read the latest issue'],
+  ])('指定日期没有早报：明说并给出最新一期链接（%s）', async (language, message, link) => {
+    const requests = open('/news?date=2026-12-19', language)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', '/news')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(requests).toEqual([INDEX_URL])
+  })
+
+  it('指定日期没有早报：不是日期的参数同样处理；点链接看到最新一期，焦点到标题', async () => {
+    const requests = open('/news?date=abc')
+    await screen.findByText('这一天没有早报')
+    expect(requests).toEqual([INDEX_URL])
+    await userEvent.click(screen.getByRole('link', { name: '查看最新一期' }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    await loaded()
+    expect(shownDate()).toBe('2026-12-27')
+  })
+
+  it.each([403, 404])('撤下一期：列表里的日期但日文件 %i，显示没有早报', async (status) => {
+    open('/news?date=2026-12-26', 'zh-CN', (name) =>
+      name === '2026-12-26' ? json('', status) : undefined,
+    )
+    expect(await screen.findByText('这一天没有早报')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看最新一期' })).toHaveAttribute('href', '/news')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(pastIssues()).toHaveValue('2026-12-26')
+  })
+
+  // 北京时间 2026-12-28 07:00
+  const at7am = () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-27T23:00:00Z'))
+  }
+
+  it.each([
+    ['/news', 'zh-CN', '今天的早报还没发布'],
+    ['/news?date=', 'zh-CN', '今天的早报还没发布'],
+    ['/news', 'en-US', "Today's digest isn't out yet."],
+  ])('当天还没有：%s 注明尚未发布并显示最新一期（%s）', async (path, language, message) => {
+    at7am()
+    open(path, language)
+    await loaded()
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(shownDate()).toBe('2026-12-27')
+  })
+
+  it('当天还没有：带 date 查看时不注明', async () => {
+    at7am()
+    open('/news?date=2026-12-27')
+    await loaded()
+    expect(screen.queryByText('今天的早报还没发布')).toBeNull()
+  })
+
+  it('当天还没有：最新一期就是当天时不注明', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-27T01:00:00Z'))
+    open()
+    await loaded()
+    expect(screen.queryByText('今天的早报还没发布')).toBeNull()
   })
 })

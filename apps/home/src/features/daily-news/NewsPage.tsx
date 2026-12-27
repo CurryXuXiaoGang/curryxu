@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Delayed } from '../../components/Delayed'
-import { loadDigest, loadIndex, type SectionKey } from '../../lib/daily-feed'
+import { loadDigest, loadIndex, todayInShanghai, type SectionKey } from '../../lib/daily-feed'
 import { useI18n } from '../../lib/i18n'
 import { content } from './content'
+import { DateBar } from './DateBar'
 import { Markdown } from './Markdown'
 import styles from './NewsPage.module.css'
 
@@ -55,7 +56,9 @@ export function NewsPage() {
   const [params] = useSearchParams()
   const [index, retryIndex] = useLoad('index', readIndex)
   const dates = index.status === 'ok' ? index.value : []
-  const requested = params.get('date') ?? dates[0]
+  // 空的 ?date= 等于没带
+  const asked = params.get('date')
+  const requested = asked || dates[0]
   // 只请求列表里有的日期：loadDigest 不校验参数，它会拼进请求地址
   const date = dates.includes(requested) ? requested : null
   const [day, retryDay] = useLoad(date, loadDigest)
@@ -66,11 +69,15 @@ export function NewsPage() {
   const retryFailed =
     index.status === 'failed' ? retryIndex : date && day.status === 'failed' ? retryDay : null
   const empty = index.status === 'ok' && dates.length === 0
+  // 列表里没有这一天，或刚被撤下（日文件 403、404）
+  const missing = dates.length > 0 && (date === null || (day.status === 'ok' && day.value === null))
+  const todayPending = !asked && dates.length > 0 && dates[0] < todayInShanghai(new Date())
 
   const heading = useRef<HTMLHeadingElement>(null)
+  // 「重试」和「查看最新一期」点完就消失，焦点不能跟着丢
+  const focusHeading = () => heading.current?.focus()
   function retry() {
-    // 「重试」马上消失，焦点不能跟着丢
-    heading.current?.focus()
+    focusHeading()
     retryFailed?.()
   }
 
@@ -82,6 +89,9 @@ export function NewsPage() {
           {t.dailyNews}
         </h1>
         <p className={styles.intro}>{text.intro}</p>
+        {todayPending && <p className={styles.pending}>{text.todayPending}</p>}
+        {/* 读取中和失败时也留着：焦点不丢，还能换别的期 */}
+        {date && <DateBar dates={dates} current={date} />}
         {loading && (
           <Delayed>
             <div role="status" className={styles.skeleton}>
@@ -100,11 +110,16 @@ export function NewsPage() {
           </div>
         )}
         {empty && <p>{text.empty}</p>}
+        {missing && (
+          <div className={styles.missing}>
+            <p>{text.missing}</p>
+            <Link to="/news" className={styles.latest} onClick={focusHeading}>
+              {text.readLatest}
+            </Link>
+          </div>
+        )}
         {digest && (
           <article key={digest.date}>
-            <p className={styles.date}>
-              <time dateTime={digest.date}>{digest.date}</time>
-            </p>
             <p className={styles.note}>{text.aiNotice}</p>
             {SECTIONS.map((key) => {
               const source = digest.sections[key]
