@@ -45,7 +45,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
   const all: Record<string, Reply[]> = {
-    'auth/session': [ok({ status: 'active', user })],
+    'auth/session': [ok({ status: 'active', user, totpEnabled: false })],
     'auth/logout': [ok()],
     'auth/account/delete': [ok()],
     'auth/totp': [OFF],
@@ -375,6 +375,37 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     await userEvent.click(link)
     expect(clicks).toEqual([true])
   })
+
+  it.each(['我的秘书', '博客'])(
+    '账号页的登录和安全 / 恢复码未确认时 / 确认保存后恢复：「%s」入口点击和回车都不跳转，确认后恢复',
+    async (name) => {
+      open()
+      const clicks: boolean[] = []
+      const record = (event: Event) => {
+        clicks.push(!event.defaultPrevented)
+        event.preventDefault()
+      }
+      await toCodes()
+      window.addEventListener('click', record)
+      onTestFinished(() => window.removeEventListener('click', record))
+      const link = screen.getByRole('link', { name: new RegExp(`^${name}`) })
+      const href = link.getAttribute('href')
+      expect(href).toMatch(/^https:/)
+      expect(link).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(link)
+      link.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(clicks).toEqual([false, false])
+      await click('我已保存')
+      expect(link).not.toHaveAttribute('aria-disabled')
+      expect(link).toHaveAttribute('href', href)
+      clicks.length = 0
+      await userEvent.click(link)
+      link.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(clicks).toEqual([true, true])
+    },
+  )
 
   it('正在退出时不能再操作两步验证', async () => {
     open({ 'auth/logout': [later().reply] })

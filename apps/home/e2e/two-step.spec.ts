@@ -98,8 +98,8 @@ test.describe('中文', () => {
     await expect(status).toHaveText('两步验证 已开启')
     await expect(status).toBeFocused()
 
-    // 退出
-    await tabTo(page, '退出登录')
+    // 退出：按钮在名片里，排在两步验证前面
+    await tabTo(page, '退出登录', 'Shift+Tab')
     await page.keyboard.press('Enter')
     await page.waitForURL('https://curryxu.com/')
 

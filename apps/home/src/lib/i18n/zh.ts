@@ -131,6 +131,10 @@ export const zh = {
   totpSaved: '我已保存',
   totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',
   totpRegenerateHint: '会生成 10 个新的恢复码，旧的全部作废。',
+  // 账号页：名片与站点入口
+  noNickname: '还没有昵称',
+  joinedOn: '注册于 {date}',
+  blogTagline: '文章和笔记',
 }
 
 export type MessageKey = keyof typeof zh

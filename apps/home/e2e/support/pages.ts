@@ -27,10 +27,11 @@ export async function expectAccessible(page: Page, name: string) {
   expect.soft(overflow, `${name} 横向溢出`).toBeLessThanOrEqual(0)
 }
 
-/** 按 Tab 直到聚焦到这个控件；经过的每个控件都要有焦点环 */
-export async function tabTo(page: Page, name: string) {
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press('Tab')
+/** 按 Tab（或 Shift+Tab）直到聚焦到这个控件；经过的每个控件都要有焦点环 */
+export async function tabTo(page: Page, name: string, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  // 账号页从页眉到「注销账号」有十几个可聚焦项
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press(key)
     const focused = page.locator(':focus')
     await expect(focused).toHaveCSS('outline-style', 'solid')
     await expect(focused).toHaveCSS('outline-width', '2px')
