@@ -24,6 +24,19 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 3. 对比 `.openspec.yaml` 的 `x-baseline-rev` 与 `docs/baseline/` 现状。
 4. aidaily 不用等：全部用样例数据实现和测试。
 
+**核对结果（2026-12-27，实施开始前，HEAD c35c537 之上）**
+
+- 上列接口与本 plan 写法一致：`useI18n()`、`<Delayed>`、`LocalizedShell title/variant`、`ShowcaseError title`、`NAV`、viewer-request 的 `PAGES`、`edge.yaml` 的行为与函数、`check-size.mjs`。
+- `startSite` 现在是 `{port, api, dist}`；`e2e/support/pages.ts` 多了 `overlaps(page)`（页面上文字与控件两两不重叠），Task 9 用得上。
+- `e2e/home.spec.ts` 写死了页眉链接清单与 Tab 顺序，Task 8 原来没列它，已补。
+- `edge/load.ts` 的 `evaluate` 固定读 `viewer-request.js`，Task 2 要让它能按文件名读。
+- 构建实测：懒加载块按目录命名（`download-*.js`、`legal-*.js`），Task 10 的 `daily-news-*.js` 成立；现在首屏 JS 117939 B，上限 153600 B，`/news` 只剩约 35 KB 余量，其中 `marked` 约 21 KB。
+- 页面走 showcase 外壳：`main` 不限宽、无内边距，页面根元素要自己套 `.container`；外壳带站点页脚。
+- 基线自 `x-baseline-rev`（7710f7b）以来只有 `update-home-profile` 合入的改动（design.md v1.2 登记大字号、`bg-showcase`、全站中英文、页眉与页脚清单；prod.md v1.1），本 plan 就是照它写的，规划不用改。
+- 部署权限：`infra/iam/curryxu-com-deploy.json` 已覆盖 `curryxu-com-*` 函数与响应头策略，不用改。
+
+**与两步验证会话错开**：词条加在 `zh.ts`、`en.ts` 末尾自己的一组，不重排别人的；不改 `src/features/sign-in/`、`src/features/account/`、`src/lib/auth-api/`、`e2e/support/fake-auth/`。
+
 ## 检查方式（本 change 的约定）
 
 - 全量检查（`make check`、`make e2e`）在 GitHub 上跑：每个 Task 过评审并提交后，由协调者推送，再把结果告诉会话。`ci.yml` 只在 `pull_request` 和推 `main` 时触发，所以要有一个**草稿 PR**（不合并）。
@@ -58,7 +71,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - OpenSpec tasks: 1.2（`/daily/*` 部分）、1.3、1.4
 - Proves: daily-news / 早报数据不可当网页打开 / 其他文件名；公开范围限于公开副本 / 读不到原始早报、直接访问存储；更新与撤下的生效时间；网页发布不影响早报 / 回退网页、只发早报
-- Files: Create `apps/home/edge/daily-request.js`、`apps/home/edge/daily-headers.json`；Modify `apps/home/edge/{load.ts,edge.test.ts}`、`infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`、`infra/README.md`
+- Files: Create `apps/home/edge/daily-request.js`、`apps/home/edge/daily-headers.json`；Modify `apps/home/edge/{load.ts,edge.test.ts}`（`load.ts` 的 `evaluate` 改为带文件名参数）、`infra/cfn/edge.yaml`、`infra/tests/{test_edge.py,release_web_test.sh}`、`infra/README.md`
 - Interfaces: Produces `loadDailyRequest(): Handler`（load.ts）；`daily-headers.json` 是「头名 → 值」对象（Task 9 的假站点读它）。
 - RED:
   - edge.test.ts「早报数据不可当网页打开 / 其他文件名」：`/daily/index.json`、`/daily/2026-12-27.json` 原样放行；`/daily/x.html`、`/daily/x.js`、`/daily/a/index.json`、`/daily/2026-1-1.json`、`/daily/index.json/`、`/daily/%2e%2e/config/config.json`、`/daily/..%2fnews-data%2fa.json`、`/daily/index%2ejson`、`/daily/` 均 `statusCode 404`，响应带 `x-content-type-options: nosniff`。
@@ -115,7 +128,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - OpenSpec tasks: 2.3、1.2（`/news` 部分）
 - Proves: daily-news / 早报公开阅读 / 访客阅读；早报内容与版式（三个 Scenario）；页面语言（两个 Scenario）；home-page / 地址可直接打开（边缘层）
-- Files: Create `apps/home/src/features/daily-news/{index.ts,NewsPage.tsx,NewsPage.module.css,NewsPage.test.tsx,content.ts,fixtures.ts}`；Modify `src/app/{routes.tsx,routes.test.tsx}`、`src/lib/i18n/{zh.ts,en.ts}`（`dailyNews`：「每日 AI 新闻」/“Daily AI News”）、`apps/home/edge/{viewer-request.js,edge.test.ts}`、`infra/cfn/edge.yaml`（整段重抄 PageFunction）
+- Files: Create `apps/home/src/features/daily-news/{index.ts,NewsPage.tsx,NewsPage.module.css,NewsPage.test.tsx,content.ts,fixtures.ts}`；Modify `src/app/{routes.tsx,routes.test.tsx}`、`src/lib/i18n/{zh.ts,en.ts}`（`dailyNews`：「每日 AI 新闻」/“Daily AI News”，加在文件末尾自己的一组，带一行注释）、`apps/home/edge/{viewer-request.js,edge.test.ts}`、`infra/cfn/edge.yaml`（整段重抄 PageFunction）
 - Interfaces:
   - Consumes: `loadIndex`、`loadDigest`、`Digest`、`Markdown`。
   - Produces: `NewsPage`（从 `features/daily-news` 导出，`routes.tsx` 懒加载）；`fixtures.ts` 导出 `INDEX`（`{version:1,dates:['2026-12-27','2026-12-26']}`）与 `DAYS: Record<string, unknown>`（按契约的日文件）。
@@ -128,7 +141,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   | 部分 | 重点新闻 / GitHub 趋势 / Hacker News 热议 / 今日洞察 | Top stories / GitHub trending / Hacker News / Insights |
   | 页末 | 基于开源项目 AI Daily。 | Built on the open-source project AI Daily. |
 - RED：组件测试按路由渲染：一个 h1；说明、日期 `2026-12-27`、AI 标识按文档顺序排在首个 h2 之前；四个 h2 顺序正确各一次；页末链接 `https://github.com/YeeKal/ai-daily`；12-26 页面没有「Hacker News 热议」；无讨论总结的条目下不出现「讨论」二字；英文下 h1、标题 `Daily AI News - curryxu`、正文容器 `textContent` 与中文时相同且 `lang="zh-CN"`。edge.test 的 `PATHS` 加 `/news`。routes.test 标题表加 `['/news', '每日 AI 新闻', 'Daily AI News']`。
-- GREEN：路由 `/news` 用 `LocalizedShell title="dailyNews" variant="showcase"`、`Suspense` 懒加载、`errorElement` 用 `ShowcaseError`；页面取 `?date=`，没有则取 `loadIndex()[0]`。字号：h1 `text-page-title`(-phone)，说明与日期 `text-xl`，h2 `text-2xl`（手机 `text-section-phone`），条目标题 `text-xl`，次要说明 `text-sm`；栏最宽 `55rem`。此 Task 只做成功路径。
+- GREEN：路由 `/news` 用 `LocalizedShell title="dailyNews" variant="showcase"`、`Suspense` 懒加载（写法同 `DownloadPage`）、`errorElement` 用 `ShowcaseError title="dailyNews"`；页面根元素套 `.container`；`content.ts` 用 `Record<Lang, Content>`（同 `features/download/content.ts`）；页面取 `?date=`，没有则取 `loadIndex()[0]`。字号：h1 `text-page-title`(-phone)，说明与日期 `text-xl`，h2 `text-2xl`（手机 `text-section-phone`），条目标题 `text-xl`，次要说明 `text-sm`；栏最宽 `55rem`。此 Task 只做成功路径。
 - Verify: `pnpm --dir apps/home exec vitest run src edge` 与 `make infra-check` 通过。
 - Commit: `feat(home): daily AI news page`
 
@@ -165,11 +178,12 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
 - OpenSpec tasks: 3.2
 - Proves: home-page / 顶部导航（三个 Scenario）
-- Files: Modify `src/app/{nav.ts,Header.test.tsx}`、`docs/baseline/design.md` §5 顶部导航行
+- Files: Modify `src/app/{nav.ts,Header.test.tsx}`、`apps/home/e2e/home.spec.ts`、`docs/baseline/design.md` §5 顶部导航行
 - Interfaces: `NAV` 在 `secretary` 之后插入 `{ kind: 'link', label: 'dailyNews', href: '/news' }`。
 - RED：桌面有链接「每日 AI 新闻」→ `/news`；英文为 “Daily AI News”；手机菜单链接顺序 `[origins.blog, origins.secretary, '/news', '/account', '/download']`。
+- e2e/home.spec.ts 跟着改：`ENTRIES` / `ENTRIES_EN` 加新项；手机菜单链接清单；1280px 的 Tab 顺序（`tabThrough(page, 22)` 变 23）；320px 菜单内的 Tab 顺序（4 变 5）。其余断言不放宽。
 - GREEN：加一项；design.md §5 改为「curryxu.com：站名、博客、我的秘书、每日 AI 新闻、下载、账号、语言」，博客原有描述保留。
-- Verify: `pnpm --dir apps/home exec vitest run src/app` 通过。
+- Verify: `pnpm --dir apps/home exec vitest run src/app` 通过；`pnpm --dir apps/home build` 后 `lockf -k -t 3600 /tmp/curryxu-full-check.lock make e2e E2E_APP=home E2E_ARGS="e2e/home.spec.ts"` 通过（含 `overlaps`：多一项后 768px 起的页眉不重叠、不横向滚动）。
 - Commit: `feat(home): link daily news in the header`
 
 ### Task 9: 假站点与端到端用例
@@ -181,7 +195,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - RED：
   - site-server.test：`/daily/index.json` 带上述 6 个头；`/daily/x.html` 404；缺日 403。
   - news.spec：`/news?date=2026-12-27` 打开与刷新都是 200；全程没有 `/api/` 请求和本站以外的请求、没有弹窗；上一期 → 后退；`page.route` 让 `/api/**` 返回 500 时早报照常；直接访问 `2026-12-20.json` 触发 `download` 事件且脚本未执行；`/news` 中英、两种外观、320px（根字号 16px 与 32px）`expectAccessible` 通过；6 列表格容器可 Tab 到达并横向滚动；视口 768px 中英页眉无横向滚动条。
-- GREEN：扩 `startSite`。用例失败时改实现，不放宽断言。
+- GREEN：扩 `startSite`。768px 页眉另用 `overlaps(page)` 查重叠。用例失败时改实现，不放宽断言。
 - Verify: `pnpm --dir apps/home exec vitest run e2e/support` 通过；`lockf -k -t 3600 /tmp/curryxu-full-check.lock make e2e E2E_APP=home E2E_ARGS="e2e/news.spec.ts"` 通过；全部 e2e 看 GitHub。
 - Commit: `test(home): end-to-end coverage for daily news`
 
