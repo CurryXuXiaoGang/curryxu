@@ -1,8 +1,12 @@
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from './Markdown'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const show = (source: string) => render(<Markdown source={source} />).container
 
@@ -186,6 +190,56 @@ describe('早报按不可信内容显示', () => {
     const el = show(source)
     expect(el.querySelector('a')).toBeNull()
     expect(el.textContent).not.toBe('')
+  })
+
+  it('没见过的写法与宽表格：3 列以内的表格只在溢出时可用键盘聚焦，尺寸变化后重新判断', () => {
+    let content = 500
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => content)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    let resize = () => {}
+    const disconnect = vi.fn()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback
+        }
+        observe() {}
+        disconnect = disconnect
+      },
+    )
+    const view = render(<Markdown source={'| a |\n|-|\n| 1 |'} />)
+    const wrapper = view.container.querySelector('table')!.parentElement!
+    expect(wrapper.getAttribute('tabindex')).toBe('0')
+    expect(wrapper.getAttribute('role')).toBeNull()
+    content = 300
+    act(() => resize())
+    expect(wrapper.getAttribute('tabindex')).toBeNull()
+    view.unmount()
+    expect(disconnect).toHaveBeenCalled()
+  })
+
+  it('没见过的写法与宽表格：没有 ResizeObserver 时按渲染后的尺寸判断', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(500)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    const el = show('| a |\n|-|\n| 1 |')
+    expect(el.querySelector('table')!.parentElement!.getAttribute('tabindex')).toBe('0')
+  })
+
+  it.each([
+    ['官网 https://openai.com（详见公告）发布', 'https://openai.com'],
+    ['https://x.test:8443（备用）', 'https://x.test:8443'],
+    ['https://x.test/（首页）', 'https://x.test/（首页）'],
+    ['https://x.test?q=甲（乙）', 'https://x.test?q=甲（乙）'],
+  ])('非 https 链接与图片：%s 只有主机名后有路径时括号才算地址', (source, address) => {
+    const el = show(source)
+    expect(el.querySelector('a')?.textContent).toBe(address)
+    expect(el.textContent).toBe(source)
+  })
+
+  it('没见过的写法与宽表格：带下划线的语言名不显示', () => {
+    expect(show('```c_sharp\nx\n```').textContent).toBe('x')
   })
 
   it('没见过的写法与宽表格：标题降级', () => {
