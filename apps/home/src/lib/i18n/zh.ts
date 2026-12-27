@@ -143,7 +143,7 @@ export const zh = {
   saving: '保存中…',
   nicknameSaved: '昵称已保存',
   saveFailed: '保存失败，请稍后重试',
-  nicknameShared: '我的秘书用同一个昵称，那边最多 15 分钟后跟着变',
+  nicknameShared: '我的秘书用同一个昵称，那边最多 15 分钟后跟着变。',
   // 账号页：登录和安全、协议和数据
   securityTitle: '登录和安全',
   passwordUpdatedOn: '上次修改：{date}',
