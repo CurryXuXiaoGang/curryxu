@@ -4,7 +4,7 @@ import { I18nProvider, useI18n } from '.'
 import { detectLang, readStoredLang, STORAGE_KEY } from './detect'
 import { useLangBound } from './useLangBound'
 
-describe('页面语言跟随浏览器：语言选择', () => {
+describe('页面语言跟随访客选择：语言选择', () => {
   it.each([
     [{ languages: ['zh-CN', 'en'], language: 'zh-CN' }, 'zh'],
     [{ languages: ['zh-TW'], language: 'zh-TW' }, 'zh'],
@@ -14,12 +14,12 @@ describe('页面语言跟随浏览器：语言选择', () => {
     [{ languages: ['en-US', 'zh-CN'], language: 'en-US' }, 'en'],
     [{ languages: ['fr'], language: 'fr' }, 'en'],
     [{ languages: [], language: 'en-GB' }, 'en'],
-  ] as const)('页面语言跟随浏览器：%o → %s', (nav, lang) => {
+  ] as const)('页面语言跟随访客选择：%o → %s', (nav, lang) => {
     expect(detectLang(nav)).toBe(lang)
   })
 })
 
-describe('页面语言跟随浏览器：界面文字与 lang 属性', () => {
+describe('页面语言跟随访客选择：界面文字与 lang 属性', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     document.documentElement.lang = ''
@@ -28,7 +28,7 @@ describe('页面语言跟随浏览器：界面文字与 lang 属性', () => {
   it.each([
     ['en-US', 'en', 'en', 'Service is temporarily unavailable. Please try again later.'],
     ['zh-TW', 'zh', 'zh-CN', '服务暂时不可用，请稍后重试'],
-  ])('页面语言跟随浏览器：首选语言 %s', (preferred, lang, htmlLang, unavailable) => {
+  ])('页面语言跟随访客选择：首选语言 %s', (preferred, lang, htmlLang, unavailable) => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([preferred])
     const { result } = renderHook(() => useI18n(), { wrapper: I18nProvider })
     expect(result.current.lang).toBe(lang)

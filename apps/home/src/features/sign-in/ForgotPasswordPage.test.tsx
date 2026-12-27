@@ -313,7 +313,7 @@ describe('用验证码重置密码', () => {
   })
 })
 
-describe('页面语言跟随浏览器 / 找回密码页', () => {
+describe('页面语言跟随访客选择 / 找回密码页', () => {
   it('英文浏览器：界面是英文', async () => {
     open({}, { language: 'en-US' })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reset password')
