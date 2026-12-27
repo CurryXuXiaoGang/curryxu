@@ -1,7 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { expectAccessible } from './support/pages.ts'
+import { ALICE, expectAccessible, overlaps } from './support/pages.ts'
 
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
@@ -411,4 +414,191 @@ test.describe('外观与小屏可访问', () => {
       expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '账号', '我的秘书'])
     })
   }
+})
+
+test.describe('外观与小屏可访问（整站验收）', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [scheme, background] of [
+    ['light', 'rgb(255, 255, 255)'],
+    ['dark', 'rgb(15, 16, 17)'],
+  ] as const) {
+    test(`外观与小屏可访问：两种外观的检查，页眉页脚同底色（${scheme}）`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      for (const path of ['/', '/download']) {
+        await page.goto(path)
+        await expect(page.locator('h1')).toBeVisible()
+        // 页眉、页脚自己不上色或与页面同色
+        for (const landmark of [page.getByRole('banner'), page.getByRole('contentinfo')]) {
+          const painted = await landmark.evaluate((el) => getComputedStyle(el).backgroundColor)
+          expect(['rgba(0, 0, 0, 0)', background], path).toContain(painted)
+        }
+        await expect(page.locator('html')).toHaveCSS('background-color', background)
+      }
+    })
+  }
+
+  for (const path of ['/', '/download']) {
+    for (const rootSize of [16, 32]) {
+      test(`外观与小屏可访问：小屏与键盘，${path} 全部控件与不重叠（根字号 ${rootSize}px）`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 640 })
+        await page.goto(path)
+        // 经 CSSOM 设置，不受 style-src 'self' 限制
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = `${size}px`
+        }, rootSize)
+        await expect(page.locator('h1')).toBeVisible()
+        expect(await overlaps(page)).toEqual([])
+
+        const controls = await page
+          .locator('a[href]:visible:not([tabindex="-1"]), button:visible:not([tabindex="-1"])')
+          .count()
+        const reached = new Set<number>()
+        for (let i = 0; i < controls; i++) {
+          await page.keyboard.press('Tab')
+          const focused = page.locator(':focus')
+          await expect(focused).toHaveCSS('outline-style', 'solid')
+          await expect(focused).toHaveCSS('outline-width', '2px')
+          await expect(focused).toBeInViewport()
+          reached.add(
+            await focused.evaluate((el) => [...document.querySelectorAll('*')].indexOf(el)),
+          )
+        }
+        expect(reached.size).toBe(controls)
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        )
+        expect(overflow).toBeLessThanOrEqual(0)
+      })
+    }
+  }
+
+  test('外观与小屏可访问：主页与下载页没有内容安全策略违规', async ({ page }) => {
+    const messages: string[] = []
+    page.on('console', (message) => messages.push(message.text()))
+    page.on('pageerror', (error) => messages.push(error.message))
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
+      })
+    })
+    // 二维码同源应答，弹窗打开时的图片请求也过一遍
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
+      }),
+    )
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 720 })
+        await page.goto('/', { waitUntil: 'networkidle' })
+        await page.getByRole('button', { name: '微信公众号' }).click()
+        await expect(page.getByRole('dialog')).toBeVisible()
+        await page.goto('/download', { waitUntil: 'networkidle' })
+        await expect(page.locator('h1')).toHaveText('我的秘书')
+      }
+    }
+    expect(messages.filter((m) => /content security policy|securitypolicy/i.test(m))).toEqual([])
+  })
+})
+
+test.describe('语言选择（整站验收）', () => {
+  test.use({ locale: 'en-US' })
+
+  test('语言选择 / 浏览器禁止本地存储', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      const blocked = () => {
+        throw new DOMException('blocked', 'SecurityError')
+      }
+      Storage.prototype.getItem = blocked
+      Storage.prototype.setItem = blocked
+    })
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('Hi, I’m Curry')
+
+    await page.getByRole('button', { name: '中文' }).click()
+    await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
+  test('页面语言跟随访客选择 / 选择优先于浏览器：/login 输错密码', async ({ page, auth }) => {
+    auth.seedUser(ALICE)
+    await page.addInitScript(() => localStorage.setItem('lang', 'zh'))
+    await page.goto('/login')
+    await page.getByLabel('邮箱').fill(ALICE.email)
+    await page.getByLabel('密码', { exact: true }).fill('wrong-one')
+    await page.getByRole('button', { name: '登录' }).click()
+    await expect(page.getByRole('alert')).toHaveText(/邮箱或密码/)
+  })
+
+  test('关于我 / 英文内容与中文对应：整页除「中文」按钮外没有汉字', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('Hi, I’m Curry')
+    await expect(page.getByRole('button', { name: '中文' })).toHaveCount(1)
+    const text = await page.locator('body').innerText()
+    expect(text.replace('中文', '')).not.toMatch(/\p{Script=Han}/u)
+  })
+})
+
+// 图标对比度按 SVG 里写的颜色算（social.test.tsx）；没写 fill 的路径缺省是黑色，会漏算
+test('外观与小屏可访问：深色下每个平台图标与方格底色的对比度，图形都写明颜色', () => {
+  const dir = join(import.meta.dirname, '../src/features/home/social/icons')
+  for (const name of readdirSync(dir).filter((file) => file.endsWith('.svg'))) {
+    const svg = readFileSync(join(dir, name), 'utf8')
+    for (const [shape] of svg.matchAll(/<(path|circle|rect|polygon|ellipse)\b[^>]*>/g)) {
+      expect(shape, name).toMatch(/ fill="(#[0-9A-Fa-f]{6}|url\(#ig\))"/)
+    }
+  }
+})
+
+test.describe('照片不带元数据（构建产物）', () => {
+  const APP = join(import.meta.dirname, '..')
+
+  /** PNG 读 IHDR，JPEG 找 SOF 段 */
+  function size(file: Buffer) {
+    if (file.toString('latin1', 1, 4) === 'PNG') {
+      return [file.readUInt32BE(16), file.readUInt32BE(20)]
+    }
+    for (let at = 2; at + 9 <= file.length; at += 2 + file.readUInt16BE(at + 2)) {
+      if ([0xc0, 0xc1, 0xc2].includes(file[at + 1])) {
+        return [file.readUInt16BE(at + 7), file.readUInt16BE(at + 5)]
+      }
+    }
+  }
+
+  test('照片不带元数据 / 检查发布的照片', async ({ page }) => {
+    const response = page.waitForResponse(/\/assets\/portrait-.+\.jpg$/)
+    await page.goto('/')
+    // 与源文件逐字节相同，源文件的尺寸、体积和段检查（assets.test.ts）对产物同样成立
+    const served = await (await response).body()
+    expect(served.equals(readFileSync(join(APP, 'src/features/home/portrait.jpg')))).toBe(true)
+  })
+
+  test('照片不带元数据 / 原图不公开：构建产物与受版本控制的文件', () => {
+    const root = join(APP, '../..')
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      .map((name) => join(root, name))
+    const built = readdirSync(join(APP, 'dist'), { recursive: true, encoding: 'utf8' }).map(
+      (name) => join(APP, 'dist', name),
+    )
+    const images = [...tracked, ...built].filter((name) =>
+      /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp)$/i.test(name),
+    )
+    expect(images.length).toBeGreaterThan(0)
+    for (const image of images) {
+      // 出现新的位图格式时这里读不出尺寸，测试失败，需要补上读法
+      const dimensions = size(readFileSync(image))
+      expect(dimensions, image).toBeDefined()
+      expect(dimensions, image).not.toEqual([1079, 1489])
+    }
+  })
 })
