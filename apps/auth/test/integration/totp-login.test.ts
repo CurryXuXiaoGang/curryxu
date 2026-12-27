@@ -34,7 +34,7 @@ const APP_SUFFIX = {
   mfaRequired: true,
 }
 const REJECTED = { statusCode: 401, message: '验证码错误或已用过', mfaRequired: true }
-const TOO_MANY = '验证码错误次数过多，请 24 小时后再试'
+const TOO_MANY = '验证码错误次数过多，请 24 小时后再试，或重置密码'
 
 let testApp: TestApp
 let service: TotpService

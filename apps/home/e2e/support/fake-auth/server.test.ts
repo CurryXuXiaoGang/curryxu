@@ -763,6 +763,7 @@ describe('登录时输入验证码：假服务（约定 §3.1）', () => {
     clock += 16 * MINUTE
     const limited = await loginWith(CODE)
     expect(limited.status).toBe(429)
+    expect(limited.body.message).toBe('验证码错误次数过多，请 24 小时后再试，或重置密码')
     expect(limited.body.retryAfterSeconds).toBeGreaterThan(0)
     expect(limited.body).not.toHaveProperty('mfaRequired')
     clock += DAY

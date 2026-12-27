@@ -85,8 +85,8 @@ const MESSAGES = {
   totpNotEnabled: { zh: '两步验证没有开启', en: 'Two-step verification is not on' },
   totpRequired: { zh: '请输入两步验证码', en: 'Enter your two-step verification code' },
   totpTooMany: {
-    zh: '验证码错误次数过多，请 24 小时后再试',
-    en: 'Too many wrong codes. Try again in 24 hours.',
+    zh: '验证码错误次数过多，请 24 小时后再试，或重置密码',
+    en: 'Too many wrong codes. Try again in 24 hours, or reset your password.',
   },
   nameInvalid: {
     zh: '名字需要 1 到 20 个字符，不能包含换行',
