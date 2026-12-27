@@ -5,7 +5,7 @@ import { loadDigest, loadIndex, todayInShanghai, type SectionKey } from '../../l
 import { useI18n } from '../../lib/i18n'
 import { content } from './content'
 import { DateBar } from './DateBar'
-import { Markdown } from './Markdown'
+import { MarkdownSections } from './Markdown'
 import styles from './NewsPage.module.css'
 
 const SECTIONS: SectionKey[] = ['rss', 'github', 'hackernews', 'insights']
@@ -63,6 +63,7 @@ export function NewsPage() {
   const date = dates.includes(requested) ? requested : null
   const [day, retryDay] = useLoad(date, loadDigest)
   const digest = date && day.status === 'ok' ? day.value : null
+  const present = digest ? SECTIONS.filter((key) => digest.sections[key]) : []
 
   // 两步共用一个占位和一个失败提示，重试只重读失败的那一步
   const loading = index.status === 'loading' || (date !== null && day.status === 'loading')
@@ -120,21 +121,24 @@ export function NewsPage() {
         {digest && (
           <article key={digest.date}>
             <p className={styles.note}>{text.aiNotice}</p>
-            {SECTIONS.map((key) => {
-              const source = digest.sections[key]
-              if (!source) return null
-              return (
-                <section key={key} className={styles.section} aria-labelledby={`news-${key}`}>
-                  <h2 id={`news-${key}`} className={styles.sectionTitle}>
-                    {text.sections[key]}
-                  </h2>
-                  <div lang="zh-CN">
-                    {/* 正文是中文，区域名也用中文标题 */}
-                    <Markdown source={source} label={content.zh.sections[key]} />
-                  </div>
-                </section>
-              )
-            })}
+            <MarkdownSections
+              sections={present.map((key) => ({
+                source: digest.sections[key]!,
+                // 正文是中文，区域名也用中文标题
+                label: content.zh.sections[key],
+              }))}
+            >
+              {(bodies) =>
+                present.map((key, i) => (
+                  <section key={key} className={styles.section} aria-labelledby={`news-${key}`}>
+                    <h2 id={`news-${key}`} className={styles.sectionTitle}>
+                      {text.sections[key]}
+                    </h2>
+                    <div lang="zh-CN">{bodies[i]}</div>
+                  </section>
+                ))
+              }
+            </MarkdownSections>
           </article>
         )}
         <p className={`${styles.note} ${styles.source}`}>

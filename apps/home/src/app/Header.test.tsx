@@ -60,6 +60,12 @@ describe('顶部导航', () => {
       expect(header().getByRole('link', { name })).toBeInTheDocument()
     }
     expect(header().getByRole('link', { name: 'Daily AI News' })).toHaveAttribute('href', '/news')
+    // 排第三：站名之后是博客、我的秘书、早报、账号
+    expect(
+      header()
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['curryxu', 'Blog', 'mysecretary', 'Daily AI News', 'Account'])
     expect(header().getByRole('button', { name: 'Download' })).toBeInTheDocument()
     expect(header().getByRole('button', { name: '中文' })).toHaveAttribute('lang', 'zh-CN')
   })
