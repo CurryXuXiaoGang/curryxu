@@ -713,6 +713,17 @@ test.describe('自媒体图标按需加载', () => {
       (el) => [...el.querySelectorAll('img')].filter((image) => image.naturalWidth === 0).length,
     )
 
+  /** 全部图标的可见性与占位尺寸，去重 */
+  const iconBoxes = (page: Page) =>
+    row(page).evaluate((el) => [
+      ...new Set(
+        [...el.querySelectorAll('img')].map((image) => {
+          const { width, height } = image.getBoundingClientRect()
+          return `${getComputedStyle(image).visibility} ${Math.round(width)}x${Math.round(height)}`
+        }),
+      ),
+    ])
+
   async function openFarAbove(page: Page) {
     await page.setViewportSize({ width: 375, height: 400 })
     await page.goto('/', { waitUntil: 'networkidle' })
@@ -723,10 +734,13 @@ test.describe('自媒体图标按需加载', () => {
     const requests = iconRequests(page)
     await openFarAbove(page)
     expect([...requests]).toEqual([])
+    // 还没给 src 的图标看不见（不露出破图框），位置照占
+    expect(await iconBoxes(page)).toEqual(['hidden 36x36'])
 
     // 同一个过滤条件滚近后认得出全部 9 个，上面的 0 才算数
     await scrollToRow(page)
     await expect.poll(() => requests.size).toBe(9)
+    await expect.poll(() => iconBoxes(page)).toEqual(['visible 36x36'])
   })
 
   test('自媒体图标按需加载 / 滚近后移动中的方格都有图标', async ({ page }) => {
