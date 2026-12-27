@@ -47,6 +47,8 @@ export function TwoStepPanel({
   const [held, setHeld] = useState(false)
   /** 操作结果不明，状态也没查到：status 不能再当真，回到状态画面前要重新查 */
   const stale = useRef(false)
+  /** beforeunload 的监听看这个：跳去登录页时要当场失效，等不到 held 重新渲染 */
+  const confirmLeave = useRef(false)
   const warningId = useId()
   const [heading, expectChange] = useViewFocus(step.name === 'loading' ? null : step.name)
 
@@ -59,18 +61,23 @@ export function TwoStepPanel({
     }
   }, [])
   const goToLogin = useCallback(() => {
-    if (mounted.current) navigate.replace(loginHref)
+    if (!mounted.current) return
+    confirmLeave.current = false
+    navigate.replace(loginHref)
   }, [loginHref])
 
   // iPhone 没有这个确认，所以账号页同时停用退出、注销和修改密码
   useEffect(() => {
     if (!held) return
-    const confirmLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
+    const confirmLeaving = (event: BeforeUnloadEvent) => {
+      if (confirmLeave.current) event.preventDefault()
+    }
     window.addEventListener('beforeunload', confirmLeaving)
     return () => window.removeEventListener('beforeunload', confirmLeaving)
   }, [held])
 
   function hold(value: boolean) {
+    confirmLeave.current = value
     setHeld(value)
     onHoldChange(value)
   }

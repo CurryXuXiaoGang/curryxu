@@ -385,6 +385,36 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
   })
 })
 
+describe('账号页开启两步验证 / 会话失效时直接去登录页', () => {
+  const expired = { statusCode: 401, message: '登录已过期，请重新登录' }
+
+  // 浏览器在 replace 的那一刻决定要不要弹确认；用户选了留下，表单就一直停在提交中
+  it.each([
+    ['开启', 'auth/totp/enable', false],
+    ['开启', 'auth/totp/enable', true],
+    ['重新生成恢复码', 'auth/totp/recovery-codes', false],
+    ['重新生成恢复码', 'auth/totp/recovery-codes', true],
+  ])('%s（%s，重新查状态才发现：%s）：跳转时不再弹离开前确认', async (entry, op, followUp) => {
+    const wait = later()
+    const asked: boolean[] = []
+    replace.mockImplementation(() => void asked.push(asksBeforeLeaving()))
+    const before = entry === '开启' ? OFF : ON
+    open({
+      'auth/totp': followUp ? [before, fail(401, expired.message)] : [before],
+      [op]: [wait.reply],
+    })
+    if (entry === '开启') {
+      await toSetup()
+      await type('验证码', CODE)
+      await click('开启')
+    } else await fillManage(entry)
+    expect(asksBeforeLeaving()).toBe(true)
+    await wait.send(followUp ? 500 : 401, expired)
+    await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
+    expect(asked).toEqual([false])
+  })
+})
+
 describe('账号页开启两步验证 / 结果不明且状态也查不到', () => {
   const NOTICE = /两步验证已经开启，但这里没有拿到恢复码/
 
