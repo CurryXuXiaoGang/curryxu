@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useMediaQuery } from '../../../components/useMediaQuery'
 import { useI18n } from '../../../lib/i18n'
 import { content } from '../content'
@@ -44,6 +44,18 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const wechatTile = useRef<HTMLButtonElement>(null)
   /** 正在按着的手指：x 是上次处理到的位置 */
   const finger = useRef<{ x: number; y: number; swiping: boolean }>(null)
+  // Chromium 在 touch-action 不许滚动时，快速划动后仍算有惯性滑动，紧接着的一次点按会被拿去停住它。
+  // 认出横向划动后拦下 touchmove 就不会有惯性。React 的 onTouchMove 是 passive，拦不了，只能自己监听
+  const preventFling = useCallback((row: HTMLUListElement) => {
+    const onTouchMove = (event: TouchEvent) => {
+      // 第二根手指放下后是双指缩放，留给浏览器
+      if (finger.current?.swiping && event.touches.length === 1 && event.cancelable) {
+        event.preventDefault()
+      }
+    }
+    row.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => row.removeEventListener('touchmove', onTouchMove)
+  }, [])
   const platforms = visiblePlatforms(config)
   if (platforms.length === 0) return null
   const wechat = platforms.find((platform) => platform.qr)
@@ -115,6 +127,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
       </div>
       <div className={looping ? styles.loop : styles.still}>
         <ul
+          ref={looping ? preventFling : undefined}
           className={paused ? `${styles.track} ${styles.paused}` : styles.track}
           style={looping ? duration : undefined}
           onPointerDown={looping ? press : undefined}

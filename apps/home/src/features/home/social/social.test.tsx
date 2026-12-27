@@ -210,6 +210,27 @@ describe('自媒体滚动可停', () => {
     expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
   })
 
+  it.each([
+    ['横向划动时拦下 touchmove，不留惯性滑动', { clientX: 150, clientY: 105 }, 1, true],
+    ['手指抖动时不拦 touchmove', { clientX: 188, clientY: 100 }, 1, false],
+    ['竖向划动时不拦 touchmove', { clientX: 190, clientY: 20 }, 1, false],
+    ['偏竖的斜划时不拦 touchmove', { clientX: 150, clientY: 40 }, 1, false],
+    ['划动中放下第二根手指后不拦 touchmove', { clientX: 150, clientY: 105 }, 2, false],
+  ])('自媒体滚动可停 / 触屏划动：%s', (_, to, fingers, blocked) => {
+    open(ALL)
+    const row = screen.getByRole('list')
+    const animation = { currentTime: 0, effect: { getTiming: () => ({ duration: 90_000 }) } }
+    row.getAnimations = () => [animation as unknown as Animation]
+    const finger = { pointerType: 'touch', isPrimary: true }
+    const touches = Array.from({ length: fingers }, () => ({}))
+    fireEvent.pointerDown(row, { ...finger, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(row, { ...finger, ...to })
+    // fireEvent 在默认行为被阻止时返回 false
+    expect(fireEvent.touchMove(row, { touches })).toBe(!blocked)
+    fireEvent.pointerUp(row, finger)
+    expect(fireEvent.touchMove(row, { touches })).toBe(true)
+  })
+
   it('减少动态效果时不滚动 / 打开前已设置：只渲染一份，没有暂停按钮', () => {
     stubReducedMotion(true)
     const { container } = open(ALL)
