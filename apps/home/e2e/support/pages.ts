@@ -27,6 +27,36 @@ export async function expectAccessible(page: Page, name: string) {
   expect.soft(overflow, `${name} 横向溢出`).toBeLessThanOrEqual(0)
 }
 
+/** 按 Tab 直到聚焦到这个控件；经过的每个控件都要有焦点环 */
+export async function tabTo(page: Page, name: string) {
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    const focused = page.locator(':focus')
+    await expect(focused).toHaveCSS('outline-style', 'solid')
+    await expect(focused).toHaveCSS('outline-width', '2px')
+    const label = await focused.evaluate((el) =>
+      el instanceof HTMLInputElement ? el.labels?.[0]?.textContent : el.textContent,
+    )
+    if (label?.trim() === name) return
+  }
+  throw new Error(`按 Tab 到不了「${name}」`)
+}
+
+/** 从现在起记下请求地址、页面地址和控制台内容（含脚本错误和 CSP 违规） */
+export async function recordOutput(page: Page) {
+  const seen: string[] = []
+  page.on('request', (request) => seen.push(request.url()))
+  page.on('framenavigated', (frame) => seen.push(frame.url()))
+  page.on('console', (message) => seen.push(message.text()))
+  page.on('pageerror', (error) => seen.push(`${error.message}\n${error.stack}`))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
+    })
+  })
+  return seen
+}
+
 /**
  * 页面上看得见的文字、图片和控件两两不重叠，文字和图不超出自己所在的控件。
  * 返回出问题的几处，没有问题是空数组。
