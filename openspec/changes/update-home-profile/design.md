@@ -102,7 +102,7 @@
 
 ## Migration Plan
 
-1. **合并前先问 owner**：本分支改了 `apps/web/src/styles/tokens.css`，推到 `main` 会触发 `.github/workflows/deploy.yml`，对博客做一次生产发布（新令牌博客没有引用，页面外观不变）。D16 要求上线前问 owner，这一次发布也算在内。
+1. **合并前先问 owner**（D16）。合并本身不发布任何东西：本分支虽然改了 `apps/web/src/styles/tokens.css`，但 `.github/workflows/deploy.yml` 在 GitHub 上是停用的（`disabled_manually`，2026-12-27 verify 时用 `gh workflow list --all` 核对），博客已迁到 blog 仓库；合并到 `main` 后只跑 `ci` 与 `sdd-check` 两个检查工作流。
 2. 合并后 owner 先更新 curryxu.com 边缘栈（`infra/edge.sh`，不带参数；函数白名单加 `/download`），再手动发布静态页，两步尽量挨着做。顺序不能反，否则 `/download` 404；两步之间直接访问 `/download` 会看到旧静态页的默认出错页（此时还没有链接指向它）。
 3. 发布后 `infra/smoke.sh` 检查 `/download` 返回 200。
 4. 回滚：静态页按版本回滚即可；边缘栈多一个白名单项无害。
