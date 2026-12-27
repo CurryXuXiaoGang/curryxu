@@ -405,6 +405,25 @@ describe('翻看往期', () => {
   })
 })
 
+describe('翻看往期：同一天重发', () => {
+  it('同一天重发：再次打开只显示后一份内容，日期列表里该日只有一项', async () => {
+    let body = '重发之前的正文'
+    const serve: Respond = (name) =>
+      name === 'index'
+        ? json({ version: 1, dates: ['2026-12-27'] })
+        : json({ ...(DAYS['2026-12-27'] as object), sections: { rss: body } })
+    open('/news', 'zh-CN', serve)
+    expect(await screen.findByText('重发之前的正文')).toBeInTheDocument()
+    cleanup()
+
+    body = '重发之后的正文'
+    open('/news', 'zh-CN', serve)
+    expect(await screen.findByText('重发之后的正文')).toBeInTheDocument()
+    expect(screen.queryByText('重发之前的正文')).toBeNull()
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['2026-12-27'])
+  })
+})
+
 describe('翻看往期：读屏播报', () => {
   it('上一期与浏览器后退：日期栏的日期是常驻的 polite 区域，正文不是', async () => {
     open()

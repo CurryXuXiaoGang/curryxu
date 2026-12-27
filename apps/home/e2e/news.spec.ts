@@ -184,6 +184,23 @@ test.describe('每日 AI 新闻', () => {
     await expectPageStill(page, 320)
   })
 
+  // jsdom 不排版，这几样只有真浏览器量得出来。长度都取到上限（src/features/daily-news/Markdown.tsx）
+  for (const [name, unit] of [
+    ['全角括号', '（'],
+    ['弯引号', '“'],
+    ['超大表格', ''],
+  ]) {
+    test(`早报按不可信内容显示：长度取到上限的${name}在限时内显示完`, async ({ page }) => {
+      const table = `${'|h'.repeat(4000)}|\n${'|-'.repeat(4000)}|\n${'x\n'.repeat(4000)}`
+      const source = (unit ? unit.repeat(50_000) : table).slice(0, 50_000)
+      await serveSections(page, { rss: source, github: source })
+      const start = Date.now()
+      await page.goto('/news')
+      await expect(page.getByRole('article').locator('section')).toHaveCount(2)
+      expect(Date.now() - start).toBeLessThan(3000)
+    })
+  }
+
   for (const column of [2, 3]) {
     test(`早报按不可信内容显示：窄表格第 ${column} 列有拆不开的长串`, async ({ page }) => {
       const row = ['甲', '乙', '丙']

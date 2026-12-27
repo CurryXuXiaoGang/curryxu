@@ -1,7 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { marked } from 'marked'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Markdown } from './Markdown'
+import { Markdown, MarkdownSections, MAX_CELLS, MAX_LENGTH } from './Markdown'
 
 afterEach(() => {
   cleanup()
@@ -383,4 +383,196 @@ it.each([
   expect(el.querySelector('del') !== null).toBe(source.startsWith('~~'))
   expect(el.textContent).not.toContain('**')
   expect(el.textContent).not.toContain('~~')
+})
+
+/** 取到长度上限的正文 */
+const fill = (unit: string, head = '', tail = '') =>
+  (head + unit.repeat(Math.ceil(MAX_LENGTH / unit.length))).slice(0, MAX_LENGTH - tail.length) +
+  tail
+
+const table = (columns: number, rows: number, mark = 'x') =>
+  `${'|h'.repeat(columns)}|\n${'|-'.repeat(columns)}|\n${`${mark}\n`.repeat(rows)}`
+
+describe('早报按不可信内容显示：表格与正文长度上限', () => {
+  it('单元格合计不超过上限的表格照常显示', () => {
+    expect(show(table(4, MAX_CELLS / 4 - 1)).querySelectorAll('th, td')).toHaveLength(MAX_CELLS)
+  })
+
+  it('单张表超过上限时按原文显示，不丢字', () => {
+    const source = table(4, MAX_CELLS / 4, '末行')
+    const el = show(source)
+    expect(el.querySelector('table')).toBeNull()
+    expect(el.textContent).toBe(source.replace(/\n+$/, ''))
+  })
+
+  it('合计超过上限以后，后面的表格都按原文显示', () => {
+    const big = table(10, 149)
+    const el = show([big, big, table(2, 1, '尾表')].join('\n'))
+    expect(el.querySelectorAll('table')).toHaveLength(1)
+    expect(el.textContent).toContain('尾表')
+    expect(el.textContent).toContain('|h|h|\n|-|-|')
+  })
+
+  it('一页里几段正文合计', () => {
+    const source = table(10, 149)
+    const { container } = render(
+      <MarkdownSections sections={[{ source }, { source }]}>{(bodies) => bodies}</MarkdownSections>,
+    )
+    expect(container.querySelectorAll('table')).toHaveLength(1)
+  })
+
+  it('每次显示重新计数', () => {
+    const source = table(10, 149)
+    expect(show(source).querySelector('table')).not.toBeNull()
+    expect(show(source).querySelector('table')).not.toBeNull()
+  })
+
+  it('正文超过长度上限时整段按原文显示', () => {
+    const source = `**头**\n\n${'字'.repeat(MAX_LENGTH)}`
+    const el = show(source)
+    expect(el.querySelector('strong')).toBeNull()
+    expect(el.textContent).toBe(source)
+  })
+
+  it('长度上限内每百字一处加粗的正文照常显示', () => {
+    const el = show(fill(`**重点**${'字'.repeat(94)}`))
+    expect(el.querySelectorAll('strong')).toHaveLength(MAX_LENGTH / 100)
+  })
+
+  // 浏览器排版长串标点是超线性的，要给它断开的地方；文字一个不变
+  it.each([
+    ['正文', '“'.repeat(1000)],
+    ['行内代码', `\`${'（'.repeat(1000)}\``],
+    ['代码块', `\`\`\`\n${'。'.repeat(1000)}\n\`\`\``],
+    ['按原文显示的部分', `::: ${'‘'.repeat(1000)}\n${'“'.repeat(MAX_LENGTH)}`],
+    ['夹着不可见字符', '“\u200B'.repeat(500)],
+  ])('%s里的长串标点分段排版，文字不变', (name, source) => {
+    const el = show(source)
+    expect(el.querySelectorAll('wbr').length).toBeGreaterThanOrEqual(4)
+    if (name === '正文') expect(el.textContent).toBe(source)
+  })
+
+  it('正常长度的标点和长段文字不分段', () => {
+    const source = `${'很长的一段话，带着标点。'.repeat(100)}${'—'.repeat(199)}`
+    const el = show(source)
+    expect(el.querySelector('wbr')).toBeNull()
+    expect(el.textContent).toBe(source)
+  })
+
+  it('正文正好到长度上限时照常显示', () => {
+    expect(show(fill('字', '**头**\n\n')).querySelector('strong')).not.toBeNull()
+  })
+
+  it.each([
+    ['超大表格', table(MAX_LENGTH / 6, MAX_LENGTH / 6)],
+    ['很多张小表格', fill(`${table(31, 31)}\n`)],
+    ['裸地址连写', fill('https://a.co。')],
+    ['全角括号连写', fill('（', `https://${'a'.repeat(MAX_LENGTH / 2)}/`)],
+    ['层层嵌套的强调', fill('*a **b ', '', 'c** d*'.repeat(3000))],
+    ['单层写法嵌套的强调', fill('*a ', '', ' b*'.repeat(8000))],
+    ['层层嵌套的删除线', fill('~~a ', '', ' b~~'.repeat(5000))],
+    ['层层嵌套的列表', fill('- ')],
+    ['逐行缩进的列表', Array.from({ length: 300 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n')],
+    ['层层嵌套的引用', fill('> ')],
+    ['引用里套列表', fill('> - ')],
+    ['实体连写', fill('&amp;')],
+    ['链接文字里的长串点号', `[https://a${'.'.repeat(MAX_LENGTH - 40)}b](https://x.test/)`],
+    ['地址后面的长串括号', fill(')', 'https://x.test/(')],
+    ['地址里的长串协议分隔符', fill('://a', 'https://a')],
+    ['很长的链接文字', `[${'a.'.repeat(MAX_LENGTH / 2 - 20)}](https://x.test/)`],
+  ])('长度取到上限的%s在限时内显示完', (_, source) => {
+    const start = performance.now()
+    show(source.slice(0, MAX_LENGTH))
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+})
+
+/** 页面上的字和能点的地方 */
+const shown = (source: string) => {
+  const el = show(source)
+  return [
+    el.textContent,
+    Array.from(el.querySelectorAll('a'), (a) => [a.textContent, a.getAttribute('href')]),
+  ]
+}
+
+describe('早报按不可信内容显示：链接文字里的网址与去向一致', () => {
+  it.each([
+    'https://www.bank.example/login',
+    'bank.example',
+    'github.com/example/repo',
+    'www.bank.example',
+    '访问 bank.example 了解',
+    'BANK.Example',
+    'bank．example',
+    'bank。example',
+    'bank｡example',
+    'ｂａｎｋ．ｅｘａｍｐｌｅ',
+    'b\u200Bank.exam\u00ADple',
+    'bаnk.example',
+    'https://bank.example@other.test',
+    'bank.example:443@other.test',
+    'name/www.bank.example',
+    '**bank**.example',
+    '`bank.example`',
+    'https://192.168.0.1/',
+    'https://银行',
+    'other.test 与 bank.example',
+  ])('%j 对不上时文字不可点，后面给出真正的主机名', (label) => {
+    const el = show(`[${label}](https://other.test/p)`)
+    const anchors = el.querySelectorAll('a')
+    expect(Array.from(anchors, (a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['other.test', 'https://other.test/p'],
+    ])
+    const text = label.replace(/\*\*|`/g, '')
+    expect(el.textContent).toBe(`${text}（other.test）`)
+  })
+
+  it('形近字写成的网址与去向相同，也给出编码后的主机名', () => {
+    const el = show('[bаnk.example](https://bаnk.example/)')
+    expect(el.querySelector('a')!.textContent).toBe(new URL('https://bаnk.example/').hostname)
+    expect(el.querySelector('a')!.textContent).toMatch(/^xn--/)
+  })
+
+  it.each([
+    ['原文', 'https://other.test/'],
+    ['官方博客', 'https://other.test/'],
+    ['GPT-5.5', 'https://other.test/'],
+    ['3.5', 'https://other.test/'],
+    ['v1.0 发布', 'https://other.test/'],
+    ['发布了。NET 版本', 'https://other.test/'],
+    ['e.g. 示例', 'https://other.test/'],
+    ['jfrog.com', 'https://research.jfrog.com/a'],
+    ['www.other.test', 'https://other.test/'],
+    ['other.test', 'https://www.other.test/'],
+    ['https://OTHER.test./x', 'https://other.test/y'],
+    ['见other.test的说明', 'https://other.test/'],
+    ['github.com/example/next.js', 'https://github.com/example/next.js'],
+    ['https://192.168.0.1/', 'https://192.168.0.1/'],
+  ])('%s 指向 %s 时照常显示', (label, href) => {
+    expect(shown(`[${label}](${href})`)).toEqual([label, [[label, new URL(href).href]]])
+  })
+
+  it('裸地址后面紧跟汉字、去向因此改变时给出真正的主机名', () => {
+    const host = new URL('https://other.test看看').hostname
+    expect(shown('https://other.test看看')).toEqual([
+      `https://other.test看看（${host}）`,
+      [[host, `https://${host}/`]],
+    ])
+  })
+})
+
+describe('早报按不可信内容显示：不保留改变文字方向的控制字符', () => {
+  const controls = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]
+
+  it('直接写入的整段去掉', () => {
+    const marks = String.fromCodePoint(...controls)
+    const el = show(`前${marks}[后](https://x.test/)\n\n\`码${marks}\``)
+    expect(el.textContent).toBe('前后码')
+  })
+
+  it('写成实体的解码后去掉', () => {
+    const entities = controls.map((c) => `&#x${c.toString(16)};&#${c};`).join('')
+    expect(show(`前${entities}后 [链${entities}接](https://x.test/)`).textContent).toBe('前后 链接')
+  })
 })
