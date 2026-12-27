@@ -28,6 +28,8 @@ export function originMiddleware(config: Origins) {
     if (
       SAFE_METHODS.has(req.method) ||
       isApp(req) ||
+      // 只认 Bearer 访问令牌、不读 Cookie，跨站伪造不了；秘书的服务器调它时没有 Origin
+      routeOf(req.path) === '/api/auth/nickname/sync' ||
       (origin !== undefined && allowedOrigins(req.path, config).includes(origin))
     ) {
       next()

@@ -52,6 +52,10 @@ type SessionStatus =
       mfa: boolean
     }
 
+function isRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
 @Injectable()
 export class AuthService {
   private readonly logins = new KeyedQueue()
@@ -205,6 +209,30 @@ export class AuthService {
     const updated = await this.users.updateNickname(found.user.id, nickname, this.clock.now())
     if (updated) logger.log({ event: 'nickname_changed', userId: found.user.id }, 'Account')
     return updated
+  }
+
+  // 给秘书服务器和 App：同样先认证后校验。给了 ifRev 时只在修改次数相等时写入
+  async changeNicknameByAccessToken(
+    accessToken: string | undefined,
+    raw: unknown,
+    ifRev: unknown,
+  ): Promise<{ applied: boolean; nickname: string | null; nicknameRev: number }> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    const nickname = parseProfileName(raw)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    if (ifRev !== undefined && !isRevision(ifRev)) throw apiError(400, 'request.invalid')
+
+    const updated = await this.users.updateNickname(user.id, nickname, this.clock.now(), ifRev)
+    if (updated) {
+      logger.log({ event: 'nickname_changed', userId: user.id }, 'Account')
+      return { applied: true, ...updated }
+    }
+    // 没写成：要么 ifRev 对不上，要么认证之后账号被注销或封禁。重读才拿得到并发写入后的值
+    const current = await this.users.findById(user.id)
+    if (current?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    return { applied: false, nickname: current.nickname || null, nicknameRev: current.nicknameRev }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
