@@ -91,6 +91,10 @@ test.describe('每日 AI 新闻', () => {
     await expect(article).toContainText('<session id>')
     await expect(article).toContainText('<script>alert(1)</script>')
     await expect(article).toContainText('::: note')
+    // 先确认文字确实显示出来了，下面的「没有链接 / 图片」才算数
+    for (const text of ['脚本链接', '明文链接', '架构示意图']) {
+      await expect(article.getByText(text)).toBeVisible()
+    }
     await expect(article.locator('script, img')).toHaveCount(0)
     await expect(article.getByRole('link', { name: '脚本链接' })).toHaveCount(0)
     await expect(article.getByRole('link', { name: '明文链接' })).toHaveCount(0)
