@@ -206,6 +206,35 @@ test.describe('账号页的版式与入口', () => {
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect(errors).toEqual([])
   })
+
+  test('账号页的协议状态 / 需要重新确认：电脑上提示和按钮同一行，手机上下排', async ({
+    page,
+    auth,
+  }) => {
+    await signIn(page)
+    auth.setTermsVersion('2026-12-26')
+    await page.setViewportSize({ width: 768, height: 900 })
+    await page.goto('/account')
+    const notice = page.getByText('协议有更新，确认后才能继续使用三个站。')
+    const review = page.getByRole('link', { name: '去确认' })
+    const agreements = page.getByRole('region', { name: '协议和数据' })
+    for (const width of [768, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(review).toBeVisible()
+      const [text, button, content] = await Promise.all([notice, review, agreements].map(box))
+      expect(button.top).toBeLessThan(text.bottom)
+      expect(button.bottom).toBeGreaterThan(text.top)
+      expect(button.left).toBeGreaterThanOrEqual(text.right)
+      // 右对齐到内容右缘，宽度随文字
+      expect(Math.abs(button.right - content.right)).toBeLessThanOrEqual(1)
+      expect(button.width).toBeLessThan(160)
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const [text, button] = await Promise.all([notice, review].map(box))
+    expect(button.top).toBeGreaterThanOrEqual(text.bottom)
+    expect(button.width).toBeGreaterThan(300)
+  })
 })
 
 /** 长 60 个字符的邮箱 */
