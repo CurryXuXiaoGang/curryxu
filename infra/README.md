@@ -534,6 +534,77 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 怀疑回源密钥泄露时按上面的三步换。
 
+## 两步验证
+
+登录服务的两步验证（验证器验证码）。设计见 change `add-two-step-verification` 的 design.md（归档后在 `openspec/changes/archive/` 下）。验证器密钥加密后存库，加密密钥是 `curryxu-com/auth` 里的 `AUTH_TOTP_KEY`。**这个值没有更换工具，不要改也不要删**：改了以后已开启账号的验证码全部失效（恢复码和下面的清除命令仍可用）。
+
+### 上线步骤
+
+按顺序做。**Agent 运行或触发任何一步之前必须先问 owner。**
+
+前提：本 change 已合进 `main`（排在首页改版之后）；owner 看过协议正文；`apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION` 已改成实际发布日期（晚于 2026-12-27）并合进 `main`。
+
+**1. 补加密密钥。** 必须在发布新登录服务之前，缺了它新任务起不来。在含有本 change 的检出里运行。已有时不改动；不重启服务，发布时任务才读它。首次部署用 `infra/secrets.sh init` 生成的密钥已经带它。
+
+```bash
+# 【curryxu】
+infra/secrets.sh totp-key
+```
+
+```text
+[10:00:00] 密钥已更新
+```
+
+已经有时打印 `AUTH_TOTP_KEY 已经存在，保持原值`。
+
+**2. 发布。** 先登录服务（先迁移后换服务），再静态页。没开启两步验证的账号，旧网页和旧 App 行为不变；协议换了版本，网页上所有账号要重新同意一次。
+
+```bash
+# 【GitHub】版本号取第二条的输出
+git fetch origin
+git rev-parse --short=8 origin/main
+gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<版本> -f url=https://curryxu.com
+gh run watch
+```
+
+**3. owner 开启**（手机和浏览器，不用 AWS 身份）：先在手机上确认 App 是拆分登录之后的版本；保持网页和 App 都登录着；在网页账号页开启，**把恢复码存好**。
+
+**4. 验证**（不用 AWS 身份）：用无痕窗口走一次网页两步登录；App 退出登录后，把验证器里的 6 位验证码直接接在密码后面登录一次。任何一步不行，就在仍登录着的网页上关闭两步验证。
+
+**5. 接口约定**（不用 AWS 身份）：把 design.md「接口约定改动」一节并入 `docs/contracts/login.md`，转给博客和秘书。
+
+回滚：
+
+```bash
+# 【GitHub】旧版本取发布记录里上一次成功的版本
+gh run list --workflow curryxu-com-release.yml
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本> -f url=https://curryxu.com
+```
+
+新表和新列留着，不用回滚迁移。**回滚期间两步验证不生效，只凭密码就能登录**，要告诉 owner。
+
+### 清除一个账号的两步验证
+
+验证器和恢复码都丢了时用。删掉该账号的密钥、恢复码和全部会话，解除账号锁定；之后只凭密码登录，需要的话重新开启。没有任何网络接口能做这件事。要求含本功能的版本已经发布过（脚本用迁移栈里最后一次发布的任务定义）。
+
+```bash
+# 【curryxu】邮箱只在本机算成 SHA-256，AWS 记录和日志里没有邮箱
+infra/totp-reset.sh <邮箱>
+```
+
+```text
+[10:00:00] 运行清除两步验证的任务
+[10:00:00] 已清除（任务 task0001）。现在只凭密码即可登录
+```
+
+邮箱没有账号时非零退出、什么都不改：
+
+```text
+[错误] 没有清除（任务 task0001，退出码 1）。邮箱没有账号时日志里是 account_not_found。日志：/ecs/curryxu-com/auth 里的流 migrate/migrate/task0001
+```
+
+日志里成功是 `totp_cleared`（只带账号编号），失败是 `totp_reset_failed`。邮箱会留在本机的命令历史里。
+
 ## 共用栈
 
 ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/archive/2026-12-27-refactor-shared-infra-ownership/design.md`。

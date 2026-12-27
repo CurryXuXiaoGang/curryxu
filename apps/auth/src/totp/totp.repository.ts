@@ -159,6 +159,31 @@ export class TotpRepository {
       .delete({ enabledAt: IsNull(), pendingExpiresAt: LessThan(before) })
   }
 
+  // 以下两个方法只给运维命令 totp-reset.ts 用。按邮箱的 SHA-256 找账号，邮箱本身不传进来
+  async findUserIdByEmailHash(emailHash: string): Promise<string | null> {
+    const rows = await this.dataSource.query<{ id: string }[]>(
+      `SELECT id FROM users WHERE encode(sha256(convert_to(email, 'UTF8')), 'hex') = $1`,
+      [emailHash],
+    )
+    return rows[0]?.id ?? null
+  }
+
+  // 返回 false：账号刚好被删掉。先改账号行（同时解除锁定）：它和建会话时的 FOR SHARE 互斥，
+  // 之后的删除才能看到所有会话
+  clearByOperator(userId: string, now: Date): Promise<boolean> {
+    return this.dataSource.transaction(async (manager) => {
+      const [, affected] = await manager.query<[unknown[], number]>(
+        'UPDATE users SET failed_login_count = 0, locked_until = NULL, updated_at = $2 WHERE id = $1',
+        [userId, now],
+      )
+      if (affected === 0) return false
+      await manager.delete(RecoveryCode, { userId })
+      await manager.delete(UserTotp, { userId })
+      await manager.query('DELETE FROM auth_sessions WHERE user_id = $1', [userId])
+      return true
+    })
+  }
+
   // 先锁账号行：和注销、重置密码一样按「账号 → 其他表」的顺序加锁，不会互相死锁。
   // 请求进来之后会话可能已被重置密码删掉或到期，拿到锁后再核对，时间也在锁后取
   private inSession<T>(

@@ -11,6 +11,8 @@ import cfn
 AUTH_SRC = os.path.join(os.path.dirname(os.path.dirname(cfn.CFN_DIR)), "apps", "auth", "src")
 # 不设也能启动，缺省值就是要用的
 OPTIONAL = {"AUTH_EMAIL_DAILY_LIMIT"}
+# 服务进程不读：infra/totp-reset.sh 启动一次性任务时传
+ONE_OFF = {"TOTP_RESET_EMAIL_SHA256"}
 DB_ENV = {"APP_ENV": "production", "DB_HOST": {"Ref": "DbHost"}, "DB_PORT": "5432", "DB_NAME": "curryxu"}
 APP_ENV = {
     **DB_ENV,
@@ -165,7 +167,7 @@ class AppTest(TemplateTest):
         self.assertNotIn("Command", self.container())
 
     def test_every_variable_the_code_reads_is_set(self):
-        names = variables(source("config.ts").replace("Symbol('AUTH_CONFIG')", "")) - OPTIONAL
+        names = variables(source("config.ts").replace("Symbol('AUTH_CONFIG')", "")) - OPTIONAL - ONE_OFF
         self.assertIn("AUTH_SECRETARY_ORIGIN", names)
         self.assertEqual(names, set(self.environment()) | set(self.secrets()))
         # 环境变量只在 config.ts 里解析，别处另读的话上面查不到
