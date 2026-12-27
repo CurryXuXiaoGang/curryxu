@@ -39,24 +39,6 @@
 - **WHEN** 请求 `GET /healthz`
 - **THEN** 响应状态为 200，站点没有向认证服务发出任何请求
 
-### Requirement: 接入共用负载均衡不影响「我的秘书」
-博客接入「我的秘书」的负载均衡后，访问 `mysecretary.curryxu.com` 的请求 MUST 仍转发到「我的秘书」的目标组，该监听器的默认动作、已有证书与已有规则 MUST 保持不变；博客只新增一条仅匹配主机名 `blog.curryxu.com` 的规则和一张证书，且 MUST 能被单独移除。
-
-#### Scenario: 接入后监听器的默认转发与已有配置不变
-- **GIVEN** 接入前记录了监听器的默认动作（目标组）、证书列表与规则列表
-- **WHEN** 作者部署博客的基础设施
-- **THEN** 监听器的默认动作转发到同一个目标组；证书列表等于接入前的列表加博客的一张证书；规则列表等于接入前的列表加博客的一条规则，该规则的条件只有主机名 `blog.curryxu.com`
-
-#### Scenario: 接入后「我的秘书」仍可访问
-- **GIVEN** 博客已部署
-- **WHEN** 访客 GET `https://mysecretary.curryxu.com/health`
-- **THEN** 响应状态为 200，与接入前一致
-
-#### Scenario: 移除博客后「我的秘书」不受影响
-- **GIVEN** 博客已部署
-- **WHEN** 作者删除博客的基础设施
-- **THEN** 监听器的证书列表与规则列表恢复为接入前的内容，`https://mysecretary.curryxu.com/health` 仍返回 200，`blog.curryxu.com` 无法解析
-
 ### Requirement: 站点任务只接受来自负载均衡的连接
 站点任务 MUST NOT 接受来自公网的直接连接；它的入站只允许共用负载均衡到站点端口。
 
