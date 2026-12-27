@@ -238,6 +238,28 @@ test.describe('公众号二维码', () => {
     await expectFocusedFullyVisible(page, '微信公众号')
   })
 
+  test('公众号二维码 / 打开与关闭：320px、根字号 200% 时放得下，关闭按钮够得着', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto('/')
+    // 经 CSSOM 设置，不受 style-src 'self' 限制
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    await wechat(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeVisible()
+    await expect(dialog(page).getByRole('heading')).toHaveCSS('font-weight', '600')
+    expect(
+      await dialog(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0)
+    // 内容超高时弹窗自己纵向滚动，滚过去整个按钮都在视口里
+    await close(page).scrollIntoViewIfNeeded()
+    await expect(close(page)).toBeInViewport({ ratio: 1 })
+    await close(page).click()
+    await expect(dialog(page)).toBeHidden()
+  })
+
   for (const width of [320, 1280]) {
     test(`公众号二维码 / 打开与关闭：鼠标点重复的方格，关闭后这一排照常滚动（${width}px）`, async ({
       page,
