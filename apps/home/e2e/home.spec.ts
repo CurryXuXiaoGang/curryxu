@@ -161,6 +161,17 @@ test.describe('主页内容与个人介绍', () => {
     await expect(page.getByRole('main')).toContainText('超过 15 年')
   })
 
+  test('主页内容与个人介绍：照片在手机上 148px，768px 起 208px', async ({ page }) => {
+    const photo = page.getByRole('img', { name: 'Curry' })
+    await page.setViewportSize({ width: 767, height: 720 })
+    await page.goto('/')
+    await expect(photo).toHaveCSS('width', '148px')
+    await expect(photo).toHaveCSS('height', '148px')
+    await page.setViewportSize({ width: 768, height: 720 })
+    await expect(photo).toHaveCSS('width', '208px')
+    await expect(photo).toHaveCSS('height', '208px')
+  })
+
   test('照片不带元数据：照片是单独的同源文件', async ({ page }) => {
     await page.goto('/')
     const photo = page.getByRole('img', { name: 'Curry' })
@@ -168,6 +179,45 @@ test.describe('主页内容与个人介绍', () => {
     await expect(photo).toHaveJSProperty('naturalHeight', 624)
     expect(await photo.getAttribute('src')).toMatch(/^\/assets\/.+\.jpg$/)
   })
+})
+
+test.describe('最近的文章占位', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('最近的文章占位 / 博客不可用', async ({ page }) => {
+    const blogRequests: string[] = []
+    await page.route('https://blog.curryxu.com/**', (route) => route.abort())
+    page.on('request', (request) => {
+      if (new URL(request.url()).hostname === 'blog.curryxu.com') blogRequests.push(request.url())
+    })
+
+    await page.goto('/', { waitUntil: 'networkidle' })
+
+    const posts = page.getByRole('region', { name: '最近的文章' })
+    await expect(posts).toContainText('文章即将上线')
+    await expect(posts).toContainText('第一篇写好后，会出现在这里')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(blogRequests).toEqual([])
+  })
+})
+
+test.describe('首页区块标题字号', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [device, width, size] of [
+    ['桌面', 1280, '32px'],
+    ['手机', 375, '26px'],
+  ] as const) {
+    test(`首页区块标题字号 / ${device}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await page.goto('/')
+      for (const name of ['最近的文章', '关于我']) {
+        const title = page.getByRole('heading', { level: 2, name })
+        await expect(title).toHaveCSS('font-size', size)
+        await expect(title).toHaveCSS('font-weight', '600')
+      }
+    })
+  }
 })
 
 test.describe('主页不需要登录', () => {
@@ -183,6 +233,9 @@ test.describe('主页不需要登录', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
 
     await expectEntries(page)
+    for (const name of ['最近的文章', '关于我']) {
+      await expect(page.getByRole('region', { name })).toBeVisible()
+    }
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect(apiRequests).toEqual([])
   })
