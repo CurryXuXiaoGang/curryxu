@@ -1,2 +1,11 @@
 export { createAuthApi } from './client'
-export type { AuthApi, Failure, Result, Session, User } from './types'
+export type {
+  AuthApi,
+  Failure,
+  RecoveryCodes,
+  Result,
+  Session,
+  TotpSetup,
+  TotpStatus,
+  User,
+} from './types'

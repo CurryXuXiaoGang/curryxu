@@ -91,4 +91,10 @@ export const en: Messages = {
   close: 'Close',
   otherLanguage: '中文',
   backToTop: 'Back to top',
+  // two-step verification: sign-in page
+  totpHint: 'Enter the 6-digit code from your authenticator app, or a recovery code',
+  totpUseRecovery: 'Use a recovery code',
+  totpUseAuthenticator: 'Use an authenticator code',
+  totpCodeRequired: 'Enter the verification code.',
+  mfaSetupRequired: 'Turn on two-step verification first',
 }

@@ -87,6 +87,12 @@ export const zh = {
   close: '关闭',
   otherLanguage: 'English',
   backToTop: '回到顶部',
+  // 两步验证：登录页
+  totpHint: '填验证器里的 6 位验证码，也可以填一个恢复码',
+  totpUseRecovery: '改用恢复码',
+  totpUseAuthenticator: '改用验证器验证码',
+  totpCodeRequired: '请输入验证码',
+  mfaSetupRequired: '需要先开启两步验证',
 }
 
 export type MessageKey = keyof typeof zh
