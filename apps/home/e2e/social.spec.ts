@@ -1,0 +1,183 @@
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './support/fixtures.ts'
+import { expectAccessible } from './support/pages.ts'
+
+// 动画中的方格永远不"稳定"：不对它们用 click / hover / scrollIntoViewIfNeeded
+
+const region = (page: Page) => page.getByRole('region', { name: '在这些平台找到我' })
+const row = (page: Page) => region(page).getByRole('list')
+const firstTile = (page: Page) => region(page).getByRole('link', { name: '抖音' })
+const pause = (page: Page) => region(page).getByRole('button', { name: '暂停' })
+const x = async (tile: Locator) => (await tile.boundingBox())!.x
+
+/** 等这一排的动画进入指定状态（下一帧已生效），不靠固定时长 */
+async function expectPlayState(page: Page, state: 'running' | 'paused') {
+  await expect
+    .poll(() =>
+      row(page).evaluate((el) => {
+        const [animation] = el.getAnimations()
+        return animation && !animation.pending ? animation.playState : null
+      }),
+    )
+    .toBe(state)
+}
+
+async function expectMoving(page: Page) {
+  await expectPlayState(page, 'running')
+  const from = await x(firstTile(page))
+  await expect.poll(() => x(firstTile(page))).toBeLessThan(from - 5)
+}
+
+async function expectStill(page: Page, tile = firstTile(page)) {
+  const from = await x(tile)
+  await page.waitForTimeout(2000)
+  expect(await x(tile)).toBe(from)
+}
+
+/** 焦点所在的方格连同 4px 焦点环都在视口内 */
+async function expectFocusedFullyVisible(page: Page, name: string) {
+  const focused = page.locator(':focus')
+  await expect(focused).toHaveAccessibleName(name)
+  await expect
+    .poll(() =>
+      focused.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return (
+          box.left >= 4 &&
+          box.right <= document.documentElement.clientWidth - 4 &&
+          box.top >= 0 &&
+          box.bottom <= window.innerHeight
+        )
+      }),
+    )
+    .toBe(true)
+}
+
+const NAMES = [
+  '抖音',
+  '小红书',
+  'Facebook',
+  'Instagram',
+  'Telegram',
+  'X',
+  'Reddit',
+  'YouTube @example',
+  '微信公众号',
+]
+
+test.describe('自媒体滚动可停', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('自媒体滚动可停 / 暂停与继续', async ({ page }) => {
+    await page.goto('/')
+    await expectMoving(page)
+
+    await pause(page).click()
+    await expectPlayState(page, 'paused')
+    await expectStill(page)
+
+    await region(page).getByRole('button', { name: '继续' }).click()
+    await expectMoving(page)
+  })
+
+  test('自媒体滚动可停 / 悬停与键盘：鼠标悬停时停止', async ({ page }) => {
+    await page.goto('/')
+    await row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expectMoving(page)
+
+    const viewport = page.viewportSize()!
+    const box = (await firstTile(page).boundingBox())!
+    await page.mouse.move(viewport.width / 2, box.y + box.height / 2)
+    await expectPlayState(page, 'paused')
+    await expectStill(page)
+
+    await page.mouse.move(0, 0)
+    await expectMoving(page)
+  })
+
+  for (const width of [1280, 375]) {
+    test(`自媒体滚动可停 / 悬停与键盘：滚动一阵后 Tab 走过（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await page.goto('/')
+      await expectMoving(page)
+      // 直接拨到滚了 40 秒的位置，第一个方格早已移出视口
+      await row(page).evaluate((el) => {
+        el.getAnimations()[0].currentTime = 40_000
+      })
+      await expect.poll(() => x(firstTile(page))).toBeLessThan(-width)
+
+      await pause(page).focus()
+      for (const name of NAMES) {
+        await page.keyboard.press('Tab')
+        await expectFocusedFullyVisible(page, name)
+      }
+      await expectStill(page, region(page).getByRole('button', { name: '微信公众号' }))
+
+      await page.keyboard.press('Tab')
+      await expect(page.locator(':focus')).toHaveAccessibleName('用户协议')
+      // 焦点离开后从头继续滚，没有残留的横向滚动位置
+      await expectMoving(page)
+      expect(await row(page).evaluate((el) => el.scrollLeft + el.parentElement!.scrollLeft)).toBe(0)
+
+      // 反向进入：从最后一个方格开始
+      await page.keyboard.press('Shift+Tab')
+      for (const name of [...NAMES].reverse()) {
+        await expectFocusedFullyVisible(page, name)
+        await page.keyboard.press('Shift+Tab')
+      }
+    })
+  }
+
+  test('自媒体滚动可停：时长按份数算，内容安全策略不拦', async ({ page }) => {
+    await page.addInitScript(() => {
+      const violations: string[] = []
+      Object.assign(window, { violations })
+      document.addEventListener('securitypolicyviolation', (event) =>
+        violations.push(event.violatedDirective),
+      )
+    })
+    const response = await page.goto('/')
+    expect(response!.headers()['content-security-policy']).toContain("style-src 'self'")
+    // 9 个平台 × 每半段 2 份 × 5 秒
+    await expect(row(page)).toHaveCSS('animation-duration', '90s')
+    await expectMoving(page)
+    await pause(page).click()
+    await expectPlayState(page, 'paused')
+    expect(
+      await page.evaluate(() => (window as unknown as { violations: string[] }).violations),
+    ).toEqual([])
+  })
+})
+
+test.describe('减少动态效果时不滚动', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('减少动态效果时不滚动 / 打开前已设置', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 375, height: 720 })
+    await page.goto('/')
+    await expect(row(page).locator('li')).toHaveCount(9)
+    await expect(pause(page)).toHaveCount(0)
+    await row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expectStill(page)
+
+    const wechat = region(page).getByRole('button', { name: '微信公众号' })
+    await expect(wechat).not.toBeInViewport()
+    const box = (await firstTile(page).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(5000, 0)
+    await expect(wechat).toBeInViewport({ ratio: 0.99 })
+    await expectAccessible(page, '/')
+  })
+
+  test('减少动态效果时不滚动 / 打开后才设置', async ({ page }) => {
+    await page.goto('/')
+    await expectMoving(page)
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(pause(page)).toHaveCount(0)
+    await expect(row(page).locator('li')).toHaveCount(9)
+    expect(await row(page).evaluate((el) => el.getAnimations().length)).toBe(0)
+    await expectStill(page)
+  })
+})
