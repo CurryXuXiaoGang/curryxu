@@ -1,6 +1,6 @@
 # 设计基线（design.md）
 
-> 维护人：curry ｜ 版本：v1.1（2026-12-19）｜ 作用于：涉及界面的 specs、design、apply、verify
+> 维护人：curry ｜ 版本：v1.2（2026-12-27）｜ 作用于：涉及界面的 specs、design、apply、verify
 >
 > 注意：这里是项目级设计规范，不是 OpenSpec change 里的 design.md（技术设计）。引用时请写完整路径。
 >
@@ -8,7 +8,7 @@
 
 ## 1. 设计原则
 1. **阅读第一**：内容站的一切为长文阅读服务，界面退到内容后面。
-2. **克制**：不用装饰性动效、渐变、阴影；层级靠边框、背景色阶和留白表达；每屏只有一个主要动作。
+2. **克制**：不用装饰性动效、渐变、阴影；层级靠边框、背景色阶和留白表达；每屏只有一个主要动作。动效的唯一例外是 curryxu.com 首页自媒体一排可自动滚动：可暂停、悬停与聚焦即停、尊重减少动态效果（owner 2026-12-27）。
 3. **快**：不加载任何 CJK 网络字体，不为风格牺牲加载速度（预算见 arch.md §6）。
 4. **人人可用**：键盘、读屏、小屏、低视力都要能正常使用，不当作事后补丁。
 5. **一致**：同一件事在所有页面用同一种表现；新增样式先复用令牌，不在组件里写死色值、字号、间距。
@@ -23,8 +23,8 @@
 ### 2.2 令牌契约（必须存在的语义令牌）
 | 类别 | 令牌 |
 |---|---|
-| 色彩 | `bg`、`surface`、`surface-warm`、`fg`、`fg-reading`、`fg-2`、`muted`、`meta`、`border`、`border-input`、`accent`、`accent-on`、`accent-hover`、`accent-active`、`accent-text`、`accent-soft`、`success`、`warn`、`danger`、`success-text`、`warn-text`、`danger-text`、`success-soft`、`warn-soft`、`danger-soft` |
-| 排版 | `font-body`、`font-mono`、`text-xs` 到 `text-2xl`、`text-reading`、`leading-body`、`leading-reading`、`leading-tight`、`leading-snug` |
+| 色彩 | `bg`、`surface`、`surface-warm`、`bg-showcase`、`fg`、`fg-reading`、`fg-2`、`muted`、`meta`、`border`、`border-input`、`accent`、`accent-on`、`accent-hover`、`accent-active`、`accent-text`、`accent-soft`、`success`、`warn`、`danger`、`success-text`、`warn-text`、`danger-text`、`success-soft`、`warn-soft`、`danger-soft` |
+| 排版 | `font-body`、`font-mono`、`text-xs` 到 `text-2xl`、`text-reading`、`text-hero`、`text-hero-phone`、`text-page-title`、`text-page-title-phone`、`text-section-phone`、`leading-body`、`leading-reading`、`leading-tight`、`leading-snug` |
 | 间距与形状 | `space-1` 到 `space-12`、`radius-sm`、`radius-md`、`radius-lg`、`radius-pill` |
 | 交互 | `focus-ring`、`motion-fast`、`motion-base`、`ease-standard` |
 | 布局 | `container-max`、`container-gutter-*`、`section-y-*` |
@@ -63,6 +63,8 @@
 | fg-reading（深色） | 无此令牌 | #E3E6EA（降低深色长文眩光，对比度 12.40） | 阅读舒适度 |
 | 按钮悬停与按下态 | 无 | accent-hover / accent-active：浅色加深，深色提亮 | 网页交互需要；文字对比度全部 ≥ 4.5 |
 | 控件高度 | 主按钮 52px | control-height（3.25rem = 52px），统一主按钮与输入框 | 并排输入框与按钮需对齐 |
+| 首页底色 | 无此令牌 | bg-showcase：浅色 #FFFFFF / 深色 #0F1011，只用于 curryxu.com 主页与下载页（含页眉、页脚、展开的菜单） | 照 owner 选定的样图 |
+| 首页与下载页大字号 | 无此令牌 | text-hero 5.25rem（84px）、text-hero-phone 2.625rem（42px）、text-page-title 3.5rem（56px）、text-page-title-phone 2.25rem（36px）、text-section-phone 1.625rem（26px）；`-phone` 用于视口 < 768px | 照 owner 选定的样图 |
 
 **完整取值表**（十六进制大写；浅色为默认，深色跟随系统偏好；来源列的「App」表示取 App 原值，「改动：…」对应上方改动列表的同名行）：
 
@@ -71,6 +73,7 @@
 | `bg` | #F7F8F8 | #0F1011 | App |
 | `surface` | #FFFFFF | #191A1B | App |
 | `surface-warm` | #F3F4F5 | #232427 | App |
+| `bg-showcase` | #FFFFFF | #0F1011 | 改动：首页底色 |
 | `fg` | #0F1011 | #F7F8F8 | App |
 | `fg-reading` | #0F1011 | #E3E6EA | 改动：fg-reading（深色） |
 | `fg-2` | #5B6068 | #D0D6E0 | App |
@@ -94,7 +97,7 @@
 `success`、`warn`、`danger` 只用于背景、边框、图标；文字一律用对应的 `*-text`。装饰色不用于需要阅读的信息（`text-xs` 11px 同理，不承载需要阅读的信息）。
 
 ### 2.4 对比度契约
-**所有组合在 `bg`、`surface`、`surface-warm` 三种底色上都必须达标**，下表给出最差底色上的实测值（浅色 / 深色，2026-12-19 计算）：
+**所有组合在 `bg`、`surface`、`surface-warm`、`bg-showcase` 四种底色上都必须达标**，下表给出最差底色上的实测值（浅色 / 深色，2026-12-19 计算；`bg-showcase` 浅色同 `surface`、深色同 `bg`，最差值不变）：
 
 | 组合 | 要求 | 实测（浅色 / 深色，最差底色） |
 |---|---|---|
@@ -136,6 +139,9 @@
 | 次要文字、说明 | `text-sm` | 13px | 1.5 |
 | 元信息（日期等） | `text-sm` | 13px | 1.5 |
 | 角标、指示符 | `text-xs` | 11px | 1.5 |
+| 首页大标题（curryxu.com） | `text-hero`，< 768px 用 `text-hero-phone` | 84px / 42px | `leading-tight`（1.2） |
+| 下载页标题 | `text-page-title`，< 768px 用 `text-page-title-phone` | 56px / 36px | `leading-tight`（1.2） |
+| 首页区块标题 | `text-2xl`，< 768px 用 `text-section-phone` | 32px / 26px | `leading-tight`（1.2） |
 
 字重只用 400 与 600。`html` 保持 `1rem`，界面字号设在 `body`，使 rem 仍以浏览器根字号为准。
 
@@ -143,7 +149,7 @@
 - **间距尺度**（4px 基数）：4、8、12、16、20、24、32、48。
 - **容器**：最大 `1200px`；边距桌面 24px、平板 16px、手机 12px。
 - **阅读栏**：文章正文宽度 `42rem`（约 672px，17px 字号下一行约 39 个汉字），居中。
-- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框；`radius-pill`（999px）用于胶囊形控件。
+- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框、首页与下载页的方格、面板；`radius-pill`（999px）用于胶囊形控件。
 - **层级**：零阴影零渐变。层级靠 `border` 与 `surface` 系列背景表达，悬停底用 `surface-warm`。
 - **工具页用同一套令牌，只是更紧凑**：区块纵向间距取 `space-8` 到 `space-12`，不使用内容站的 `section-y-*`。
 
@@ -154,7 +160,7 @@
 | 主要按钮 | `accent` 底，`accent-on` 字，每屏至多一个；悬停 `accent-hover`，按下 `accent-active`；禁用时 `border` 底加 `muted` 文字 |
 | 次要按钮 | 透明底，`border-input` 描边；悬停背景取 `surface-warm` |
 | 输入框 | **带边框**（`border-input`），圆角 `radius-md`，必须有显式的 `label`；聚焦时边框变 `accent`；错误时边框变 `danger`，错误信息与控件关联 |
-| 顶部导航 | 站名、首页、标签、订阅、工具入口、账号入口；小屏折叠为一个按钮，展开后全屏可达 |
+| 顶部导航 | 博客：站名、首页、标签、订阅、工具入口、账号入口。curryxu.com：站名、博客、我的秘书、下载、账号、语言。两者小屏折叠为一个按钮，展开后全屏可达 |
 | 文章卡片 | 标题（链接）、摘要、发布日期、标签；整张卡片只有一个主要链接目标 |
 | 文章头部 | 标题、发布日期、更新日期（若有）、标签；阅读辅助信息放在这里 |
 | 正文排版 | 阅读栏宽度；标题层级不跳级；正文用 `fg-reading` |
@@ -167,7 +173,7 @@
 | 用量显示 | 已用 / 上限与恢复时间；用文字加进度条，不只靠颜色 |
 | 提示条 | 就地显示，带图标与文字，不用弹窗；颜色用 `*-text` 令牌，背景用 `*-soft` |
 | 主题切换 | 无入口，跟随系统，见 §2.5 |
-| 页脚 | 版权、订阅链接、回到顶部 |
+| 页脚 | 博客：版权、订阅链接、回到顶部。curryxu.com：版权、协议（用户协议、隐私政策）、回到顶部 |
 
 ## 6. 交互与状态
 下表是 prod.md §8 的通用验收项在界面上的落点，每个相关需求的 specs 都要有对应 Scenario。
@@ -199,7 +205,7 @@
 - **表单**：控件有显式 `label`；错误信息与控件关联；错误出现时通知读屏。
 - **动态变化**：进度、保存状态、用量提示的变化要能被读屏读到（live region）。
 - **图片**：有意义的图片有 `alt`；装饰图用空 `alt`。发布时缺 `alt` 给提示而不阻止。
-- **动效**：尊重 `prefers-reduced-motion`；不自动播放，不闪烁。
+- **动效**：尊重 `prefers-reduced-motion`；不自动播放，不闪烁。唯一例外是 curryxu.com 首页自媒体一排：可暂停、悬停与聚焦即停、尊重减少动态效果（owner 2026-12-27）。
 - **语言**：`<html lang>` 与界面语言一致。
 - **自动化检查**：关键页面 axe 无 serious / critical 问题（见 arch.md §5）。
 
@@ -210,7 +216,7 @@
 - **浏览器**：Chrome、Edge、Firefox、Safari（含 iOS）的最近两个主版本。不支持 IE。
 
 ## 9. 文案与语气
-- 简体中文（curryxu.com 账号页面另有英文），平实、简洁，像对一个读者说话；不用感叹号和表情符号。
+- 简体中文（curryxu.com 全站支持中英文），平实、简洁，像对一个读者说话；不用感叹号和表情符号。
 - 中文与英文、数字之间加一个空格（如「使用 React 开发」）。
 - 日期用 `2026-12-11`；不用「3 天前」这类相对时间。
 - 按钮用动词（「发布」「保存」「复制」）；错误文案先说发生了什么，再说怎么办。
@@ -218,7 +224,7 @@
 
 ## 10. 设计走查清单（verify 时逐项勾选）
 - [ ] 所有颜色、字号、间距、圆角都来自令牌，没有写死的值
-- [ ] 新增颜色已在三种底色上算过对比度并登记到令牌表
+- [ ] 新增颜色已在四种底色上算过对比度并登记到令牌表
 - [ ] 浅色与深色下都检查过
 - [ ] 链接带下划线或在悬停 / 聚焦时出现下划线；状态不只靠颜色
 - [ ] 只用键盘能完成该功能；Tab 顺序合理；焦点环始终可见
@@ -238,6 +244,7 @@
 
 - 2026-12-11：长文正文 17px / 行高 1.8；工具页与内容站共用同一套令牌、只是更紧凑。2026-12-11 的风格与主题决定已被 2026-12-19 的决定取代。
 - 2026-12-19：视觉风格取自「我的秘书」App（app_theme.dart）；外观跟随系统偏好（浅色与深色），不提供手动切换入口。
+- 2026-12-27：curryxu.com 主页与下载页照选定样图；首页自媒体一排可自动滚动，是「不自动播放」的唯一例外；curryxu.com 全站支持中英文。
 
 ## 遗留事项
 - **令牌文件**：`apps/web/src/styles/tokens.css` 由 `update-site-visual-style`（2026-12-19）重写，色值取自「我的秘书」App 的 `app_theme.dart`，令牌名沿用 open-design 分组（Apache-2.0）。两个契约测试守住它：`src/styles/tokens.test.ts`（令牌齐全、对比度、rem）与 `src/styles/no-hardcoded-values.test.ts`（组件 CSS 不写死色值与像素字号）。

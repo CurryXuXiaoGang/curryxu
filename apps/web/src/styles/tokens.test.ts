@@ -101,6 +101,7 @@ const COLOUR_TOKENS = [
   'warn-soft',
   'danger-soft',
   'focus-ring',
+  'bg-showcase',
 ] as const
 
 type ColourToken = (typeof COLOUR_TOKENS)[number]
@@ -134,6 +135,7 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     'warn-soft': 'rgba(245, 158, 11, 0.1)',
     'danger-soft': 'rgba(239, 68, 68, 0.1)',
     'focus-ring': '2px solid #4f6af0',
+    'bg-showcase': '#ffffff',
   },
   dark: {
     bg: '#0f1011',
@@ -162,6 +164,7 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     'warn-soft': 'rgba(251, 191, 36, 0.16)',
     'danger-soft': 'rgba(248, 113, 113, 0.16)',
     'focus-ring': '2px solid #8296f7',
+    'bg-showcase': '#0f1011',
   },
 }
 
@@ -284,6 +287,11 @@ describe('令牌', () => {
     expect(t['text-xl']).toBe('1.25rem')
     expect(t['text-2xl']).toBe('2rem')
     expect(t['text-reading']).toBe('1.0625rem')
+    expect(t['text-hero']).toBe('5.25rem')
+    expect(t['text-hero-phone']).toBe('2.625rem')
+    expect(t['text-page-title']).toBe('3.5rem')
+    expect(t['text-page-title-phone']).toBe('2.25rem')
+    expect(t['text-section-phone']).toBe('1.625rem')
     expect(t['leading-body']).toBe('1.5')
     expect(t['leading-reading']).toBe('1.8')
     expect(t['leading-tight']).toBe('1.2')
@@ -343,9 +351,10 @@ describe('对比度', () => {
         { label: 'bg', rgba: bg },
         { label: 'surface', rgba: surface },
         { label: 'surface-warm', rgba: surfaceWarm },
+        { label: 'bg-showcase', rgba: parseColor(t['bg-showcase']) },
       ]
 
-      // ── 文字 ≥ 4.5 on three solid backgrounds ────────────────────────
+      // ── 文字 ≥ 4.5 on four solid backgrounds ────────────────────────
       const fgTokenNames = [
         'fg',
         'fg-reading',
@@ -422,7 +431,7 @@ describe('对比度', () => {
         ).toBeGreaterThanOrEqual(4.5)
       }
 
-      // ── 非文字 ≥ 3 on three backgrounds ─────────────────────────────
+      // ── 非文字 ≥ 3 on four backgrounds ─────────────────────────────
       // border-input, accent (button boundary & focus), danger (error border),
       // and the colour extracted from focus-ring
       // (border and meta are excluded: decorative separator and disabled state
