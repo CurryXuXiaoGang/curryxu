@@ -1,6 +1,8 @@
-// 首屏 JS 预算（arch.md §6）：只算 index.html 直接引用的脚本与 modulepreload，懒加载的块不计。
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+// 首屏 JS 预算（arch.md §6），两处合计各自不超限：
+// 主页算 index.html 直接引用的脚本与 modulepreload；
+// /news 再加上懒加载的 daily-news 块及其静态引用。其余懒加载的块不计。
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, posix } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const LIMIT = 150 * 1024
@@ -20,14 +22,49 @@ if (files.length === 0) {
   process.exit(1)
 }
 
-let total = 0
-for (const file of files) {
-  const size = gzipSync(readFileSync(join(dist, file))).length
-  total += size
-  console.log(`${file}  ${size} B (gzip)`)
-}
-console.log(`首屏 JS 合计 ${total} B，上限 ${LIMIT} B`)
-if (total > LIMIT) {
-  console.error(`首屏 JS 超出上限：${total} > ${LIMIT}`)
+function fail(message) {
+  console.error(message)
   process.exit(1)
+}
+
+// 打包产物里的静态引用：import{a}from"./x.js"、import"./x.js"、export{a}from"./x.js"。
+// 动态 import("./x.js") 引号前是括号，不匹配。
+function staticImports(url) {
+  const code = readFileSync(join(dist, url), 'utf8')
+  return [...code.matchAll(/\b(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)].map(([, spec]) =>
+    posix.join(posix.dirname(url), spec),
+  )
+}
+
+const chunks = readdirSync(join(dist, 'assets')).filter((name) => /^daily-news-.*\.js$/.test(name))
+// 找不到或不止一个都说明分块方式变了，算下去只会少算或算错
+if (chunks.length !== 1) {
+  fail(`assets 里应当正好有一个 daily-news-*.js，实际 ${chunks.length} 个 ${chunks.join(' ')}`)
+}
+const newsChunk = `/assets/${chunks[0]}`
+// 页面组件至少要引用运行时所在的块；一个都没解析出来说明解析失效
+if (staticImports(newsChunk).length === 0) fail(`${newsChunk} 里没有解析出任何静态引用`)
+
+// Set 边遍历边追加：递归引用自动去重
+const newsFiles = new Set([...files, newsChunk])
+for (const url of newsFiles) {
+  for (const imported of staticImports(url)) newsFiles.add(imported)
+}
+
+const sizes = new Map(
+  [...newsFiles].map((url) => [url, gzipSync(readFileSync(join(dist, url))).length]),
+)
+for (const [url, size] of sizes) console.log(`${url}  ${size} B (gzip)`)
+
+const totals = [
+  ['首屏 JS', files],
+  ['/news 首屏 JS', [...newsFiles]],
+]
+for (const [label, urls] of totals) {
+  const total = urls.reduce((sum, url) => sum + sizes.get(url), 0)
+  console.log(`${label} 合计 ${total} B，上限 ${LIMIT} B`)
+  if (total > LIMIT) {
+    console.error(`${label} 超出上限：${total} > ${LIMIT}`)
+    process.exitCode = 1
+  }
 }
