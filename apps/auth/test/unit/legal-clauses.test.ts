@@ -974,3 +974,53 @@ describe('载明客服来信的处理：邮件加密如实说明', () => {
     expect(paragraph(html('privacy', language), marker)).toContain(expected)
   })
 })
+
+const accountClause = (language: Language) =>
+  paragraph(
+    html('privacy', language),
+    language === 'zh' ? '（一）账号和登录信息' : '(1) Account and login information',
+  )
+
+describe('载明昵称两处共用：两处修改', () => {
+  it.each([
+    ['zh', '（三）我的秘书的设置信息', ['与账号是同一个昵称', '账号页面', '改一处，另一处跟着变']],
+    [
+      'en',
+      '(3) mysecretary settings',
+      [
+        'the same one as on your account',
+        'account page',
+        'changing it in one place changes the other',
+      ],
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [...expected])
+  })
+})
+
+describe('载明昵称两处共用：修改次数与旧说法', () => {
+  it.each([
+    ['zh', '修改过的次数'],
+    ['en', 'how many times it has been changed'],
+  ] as const)('账号部分和 cx_access 行：%s', (language, expected) => {
+    expect(accountClause(language)).toContain(expected)
+    expect(row(cookies(language), 'cx_access')).toContain(expected)
+  })
+
+  it.each([
+    ['zh', ['您注册时填写的昵称；', '它在我的秘书里的显示']],
+    ['en', ['the nickname you enter when you register;']],
+  ] as const)('不含旧说法：%s', (language, forbidden) => {
+    lacks(html('privacy', language), [...forbidden])
+  })
+})
+
+describe('载明设置两步验证时的输错次数：设置或使用两步验证', () => {
+  it.each([
+    ['zh', '设置或使用两步验证时', '开启两步验证的账号还包括'],
+    ['en', 'when you set up or use two-step verification', 'if two-step verification is on'],
+  ] as const)('%s', (language, expected, forbidden) => {
+    expect(accountClause(language)).toContain(expected)
+    lacks(html('privacy', language), [forbidden])
+  })
+})
