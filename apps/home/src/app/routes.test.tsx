@@ -47,6 +47,7 @@ describe('页面语言跟随访客选择', () => {
 
 describe('页面语言跟随访客选择 / 标签页标题', () => {
   it.each([
+    ['/download', '我的秘书', 'mysecretary'],
     ['/login', '登录', 'Sign in'],
     ['/register', '注册', 'Sign up'],
     ['/forgot-password', '重置密码', 'Reset password'],
