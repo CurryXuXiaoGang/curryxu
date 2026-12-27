@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { DAYS } from '../src/features/daily-news/fixtures.ts'
 import { expect, test } from './support/fixtures.ts'
-import { expectAccessible, overlaps } from './support/pages.ts'
+import { expectAccessible, overlaps, swipe } from './support/pages.ts'
 
 const LATEST = '某开源数据库发布新版本'
 const EARLIER = '某浏览器更新了标签页分组'
@@ -206,7 +206,7 @@ test.describe('每日 AI 新闻：手机触屏', () => {
     hasTouch: true,
   })
 
-  test('翻看往期：点按上一期、选日期，横滑宽表格只滚表格', async ({ page, context }) => {
+  test('翻看往期：点按上一期、选日期，横滑宽表格只滚表格', async ({ page }) => {
     await openLatest(page)
     await page.getByRole('link', { name: '上一期' }).tap()
     await expectIssue(page, '2026-12-26', EARLIER)
@@ -217,15 +217,9 @@ test.describe('每日 AI 新闻：手机触屏', () => {
     const region = page.getByRole('region', { name: 'GitHub 趋势表格 1' })
     await region.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const box = (await region.boundingBox())!
-    // Playwright 没有滑动手势，用 DevTools 协议发一次触屏横滑（手指向左）
-    const cdp = await context.newCDPSession(page)
-    await cdp.send('Input.synthesizeScrollGesture', {
-      x: Math.round(box.x + box.width / 2),
-      y: Math.round(box.y + box.height / 2),
-      xDistance: -200,
-      yDistance: 0,
-      gestureSourceType: 'touch',
-    })
+    // Playwright 没有滑动手势：手指从区域中间向左划 200px
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await swipe(page, from, { x: from.x - 200, y: from.y })
     await expect.poll(() => scrollLeft(region)).toBeGreaterThan(0)
     await expectPageStill(page, 375)
   })
