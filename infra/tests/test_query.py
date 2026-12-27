@@ -101,7 +101,7 @@ class AllQueriesTest(unittest.TestCase):
     def test_every_query_compiles(self):
         found = queries()
         # 少于现有数量说明解析漏了
-        self.assertGreaterEqual(len(found), 48)
+        self.assertGreaterEqual(len(found), 63)
         for name, line, expression in found:
             with self.subTest(at="%s:%d" % (name, line)):
                 jmespath.compile(expression)

@@ -61,12 +61,13 @@ done
 while IFS= read -r _line; do
   assert_contains "$_line" "--max-time 15"
 done <"$FAKE_LOG"
-assert_called '--connect-to curryxu.com:443:mysecretary.curryxu.com:443'
+assert_called '--connect-to curryxu.com:443:shared.curryxu.com:443'
 assert_called '-H X-Origin-Verify:'
 # 不带密钥和带错密钥各一次
 _direct="$(_line_of '--connect-to')"
 assert_contains "$(printf '%s\n' "$_direct" | grep -c .)" 2
 assert_contains "$(printf '%s\n' "$_direct" | grep -cF 'X-Origin-Verify')" 1
+assert_output_lacks "$_direct" mysecretary
 # 11 次登录，伪造的来源地址各不相同，账号不存在且带本站 Origin
 _logins="$(_line_of '/api/auth/login')"
 assert_contains "n=$(printf '%s\n' "$_logins" | grep -c .)" "n=11"
@@ -167,11 +168,33 @@ end_case
 
 begin_case "连不上时逐项失败而不是中途退出"
 fixture live _live_responses
-set_resp 'curl *https://mysecretary.curryxu.com/health' 'curl: (28) timed out' 28
+set_resp 'curl *https://blog.curryxu.com/healthz' 'curl: (28) timed out' 28
 run_cmd bash "$SMOKE"
 assert_exit "$RC" 1
-assert_contains "$OUT" "失败 https://mysecretary.curryxu.com/health"
+assert_contains "$OUT" "失败 https://blog.curryxu.com/healthz"
+assert_contains "$OUT" "timed out"
+assert_contains "$OUT" "线上检查没有通过"
+end_case
+
+begin_case "线上检查在 GitHub Actions 里运行 / 秘书已停只提示：域名解析不了"
+fixture live _live_responses
+set_resp 'curl *https://mysecretary.curryxu.com/health' 'curl: (6) Could not resolve host: mysecretary.curryxu.com' 6
+run_cmd bash "$SMOKE"
+assert_exit "$RC" 0
+assert_contains "$OUT" "提示 https://mysecretary.curryxu.com/health"
+assert_contains "$OUT" "Could not resolve host"
+assert_output_lacks "$OUT" "失败"
 assert_called 'https://blog.curryxu.com/healthz'
+end_case
+
+begin_case "线上检查在 GitHub Actions 里运行 / 秘书已停只提示：得 503"
+fixture live _live_responses
+set_resp 'curl *https://mysecretary.curryxu.com/health' "$(_http 503 '' unavailable)"
+run_cmd bash "$SMOKE"
+assert_exit "$RC" 0
+assert_contains "$OUT" "提示 https://mysecretary.curryxu.com/health"
+assert_contains "$OUT" "503"
+assert_output_lacks "$OUT" "失败"
 end_case
 
 begin_case "切换可验证可回退 / 切换前预检：预检模式不发直连与明文请求"

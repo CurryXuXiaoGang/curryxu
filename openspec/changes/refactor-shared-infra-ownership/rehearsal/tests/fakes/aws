@@ -1,0 +1,2 @@
+#!/bin/bash
+. "${0%/*}/../../../../../../infra/tests/fakes/fake.sh" aws "$@"
