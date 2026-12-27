@@ -80,7 +80,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
-const heading = (name: string) => screen.findByRole('heading', { level: 2, name })
+const heading = (name: string) => screen.findByRole('heading', { level: 3, name })
 const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
 const type = (label: string, value: string) => userEvent.type(screen.getByLabelText(label), value)
 
