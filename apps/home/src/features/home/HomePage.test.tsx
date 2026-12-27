@@ -19,8 +19,50 @@ function open(search = '') {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('主页内容与个人介绍', () => {
+  it('主页内容与个人介绍 / 访客看到个人介绍', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 6, 1))
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    open()
+    expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Curry' })).toBeInTheDocument()
+    expect(screen.getByText('解决方案架构师 · 上海')).toBeInTheDocument()
+    expect(screen.getByText(/超过 16 年/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Curry' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '更多介绍' })).toHaveAttribute('href', '#about')
+    expect(screen.getByRole('link', { name: '我的秘书' })).toHaveAttribute(
+      'href',
+      'https://mysecretary.curryxu.com',
+    )
+    expect(screen.getByRole('heading', { level: 2, name: '关于我' })).toBeInTheDocument()
+  })
+
+  it('主页内容与个人介绍：切换成英文后个人介绍是英文', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+    open()
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Hi, I’m Curry' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'More about me' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'mysecretary' })).toBeInTheDocument()
+  })
+
+  it('主页内容与个人介绍 / 跳到关于我：带 #about 打开时滚到「关于我」', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    open('#about')
+    expect(scroll).toHaveBeenCalled()
+    expect(scroll.mock.contexts[0]).toHaveProperty('id', 'about')
+  })
+
+  it('主页内容与个人介绍：不带 #about 打开时不滚动', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    open()
+    expect(scroll).not.toHaveBeenCalled()
+  })
 })
 
 describe('主页不需要登录', () => {

@@ -1,7 +1,69 @@
-.page {
-  padding-block: var(--space-8);
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: var(--section-y-phone);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .notice {
+  align-self: stretch;
   margin-block-end: var(--space-6);
+}
+
+.portrait {
+  --portrait-size: calc(var(--space-12) * 4 + var(--space-4));
+  width: var(--portrait-size);
+  height: var(--portrait-size);
+  margin-block-end: var(--space-8);
+  border-radius: var(--radius-pill);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-hero-phone);
+}
+
+.role {
+  margin-block: var(--space-4) 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.bio {
+  max-width: 38em;
+  margin-block: var(--space-4) var(--space-8);
+  color: var(--fg-2);
+  font-size: var(--text-lg);
+  line-height: var(--leading-reading);
+  text-wrap: balance;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+/* 表单按钮默认占满一行，这里两个并排 */
+.actions .button {
+  width: auto;
+  padding-inline: var(--space-6);
+}
+
+@media (min-width: 768px) {
+  .hero {
+    padding-block: var(--section-y-desktop);
+  }
+
+  .title {
+    font-size: var(--text-hero);
+  }
+
+  .role,
+  .bio {
+    font-size: var(--text-xl);
+  }
 }
