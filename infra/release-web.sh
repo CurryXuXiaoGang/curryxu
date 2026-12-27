@@ -16,8 +16,8 @@ build() {
   for name in ${!VITE_@}; do
     case "$name" in *_ORIGIN) unset "$name" ;; esac
   done
-  # 端到端测试用的假链接不能发布出去
-  unset VITE_SOCIAL_FIXTURE
+  # 端到端测试用的假链接不能发布出去。设成空串而不是 unset：进程环境优先于 .env 文件
+  export VITE_SOCIAL_FIXTURE=
   with_timeout 600 pnpm --dir "$APP_DIR" install --frozen-lockfile || die "安装依赖失败"
   with_timeout 600 pnpm --dir "$APP_DIR" build || die "构建失败"
   [ -f "$APP_DIR/dist/index.html" ] || die "构建结果缺 index.html"

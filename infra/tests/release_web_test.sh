@@ -82,7 +82,7 @@ assert_contains "$_DATA" 'PATH='
 assert_output_lacks "$_DATA" '_ORIGIN='
 end_case
 
-begin_case "构建前清掉测试用的自媒体配置"
+begin_case "构建时测试用的自媒体配置是空的"
 web_fixture
 export VITE_SOCIAL_FIXTURE='{"x":{"url":"https://example.com/x"}}'
 mkdir "$CASE_DIR/bin"
@@ -93,7 +93,8 @@ unset VITE_SOCIAL_FIXTURE
 assert_exit "$RC" 0
 _slurp "$CASE_DIR/env"
 assert_contains "$_DATA" 'PATH='
-assert_output_lacks "$_DATA" 'VITE_SOCIAL_FIXTURE='
+# 要显式设成空串：只 unset 的话 Vite 还会从 apps/home 的 .env 文件里读到
+assert_contains $'\n'"$_DATA"$'\n' $'\nVITE_SOCIAL_FIXTURE=\n'
 end_case
 
 begin_case "构建失败时什么都不上传"

@@ -34,7 +34,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
     <section className={sections.section} aria-labelledby="social-title">
       <div className="container">
         <h2 id="social-title" className={sections.sectionTitle}>
-          {text.findMe}
+          {text.findMeOn}
         </h2>
       </div>
       <ul className={styles.row}>
