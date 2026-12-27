@@ -4,6 +4,7 @@ import { About } from './About'
 import { AccountDeletedNotice } from './AccountDeletedNotice'
 import { Hero } from './Hero'
 import { LatestPosts } from './LatestPosts'
+import { SocialRow } from './social/SocialRow'
 
 export function HomePage() {
   const { hash } = useLocation()
@@ -18,6 +19,7 @@ export function HomePage() {
       <Hero>
         <AccountDeletedNotice />
       </Hero>
+      <SocialRow />
       <LatestPosts />
       <About />
     </>

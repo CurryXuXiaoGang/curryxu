@@ -7,6 +7,7 @@ type HomeContent = {
   bio: string
   more: string
   findMeOn: string
+  findMe: string
   latestPosts: string
   comingSoon: string
   comingSoonHint: string
@@ -31,6 +32,7 @@ export const content: Record<Lang, HomeContent> = {
     bio: '我设计又快又稳、成本也低的云上架构。从事技术开发和咨询超过 {years} 年，服务过银行、证券、保险、娱乐和工程行业的客户。',
     more: '更多介绍',
     findMeOn: '在这些平台找到我',
+    findMe: '在这些平台找到我',
     latestPosts: '最近的文章',
     comingSoon: '文章即将上线',
     comingSoonHint: '第一篇写好后，会出现在这里',
@@ -97,6 +99,7 @@ export const content: Record<Lang, HomeContent> = {
     bio: 'I design cloud architectures that are fast, highly available and cost-efficient. In more than {years} years of development and consulting, I’ve worked with clients in banking, securities, insurance, entertainment and engineering.',
     more: 'More about me',
     findMeOn: 'Find me on',
+    findMe: 'Find me on',
     latestPosts: 'Latest posts',
     comingSoon: 'Posts coming soon',
     comingSoonHint: 'The first one will show up here',

@@ -1,0 +1,91 @@
+/* 这一排通栏横向滚动；首个方格与页面标题左对齐。上下内边距给焦点环留位置 */
+.row {
+  --row-inset: max(
+    var(--page-gutter),
+    calc((100% - var(--container-max)) / 2 + var(--page-gutter))
+  );
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) var(--row-inset);
+  overflow-x: auto;
+  scroll-padding-inline: var(--row-inset);
+  list-style: none;
+}
+
+.item {
+  --tile-size: calc(var(--space-12) * 3);
+  --tile-padding: var(--space-4);
+  display: flex;
+  flex: none;
+  width: var(--tile-size);
+  min-height: var(--tile-size);
+}
+
+/* 链接方格与公众号按钮同一个样子 */
+.tileLink {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--tile-padding);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tileLink:hover,
+.tileLink:focus-visible {
+  text-decoration: underline;
+}
+
+.icon {
+  --icon-size: calc(var(--space-8) + var(--space-1));
+  display: block;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.arrow {
+  position: absolute;
+  top: var(--tile-padding);
+  right: var(--tile-padding);
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.name {
+  margin-block-start: auto;
+  padding-block-start: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.handle {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 768px) {
+  .row {
+    gap: var(--space-4);
+  }
+
+  .item {
+    --tile-size: calc(var(--space-12) * 3 + var(--space-6));
+    --tile-padding: var(--space-5);
+  }
+}

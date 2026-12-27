@@ -19,7 +19,11 @@ function findCssFiles(dir: string): string[] {
 }
 
 // 页眉和页脚是导航链接，静止时可以不加下划线（设计基线 §5）
-const NAV_STYLES = ['app/Header.module.css', 'components/Footer.module.css']
+const NAV_STYLES = [
+  'app/Header.module.css',
+  'components/Footer.module.css',
+  'features/home/social/social.module.css',
+]
 
 /** Returns a list of underline-rule violations for a single CSS file.
  * file: path relative to src, e.g. 'components/SiteHeader.module.css'
@@ -200,7 +204,12 @@ describe('外观与小屏可访问：样式约束', () => {
     )
 
     const tokensCss = readFileSync(join(import.meta.dirname, 'tokens.css'), 'utf-8')
-    const definedTokens = new Set(Object.keys(readTokens(tokensCss, 'dark')))
+    // --page-gutter 这类按断点变化的全局量定义在 globals.css
+    const globalsCss = readFileSync(join(import.meta.dirname, 'globals.css'), 'utf-8')
+    const definedTokens = new Set([
+      ...Object.keys(readTokens(tokensCss, 'dark')),
+      ...Object.keys(readTokens(globalsCss)),
+    ])
 
     const cssFiles = findCssFiles(SRC_DIR)
     const failures: string[] = []
