@@ -92,6 +92,7 @@
 | arch.md §1 技术栈 | NestJS + TypeORM、Vite + React | 否 |
 | arch.md §3 分层与 SQL | 新模块 `totp/`，controllers → services → repositories，SQL 只在 repository | 否 |
 | arch.md §3 个人数据表带 `user_id` | `user_totp`、`totp_recovery_codes` 按 `user_id`，repository 方法都要它 | 运维清除按邮箱摘要查 `users`（账号表本就不适用该规则） |
+| arch.md §3 个人数据操作带 `user_id` | 每天清理超过 24 小时的未确认密钥（D17）要跨账号删 `user_totp`，不带 `user_id` | **偏离基线：arch.md §3**（已批准的例外只有 `auth_sessions` 的三个操作）。评审时发现，**待 owner 批准** |
 | arch.md §3 登记制（导出与注销） | 注销级联删除并有测试 | **偏离基线：arch.md §3**。登录服务没有数据导出流程，密钥也不应导出；**人确认**：密钥不导出、注销时删掉（owner 2026-12-27（待办 80，事件 e1706）） |
 | arch.md §3 数据库约定、迁移 | snake_case、timestamptz、`created_at`/`updated_at`；只加表和可空列 | 否 |
 | arch.md §4 配置与日志 | 环境变量启动时校验；日志只有事件名和账号编号 | 否 |
