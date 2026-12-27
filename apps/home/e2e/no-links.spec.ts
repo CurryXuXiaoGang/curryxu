@@ -3,7 +3,7 @@ import { expect, test } from './support/fixtures.ts'
 import { NO_LINKS_DIST } from './support/no-links-dist.ts'
 import { expectAccessible } from './support/pages.ts'
 
-// 首个版本发布时的首页：一个链接和二维码都没填
+// 一个都没配置的构建：链接和二维码都没填
 test.use({ siteDist: NO_LINKS_DIST, locale: 'zh-CN' })
 
 /** 一个区块的内容底边到下一个区块标题顶边的距离 */
