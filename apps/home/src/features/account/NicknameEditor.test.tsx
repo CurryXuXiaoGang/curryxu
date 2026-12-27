@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
@@ -50,6 +50,15 @@ function open(replies: Record<string, Reply[]> = {}) {
         .filter(([url]) => url === `/api/${op}`)
         .map(([, init]) => (init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined)),
   }
+}
+
+/** 一个由用例决定什么时候回来的回复 */
+function later() {
+  let resolve: (response: Response) => void = () => {}
+  const reply = new Promise<Response>((done) => (resolve = done))
+  const send = (status: number, body: unknown) =>
+    act(async () => resolve(new Response(JSON.stringify(body), { status })))
+  return { reply, send }
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -245,6 +254,31 @@ describe('账号页修改昵称', () => {
     expect(sent('auth/nickname')).toHaveLength(1)
   })
 
+  it('账号页修改昵称 / 保存失败：保存途中换了语言，400 仍在按钮旁说明', async () => {
+    const wait = later()
+    open({ 'auth/nickname': [wait.reply] })
+    await edit()
+    await click('保存')
+    await click('切换到 en')
+    await wait.send(400, { statusCode: 400, message: '服务端的中文提示' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save. Please try again later.')
+    expect(screen.queryByText('服务端的中文提示')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('账号页修改昵称 / 会话已失效：从后退缓存回来后，迟到的 401 不再跳走', async () => {
+    const wait = later()
+    open({ 'auth/nickname': [wait.reply] })
+    await edit()
+    await click('保存')
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await screen.findByRole('button', { name: '修改昵称' })
+    await wait.send(401, { statusCode: 401, message: '登录已过期' })
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('账号页缺少数据时的显示 / 旧版认证服务：没有 nicknameRev 就不能改昵称', async () => {
     open({ 'auth/session': [session({ nickname: null, nicknameRev: undefined })] })
     await screen.findByRole('heading', { level: 2, name: '还没有昵称' })
@@ -267,6 +301,42 @@ describe('账号页的登录和安全 / 恢复码未确认时', () => {
     await click('开启')
   }
   const enabled = ok({ recoveryCodes: ['aaaaa-bbbbb'] })
+
+  it.each([
+    ['恢复码已经显示', true],
+    ['恢复码还在生成', false],
+  ])(
+    '账号页的登录和安全 / 恢复码未确认时：保存途中%s，401 不跳走；确认后再保存才去登录',
+    async (_, shown) => {
+      const nickname = later()
+      const enable = later()
+      const { sent } = open({
+        ...totp,
+        'auth/nickname': [nickname.reply, failed(401, '登录已过期')],
+        'auth/totp/enable': [enable.reply],
+      })
+      await screen.findByRole('button', { name: '开启' })
+      await edit()
+      await rename('阿明')
+      await click('保存')
+      await showCodes()
+      const codes = () => enable.send(200, { recoveryCodes: ['aaaaa-bbbbb'] })
+      if (shown) await codes()
+      await nickname.send(401, { statusCode: 401, message: '登录已过期' })
+      expect(replace).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent('保存失败，请稍后重试')
+      expect(input()).toHaveValue('阿明')
+      // 两步验证那一步也可能有「取消」，只看改昵称的表单
+      const editor = within(input().closest('form')!)
+      expect(editor.getByRole('button', { name: '取消' })).not.toHaveAttribute('aria-disabled')
+      if (!shown) await codes()
+      expect(screen.getByText('aaaaa-bbbbb')).toBeInTheDocument()
+      await click('我已保存')
+      await click('保存')
+      await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
+      expect(sent('auth/nickname')).toHaveLength(2)
+    },
+  )
 
   it('账号页的登录和安全 / 恢复码未确认时：改昵称的入口不可用，确认保存后恢复', async () => {
     open({ ...totp, 'auth/totp/enable': [enabled] })
