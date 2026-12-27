@@ -279,6 +279,46 @@ describe('账号页修改昵称', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['退出登录', ['退出登录'], 'auth/logout', '/'],
+    ['注销账号', ['注销账号', '确认注销'], 'auth/account/delete', '/?notice=account-deleted'],
+  ])(
+    '账号页修改昵称 / 会话已失效：%s开始后，迟到的 401 不跳登录页',
+    async (_, clicks, op, home) => {
+      const nickname = later()
+      const leave = later()
+      open({ 'auth/nickname': [nickname.reply], [op]: [leave.reply] })
+      await edit()
+      await click('保存')
+      for (const name of clicks) await click(name)
+      await nickname.send(401, { statusCode: 401, message: '登录已过期' })
+      expect(replace).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: '保存中…' })).toBeNull()
+      await leave.send(200, { success: true })
+      expect(replace.mock.calls).toEqual([[home]])
+    },
+  )
+
+  it.each([
+    ['退出登录', ['退出登录'], 'auth/logout'],
+    ['注销账号', ['注销账号', '确认注销'], 'auth/account/delete'],
+  ])('账号页修改昵称 / 会话已失效：%s失败后，再保存照常去登录页', async (_, clicks, op) => {
+    const nickname = later()
+    const leave = later()
+    open({
+      'auth/nickname': [nickname.reply, failed(401, '登录已过期')],
+      [op]: [leave.reply],
+    })
+    await edit()
+    await click('保存')
+    for (const name of clicks) await click(name)
+    await nickname.send(401, { statusCode: 401, message: '登录已过期' })
+    await leave.send(500, { statusCode: 500, message: '出错了' })
+    expect(replace).not.toHaveBeenCalled()
+    await click('保存')
+    await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
+  })
+
   it('账号页缺少数据时的显示 / 旧版认证服务：没有 nicknameRev 就不能改昵称', async () => {
     open({ 'auth/session': [session({ nickname: null, nicknameRev: undefined })] })
     await screen.findByRole('heading', { level: 2, name: '还没有昵称' })

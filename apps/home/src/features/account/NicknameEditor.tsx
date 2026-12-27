@@ -28,6 +28,7 @@ export function NicknameEditor({
   loginHref,
   held,
   codesUnsaved,
+  leaving,
   onSaved,
 }: {
   api: AuthApi
@@ -37,6 +38,8 @@ export function NicknameEditor({
   held: boolean
   /** 恢复码正在生成或还没确认保存 */
   codesUnsaved: boolean
+  /** 正在退出或注销 */
+  leaving: boolean
   onSaved(next: { nickname: string; nicknameRev: number }): void
 }) {
   const { t } = useI18n()
@@ -60,9 +63,11 @@ export function NicknameEditor({
 
   // 回复到达时要看当时的值：请求发出去之后，恢复码可能才开始生成
   const unsavedCodes = useRef(codesUnsaved)
+  const leavingNow = useRef(leaving)
   useLayoutEffect(() => {
     unsavedCodes.current = codesUnsaved
-  }, [codesUnsaved])
+    leavingNow.current = leaving
+  }, [codesUnsaved, leaving])
 
   // 从后退缓存回来后这一块已经换掉，迟到的 401 不能再把页面带走
   const mounted = useRef(false)
@@ -126,7 +131,8 @@ export function NicknameEditor({
     setPending(true)
     const result = await api.setNickname(value.trim())
     // 恢复码没确认保存时不能跳走：按保存失败处理，确认之后再保存才去登录
-    if (!result.ok && result.status === 401 && !unsavedCodes.current) {
+    // 正在退出或注销时也不跳：服务端可能先处理了它，跳登录页会盖过回首页
+    if (!result.ok && result.status === 401 && !unsavedCodes.current && !leavingNow.current) {
       // 保持进行中：页面马上离开
       if (mounted.current) navigate.replace(loginHref)
       return
@@ -137,8 +143,8 @@ export function NicknameEditor({
       // 只有 400 的提示说得清要改什么。保存途中换了语言时它写不进去，还有「保存失败」兜底
       if (result.status === 400 && result.message !== null) setServerMessage(result.message)
       setSaveFailed(true)
-      // 恢复码正在眼前时不滚动页面
-      if (!unsavedCodes.current) setFailures((n) => n + 1)
+      // 恢复码正在眼前、或页面正要离开时不滚动页面
+      if (!unsavedCodes.current && !leavingNow.current) setFailures((n) => n + 1)
       return
     }
     // 拿带新昵称的访问令牌；失败也算保存成功，下次续期自然带上
