@@ -89,18 +89,20 @@ test.describe('顶部导航', () => {
   })
 
   test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
-    await page.setViewportSize({ width: 800, height: 720 })
+    // 英文导航在 768px、32px 根字号下比内容区还宽，语言按钮必然另起一行，不取决于字体宽度
+    await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+    await page.setViewportSize({ width: 768, height: 720 })
     await page.goto('/')
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '32px'
     })
     const header = page.getByRole('banner')
-    const account = (await header.getByRole('link', { name: '账号' }).boundingBox())!
-    const language = (await header.getByRole('button', { name: 'English' }).boundingBox())!
+    const account = (await header.getByRole('link', { name: 'Account' }).boundingBox())!
+    const language = (await header.getByRole('button', { name: '中文' }).boundingBox())!
     expect(language.y).toBeGreaterThanOrEqual(account.y + account.height)
     // 与内容区右缘对齐（768px 起两侧留白相同）
     const site = (await header.getByRole('link', { name: 'curryxu' }).boundingBox())!
-    expect(language.x + language.width).toBeCloseTo(800 - site.x, 0)
+    expect(language.x + language.width).toBeCloseTo(768 - site.x, 0)
     expect(await overlaps(page)).toEqual([])
   })
 })
