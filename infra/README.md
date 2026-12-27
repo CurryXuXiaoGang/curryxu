@@ -536,7 +536,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ## 共用栈
 
-ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/refactor-shared-infra-ownership/design.md`（归档后在 `openspec/changes/archive/` 下）。
+ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/archive/2026-12-27-refactor-shared-infra-ownership/design.md`。
 
 **切换完成之前，不要在下面「切换共用栈」的步骤之外运行 `apply`。** 本仓库的 PR 21（新 `smoke.sh` 与 `shared.sh`）在步 10 合并。它不能早于步 5 合并（发布后的线上检查直连步 5 建的 `shared.curryxu.com`）；步 5 已做完，这一条已满足。合并之前要运行 `shared.sh`，用这个 PR 分支的检出。
 
@@ -1570,7 +1570,7 @@ aws cloudformation set-stack-policy --region ap-southeast-1 --stack-name mysecre
 
 ### 演练记录
 
-R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/refactor-shared-infra-ownership/verification.md`。
+R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/archive/2026-12-27-refactor-shared-infra-ownership/verification.md`。
 
 **演练没有覆盖的，当天要多看一眼**：
 

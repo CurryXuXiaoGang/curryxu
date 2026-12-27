@@ -37,7 +37,7 @@
 - **THEN** 第 11 次返回 429
 
 ### Requirement: 不影响秘书与博客
-部署、发布、回滚和切换 MUST NOT 改变共用监听器的默认动作和博客的规则，期间 `mysecretary.curryxu.com/health` 与 `blog.curryxu.com/healthz` MUST 保持 200。
+本站的部署、发布、回滚和切换 MUST NOT 改变共用监听器的默认动作和其他站点的规则，期间 `blog.curryxu.com/healthz` 与（秘书在运行时）`mysecretary.curryxu.com/health` MUST 保持 200。默认动作只能由共用基础设施的部署改变。
 
 #### Scenario: 首次部署后
 - **GIVEN** 部署前记录了监听器的默认动作、规则与证书
@@ -145,7 +145,7 @@
 - **THEN** 检查通过，列出将删除的旧资源，清单不含证书和验证记录
 
 ### Requirement: 线上检查在 GitHub Actions 里运行
-线上检查 MUST 能在 GitHub Actions 里不带 AWS 凭证手动运行，并可指定目标地址；任一项不符 MUST 以失败结束并指出项目与实际值。
+线上检查 MUST 能在 GitHub Actions 里不带 AWS 凭证手动运行，并可指定目标地址；本站与博客的任一项不符 MUST 以失败结束并指出项目与实际值。秘书的健康检查不符 MUST 只提示、不算失败。检查 MUST NOT 依赖秘书的域名解析。
 
 #### Scenario: 全部通过
 - **WHEN** 对健康的线上环境运行
@@ -155,6 +155,11 @@
 - **GIVEN** 页面响应缺少 `Content-Security-Policy`
 - **WHEN** 运行线上检查
 - **THEN** 以失败结束，输出指出缺的是哪个头
+
+#### Scenario: 秘书已停
+- **GIVEN** `mysecretary.curryxu.com` 无法解析，其余一切正常
+- **WHEN** 运行线上检查
+- **THEN** 输出一行含实际值的提示，并以成功结束
 
 ### Requirement: 故障告警发给 owner
 系统 MUST 在登录服务没有健康实例、接口 5xx 增多、注销通知长期送不到、发信退信率达到 5%、投诉率达到 0.1%，或共用数据库的剩余存储、连接数越过告警线时发邮件给 owner。
