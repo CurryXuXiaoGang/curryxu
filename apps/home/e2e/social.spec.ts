@@ -332,6 +332,209 @@ test.describe('自媒体滚动可停（触屏）', () => {
   })
 })
 
+test.describe('自媒体滚动可停（触屏划动）', () => {
+  test.use({
+    locale: 'zh-CN',
+    viewport: { width: 375, height: 720 },
+    hasTouch: true,
+    isMobile: true,
+  })
+
+  type Point = { x: number; y: number }
+
+  /** 经 CDP 走浏览器自己的触摸输入管线：touch-action、滚动和点按都由浏览器决定 */
+  async function swipe(page: Page, from: Point, to: Point) {
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+    await send('touchStart', [from])
+    for (let i = 1; i <= 20; i++) {
+      await send('touchMove', [
+        { x: from.x + ((to.x - from.x) * i) / 20, y: from.y + ((to.y - from.y) * i) / 20 },
+      ])
+    }
+    await send('touchEnd', [])
+    await cdp.detach()
+  }
+
+  /** 打开主页，把这一排放到屏幕中间，记下点击次数（不真的打开新标签页） */
+  async function open(page: Page) {
+    await page.goto('/')
+    await row(page).evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+      el.dataset.clicks = '0'
+      el.addEventListener('click', (event) => {
+        if (!(event.target as Element).closest('a')) return
+        event.preventDefault()
+        el.dataset.clicks = String(Number(el.dataset.clicks) + 1)
+      })
+    })
+    await expectMoving(page)
+    const box = (await row(page).boundingBox())!
+    return box.y + box.height / 2
+  }
+
+  const resume = (page: Page) => region(page).getByRole('button', { name: '继续' })
+
+  /** 动画走到的位置，像素；半段长度是一个周期 */
+  const offset = (page: Page) =>
+    row(page).evaluate((el: HTMLElement) => {
+      const animation = el.getAnimations()[0]
+      const { duration } = animation.effect!.getTiming()
+      const half = el.offsetWidth / 2
+      return { at: ((Number(animation.currentTime) / Number(duration)) % 1) * half, half }
+    })
+
+  /** 视口里这一排从左到右都有方格，空当不超过方格间距 */
+  async function expectNoBlank(page: Page) {
+    const gaps = await row(page).evaluate((el) => {
+      let covered = 0
+      const found: number[] = []
+      for (const item of el.children) {
+        const { left, right } = item.getBoundingClientRect()
+        if (right <= covered) continue
+        if (left - covered > 13 && covered < 375) found.push(left - covered)
+        covered = right
+      }
+      if (covered < 375 - 13) found.push(375 - covered)
+      return found
+    })
+    expect(gaps).toEqual([])
+  }
+
+  async function expectNoPageScrollbar(page: Page) {
+    expect(
+      await page.evaluate(() => [
+        document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        window.scrollX,
+      ]),
+    ).toEqual([0, 0])
+  }
+
+  test('自媒体滚动可停 / 触屏划动：横向划动停住并跟手，点「继续」才再动', async ({ page }) => {
+    const y = await open(page)
+    const before = await x(firstTile(page))
+
+    await swipe(page, { x: 330, y }, { x: 80, y })
+
+    await expect(resume(page)).toBeVisible()
+    await expectPlayState(page, 'paused')
+    // 手指走了 250px，起手识别用掉一小段；其间自动移动不到 30px
+    const moved = before - (await x(firstTile(page)))
+    expect(moved).toBeGreaterThan(200)
+    expect(moved).toBeLessThan(290)
+    await expectStill(page)
+    await expect(row(page)).toHaveAttribute('data-clicks', '0')
+    await expectNoPageScrollbar(page)
+
+    // 从停住的位置接着走，不跳回
+    const stopped = (await offset(page)).at
+    await resume(page).tap()
+    await expectMoving(page)
+    const resumed = (await offset(page)).at
+    expect(resumed - stopped).toBeGreaterThanOrEqual(0)
+    expect(resumed - stopped).toBeLessThan(100)
+  })
+
+  test('自媒体滚动可停 / 触屏划动：划过首尾接缝两个方向都不留空白', async ({ page }) => {
+    const y = await open(page)
+    await swipe(page, { x: 200, y }, { x: 180, y })
+    await expectPlayState(page, 'paused')
+    const { half } = await offset(page)
+
+    // 停在开头往右划、停在末尾往左划，各自绕到另一头
+    for (const [start, from, to] of [
+      [20, 60, 340],
+      [half - 20, 340, 60],
+    ]) {
+      await row(page).evaluate((el: HTMLElement, at) => {
+        const animation = el.getAnimations()[0]
+        const { duration } = animation.effect!.getTiming()
+        animation.currentTime = (at / (el.offsetWidth / 2)) * Number(duration)
+      }, start)
+      for (let i = 0; i < 3; i++) {
+        const was = (await offset(page)).at
+        await swipe(page, { x: from, y }, { x: to, y })
+        // 手指往左，位置增大；按半段长度取模
+        const travelled = ((((await offset(page)).at - was) * Math.sign(from - to)) % half) + half
+        expect(travelled % half).toBeGreaterThan(230)
+        expect(travelled % half).toBeLessThanOrEqual(280)
+        await expectNoBlank(page)
+      }
+    }
+    await expectNoPageScrollbar(page)
+  })
+
+  test('自媒体滚动可停 / 触屏划动：竖向划动仍滚动页面，不停住', async ({ page }) => {
+    const y = await open(page)
+    const top = await page.evaluate(() => window.scrollY)
+
+    await swipe(page, { x: 200, y }, { x: 190, y: y - 250 })
+
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(top + 100)
+    await expectMoving(page)
+    await expect(pause(page)).toBeVisible()
+  })
+
+  test('自媒体滚动可停 / 触屏划动：划过之后点一下仍能打开链接和二维码', async ({ page }) => {
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
+      }),
+    )
+    const y = await open(page)
+    await swipe(page, { x: 330, y }, { x: 80, y })
+    await expectPlayState(page, 'paused')
+
+    await page.touchscreen.tap(100, y)
+    await expect(row(page)).toHaveAttribute('data-clicks', '1')
+
+    // 把公众号方格拨到视口中间
+    await row(page).evaluate((el: HTMLElement) => {
+      const animation = el.getAnimations()[0]
+      const { duration } = animation.effect!.getTiming()
+      const item = el.children[8] as HTMLElement
+      const shift = item.offsetLeft - el.offsetLeft + item.offsetWidth / 2 - 187
+      animation.currentTime = (shift / (el.offsetWidth / 2)) * Number(duration)
+    })
+    await page.touchscreen.tap(187, y)
+    await expect(page.getByRole('dialog', { name: '微信公众号' })).toBeVisible()
+  })
+
+  test('自媒体滚动可停 / 触屏划动：手指抖动 12px 仍算点按，打开链接且不停住', async ({ page }) => {
+    const y = await open(page)
+    await swipe(page, { x: 200, y }, { x: 188, y })
+    await expect(row(page)).toHaveAttribute('data-clicks', '1')
+    await expectMoving(page)
+    await expect(pause(page)).toBeVisible()
+  })
+})
+
+test.describe('自媒体滚动可停（鼠标拖动）', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('自媒体滚动可停 / 触屏划动：鼠标按住拖动不改变行为', async ({ page }) => {
+    await page.goto('/')
+    await row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expectMoving(page)
+    const box = (await row(page).boundingBox())!
+    const y = box.y + box.height / 2
+
+    await page.mouse.move(900, y)
+    await expectPlayState(page, 'paused')
+    const from = await x(firstTile(page))
+    await page.mouse.down()
+    await page.mouse.move(300, y, { steps: 10 })
+    expect(await x(firstTile(page))).toBe(from)
+    await page.mouse.up()
+
+    await expect(pause(page)).toBeVisible()
+    await page.mouse.move(0, 0)
+    await expectMoving(page)
+  })
+})
+
 test.describe('减少动态效果时不滚动', () => {
   test.use({ locale: 'zh-CN' })
 
