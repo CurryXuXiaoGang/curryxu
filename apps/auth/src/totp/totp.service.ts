@@ -11,7 +11,7 @@ import { KeyedQueue } from '../keyed-queue'
 import { logFailure, logger } from '../logging'
 import { hashRecoveryCode, newRecoveryCodes } from './recovery-codes'
 import { openSecret, sealSecret } from './secret-box'
-import { TotpRepository } from './totp.repository'
+import { TotpRepository, type TotpSession } from './totp.repository'
 import { base32Encode, generateSecret, matchStep, otpauthUri } from './totp.util'
 
 const PENDING_MS = 10 * 60 * 1000
@@ -21,12 +21,6 @@ const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000
 const TOTP_CODE = /^\d{6}$/
 
 export type SecondFactorResult = 'ok' | 'wrong' | 'limited'
-
-// 已经认证过的网页会话
-export interface TotpSession {
-  userId: string
-  sessionId: string
-}
 
 type TotpEvent =
   | 'totp_enabled'
@@ -84,20 +78,19 @@ export class TotpService {
     return 'wrong'
   }
 
-  setup(
-    { userId }: TotpSession,
-    password: string,
-  ): Promise<{ secret: string; otpauthUri: string }> {
+  setup(session: TotpSession, password: string): Promise<{ secret: string; otpauthUri: string }> {
+    const { userId } = session
     return this.attempts.run(userId, async () => {
       const user = await this.unlockedUser(userId)
       await this.checkPassword(user, password)
       const secret = generateSecret()
-      const now = this.clock.now()
-      const saved = await this.totp.savePending(
-        userId,
-        sealSecret(this.key(), userId, secret),
-        new Date(now.getTime() + PENDING_MS),
-        now,
+      const saved = this.stillAuthenticated(
+        await this.totp.savePending(
+          session,
+          sealSecret(this.key(), userId, secret),
+          new Date(this.clock.now().getTime() + PENDING_MS),
+          this.clock,
+        ),
       )
       if (!saved) throw apiError(409, 'totp.alreadyEnabled')
       const encoded = base32Encode(secret)
@@ -105,7 +98,8 @@ export class TotpService {
     })
   }
 
-  enable({ userId, sessionId }: TotpSession, code: string): Promise<{ recoveryCodes: string[] }> {
+  enable(session: TotpSession, code: string): Promise<{ recoveryCodes: string[] }> {
+    const { userId } = session
     return this.attempts.run(userId, async () => {
       await this.unlockedUser(userId)
       const row = await this.totp.find(userId)
@@ -119,14 +113,15 @@ export class TotpService {
         return this.reject(userId, 'totp.codeRejected')
       }
       const recoveryCodes = newRecoveryCodes()
-      const enabled = await this.totp.enable(
-        {
-          userId,
-          sessionId,
-          secretCiphertext: row.secretCiphertext,
-          codeHashes: recoveryCodes.map(hashRecoveryCode),
-        },
-        now,
+      const enabled = this.stillAuthenticated(
+        await this.totp.enable(
+          session,
+          {
+            secretCiphertext: row.secretCiphertext,
+            codeHashes: recoveryCodes.map(hashRecoveryCode),
+          },
+          this.clock,
+        ),
       )
       if (!enabled) throw apiError(400, 'totp.setupExpired')
       this.log('totp_enabled', userId)
@@ -134,20 +129,22 @@ export class TotpService {
     })
   }
 
-  disable({ userId }: TotpSession, password: string, code: string): Promise<void> {
+  disable(session: TotpSession, password: string, code: string): Promise<void> {
+    const { userId } = session
     return this.attempts.run(userId, async () => {
       await this.checkEnabledWithPassword(userId, password)
       await this.checkSecondFactor(userId, code)
-      await this.totp.disable(userId, this.clock.now())
+      this.stillAuthenticated(await this.totp.disable(session, this.clock))
       this.log('totp_disabled', userId)
     })
   }
 
   regenerateRecoveryCodes(
-    { userId }: TotpSession,
+    session: TotpSession,
     password: string,
     code: string,
   ): Promise<{ recoveryCodes: string[] }> {
+    const { userId } = session
     return this.attempts.run(userId, async () => {
       await this.checkEnabledWithPassword(userId, password)
       // 换码只认验证器：拿到一个恢复码的人不能借此换出一整组
@@ -157,10 +154,12 @@ export class TotpService {
       }
       await this.checkSecondFactor(userId, code)
       const recoveryCodes = newRecoveryCodes()
-      const replaced = await this.totp.replaceRecoveryCodes(
-        userId,
-        recoveryCodes.map(hashRecoveryCode),
-        this.clock.now(),
+      const replaced = this.stillAuthenticated(
+        await this.totp.replaceRecoveryCodes(
+          session,
+          recoveryCodes.map(hashRecoveryCode),
+          this.clock,
+        ),
       )
       if (!replaced) throw apiError(409, 'totp.notEnabled')
       this.log('totp_recovery_codes_regenerated', userId)
@@ -176,6 +175,11 @@ export class TotpService {
     await this.totp
       .deletePendingExpiredBefore(before)
       .catch((error: unknown) => logFailure('purge_failed', error))
+  }
+
+  private stillAuthenticated<T>(written: T | null): T {
+    if (written === null) throw apiError(401, 'auth.refreshExpired')
+    return written
   }
 
   private async unlockedUser(userId: string): Promise<User> {

@@ -413,6 +413,80 @@ describe('两步验证管理只给本人的网页会话', () => {
   })
 })
 
+describe('两步验证管理只给本人的网页会话：请求途中会话失效', () => {
+  type Write = 'savePending' | 'enable' | 'disable' | 'replaceRecoveryCodes'
+  const REVOCATIONS = [
+    [
+      '会话被删',
+      (userId: string) => query('DELETE FROM auth_sessions WHERE user_id = $1', [userId]),
+    ],
+    ['会话到期', () => testApp.clock.advance(31 * 24 * HOUR_MS)],
+  ] as const
+
+  // 在守卫和密码核对都通过之后、写事务开始之前让会话失效
+  function revokeBefore(method: Write, revoke: () => unknown) {
+    const repository = testApp.app.get(TotpRepository)
+    const original = repository[method].bind(repository) as (...args: unknown[]) => Promise<never>
+    return vi.spyOn(repository, method).mockImplementation(async (...args: unknown[]) => {
+      await revoke()
+      return original(...args)
+    })
+  }
+
+  async function snapshot(userId: string) {
+    return [await totpRows(userId), await codeRows(userId)]
+  }
+
+  describe.each(REVOCATIONS)('%s', (_name, revoke) => {
+    async function expectRefused(
+      method: Write,
+      userId: string,
+      send: () => ReturnType<typeof post>,
+    ) {
+      const before = await snapshot(userId)
+      const spy = revokeBefore(method, () => revoke(userId))
+
+      const res = await send().expect(401)
+
+      expect(spy).toHaveBeenCalled()
+      expect(res.body).toEqual(UNAUTHORIZED)
+      expect(await snapshot(userId)).toEqual(before)
+    }
+
+    it('取密钥不写入', async () => {
+      const userId = await insertUser()
+      const token = await newToken()
+
+      await expectRefused('savePending', userId, () => post('setup', token, { password: PASSWORD }))
+    })
+
+    it('开启不生效', async () => {
+      const userId = await insertUser()
+      const token = await newToken()
+      const secret = await setup(token)
+
+      await expectRefused('enable', userId, () => post('enable', token, { code: codeFor(secret) }))
+      expect(await service.isEnabled(userId)).toBe(false)
+    })
+
+    it('关闭不生效', async () => {
+      const { userId, token, secret } = await enabledUser()
+
+      await expectRefused('disable', userId, () =>
+        post('disable', token, { password: PASSWORD, code: codeFor(secret) }),
+      )
+    })
+
+    it('换恢复码不生效', async () => {
+      const { userId, token, secret } = await enabledUser()
+
+      await expectRefused('replaceRecoveryCodes', userId, () =>
+        post('recovery-codes', token, { password: PASSWORD, code: codeFor(secret) }),
+      )
+    })
+  })
+})
+
 describe('关闭两步验证', () => {
   it('关闭成功：删密钥和恢复码，清掉所有会话的通过标记', async () => {
     const { userId, token, secret } = await enabledUser()
