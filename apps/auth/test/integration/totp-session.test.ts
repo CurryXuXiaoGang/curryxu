@@ -215,6 +215,24 @@ describe('两步验证状态跟随会话', () => {
     expect(await status(passed.refreshToken)).toMatchObject({ totpEnabled: true, mfa: false })
   })
 
+  it('关闭两步验证：续期读到会话之后两步验证被关闭，新令牌没有 amr', async () => {
+    await insertUser()
+    const first = await session()
+    const { secret, recoveryCodes } = await enable(first.refreshToken)
+    const passed = await session({ code: codeFor(secret) })
+    const extend = hold(testApp.app.get(SessionRepository), 'extend')
+    const pending = refresh(passed.refreshToken)
+    await extend.reached
+
+    await manage('disable', first.refreshToken, {
+      password: PASSWORD,
+      code: recoveryCodes[0],
+    }).expect(200)
+    extend.release()
+
+    expect(amrOf(await pending)).toBeUndefined()
+  })
+
   it('两步验证状态跟随会话：带码登录途中两步验证被关闭，会话不算通过', async () => {
     await insertUser()
     const first = await session()

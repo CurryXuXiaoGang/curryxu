@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { DataSource, LessThan, MoreThan } from 'typeorm'
+import { DataSource, LessThan } from 'typeorm'
 import { Session } from '../entities/session.entity'
 
 export interface NewSession {
@@ -45,17 +45,20 @@ export class SessionRepository {
     return this.repo().findOne({ where: { tokenHash }, relations: { user: true } })
   }
 
-  // 返回 false：会话已被删除或刚好到期
+  // 返回 null：会话已被删除或刚好到期。通过标记取自续期这条语句：
+  // 查到会话之后两步验证可能已被关闭，用先前读到的值会签出带 amr 的新令牌
   async extend(
     { id, userId }: Pick<Session, 'id' | 'userId'>,
     expiresAt: Date,
     now: Date,
-  ): Promise<boolean> {
-    const result = await this.repo().update(
-      { id, userId, expiresAt: MoreThan(now) },
-      { expiresAt, updatedAt: now },
+  ): Promise<{ mfa: boolean } | null> {
+    const [rows] = await this.dataSource.query<[{ mfa: boolean }[], number]>(
+      `UPDATE auth_sessions SET expires_at = $3, updated_at = $4
+        WHERE id = $1 AND user_id = $2 AND expires_at > $4
+       RETURNING mfa_at IS NOT NULL AS mfa`,
+      [id, userId, expiresAt, now],
     )
-    return !!result.affected
+    return rows[0] ?? null
   }
 
   async deleteByTokenHash(tokenHash: string): Promise<void> {

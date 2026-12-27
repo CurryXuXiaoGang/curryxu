@@ -119,9 +119,10 @@ export class AuthService {
     if (!found) return { status: 'invalid' }
     // 网页没同意新版协议时不续命
     if (checkTerms && found.user.termsVersion !== LEGAL_VERSION) return { status: 'terms_required' }
-    if (!(await this.sessions.extend(found.session))) return { status: 'invalid' }
-    const mfa = found.session.mfaAt !== null
-    return { status: 'active', accessToken: await this.sessions.signAccessToken(found.user, mfa) }
+    const extended = await this.sessions.extend(found.session)
+    if (!extended) return { status: 'invalid' }
+    const accessToken = await this.sessions.signAccessToken(found.user, extended.mfa)
+    return { status: 'active', accessToken }
   }
 
   async logout(token: string | undefined): Promise<void> {
