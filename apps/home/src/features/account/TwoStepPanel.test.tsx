@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
 import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
@@ -285,7 +285,9 @@ describe('账号页开启两步验证', () => {
     await type('验证码', CODE)
     await click('开启')
     expect(await heading('两步验证 已开启')).toHaveFocus()
-    expect(screen.getByText(/两步验证已经开启，但这里没有拿到恢复码/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '两步验证 已开启' })).toHaveAccessibleDescription(
+      /两步验证已经开启，但这里没有拿到恢复码/,
+    )
     expect(button('重新生成恢复码')).toBeInTheDocument()
     expect(sent('auth/totp')).toHaveLength(2)
     expect(button('退出登录')).not.toHaveAttribute('aria-disabled')
@@ -338,8 +340,40 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     await click('开启')
     await click('退出登录')
     expect(sent('auth/logout')).toEqual([])
+    expect(asksBeforeLeaving()).toBe(true)
     await wait.send(400, { statusCode: 400, message: '验证码错误或已用过' })
     expect(button('退出登录')).not.toHaveAttribute('aria-disabled')
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('换恢复码的请求还没回来时，刷新或关闭也会弹浏览器确认', async () => {
+    open({ 'auth/totp': [ON], 'auth/totp/recovery-codes': [later().reply] })
+    await fillManage('重新生成恢复码')
+    expect(asksBeforeLeaving()).toBe(true)
+  })
+
+  it('未点「我已保存」：「修改密码」点不动、键盘也打不开，读屏报停用；确认后恢复', async () => {
+    open()
+    // 点按和回车都触发 click；没被取消就会离开本页
+    const clicks: boolean[] = []
+    const record = (event: Event) => {
+      clicks.push(!event.defaultPrevented)
+      event.preventDefault()
+    }
+    await toCodes()
+    window.addEventListener('click', record)
+    onTestFinished(() => window.removeEventListener('click', record))
+    const link = screen.getByRole('link', { name: '修改密码' })
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(link)
+    link.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(clicks).toEqual([false, false])
+    await click('我已保存')
+    expect(link).not.toHaveAttribute('aria-disabled')
+    clicks.length = 0
+    await userEvent.click(link)
+    expect(clicks).toEqual([true])
   })
 
   it('正在退出时不能再操作两步验证', async () => {
@@ -351,7 +385,86 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
   })
 })
 
+describe('账号页开启两步验证 / 结果不明且状态也查不到', () => {
+  const NOTICE = /两步验证已经开启，但这里没有拿到恢复码/
+
+  it('开启：取消时重新查状态，其实已开启就提示重新生成恢复码', async () => {
+    const { sent } = open({
+      'auth/totp': [OFF, 'offline', ON],
+      'auth/totp/enable': ['offline'],
+    })
+    await toSetup()
+    await type('验证码', CODE)
+    await click('开启')
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用')
+    await click('取消')
+    expect(await heading('两步验证 已开启')).toHaveFocus()
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+    expect(sent('auth/totp')).toHaveLength(3)
+  })
+
+  it('开启：取消时还是查不到，显示查不到而不是「未开启」；重试后提示仍在', async () => {
+    open({
+      'auth/totp': [OFF, 'offline', 'offline', ON],
+      'auth/totp/enable': [fail(409, '两步验证已经开启')],
+    })
+    await toSetup()
+    await type('验证码', CODE)
+    await click('开启')
+    await screen.findByRole('alert')
+    await click('取消')
+    expect(await screen.findByText(/暂时查不到两步验证的状态/)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('未开启')
+    await click('重试')
+    expect(await heading('两步验证 已开启')).toBeInTheDocument()
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+  })
+
+  it('开启：取消时查到没开启，不提示恢复码', async () => {
+    open({ 'auth/totp': [OFF, 'offline', OFF], 'auth/totp/enable': ['offline'] })
+    await toSetup()
+    await type('验证码', CODE)
+    await click('开启')
+    await screen.findByRole('alert')
+    await click('取消')
+    expect(await heading('两步验证 未开启')).toBeInTheDocument()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+  })
+
+  it('关闭：取消时重新查状态，其实已关闭就显示「未开启」', async () => {
+    const { sent } = open({
+      'auth/totp': [ON, 'offline', OFF],
+      'auth/totp/disable': ['offline'],
+    })
+    await fillManage('关闭两步验证')
+    await screen.findByRole('alert')
+    await click('取消')
+    expect(await heading('两步验证 未开启')).toHaveFocus()
+    expect(sent('auth/totp')).toHaveLength(3)
+  })
+})
+
 describe('账号页关闭两步验证与换恢复码', () => {
+  it.each([
+    ['开启', OFF, 'auth/totp/setup'],
+    ['关闭两步验证', ON, 'auth/totp/disable'],
+  ])('账号已锁定（429），%s：显示服务端提示，已填内容保留，可以取消', async (entry, now, op) => {
+    const locked = '登录失败次数过多，账号已临时锁定，请 15 分钟后再试'
+    const { sent } = open({ 'auth/totp': [now], [op]: [fail(429, locked)] })
+    await click(entry)
+    await type('密码', PASSWORD)
+    if (entry === '开启') await click('下一步')
+    else {
+      await type('验证码', CODE)
+      await click(entry)
+    }
+    expect(await screen.findByRole('alert')).toHaveTextContent(locked)
+    expect(screen.getByLabelText('密码')).toHaveValue(PASSWORD)
+    expect(sent('auth/totp')).toHaveLength(1)
+    await click('取消')
+    expect(await heading(now === OFF ? '两步验证 未开启' : '两步验证 已开启')).toBeInTheDocument()
+  })
+
   it('已开启：显示剩余个数，「关闭两步验证」和「重新生成恢复码」都在', async () => {
     open({ 'auth/totp': [status(true, 3)] })
     expect(await heading('两步验证 已开启')).toBeInTheDocument()
@@ -469,6 +582,35 @@ describe('账号页开启两步验证 / 切换语言与后退缓存', () => {
     expect(document.body).not.toHaveTextContent(gone)
     expect(asksBeforeLeaving()).toBe(false)
     expect(button('退出登录')).not.toHaveAttribute('aria-disabled')
+  })
+})
+
+describe('账号页开启两步验证 / 从后退缓存回来后才收到回复', () => {
+  async function restoreWhileEnabling() {
+    const wait = later()
+    open({ 'auth/totp': [OFF], 'auth/totp/enable': [wait.reply] })
+    await toSetup()
+    await type('验证码', CODE)
+    await click('开启')
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await heading('两步验证 未开启')
+    return wait
+  }
+
+  it('恢复码不再显示，退出和离开不受影响', async () => {
+    const wait = await restoreWhileEnabling()
+    await wait.send(200, { recoveryCodes: CODES })
+    expect(document.body).not.toHaveTextContent(CODES[0])
+    expect(button('退出登录')).not.toHaveAttribute('aria-disabled')
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('过期的 401 不把页面带走', async () => {
+    const wait = await restoreWhileEnabling()
+    await wait.send(401, { statusCode: 401, message: '登录已过期，请重新登录' })
+    expect(replace).not.toHaveBeenCalled()
   })
 })
 

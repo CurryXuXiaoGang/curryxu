@@ -108,13 +108,6 @@ export function RecoveryCodes({ codes, onSaved }: { codes: string[]; onSaved(): 
   const list = useRef<HTMLUListElement>(null)
   const { copy, feedback } = useCopy(codes.join('\n'), list)
 
-  // iPhone 没有这个确认，所以账号页同时停用退出和注销
-  useEffect(() => {
-    const confirmLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', confirmLeaving)
-    return () => window.removeEventListener('beforeunload', confirmLeaving)
-  }, [])
-
   return (
     <>
       <ul ref={list} className={styles.codes}>

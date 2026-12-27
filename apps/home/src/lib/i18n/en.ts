@@ -132,7 +132,7 @@ export const en: Messages = {
   totpCopyFailed: 'Could not copy. Please select it and copy it yourself.',
   totpCodesTitle: 'Save your recovery codes',
   totpCodesHint:
-    'Use a recovery code to sign in when you do not have your phone. Each one works once. They are shown only this time, and you cannot sign out or delete your account until you confirm you saved them.',
+    'Use a recovery code to sign in when you do not have your phone. Each one works once. They are shown only this time, and you cannot change your password, sign out or delete your account until you confirm you saved them.',
   totpCopyCodes: 'Copy',
   totpSaved: 'I have saved them',
   totpDisableHint:

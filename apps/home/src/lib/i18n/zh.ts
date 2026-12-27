@@ -126,7 +126,7 @@ export const zh = {
   totpCopyFailed: '没能复制，请手动选中后复制',
   totpCodesTitle: '保存恢复码',
   totpCodesHint:
-    '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，确认保存之前不能退出登录或注销账号。',
+    '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，确认保存之前不能修改密码、退出登录或注销账号。',
   totpCopyCodes: '复制',
   totpSaved: '我已保存',
   totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',

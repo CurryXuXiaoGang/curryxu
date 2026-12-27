@@ -20,7 +20,7 @@ export function AccountPanel({
 }) {
   const { t } = useI18n()
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
-  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出和注销都停用
+  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出、注销和修改密码都停用
   const [codesUnsaved, setCodesUnsaved] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
@@ -59,7 +59,15 @@ export function AccountPanel({
     <>
       <div className={styles.card}>
         <p className={styles.name}>{user.nickname || user.email}</p>
-        <a href="/forgot-password" className={styles.row}>
+        <a
+          href="/forgot-password"
+          aria-disabled={codesUnsaved || undefined}
+          className={styles.row}
+          onClick={(event) => {
+            // 点按和回车都走这里
+            if (codesUnsaved) event.preventDefault()
+          }}
+        >
           {t.changePassword}
         </a>
         <TwoStepPanel
