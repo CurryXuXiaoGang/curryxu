@@ -1,0 +1,227 @@
+import { Inject, Injectable } from '@nestjs/common'
+import { Cron, CronExpression } from '@nestjs/schedule'
+import { assertNotLocked, LOCK_MS } from '../auth/lockout'
+import { verifyPassword } from '../auth/password.util'
+import { UserRepository } from '../auth/user.repository'
+import { CLOCK, type Clock } from '../clock'
+import { AUTH_CONFIG, type AuthConfig } from '../config'
+import type { User } from '../entities/user.entity'
+import { apiError } from '../http/api-exception.filter'
+import { KeyedQueue } from '../keyed-queue'
+import { logFailure, logger } from '../logging'
+import { hashRecoveryCode, newRecoveryCodes } from './recovery-codes'
+import { openSecret, sealSecret } from './secret-box'
+import { TotpRepository } from './totp.repository'
+import { base32Encode, generateSecret, matchStep, otpauthUri } from './totp.util'
+
+const PENDING_MS = 10 * 60 * 1000
+// 从失效时间起算，加上 10 分钟有效期正好是取得密钥后 24 小时
+const PENDING_RETENTION_MS = 24 * 60 * 60 * 1000 - PENDING_MS
+const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000
+const TOTP_CODE = /^\d{6}$/
+
+export type SecondFactorResult = 'ok' | 'wrong' | 'limited'
+
+// 已经认证过的网页会话
+export interface TotpSession {
+  userId: string
+  sessionId: string
+}
+
+type TotpEvent =
+  | 'totp_enabled'
+  | 'totp_disabled'
+  | 'totp_recovery_codes_regenerated'
+  | 'totp_recovery_code_used'
+  | 'totp_code_rejected'
+
+const stripSpaces = (code: string) => code.replace(/\s/g, '')
+
+@Injectable()
+export class TotpService {
+  // 锁定状态要在耗时的密码核对之前读，同一账号不排队，并发请求就全都能试
+  private readonly attempts = new KeyedQueue()
+
+  constructor(
+    private readonly totp: TotpRepository,
+    private readonly users: UserRepository,
+    @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async isEnabled(userId: string): Promise<boolean> {
+    return !!(await this.totp.find(userId))?.enabledAt
+  }
+
+  async status(userId: string): Promise<{ enabled: boolean; recoveryCodesLeft: number }> {
+    return {
+      enabled: await this.isEnabled(userId),
+      recoveryCodesLeft: await this.totp.countUnusedRecoveryCodes(userId),
+    }
+  }
+
+  async retryAfterSeconds(userId: string): Promise<number> {
+    const startedAt = (await this.totp.find(userId))?.failedWindowStartedAt
+    if (!startedAt) return 0
+    const left = startedAt.getTime() + FAILURE_WINDOW_MS - this.clock.now().getTime()
+    return Math.max(0, Math.ceil(left / 1000))
+  }
+
+  // 6 位数字按验证码，其他按恢复码；恢复码通过即作废
+  async verifySecondFactor(userId: string, code: string): Promise<SecondFactorResult> {
+    const row = await this.totp.find(userId)
+    if (!row?.enabledAt) return 'wrong'
+    const input = stripSpaces(code)
+    if (TOTP_CODE.test(input)) {
+      if (this.matches(userId, row.secretCiphertext, input)) return 'ok'
+    } else if (
+      await this.totp.consumeRecoveryCode(userId, hashRecoveryCode(input), this.clock.now())
+    ) {
+      this.log('totp_recovery_code_used', userId)
+      return 'ok'
+    }
+    this.log('totp_code_rejected', userId)
+    return 'wrong'
+  }
+
+  setup(
+    { userId }: TotpSession,
+    password: string,
+  ): Promise<{ secret: string; otpauthUri: string }> {
+    return this.attempts.run(userId, async () => {
+      const user = await this.unlockedUser(userId)
+      await this.checkPassword(user, password)
+      const secret = generateSecret()
+      const now = this.clock.now()
+      const saved = await this.totp.savePending(
+        userId,
+        sealSecret(this.key(), userId, secret),
+        new Date(now.getTime() + PENDING_MS),
+        now,
+      )
+      if (!saved) throw apiError(409, 'totp.alreadyEnabled')
+      const encoded = base32Encode(secret)
+      return { secret: encoded, otpauthUri: otpauthUri(encoded, user.email) }
+    })
+  }
+
+  enable({ userId, sessionId }: TotpSession, code: string): Promise<{ recoveryCodes: string[] }> {
+    return this.attempts.run(userId, async () => {
+      await this.unlockedUser(userId)
+      const row = await this.totp.find(userId)
+      if (row?.enabledAt) throw apiError(409, 'totp.alreadyEnabled')
+      const now = this.clock.now()
+      if (!row?.pendingExpiresAt || row.pendingExpiresAt.getTime() <= now.getTime()) {
+        throw apiError(400, 'totp.setupExpired')
+      }
+      if (!this.matches(userId, row.secretCiphertext, stripSpaces(code))) {
+        this.log('totp_code_rejected', userId)
+        return this.reject(userId, 'totp.codeRejected')
+      }
+      const recoveryCodes = newRecoveryCodes()
+      const enabled = await this.totp.enable(
+        {
+          userId,
+          sessionId,
+          secretCiphertext: row.secretCiphertext,
+          codeHashes: recoveryCodes.map(hashRecoveryCode),
+        },
+        now,
+      )
+      if (!enabled) throw apiError(400, 'totp.setupExpired')
+      this.log('totp_enabled', userId)
+      return { recoveryCodes }
+    })
+  }
+
+  disable({ userId }: TotpSession, password: string, code: string): Promise<void> {
+    return this.attempts.run(userId, async () => {
+      await this.checkEnabledWithPassword(userId, password)
+      await this.checkSecondFactor(userId, code)
+      await this.totp.disable(userId, this.clock.now())
+      this.log('totp_disabled', userId)
+    })
+  }
+
+  regenerateRecoveryCodes(
+    { userId }: TotpSession,
+    password: string,
+    code: string,
+  ): Promise<{ recoveryCodes: string[] }> {
+    return this.attempts.run(userId, async () => {
+      await this.checkEnabledWithPassword(userId, password)
+      // 换码只认验证器：拿到一个恢复码的人不能借此换出一整组
+      if (!TOTP_CODE.test(stripSpaces(code))) {
+        this.log('totp_code_rejected', userId)
+        return this.reject(userId, 'totp.codeRejected')
+      }
+      await this.checkSecondFactor(userId, code)
+      const recoveryCodes = newRecoveryCodes()
+      const replaced = await this.totp.replaceRecoveryCodes(
+        userId,
+        recoveryCodes.map(hashRecoveryCode),
+        this.clock.now(),
+      )
+      if (!replaced) throw apiError(409, 'totp.notEnabled')
+      this.log('totp_recovery_codes_regenerated', userId)
+      return { recoveryCodes }
+    })
+  }
+
+  // 未确认的密钥超过 24 小时删除
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async purgePending(): Promise<void> {
+    const before = new Date(this.clock.now().getTime() - PENDING_RETENTION_MS)
+    // 定时任务抛出的错误会被框架连原文一起记下
+    await this.totp
+      .deletePendingExpiredBefore(before)
+      .catch((error: unknown) => logFailure('purge_failed', error))
+  }
+
+  private async unlockedUser(userId: string): Promise<User> {
+    const user = await this.users.findById(userId)
+    if (user?.status !== 1) throw apiError(401, 'auth.refreshExpired')
+    assertNotLocked(user, this.clock.now().getTime())
+    return user
+  }
+
+  private async checkPassword(user: User, password: string): Promise<void> {
+    if (!(await verifyPassword(password, user.passwordHash))) {
+      await this.reject(user.id, 'totp.passwordWrong')
+    }
+  }
+
+  private async checkEnabledWithPassword(userId: string, password: string): Promise<void> {
+    await this.checkPassword(await this.unlockedUser(userId), password)
+    if (!(await this.isEnabled(userId))) throw apiError(409, 'totp.notEnabled')
+  }
+
+  private async checkSecondFactor(userId: string, code: string): Promise<void> {
+    if ((await this.verifySecondFactor(userId, code)) !== 'ok') {
+      await this.reject(userId, 'totp.codeRejected')
+    }
+  }
+
+  // 密码和验证码输错都计入账号的连续失败次数；用 400，401 留给会话失效
+  private async reject(
+    userId: string,
+    key: 'totp.passwordWrong' | 'totp.codeRejected',
+  ): Promise<never> {
+    const now = this.clock.now().getTime()
+    await this.users.recordLoginFailure(userId, new Date(now + LOCK_MS), new Date(now))
+    throw apiError(400, key)
+  }
+
+  private matches(userId: string, sealed: string, code: string): boolean {
+    const secret = openSecret(this.key(), userId, sealed)
+    return !!secret && matchStep(secret, code, this.clock.now()) !== null
+  }
+
+  private key(): Buffer {
+    return Buffer.from(this.config.totpKey, 'hex')
+  }
+
+  private log(event: TotpEvent, userId: string): void {
+    logger.log({ event, userId }, 'Totp')
+  }
+}

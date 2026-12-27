@@ -15,13 +15,13 @@ import { AccessTokenService } from '../tokens/access-token.service'
 import { AccountDeletionRepository } from './account-deletion.repository'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
+import { assertNotLocked, LOCK_MS } from './lockout'
 import { assertValidPassword } from './password-rules'
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util'
 import { parseProfileName } from './profile-name'
 import { UserRepository } from './user.repository'
 
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
-const LOCK_MS = 15 * 60 * 1000
 
 type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
 
@@ -175,10 +175,7 @@ export class AuthService {
     const now = this.clock.now().getTime()
 
     // 封禁账号不提示锁定：它和账号不存在、密码错误必须是同一个 401
-    if (user?.status === 1 && user.lockedUntil && user.lockedUntil.getTime() > now) {
-      const seconds = Math.ceil((user.lockedUntil.getTime() - now) / 1000)
-      throw apiError(429, 'auth.locked', { minutes: Math.ceil(seconds / 60) }, seconds)
-    }
+    if (user?.status === 1) assertNotLocked(user, now)
 
     if (!user || user.status !== 1) {
       await burnPasswordCheck(password)
