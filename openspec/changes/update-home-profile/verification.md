@@ -2,7 +2,7 @@
 
 ## Implementation Evidence
 
-记录时间：2026-12-27。代码提交：`e10fd66`（分支 `feature/update-home-profile`）。
+记录时间：2026-12-27。代码提交：`89c73fb`（分支 `feature/update-home-profile`）。
 
 ### 本机（排在共享锁内，协调会话直接运行，非子代理自述）
 
@@ -27,9 +27,20 @@
 | b28f3ca（Task 7） | check、e2e 通过；security 因另一分支历史里的假密码失败 |
 | 8c300d3、c84ecf4（Task 8、9，含放行规则 6e7139f） | 全部通过 |
 | e268800（Task 10） | check、security 通过；e2e 1 项失败、128 通过（`social.spec.ts`「划过之后点一下仍能打开链接和二维码」，run 52092407061） |
-| e10fd66（终审修改之后） | **还没通过**（待推送） |
+| fd5ad63（终审修改之后） | check、security 通过；e2e 同一项失败、130 通过 |
+| 89c73fb（点按修复之后） | **还没通过**（待推送） |
 
-e268800 那一项失败的根因**没有证实**：本机与协调者都没复现。f93bacd 把点按改到量出来的链接方格中心并在失败时打印命中元素，没改产品代码、没加重试、没放宽断言；本机 `--repeat-each=50` 全过（修改它的子代理的记录）。
+### 划动后点按丢失（e2e 失败的根因）
+
+原因已在 Linux 上证实：快速横向划动松手时，Chromium 即使在 `touch-action: pan-y` 下也开始惯性滑动，紧接着的一下点按被拿去停住它，页面收到 `pointerdown`、`pointerup`，没有 `click`。不含本站代码的最小页面同样复现，Chromium trace 里有 `FilterTapSuppression`。修复在 89c73fb：认出横向划动后在 `touchmove` 上 `preventDefault()`。e2e 用例没改（仍是划完马上点）。
+
+| 环境（排查子代理的记录，原始日志在 `.superpowers/sdd/plan/fling/`，独立评审抽查一致） | 结果 |
+|---|---|
+| Linux arm64 容器，Playwright 1.66.1，修复前目标用例 ×10 | 10 失败 |
+| 同上，修复后 ×50；整个 social.spec.ts | 50 通过；20 通过 |
+| macOS vitest / playwright / typecheck、lint、format、build（本会话下面另行复跑） | 598 / 131 通过 |
+
+没验证：安卓、Windows、iOS 真机；CI 是 x64。
 
 ### Scenario → 测试（文件相对 apps/home）
 
@@ -108,6 +119,7 @@ e268800 那一项失败的根因**没有证实**：本机与协调者都没复�
 2026-12-27 owner 看过 c84ecf4 的截图并同意（待办 78，事件 e1789；范围见 design.md D32）。上线后仍需人工验收：
 
 - [ ] iPhone Safari：横向划动自媒体一排，跟手、不跳位、按钮变「继续」；没有惯性是否可接受；屏幕左缘划动不与返回手势打架
+- [ ] 安卓真机：快速划一下自媒体那一排后马上点，第一下就打开；很短的轻弹后再点也一样
 - [ ] iPhone Safari：竖向划动页面照常滚动；点按方格打开链接或二维码，关掉二维码后这一排位置不变
 - [ ] iPhone Safari：点「继续」从停住处接着移动；切换语言后按后退，页面是新语言
 - [ ] 拿到真实二维码后：深色下能扫
