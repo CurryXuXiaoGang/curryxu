@@ -142,7 +142,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - 平台名：抖音/Douyin、小红书/Xiaohongshu、微信公众号/WeChat，其余照原名。
 
 - [ ] RED：`只显示配置了的平台`（给 youtube、douyin，顺序抖音在前，`target="_blank" rel="noopener"`）；`一个都没配置`；空串、`http://`、`javascript:` 当作没配置。脚本测试 `构建前清掉测试用的自媒体配置`：照「构建前清掉 VITE_*_ORIGIN」写，断言环境里没有 `VITE_SOCIAL_FIXTURE=`。运行失败（`bash infra/tests/run.sh`）。
-- [ ] GREEN：本 Task 方格先静态排一行（可横向滚动）。图标从 Simple Icons（CC0-1.0，douyin 用 tiktok）复制，`fill` 填其品牌色；douyin、x 另备白色版，用 `<picture>` + `prefers-color-scheme` 切换；装饰图 `alt=""`。README 写来源网址、许可证、取用日期、商标归各平台。`release-web.sh` 的 `build()` 加 `unset VITE_SOCIAL_FIXTURE`。
+- [ ] GREEN：本 Task 方格先静态排一行（可横向滚动）。图标从 Simple Icons（CC0-1.0，douyin 用 tiktok）复制，配色照样图 `.superpowers/inputs/mock/site-home-zh-s2.html`（design.md D18）：instagram 四色渐变写在 SVG 里，douyin 青红错位叠主体，其余 `fill` 填品牌色；douyin、x 另备主体白色版，instagram 另备紫色端调亮为 `#8A6BE8` 的深色版（D19），用 `<picture>` + `prefers-color-scheme` 切换；装饰图 `alt=""`。README 写来源网址、许可证、取用日期、商标归各平台。`release-web.sh` 的 `build()` 加 `unset VITE_SOCIAL_FIXTURE`。
 - [ ] `social-fixture.ts` 导出九个平台（链接 `https://example.com/<id>`，`wechat.qr` 为 `/fixture-qr.png`，e2e 用 `page.route` 应答）；`global-setup.ts` 构建时设 `VITE_SOCIAL_FIXTURE`。
 - [ ] Verify：`vitest run`、`playwright test`、`bash infra/tests/run.sh`。
 - [ ] 提交 `feat(home): 自媒体入口与链接配置`
@@ -163,11 +163,11 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 ### Task 9: 公众号二维码弹窗
 
 - **OpenSpec tasks:** 4.4
-- **Proves:** home-page / 公众号二维码（两条）
-- **Files:** `social/{WeChatDialog.tsx,SocialRow.tsx,social.module.css,social.test.tsx}`、字典（`关闭/Close`、说明 `用微信扫码关注/Scan with WeChat to follow`、二维码 `alt`）、`e2e/social.spec.ts`
-- **Interfaces:** `WeChatDialog({ qr: string; open: boolean; onClose(): void })`，原生 `<dialog>` + `showModal()`，圆角 `--radius-lg`。公众号方格是 `<button>`。
+- **Proves:** home-page / 公众号二维码（四条）
+- **Files:** `social/{WeChatDialog.tsx,SocialRow.tsx,social.module.css,social.test.tsx}`、字典（`关闭/Close`、说明：有名字 `用微信扫一扫，或在微信里搜「<名字>」/Scan with WeChat, or search for “<名字>” in WeChat`，无名字 `用微信扫一扫/Scan with WeChat`（D20）、二维码 `alt`）、`e2e/social.spec.ts`
+- **Interfaces:** `WeChatDialog({ qr: string; handle?: string; open: boolean; onClose(): void })`，原生 `<dialog>` + `showModal()`，圆角 `--radius-lg`。公众号方格是 `<button>`。
 
-- [ ] RED：点击打开、关闭按钮关闭、焦点回方格；没有 `qr` 时没有该方格（jsdom 缺 `showModal` 时在测试里补桩）。
+- [ ] RED：点击打开、关闭按钮关闭、焦点回方格；有 `handle` 与没有时的两种说明；没有 `qr` 时没有该方格（jsdom 缺 `showModal` 时在测试里补桩）。
 - [ ] GREEN：实现；两句新文字写进字典。
 - [ ] e2e：`打开与关闭`（回车打开、Esc 关闭、焦点回原方格）。
 - [ ] Verify：`vitest run`、`playwright test e2e/social.spec.ts`。
