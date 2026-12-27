@@ -43,7 +43,7 @@ describe('同一个验证码只能用一次', () => {
   })
 
   it.each(['', '28708', '2870820', '28708a', ' 287082'])(
-    '并发提交与时间偏差：不是 6 位数字的输入「%s」不匹配',
+    '不是 6 位数字的输入「%s」不匹配',
     (code) => {
       expect(matchStep(RFC_SECRET, code, at(59))).toBeNull()
     },
@@ -88,7 +88,7 @@ describe('验证器密钥加密存放', () => {
     }
   })
 
-  it('库里看不到明文：新密钥 20 字节且每次不同', () => {
+  it('新密钥 20 字节且每次不同', () => {
     expect(secret).toHaveLength(20)
     expect(generateSecret()).not.toEqual(secret)
   })
@@ -102,11 +102,11 @@ describe('验证器密钥加密存放', () => {
     ['foob', 'MZXW6YQ'],
     ['fooba', 'MZXW6YTB'],
     ['foobar', 'MZXW6YTBOI'],
-  ])('库里看不到明文：交给验证器的密钥用 base32 表示「%s」', (input, encoded) => {
+  ])('交给验证器的密钥用 base32 表示「%s」', (input, encoded) => {
     expect(base32Encode(Buffer.from(input))).toBe(encoded)
   })
 
-  it('库里看不到明文：otpauth 链接带标签和固定参数', () => {
+  it('otpauth 链接带标签和固定参数', () => {
     expect(otpauthUri('MZXW6YTBOI', 'a+b@example.com')).toBe(
       'otpauth://totp/curryxu.com:a%2Bb%40example.com' +
         '?secret=MZXW6YTBOI&issuer=curryxu.com&algorithm=SHA1&digits=6&period=30',

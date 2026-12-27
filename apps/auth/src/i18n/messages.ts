@@ -78,6 +78,17 @@ export const MESSAGES = {
     en: 'Please read and agree to the latest Terms of Service.',
   },
   'request.forbidden': { zh: '没有权限', en: 'Not allowed' },
+  'totp.passwordWrong': { zh: '密码错误', en: 'Wrong password' },
+  'totp.codeRejected': { zh: '验证码错误或已用过', en: 'That code is wrong or already used' },
+  'totp.setupExpired': {
+    zh: '设置已过期，请重新开始',
+    en: 'Setup expired. Please start again.',
+  },
+  'totp.alreadyEnabled': {
+    zh: '两步验证已经开启',
+    en: 'Two-step verification is already on',
+  },
+  'totp.notEnabled': { zh: '两步验证没有开启', en: 'Two-step verification is not on' },
 } as const satisfies Record<string, Entry>
 
 export type MessageKey = keyof typeof MESSAGES

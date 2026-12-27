@@ -40,6 +40,11 @@ describe('消息目录', () => {
       'Please read and agree to the latest Terms of Service.',
     ],
     ['request.forbidden', '没有权限', 'Not allowed'],
+    ['totp.passwordWrong', '密码错误', 'Wrong password'],
+    ['totp.codeRejected', '验证码错误或已用过', 'That code is wrong or already used'],
+    ['totp.setupExpired', '设置已过期，请重新开始', 'Setup expired. Please start again.'],
+    ['totp.alreadyEnabled', '两步验证已经开启', 'Two-step verification is already on'],
+    ['totp.notEnabled', '两步验证没有开启', 'Two-step verification is not on'],
   ] as const)('%s 的文案', (key, zh, en) => {
     expect(MESSAGES[key]).toEqual({ zh, en })
   })
