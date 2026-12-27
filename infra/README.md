@@ -496,6 +496,14 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 工作流里实际跑的脚本是 `infra/check-version.sh`、`infra/release-auth.sh`、`infra/release-web.sh`、`infra/smoke.sh`。
 
+### 早报数据（`/daily/*`）
+
+`/daily/*` 回源到另一个项目 aidaily 的桶 `ai-daily-<账号>-<区域>`，只读它的 `public/`。格式与权限约定见 `docs/contracts/daily-digest.md`。
+
+读权限不在本仓库：aidaily 的桶策略（它的 `ai-daily-ci` 栈）要把本站分发 ID（`curryxu-com-edge` 的输出 `DistributionId`）作为参数传进去。**换了分发（ID 变化）后要一起更新**，否则页面读不到早报。
+
+网页的发布与回退只写本站桶，不影响早报数据。
+
 ## 更换密钥
 
 密钥是 Secrets Manager 里的 `curryxu-com/auth`。脚本不打印密钥值，本机不留私钥。身份【curryxu】。**一步一条命令，上一步检查通过再做下一步。** 服务还没部署时重启会跳过。

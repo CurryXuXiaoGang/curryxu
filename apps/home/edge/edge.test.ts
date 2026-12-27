@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { routes } from '../src/app/routes'
-import { loadPages, loadViewerRequest, type ViewerResponse } from './load'
+import { loadDailyRequest, loadPages, loadViewerRequest, type ViewerResponse } from './load'
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8')
 
@@ -110,5 +110,50 @@ describe('外观与小屏可访问', () => {
     expect(color(css, 'body', 'color')).toBe(token('--fg'))
     expect(color(css, 'a', 'color')).toBe(token('--accent-text'))
     expect(color(css, 'a:focus-visible', 'outline-color')).toBe(token('--accent'))
+  })
+})
+
+describe('早报数据不可当网页打开', () => {
+  const CSP = "default-src 'none'; sandbox; frame-ancestors 'none'"
+  const daily = (uri: string) =>
+    loadDailyRequest()({ request: { method: 'GET', uri, headers: {} } })
+
+  it.each(['/daily/index.json', '/daily/2026-12-27.json'])(
+    '日期列表与日文件原样放行：%s',
+    (uri) => {
+      expect(daily(uri)).toEqual({ method: 'GET', uri, headers: {} })
+    },
+  )
+
+  it.each([
+    '/daily/x.html',
+    '/daily/x.js',
+    '/daily/a/index.json',
+    '/daily/2026-1-1.json',
+    '/daily/index.json/',
+    '/daily/%2e%2e/config/config.json',
+    '/daily/..%2fnews-data%2fa.json',
+    '/daily/index%2ejson',
+    '/daily/',
+  ])('其他文件名 404：%s', (uri) => {
+    expect(daily(uri)).toMatchObject({
+      statusCode: 404,
+      headers: {
+        'content-type': { value: 'text/plain; charset=utf-8' },
+        'x-content-type-options': { value: 'nosniff' },
+        'content-security-policy': { value: CSP },
+      },
+    })
+  })
+
+  it('响应头把数据锁成只能下载', () => {
+    expect(JSON.parse(read('edge/daily-headers.json'))).toEqual({
+      'Content-Security-Policy': CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'attachment',
+      'Strict-Transport-Security': 'max-age=31536000',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    })
   })
 })
