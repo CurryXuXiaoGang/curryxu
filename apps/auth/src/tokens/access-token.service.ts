@@ -20,12 +20,16 @@ export class AccessTokenService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  sign(user: { id: string; nickname: string | null }, mfa: boolean): Promise<string> {
+  sign(
+    user: { id: string; nickname: string | null; nicknameRev: number },
+    mfa: boolean,
+  ): Promise<string> {
     const iat = Math.floor(this.clock.now().getTime() / 1000)
     return this.jwt.signAsync(
       {
         iat,
         ...(user.nickname ? { nickname: user.nickname } : {}),
+        nickname_rev: user.nicknameRev,
         ...(mfa ? { amr: MFA_AMR } : {}),
       },
       {

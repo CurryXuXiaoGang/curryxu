@@ -37,7 +37,17 @@ type SessionStatus =
   | { status: 'anonymous' }
   | {
       status: 'active' | 'terms_required'
-      user: Pick<User, 'id' | 'email' | 'nickname'>
+      user: Pick<
+        User,
+        | 'id'
+        | 'email'
+        | 'nickname'
+        | 'createdAt'
+        | 'passwordUpdatedAt'
+        | 'termsVersion'
+        | 'termsAgreedAt'
+        | 'nicknameRev'
+      >
       totpEnabled: boolean
       mfa: boolean
     }
@@ -143,11 +153,21 @@ export class AuthService {
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return { status: 'anonymous' }
-    const { id, email, nickname, termsVersion } = found.user
+    const { id, email, nickname, createdAt, passwordUpdatedAt } = found.user
+    const { termsVersion, termsAgreedAt, nicknameRev } = found.user
     const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
     return {
       status,
-      user: { id, email, nickname },
+      user: {
+        id,
+        email,
+        nickname,
+        createdAt,
+        passwordUpdatedAt,
+        termsVersion,
+        termsAgreedAt,
+        nicknameRev,
+      },
       totpEnabled: await this.totp.isEnabled(id),
       mfa: found.session.mfaAt !== null,
     }

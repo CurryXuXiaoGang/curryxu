@@ -68,6 +68,17 @@ function query(token?: string) {
   return token === undefined ? req : req.set('Cookie', `cx_refresh=${token}`)
 }
 
+// 直接插入、没改过密码和昵称的账号在会话状态里的资料
+function freshProfile(termsVersion: string) {
+  return {
+    createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) as string,
+    passwordUpdatedAt: null,
+    termsVersion,
+    termsAgreedAt: null,
+    nicknameRev: 0,
+  }
+}
+
 function cookiesOf(res: { get(name: 'Set-Cookie'): string[] | undefined }) {
   return [...(res.get('Set-Cookie') ?? [])].sort()
 }
@@ -315,13 +326,13 @@ describe('查询当前会话状态', () => {
 
     expect(active.body).toEqual({
       status: 'active',
-      user: { id, email: EMAIL, nickname: '小明' },
+      user: { id, email: EMAIL, nickname: '小明', ...freshProfile(TERMS) },
       totpEnabled: false,
       mfa: false,
     })
     expect(stale.body).toEqual({
       status: 'terms_required',
-      user: { id: oldId, email: 'bob@example.com', nickname: '小明' },
+      user: { id: oldId, email: 'bob@example.com', nickname: '小明', ...freshProfile(OLD_TERMS) },
       totpEnabled: false,
       mfa: false,
     })
@@ -363,6 +374,105 @@ describe('查询当前会话状态', () => {
     testApp.clock.advance(2 * DAY_MS)
 
     await refreshApp(token).expect(401)
+  })
+})
+
+describe('访问令牌带昵称修改次数', () => {
+  async function refreshedClaims(token: string) {
+    const res = await refreshApp(token).expect(200)
+    const { accessToken } = res.body as { accessToken: string }
+    return JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()) as object
+  }
+
+  it('访问令牌带昵称修改次数：从未改过', async () => {
+    await insertUser()
+
+    expect(await refreshedClaims(await newToken())).toHaveProperty('nickname_rev', 0)
+  })
+
+  it('访问令牌带昵称修改次数：改过之后续期', async () => {
+    await insertUser()
+    const token = await newToken()
+    await testApp.dataSource.query(`UPDATE users SET nickname = '阿明', nickname_rev = 2`)
+
+    expect(await refreshedClaims(token)).toMatchObject({ nickname: '阿明', nickname_rev: 2 })
+  })
+})
+
+describe('会话状态带账号页资料', () => {
+  async function sendCode(purpose: 'register' | 'reset_password'): Promise<string> {
+    await testApp.http.post('/api/auth/email/send-code').send({ email: EMAIL, purpose }).expect(200)
+    return testApp.email.lastCode()
+  }
+
+  async function register(): Promise<string> {
+    const res = await testApp.http
+      .post('/api/auth/register')
+      .set('X-Client', 'app')
+      .send({
+        email: EMAIL,
+        password: PASSWORD,
+        nickname: '小明',
+        code: await sendCode('register'),
+        termsVersion: TERMS,
+      })
+      .expect(201)
+    return (res.body as { refreshToken: string }).refreshToken
+  }
+
+  async function account() {
+    const [row] = await testApp.dataSource.query<
+      {
+        created_at: Date
+        password_updated_at: Date | null
+        terms_version: string
+        terms_agreed_at: Date
+        nickname_rev: number
+      }[]
+    >('SELECT * FROM users')
+    return row
+  }
+
+  it('会话状态带账号页资料：改过密码的账号', async () => {
+    await register()
+    testApp.clock.advance(DAY_MS)
+    await testApp.http
+      .post('/api/auth/password/reset')
+      .send({ email: EMAIL, code: await sendCode('reset_password'), newPassword: 'Passw0rd2' })
+      .expect(200)
+    await testApp.dataSource.query('UPDATE users SET nickname_rev = 3')
+    const login = await testApp.http
+      .post('/api/auth/login')
+      .set('X-Client', 'app')
+      .send({ email: EMAIL, password: 'Passw0rd2' })
+      .expect(200)
+
+    const res = await query((login.body as { refreshToken: string }).refreshToken).expect(200)
+
+    const row = await account()
+    const { user } = res.body as { user: Record<string, unknown> }
+    expect(user).toMatchObject({
+      createdAt: row.created_at.toISOString(),
+      passwordUpdatedAt: row.password_updated_at?.toISOString(),
+      termsVersion: row.terms_version,
+      termsAgreedAt: row.terms_agreed_at.toISOString(),
+      nicknameRev: 3,
+    })
+    expect(Date.parse(user.passwordUpdatedAt as string)).toBeGreaterThan(
+      Date.parse(user.createdAt as string),
+    )
+  })
+
+  it('会话状态带账号页资料：从未改过密码', async () => {
+    const res = await query(await register()).expect(200)
+
+    expect(res.body).toHaveProperty('user.passwordUpdatedAt', null)
+  })
+
+  it('会话状态带账号页资料：未登录', async () => {
+    const res = await query().expect(200)
+
+    expect(res.body).toStrictEqual({ status: 'anonymous' })
   })
 })
 
