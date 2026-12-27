@@ -6,7 +6,7 @@ import styles from './Markdown.module.css'
 // 做法同 markdown-cjk-friendly：星号一侧是标点、另一侧是中日韩文字时，也允许开合
 const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]$/u
 const CJK_FIRST = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
-const PUNCT = /^(?![*_])[\p{P}\p{S}]$/u
+const PUNCT = /^(?![*_~])[\p{P}\p{S}]$/u
 
 // 只改 marked 用来找定界符的遮罩串，显示的文字不受影响。把标点当成普通字母，
 // 这一串星号就两侧都能开合。换的是标点而不是汉字：「**注：**是**的」里一个字夹在两串星号之间

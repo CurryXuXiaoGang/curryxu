@@ -369,3 +369,18 @@ describe('没有文字的链接', () => {
     expect(show(source).querySelector('a')?.textContent).toBe('https://x.test/p')
   })
 })
+
+it.each([
+  ['~~**重点**~~', '重点'],
+  ['~**中**~', '中'],
+  ['~~内容：**重点**~~', '重点'],
+  ['~~**内容：**重点~~', '内容：'],
+  ['~~重点**内容**~~。', '内容'],
+])('放宽加粗不影响删除线：%s', (source, bold) => {
+  const el = show(source)
+  expect(el.querySelector('strong')?.textContent).toBe(bold)
+  // 单个 ~ 按原样显示，成对的才是删除线
+  expect(el.querySelector('del') !== null).toBe(source.startsWith('~~'))
+  expect(el.textContent).not.toContain('**')
+  expect(el.textContent).not.toContain('~~')
+})
