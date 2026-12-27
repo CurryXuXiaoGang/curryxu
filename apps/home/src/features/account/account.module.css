@@ -130,20 +130,6 @@
   text-align: start;
 }
 
-/* 盖过 textButton 的靠左 */
-.nickname .nicknameEntry {
-  align-self: center;
-  min-width: var(--space-12);
-  /* 焦点环不贴着字 */
-  padding-inline: var(--space-3);
-}
-
-.nickname .nicknameEntry[aria-disabled='true'] {
-  color: var(--muted);
-  text-decoration: none;
-  cursor: default;
-}
-
 .nicknameNote {
   margin: 0;
   color: var(--fg-2);

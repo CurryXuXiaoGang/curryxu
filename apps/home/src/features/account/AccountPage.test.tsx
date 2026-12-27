@@ -503,3 +503,16 @@ describe('账号页布局与可访问性 / 照样图的行', () => {
     )
   })
 })
+
+describe('账号页修改昵称 / 入口照样图', () => {
+  it.each([
+    ['小艾', '修改昵称'],
+    [null, '设置昵称'],
+  ])('账号页修改昵称：昵称 %s 时「%s」和「退出登录」是同一种按钮', async (nickname, name) => {
+    open({ 'auth/session': [signedInAs({ nickname, nicknameRev: 0 })] })
+    const edit = await screen.findByRole('button', { name })
+    expect(edit).toHaveClass(form.secondaryButton!)
+    expect(edit).not.toHaveClass(form.textButton!)
+    expect((await signOut()).className).toBe(edit.className)
+  })
+})
