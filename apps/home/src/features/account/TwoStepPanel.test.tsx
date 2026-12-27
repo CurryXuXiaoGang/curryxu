@@ -417,13 +417,13 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     },
   )
 
-  it('账号页的登录和安全 / 恢复码未确认时：账号内容里的链接全部停用，提示说明点「我已保存」之后才能用', async () => {
+  it('账号页的登录和安全 / 恢复码未确认时：账号内容里的链接全部停用，提示说明点「我已保存」之后才能用；恢复码步骤说明关闭时还要用一个 / 看到说明', async () => {
     const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
     open({ 'auth/session': [ok({ status: 'terms_required', user, totpEnabled: false })] })
     await toCodes()
     expect(
       screen.getByText(
-        '手机不在身边时，可以用恢复码登录，每个只能用一次。登录用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+        '手机不在身边时，可以用恢复码登录，每个只能用一次。用它登录会用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
       ),
     ).toBeInTheDocument()
     const links = screen.getAllByRole('link')
@@ -559,7 +559,7 @@ describe('账号页关闭两步验证与换恢复码', () => {
     expect(screen.queryByText(/请重新生成一组/)).toBeNull()
   })
 
-  it('关闭：输入密码和验证码后才发请求，状态变为「未开启」', async () => {
+  it('关闭：输入密码和验证码后才发请求，状态变为「未开启」；登录时输入验证码 / 账号页关闭步骤不显示', async () => {
     const { sent } = open({ 'auth/totp': [ON] })
     await click('关闭两步验证')
     expect(await heading('关闭两步验证')).toHaveFocus()

@@ -516,7 +516,7 @@ describe('登录时输入验证码', () => {
     expect(sent('login')).toEqual([{ email: 'alice@example.com', password: 'abc12345' }])
   })
 
-  it('两步登录：验证码这一步给出求助邮箱，之前没有', async () => {
+  it('两步登录：验证码这一步给出求助邮箱，之前没有；登录时输入验证码 / 验证码这一步的求助说明', async () => {
     open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
     await screen.findByLabelText('邮箱')
     expect(screen.queryByRole('link', { name: 'support@curryxu.com' })).toBeNull()
