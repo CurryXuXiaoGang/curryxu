@@ -55,9 +55,17 @@ test.describe('中文', () => {
     const secrets = [ALICE.password, TOTP_CODE]
     const status = page.getByRole('heading', { name: /^两步验证/ })
     const stored = () =>
-      page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
+      page.evaluate(async () => ({
+        local: JSON.stringify({ ...localStorage }),
+        session: JSON.stringify({ ...sessionStorage }),
+        cookie: document.cookie,
+        databases: await indexedDB.databases(),
+      }))
     const expectNothingStored = async () => {
-      const text = await stored()
+      const found = await stored()
+      expect(found.cookie).toBe('')
+      expect(found.databases).toEqual([])
+      const text = found.local + found.session
       for (const secret of secrets) expect(text).not.toContain(secret)
     }
 
@@ -76,6 +84,7 @@ test.describe('中文', () => {
     const secret = (await page.locator('code').textContent()) ?? ''
     expect(secret).toMatch(/^[A-Z2-7]{32}$/)
     secrets.push(secret)
+    await expectNothingStored()
     await tabTo(page, '验证码')
     await page.keyboard.type(TOTP_CODE)
     await tabTo(page, '开启')
@@ -113,7 +122,7 @@ test.describe('中文', () => {
     // 已登录时再开登录页会在会话存储里记下去向：确认下面查的不是空的
     await page.goto('/login')
     await page.waitForURL('https://curryxu.com/')
-    expect(await stored()).not.toBe('[{},{}]')
+    expect((await stored()).session).not.toBe('{}')
     await expectNothingStored()
 
     // 关闭，验证码换成恢复码
@@ -227,6 +236,8 @@ test.describe('中文', () => {
         await expectAccessible(page, '需要先开启')
 
         await page.goto('/account')
+        await expect(page.getByRole('heading', { name: '两步验证 未开启' })).toBeVisible()
+        await expectAccessible(page, '未开启')
         await page.getByRole('button', { name: '开启' }).click()
         const password = page.locator('[name=totp-password]')
         await expect(password).toBeVisible()
@@ -303,6 +314,13 @@ test.describe('中文', () => {
         await page.getByRole('button', { name: '我已保存' }).click()
         await expect(page.getByRole('heading', { name: '两步验证 已开启' })).toBeVisible()
         await expect(low).toHaveCount(0)
+
+        await page.getByRole('button', { name: '关闭两步验证' }).click()
+        await password.fill(ALICE.password)
+        await code.fill(TOTP_CODE)
+        await page.getByRole('button', { name: '关闭两步验证' }).click()
+        await expect(page.getByRole('heading', { name: '两步验证 未开启' })).toBeVisible()
+        await expectAccessible(page, '关闭之后')
       })
     })
   }
