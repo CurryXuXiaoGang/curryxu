@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useBackCacheRestore } from './useBackCacheRestore'
 
 /**
  * 按钮展开一块面板。Esc 收起并把焦点还给按钮；点别处、焦点移到别处也收起，
@@ -8,6 +9,9 @@ export function useDisclosure() {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLElement>(null)
+
+  // 从后退缓存回来时不留着离开时展开的面板
+  useBackCacheRestore(useCallback(() => setOpen(false), []))
 
   useEffect(() => {
     if (!open) return

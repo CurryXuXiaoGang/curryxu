@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { origins } from '../lib/config/origins'
@@ -121,6 +121,14 @@ describe('下载入口', () => {
 
     expect(item()).toBeNull()
     expect(button).toHaveFocus()
+  })
+
+  it('下载入口 / 收起：从后退缓存回来', async () => {
+    await openDownload()
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    expect(item()).toBeNull()
   })
 
   it('下载入口 / 收起：点别处', async () => {

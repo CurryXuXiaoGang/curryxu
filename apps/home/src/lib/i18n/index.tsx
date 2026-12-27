@@ -1,11 +1,13 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
+import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { detectLang, readStoredLang, storeLang, type Lang } from './detect'
 import { en } from './en'
 import { zh, type Messages } from './zh'
@@ -23,6 +25,12 @@ const htmlLang = (lang: Lang) => (lang === 'zh' ? 'zh-CN' : 'en')
 /** 访客选过的语言，没选过按浏览器语言；同时设置 <html lang> */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setState] = useState<Lang>(() => readStoredLang() ?? detectLang(navigator))
+  // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
+  const restoreLang = useCallback(() => {
+    const stored = readStoredLang()
+    if (stored) setState(stored)
+  }, [])
+  useBackCacheRestore(restoreLang, true)
   useLayoutEffect(() => {
     document.documentElement.lang = htmlLang(lang)
   }, [lang])

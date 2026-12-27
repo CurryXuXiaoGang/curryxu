@@ -349,6 +349,18 @@ describe('登录不来回跳', () => {
     await waitFor(() => expect(sent('login')).toHaveLength(2))
   })
 
+  it('从后退缓存回来且语言已在别处改过：用新语言的接口重新判断', async () => {
+    const { fetch } = open('/login', { session: [ANONYMOUS] })
+    await signInButton()
+    localStorage.setItem('lang', 'en')
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await screen.findByRole('button', { name: 'Sign in' })
+    const languages = fetch.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('accept-language'),
+    )
+    expect(languages).toEqual(['zh-CN', 'en'])
+  })
+
   it('重置密码后的登录页从后退缓存回来：按钮可再次提交，仍不查状态', async () => {
     const { sent } = open('/login?reset=1', { login: ['pending'] })
     await fill('alice@example.com', 'abc12345')

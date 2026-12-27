@@ -71,6 +71,31 @@ describe('语言选择', () => {
     expect(document.documentElement.lang).toBe('en')
   })
 
+  const pageshow = (persisted: boolean) =>
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted }))
+    })
+
+  it('语言选择 / 从后退缓存回来时跟上别的页面里的选择', () => {
+    browser('en-US')
+    const { result } = open()
+    localStorage.setItem(STORAGE_KEY, 'zh')
+    pageshow(false)
+    expect(result.current.lang).toBe('en')
+    pageshow(true)
+    expect(result.current.lang).toBe('zh')
+    expect(document.documentElement.lang).toBe('zh-CN')
+  })
+
+  it('语言选择 / 从后退缓存回来时没有存下的语言：保持当前语言', () => {
+    browser('zh-CN')
+    const { result } = open()
+    act(() => result.current.setLang('en'))
+    localStorage.clear()
+    pageshow(true)
+    expect(result.current.lang).toBe('en')
+  })
+
   it('语言选择 / 浏览器禁止本地存储', () => {
     browser('en-US')
     const blocked = () => {

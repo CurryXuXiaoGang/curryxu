@@ -42,7 +42,10 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
     </I18nProvider>
   )
   render(strict ? <StrictMode>{page}</StrictMode> : page)
-  return { sent: (op: string) => fetch.mock.calls.filter(([url]) => url === `/api/${op}`).length }
+  return {
+    fetch,
+    sent: (op: string) => fetch.mock.calls.filter(([url]) => url === `/api/${op}`).length,
+  }
 }
 
 const signOut = () => screen.findByRole('button', { name: '退出登录' })
@@ -145,6 +148,20 @@ describe('账号页与退出', () => {
     })
     expectNoAccount()
     await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
+  })
+
+  it('从后退缓存回来且语言已在别处改过：用新语言的接口重新查状态', async () => {
+    const { fetch } = open()
+    await screen.findByText('小艾')
+    localStorage.setItem('lang', 'en')
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await screen.findByRole('button', { name: 'Sign out' })
+    const languages = fetch.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('accept-language'),
+    )
+    expect(languages).toEqual(['zh-CN', 'en'])
   })
 })
 

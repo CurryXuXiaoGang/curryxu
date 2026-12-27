@@ -32,7 +32,7 @@ const MIN_LOOPING = 4
 /** 循环时每半段至少这么多个方格，才能铺满宽屏 */
 const HALF_TILES = 12
 const SECONDS_PER_TILE = 5
-/** 触屏上横向移动超过这么多像素才算划动。与 Chrome 的点按容差一致：不会一下又停住又打开 */
+/** 触屏上横向移动超过这么多像素才算划动。不能小于平台的点按容差，否则一下点按会又停住又打开 */
 const SWIPE_SLOP = 15
 
 /** 自媒体入口：一个平台都没配置时连标题也不渲染 */
@@ -82,11 +82,11 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
       from.swiping = true
       setPaused(true)
     } else {
-      const duration = Number(animation.effect!.getTiming().duration)
+      const period = Number(animation.effect!.getTiming().duration)
       // 动画的一个周期正好移过整条的一半
-      const shift = (moved / (event.currentTarget.offsetWidth / 2)) * duration
-      const time = (Number(animation.currentTime) - shift) % duration
-      animation.currentTime = (time + duration) % duration
+      const shift = (moved / (event.currentTarget.offsetWidth / 2)) * period
+      const time = (Number(animation.currentTime) - shift) % period
+      animation.currentTime = (time + period) % period
     }
     from.x = event.clientX
   }
