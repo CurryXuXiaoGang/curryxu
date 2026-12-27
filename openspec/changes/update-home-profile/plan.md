@@ -185,6 +185,8 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [ ] Verify：`pnpm --dir apps/home exec vitest run`、`playwright test`、类型与 lint 全过；推送后 GitHub 上 `make check`、`make e2e` 通过。
 - [ ] 提交 `test(home): 首页改版整站验收`
 
+**实施中追加（协调者，并入本 Task）：** 触屏横向划动自媒体这一排（home-page / 自媒体滚动可停 / 触屏划动；design.md D30）。先写失败测试；iPhone Safari 手感写进人工验收清单。
+
 ## Coverage: tasks.md → Plan Task
 
 | tasks.md | Plan Task |
