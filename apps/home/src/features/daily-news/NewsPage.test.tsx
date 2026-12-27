@@ -245,16 +245,17 @@ describe('加载与读取失败', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('失败后重试：换了日期之后才到的上一天响应，不改变当前显示', async () => {
+  it('换了日期之后才到的上一天响应，不改变当前显示', async () => {
     let arrive = () => {}
-    open('/news?date=2026-12-26', 'zh-CN', (name) =>
+    const requests = open('/news?date=2026-12-26', 'zh-CN', (name) =>
       name === '2026-12-26'
         ? new Promise((resolve) => {
             arrive = () => resolve(new Response(JSON.stringify(DAYS[name])))
           })
         : undefined,
     )
-    await screen.findByRole('heading', { level: 1 })
+    // 上一天的请求已经发出，arrive 才是它的应答
+    await vi.waitFor(() => expect(requests).toContain(day('2026-12-26')))
     await go('/news?date=2026-12-27')
     await loaded()
     const shown = bodies()
