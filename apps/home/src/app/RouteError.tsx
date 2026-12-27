@@ -19,12 +19,16 @@ function RouteError({ title, message, retry }: Props) {
   )
 }
 
-/** 主页没有页面名字，标题用站名 */
-export function HomeError() {
+/** 主页与下载页：正文不限宽，自己套 .container。主页没有页面名字，标题用站名 */
+export function ShowcaseError({ title }: { title?: MessageKey }) {
   const { t } = useI18n()
   return (
     <div className={`container ${styles.showcase}`}>
-      <RouteError title="curryxu" message={t.serviceUnavailable} retry={t.retry} />
+      <RouteError
+        title={title ? t[title] : 'curryxu'}
+        message={t.serviceUnavailable}
+        retry={t.retry}
+      />
     </div>
   )
 }

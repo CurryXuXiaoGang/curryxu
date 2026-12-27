@@ -4,11 +4,15 @@ import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
 import type { MessageKey } from '../lib/i18n'
 import { LocalizedShell } from './LocalizedShell'
-import { HomeError, LocalizedError } from './RouteError'
+import { LocalizedError, ShowcaseError } from './RouteError'
 
 // 懒加载：dompurify 不进首屏
 const LegalPage = lazy(() =>
   import('../features/legal').then((module) => ({ default: module.LegalPage })),
+)
+
+const DownloadPage = lazy(() =>
+  import('../features/download').then((module) => ({ default: module.DownloadPage })),
 )
 
 const legal = (kind: 'terms' | 'privacy') => (
@@ -43,7 +47,22 @@ export const routes = [
     ),
     errorElement: (
       <LocalizedShell variant="showcase">
-        <HomeError />
+        <ShowcaseError />
+      </LocalizedShell>
+    ),
+  },
+  {
+    path: '/download',
+    element: (
+      <LocalizedShell title="secretary" variant="showcase">
+        <Suspense>
+          <DownloadPage />
+        </Suspense>
+      </LocalizedShell>
+    ),
+    errorElement: (
+      <LocalizedShell title="secretary" variant="showcase">
+        <ShowcaseError title="secretary" />
       </LocalizedShell>
     ),
   },
