@@ -201,6 +201,8 @@ test.describe('自媒体入口', () => {
       await expect(link).toHaveCSS('background-color', tile)
       await expect(link).toHaveCSS('border-radius', '20px')
 
+      // 图标滑到附近才加载
+      await region.evaluate((el) => el.scrollIntoView())
       // 图标都能画出来，是单独的同源文件（CSP 不放行 data:），深色下换成深色版。
       // 这一排在移动，不能对里面的元素用 scrollIntoViewIfNeeded
       for (const image of await region.locator('img').all()) {
