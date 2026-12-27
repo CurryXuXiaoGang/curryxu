@@ -37,12 +37,12 @@ export const routes = [
   {
     path: '/',
     element: (
-      <LocalizedShell>
+      <LocalizedShell variant="showcase">
         <HomePage />
       </LocalizedShell>
     ),
     errorElement: (
-      <LocalizedShell>
+      <LocalizedShell variant="showcase">
         <HomeError />
       </LocalizedShell>
     ),
