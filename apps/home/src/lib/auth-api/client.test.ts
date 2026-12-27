@@ -361,3 +361,26 @@ describe('账号页开启两步验证：接口客户端', () => {
     expect(await api.totpRegenerate('abc12345', '246810')).toEqual(failure)
   })
 })
+
+describe('账号页修改昵称：接口客户端', () => {
+  it('账号页修改昵称 / 保存成功：POST auth/nickname，返回昵称和次数', async () => {
+    const { api, sent } = setup(() => json(200, { nickname: '阿明', nicknameRev: 1 }))
+    expect(await api.setNickname('阿明')).toEqual({
+      ok: true,
+      value: { nickname: '阿明', nicknameRev: 1 },
+    })
+    expect([sent[0].init.method, sent[0].url, sent[0].init.body]).toEqual([
+      'POST',
+      '/api/auth/nickname',
+      JSON.stringify({ nickname: '阿明' }),
+    ])
+  })
+
+  it.each([{}, { nickname: null, nicknameRev: 1 }, { nickname: '阿明', nicknameRev: '1' }])(
+    '账号页修改昵称 / 保存失败：响应形状不对 %o',
+    async (body) => {
+      const { api } = setup(() => json(200, body))
+      expect(await api.setNickname('阿明')).toEqual({ ok: false, status: 200, message: null })
+    },
+  )
+})

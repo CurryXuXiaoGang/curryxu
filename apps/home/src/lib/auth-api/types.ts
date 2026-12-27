@@ -38,6 +38,7 @@ export type AuthApi = {
   session(): Promise<Result<Session>>
   refresh(): Promise<Result<true>>
   logout(): Promise<Result<true>>
+  setNickname(nickname: string): Promise<Result<{ nickname: string; nicknameRev: number }>>
   deleteAccount(): Promise<Result<true>>
   login(i: {
     email: string
