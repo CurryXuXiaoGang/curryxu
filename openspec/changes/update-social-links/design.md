@@ -39,6 +39,7 @@
 - **D14 端到端假配置的公众号也填「小刚AI搭子」** —— 备选：另做一份构建 —— 理由：真实页面上才能量是否断行；「没有配置名字」仍由组件测试证明。方格的可访问名称随之改变，`social.spec.ts`、`home.spec.ts` 的相应断言一起改 —— 来源：Agent 自定 —— 依据：arch.md §5。
 - **D15 全量检查与全部端到端在 GitHub 上跑（草稿 PR 的 `ci`），本机只跑定向用例和主页的单元检查；本机的端到端、构建用 `lockf` 排队** —— 备选：本机跑 `make check` —— 理由：这台电脑上还有别的会话在写代码 —— 来源：协调者定 —— 依据：arch.md §2、§8。
 - **D16 图标还没给地址时用 `visibility: hidden` 藏起来，位置照留** —— 备选：保持现状；给一张占位图 —— 理由：实施时在 Chromium 实测，没有 `src` 的 `<img>` 即使 `alt=""` 也会画出破图框，手机打开首页时闪约两帧。这是 Non-Goals「样式只为名字不断行而改」之外的一处样式改动 —— 来源：Agent 自定（依据协调者任务说明「懒加载不能让图标闪一下或者空着」） —— 依据：docs/baseline/design.md §5。
+- **D17 英文界面里公众号名字照写中文「小刚AI搭子」；主规格「英文内容与中文对应」相应改为「除语言切换按钮「中文」和公众号名字外没有汉字」** —— 备选：英文界面换成译名或拼音，或不显示名字 —— 理由：那是账号名，访客要靠它在微信里搜到。D7 的「只新增三条需求」由本条补充：另改这一个场景 —— 来源：协调者定，合并前请 owner 确认 —— 依据：主规格「关于我」「公众号二维码」。
 
 ## Baseline Compliance
 
@@ -68,9 +69,21 @@
 
 没有接口、数据和本站 URL 变化。
 
-1. 合并前记下线上网页的当前版本号。
-2. 合并后、两步验证的分支合进 `main` 之前，经 owner 同意，手动触发 `curryxu-com-release` 的 `release-web`（`version` 取 `main` 当前提交前 8 位）。
-3. 退回：触发 `rollback-web`，`version` 填第 1 步记下的版本。
+1. 合并前记下线上网页的当前版本号。版本号在最近一次发过或退回过网页的 `curryxu-com-release` 运行日志里（线上检查失败的运行也要算）：
+
+   ```bash
+   for id in $(gh run list --workflow curryxu-com-release.yml --limit 30 --json databaseId --jq '.[].databaseId'); do
+     gh run view "$id" --log | grep -E $'\t(发布静态页|回滚静态页)\t' |
+       grep -oE '版本 [0-9a-f]{8} 已发布|静态页已回到版本 [0-9a-f]{8}' && break
+   done
+   ```
+2. 合并后、两步验证的分支合进 `main` 之前，经 owner 同意，手动触发 `curryxu-com-release` 的 `release-web`（`version` 取 `main` 当前提交前 8 位，`url` 填 `https://curryxu.com`）。
+3. 退回：触发 `rollback-web`，`version` 填第 1 步记下的版本，`url` 填 `https://curryxu.com`。
+
+日志里已经出现「版本 … 已发布」、之后的线上检查才变红时，网页已经换掉了。先看是哪几项「失败」：
+
+- 和首页无关的（登录与博客：`jwks 公钥`、`/api/legal/version`、`/api/auth/session 未登录`、登录与续期各项、直连负载均衡两项、`blog.curryxu.com/healthz`）：记下来告诉协调者，不退回。
+- 和首页有关的（`/ 页面`、`/ 入口每次回源确认`、`/assets/…`），以及同一次发出的其他静态页（`/login 页面`、`/download 页面`、`/no-such-page 页面`、`http://curryxu.com/login` 重定向）：按第 3 步退回。
 
 如果两步验证的分支先合进了 `main`，停下来告诉协调者，不单独发布。
 
@@ -85,6 +98,7 @@
 | 按需加载 / 离得远时不请求 | 端到端 | `social.spec.ts`：375×400 打开，记录请求 |
 | 按需加载 / 滚近后移动中的方格都有图标 | 单元 + 端到端 | 单元用假的 `IntersectionObserver` 核对接近前没有 `src` 和 `<source>`、接近后都有；端到端滚到后拨动画半圈，全部 `<img>` 的 `naturalWidth` > 0 |
 | 按需加载 / 图标取不到 | 端到端 | 拦掉图标请求，方格名称与链接仍在 |
+| 关于我 / 英文内容与中文对应 | 单元 + 端到端 | `About.test.tsx` 与 `home.spec.ts`：英文界面除公众号名字和「中文」按钮外没有汉字 |
 | 现有场景（方格与图标、一个都没配置等） | 端到端 | `home.spec.ts` 的图标用例先滚到这一排；无链接构建改传 `{}` |
 
 构建产物另查一次：不带测试变量构建，`dist/assets/wechat-qr-*.png` 与源图逐字节相同。
