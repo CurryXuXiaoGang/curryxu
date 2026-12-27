@@ -491,6 +491,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 - `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
 - `rollback-web`（`infra/rollback-web.sh`）把 `releases/<版本>/` 换回线上并清缓存。**同样只回滚到发布运行成功过的版本**：发布中途失败也可能已经存下这个目录。旧的 `assets/` 从不删除，发布前打开的页面仍可用。
 - 版本不存在时什么都不改。
+- 只要有任何账号开启了两步验证，就不要单独回滚静态页：旧登录页没有验证码框，开启的人在网页上登不进去。要回滚先回滚登录服务（`infra/rollback-auth.sh`），否则向前修。
 
 ```text
 [错误] 版本 0a1b2c3d 的镜像不存在，没有做任何改动
@@ -584,6 +585,8 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f ve
 ```
 
 新表和新列留着，不用回滚迁移。**回滚期间两步验证不生效，只凭密码就能登录**，要告诉 owner。
+
+只要有任何账号开启了两步验证，就不要单独回滚静态页：旧登录页没有验证码框，开启的人在网页上登不进去。要回滚先回滚登录服务（`infra/rollback-auth.sh`），否则向前修。
 
 ### 清除一个账号的两步验证
 
