@@ -15,6 +15,8 @@ function decode(text: string): string {
 function httpsUrl(href: string): string | null {
   try {
     const url = new URL(decode(href))
+    // 'https://good.com@evil.test/' 看上去像 good.com，实际去的是 evil.test
+    if (url.username || url.password) return null
     return url.protocol === 'https:' ? url.href : null
   } catch {
     return null
@@ -29,15 +31,28 @@ function anchor(href: string, key: number, children: ReactNode): ReactNode {
   )
 }
 
+// 地址里成对的全角括号算作地址的一部分，落单的括号是句子的
+function addressEnd(raw: string): number {
+  const open: number[] = []
+  let end = 0
+  for (; end < raw.length; end += 1) {
+    if (raw[end] === '（') open.push(end)
+    else if (raw[end] === '）') {
+      if (open.pop() === undefined) break
+    } else if (/[。，、；：！？【】「」『』《》“”‘’…\u3000]/.test(raw[end])) break
+  }
+  return open[0] ?? end
+}
+
 // GFM 只认空格作为裸地址的结尾，中文标点和它后面的话会一起进链接
-function bareLink(raw: string, key: number): ReactNode {
-  const end = raw.search(/[。，、；：！？（）【】「」『』《》“”]/)
-  const address = end < 0 ? raw : raw.slice(0, end)
+function bareLink(raw: string, key: number, depth: number): ReactNode {
+  const end = addressEnd(raw)
+  const address = raw.slice(0, end)
   const href = httpsUrl(address)
   return (
     <Fragment key={key}>
       {href ? anchor(href, 0, address) : address}
-      {end >= 0 && inline(marked.Lexer.lexInline(raw.slice(end)))}
+      {end < raw.length && inline(marked.Lexer.lexInline(raw.slice(end)), depth)}
     </Fragment>
   )
 }
@@ -59,27 +74,34 @@ function asWritten(raw: string, key: number): ReactNode {
   )
 }
 
+// 前面有奇数个反斜杠的竖线才是转义过的
+const SEPARATOR = /(?<!(?<!\\)\\(?:\\\\)*)\|/
+
 // GFM 会丢掉比表头多出来的单元格
 function losesCells(table: Tokens.Table): boolean {
   return table.raw
     .trimEnd()
     .split('\n')
     .slice(2)
-    .some(
-      (row) =>
-        row
-          .trim()
-          .replace(/^\||(?<!\\)\|$/g, '')
-          .split(/(?<!\\)\|/).length > table.header.length,
-    )
+    .some((row) => {
+      const cells = row.trim().split(SEPARATOR)
+      if (cells[0] === '') cells.shift()
+      if (cells.at(-1) === '') cells.pop()
+      return cells.length > table.header.length
+    })
 }
 
-type Context = { wideTables: number }
+// 嵌套再深就排不下 320px，几百层还会让浏览器标签页崩溃
+const MAX_DEPTH = 8
 
-function inline(tokens: Token[], inLink = false): ReactNode[] {
+type Context = { label: string; wideTables: number }
+
+function inline(tokens: Token[], depth: number, inLink = false): ReactNode[] {
   return tokens.map((token, key) => {
     const t = token as Tokens.Generic
-    const children = () => inline(t.tokens ?? [], inLink)
+    const nests = ['strong', 'em', 'del', 'link', 'image'].includes(t.type)
+    if (nests && depth >= MAX_DEPTH) return <Fragment key={key}>{withBreaks(t.raw)}</Fragment>
+    const children = () => inline(t.tokens ?? [], nests ? depth + 1 : depth, inLink)
     switch (t.type) {
       case 'text':
         if (t.tokens) return <Fragment key={key}>{children()}</Fragment>
@@ -104,10 +126,10 @@ function inline(tokens: Token[], inLink = false): ReactNode[] {
       case 'link': {
         // 有定义时脚注写法会被认成链接，方括号随之丢失
         if (t.raw.startsWith('[^')) return t.raw
-        if (!inLink && t.raw === t.text) return bareLink(t.raw, key)
+        if (!inLink && t.raw === t.text) return bareLink(t.raw, key, depth)
         const href = inLink ? null : httpsUrl(t.href)
         if (!href) return <Fragment key={key}>{children()}</Fragment>
-        return anchor(href, key, inline(t.tokens ?? [], true))
+        return anchor(href, key, inline(t.tokens ?? [], depth + 1, true))
       }
       default:
         return <Fragment key={key}>{withBreaks(t.raw)}</Fragment>
@@ -115,12 +137,12 @@ function inline(tokens: Token[], inLink = false): ReactNode[] {
   })
 }
 
-function table(token: Tokens.Table, key: number, context: Context): ReactNode {
+function table(token: Tokens.Table, key: number, context: Context, depth: number): ReactNode {
   if (losesCells(token)) return asWritten(token.raw, key)
 
   const cell = (Tag: 'th' | 'td', { tokens, align }: Tokens.TableCell, i: number) => (
     <Tag key={i} data-align={align ?? undefined}>
-      {inline(tokens)}
+      {inline(tokens, depth)}
     </Tag>
   )
   const content = (
@@ -136,14 +158,21 @@ function table(token: Tokens.Table, key: number, context: Context): ReactNode {
     </table>
   )
 
-  if (token.header.length <= 3) return <Fragment key={key}>{content}</Fragment>
+  // 单元格里有拆不开的长串时只让表格自己滚动，不撑宽页面
+  if (token.header.length <= 3) {
+    return (
+      <div key={key} className={styles.narrow}>
+        {content}
+      </div>
+    )
+  }
   context.wideTables += 1
   return (
     <div
       key={key}
       className={styles.wide}
       role="region"
-      aria-label={`表格 ${context.wideTables}`}
+      aria-label={`${context.label}表格 ${context.wideTables}`}
       // 横向滚动的区域要能用键盘聚焦，否则键盘用户看不到右侧的列
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
@@ -153,65 +182,75 @@ function table(token: Tokens.Table, key: number, context: Context): ReactNode {
   )
 }
 
-function blocks(tokens: Token[], context: Context): ReactNode[] {
+function blocks(tokens: Token[], context: Context, depth = 0): ReactNode[] {
   return tokens.map((token, key) => {
     const t = token as Tokens.Generic
+    if ((t.type === 'list' || t.type === 'blockquote') && depth >= MAX_DEPTH) {
+      return asWritten(t.raw, key)
+    }
     switch (t.type) {
       case 'space':
         return null
       case 'heading': {
         // 页面只有一个 h1，部分标题是 h2
         const Tag = t.depth <= 3 ? 'h3' : 'h4'
-        return <Tag key={key}>{inline(t.tokens ?? [])}</Tag>
+        return <Tag key={key}>{inline(t.tokens ?? [], depth)}</Tag>
       }
       case 'paragraph':
-        return <p key={key}>{inline(t.tokens ?? [])}</p>
+        return <p key={key}>{inline(t.tokens ?? [], depth)}</p>
       // 紧凑列表项里的文字，外面不套段落
       case 'text':
       case 'checkbox':
-        return <Fragment key={key}>{inline([t])}</Fragment>
+        return <Fragment key={key}>{inline([t], depth)}</Fragment>
       case 'list': {
         const { ordered, start, items } = t as Tokens.List
         const Tag = ordered ? 'ol' : 'ul'
         return (
           <Tag key={key} start={ordered && start !== 1 ? Number(start) : undefined}>
             {items.map((item, i) => (
-              <li key={i}>{blocks(item.tokens, context)}</li>
+              <li key={i}>{blocks(item.tokens, context, depth + 1)}</li>
             ))}
           </Tag>
         )
       }
       case 'blockquote':
-        return <blockquote key={key}>{blocks(t.tokens ?? [], context)}</blockquote>
+        return <blockquote key={key}>{blocks(t.tokens ?? [], context, depth + 1)}</blockquote>
       case 'table':
-        return table(t as Tokens.Table, key, context)
+        return table(t as Tokens.Table, key, context, depth)
       case 'hr':
         return <hr key={key} />
-      case 'code':
+      case 'code': {
+        // 首行里语言名之外的文字是作者写的话，不能丢
+        const extra = (t.lang ?? '').replace(/^[A-Za-z\d+#.-]+(?=\s|$)/, '').trim()
         return (
-          // 长代码行横向滚动，同样要能用键盘聚焦
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-          <pre key={key} tabIndex={0}>
-            <code>{t.text}</code>
-          </pre>
+          <Fragment key={key}>
+            {extra && asWritten(extra, 0)}
+            {/* 长代码行横向滚动，同样要能用键盘聚焦 */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <pre tabIndex={0}>
+              <code>{t.text}</code>
+            </pre>
+          </Fragment>
         )
+      }
       default:
         return asWritten(t.raw, key)
     }
   })
 }
 
-function render(source: string): ReactNode {
+function render(source: string, label: string): ReactNode {
   try {
     // 不传选项：传了会整个替换默认值，GFM 表格随之失效
-    return blocks(marked.lexer(source), { wideTables: 0 })
+    return blocks(marked.lexer(source), { label, wideTables: 0 })
   } catch (error) {
-    // marked 按嵌套层数递归，嵌套过深会栈溢出；宁可不排版也不能整页打不开
+    // 上面的层数上限管不到切词：marked 按嵌套层数递归，过深时它自己就栈溢出
     if (!(error instanceof RangeError)) throw error
     return asWritten(source, 0)
   }
 }
 
-export function Markdown({ source }: { source: string }): ReactNode {
-  return <div className={styles.root}>{render(source)}</div>
+// label：一页里有多个 Markdown 时，用它让表格区域名不重复
+export function Markdown({ source, label = '' }: { source: string; label?: string }): ReactNode {
+  return <div className={styles.root}>{render(source, label)}</div>
 }
