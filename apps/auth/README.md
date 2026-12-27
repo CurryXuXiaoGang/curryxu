@@ -99,7 +99,7 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 发布新版协议
 
-协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；同时更新正文里写死的 `V3.1`、「主要变化」段落和版本历史（测试断言了 `V3.1`，一并改）。
+协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；同时更新正文里写死的 `V3.2`、「主要变化」段落和版本历史（测试断言了 `V3.2`，一并改）。
 
 `LEGAL_VERSION` 应等于实际发布日期；改好后当天没发出去，合并和部署前改成实际发布日期。
 
