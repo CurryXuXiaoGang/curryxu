@@ -9,6 +9,7 @@
   --bg: #f7f8f8;
   --surface: #ffffff;
   --surface-warm: #f3f4f5;
+  --bg-showcase: #ffffff; /* 主页与下载页底色（设计基线 §2.3） */
 
   /* ─── Foreground ──────────────────────────────────────────────────── */
   --fg: #0f1011;
@@ -60,6 +61,12 @@
   --text-xl: 1.25rem; /* 20px */
   --text-2xl: 2rem; /* 32px */
   --text-reading: 1.0625rem; /* 17px — 长文正文 */
+  /* 主页与下载页大字号；-phone 用于视口 < 768px（设计基线 §3） */
+  --text-hero: 5.25rem; /* 84px — 首页大标题 */
+  --text-hero-phone: 2.625rem; /* 42px */
+  --text-page-title: 3.5rem; /* 56px — 下载页标题 */
+  --text-page-title-phone: 2.25rem; /* 36px */
+  --text-section-phone: 1.625rem; /* 26px — 首页区块标题（手机） */
 
   /* Leading */
   --leading-body: 1.5;
@@ -109,6 +116,7 @@
     --bg: #0f1011;
     --surface: #191a1b;
     --surface-warm: #232427;
+    --bg-showcase: #0f1011;
     --fg: #f7f8f8;
     --fg-reading: #e3e6ea;
     --fg-2: #d0d6e0;
