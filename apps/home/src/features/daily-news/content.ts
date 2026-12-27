@@ -10,6 +10,12 @@ type Content = {
   loading: string
   loadFailed: string
   empty: string
+  previous: string
+  next: string
+  pastIssues: string
+  todayPending: string
+  missing: string
+  readLatest: string
 }
 
 export const content: Record<Lang, Content> = {
@@ -26,6 +32,12 @@ export const content: Record<Lang, Content> = {
     loading: '加载中…',
     loadFailed: '早报没有读取到',
     empty: '还没有早报',
+    previous: '上一期',
+    next: '下一期',
+    pastIssues: '往期',
+    todayPending: '今天的早报还没发布',
+    missing: '这一天没有早报',
+    readLatest: '查看最新一期',
   },
   en: {
     intro: 'Every day, AI picks the few most worth reading from more than 300 sources.',
@@ -40,5 +52,11 @@ export const content: Record<Lang, Content> = {
     loading: 'Loading…',
     loadFailed: "Couldn't load the digest.",
     empty: 'No digests yet.',
+    previous: 'Previous issue',
+    next: 'Next issue',
+    pastIssues: 'Past issues',
+    todayPending: "Today's digest isn't out yet.",
+    missing: 'There is no digest for this date.',
+    readLatest: 'Read the latest issue',
   },
 }
