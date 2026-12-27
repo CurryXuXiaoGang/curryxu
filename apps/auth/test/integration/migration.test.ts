@@ -1,7 +1,9 @@
-import { DataSource } from 'typeorm'
+import { DataSource, type DataSourceOptions } from 'typeorm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { dataSourceOptions } from '../../src/database'
 import { createDatabase, databaseConfig } from './harness'
+
+type MixedList = Extract<NonNullable<DataSourceOptions['migrations']>, unknown[]>
 
 async function columns(dataSource: DataSource, table: string): Promise<unknown[]> {
   return dataSource.query(
@@ -64,6 +66,7 @@ describe('账号表接收迁入的账号', () => {
       varchar('terms_version', 20, { nullable: 'YES' }),
       time('terms_agreed_at', { nullable: 'YES' }),
       ...createdAt,
+      column('nickname_rev', 'integer', { default: '0' }),
     ])
     const constraints: { def: string }[] = await dataSource.query(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
@@ -216,6 +219,32 @@ describe('账号表接收迁入的账号', () => {
     await dataSource.query('DELETE FROM users WHERE id = 9')
     expect(await dataSource.query('SELECT user_id FROM user_totp')).toEqual([])
     expect(await dataSource.query('SELECT id FROM totp_recovery_codes')).toEqual([])
+  })
+
+  it('访问令牌带昵称修改次数：从未改过，上线前就有的账号迁移后为 0', async () => {
+    const options = dataSourceOptions(databaseConfig(await createDatabase({ migrate: false })))
+    const all = options.migrations as MixedList
+    const before = new DataSource({ ...options, migrations: all.slice(0, 3) })
+    await before.initialize()
+    try {
+      await before.runMigrations()
+      await before.query(`INSERT INTO users (email, password_hash) VALUES ('old@example.com', 'x')`)
+    } finally {
+      await before.destroy()
+    }
+
+    const after = new DataSource(options)
+    await after.initialize()
+    try {
+      await after.runMigrations()
+      expect(await after.query('SELECT nickname_rev FROM users')).toEqual([{ nickname_rev: 0 }])
+      await after.undoLastMigration()
+      expect(await columns(after, 'users')).not.toContainEqual(
+        expect.objectContaining({ name: 'nickname_rev' }),
+      )
+    } finally {
+      await after.destroy()
+    }
   })
 
   it('实体定义与迁移建出的表一致', async () => {
