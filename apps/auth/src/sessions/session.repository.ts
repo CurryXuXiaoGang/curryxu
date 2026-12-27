@@ -9,22 +9,36 @@ export interface NewSession {
   expiresAt: Date
 }
 
+// null：账号改了密码、被封禁或已删除；code_required：已开启两步验证但本次没核对过验证码
+export type InsertResult = { mfa: boolean } | 'code_required' | null
+
 @Injectable()
 export class SessionRepository {
   constructor(private readonly dataSource: DataSource) {}
 
-  // 核对账号和插入会话必须是一条语句：FOR SHARE 挡住并发的改密和封禁，
-  // 否则它们可能在核对之后、插入之前完成，留下一个删不掉的旧密码会话
-  async insertIfUnchanged(session: NewSession, now: Date): Promise<boolean> {
-    const rows = await this.dataSource.query<unknown[]>(
-      `INSERT INTO auth_sessions (user_id, token_hash, expires_at, created_at, updated_at)
-       SELECT id, $3, $4, $5, $5 FROM users
-        WHERE id = $1 AND password_hash = $2 AND status = 1
-          FOR SHARE
-       RETURNING id`,
-      [session.userId, session.passwordHash, session.tokenHash, session.expiresAt, now],
-    )
-    return rows.length > 0
+  // 核对账号和插入会话必须在同一个事务里：FOR SHARE 挡住并发的改密、封禁和两步验证开关，
+  // 否则它们可能在核对之后、插入之前完成，留下一个删不掉的旧密码会话或过期的通过标记。
+  // 开启状态要在拿到锁之后另起语句读：同一条语句的子查询仍用等锁前的快照
+  insertIfUnchanged(session: NewSession, codeChecked: boolean, now: Date): Promise<InsertResult> {
+    return this.dataSource.transaction(async (manager) => {
+      const users = await manager.query<unknown[]>(
+        'SELECT 1 FROM users WHERE id = $1 AND password_hash = $2 AND status = 1 FOR SHARE',
+        [session.userId, session.passwordHash],
+      )
+      if (users.length === 0) return null
+      const totp = await manager.query<unknown[]>(
+        'SELECT 1 FROM user_totp WHERE user_id = $1 AND enabled_at IS NOT NULL',
+        [session.userId],
+      )
+      const enabled = totp.length > 0
+      if (enabled && !codeChecked) return 'code_required'
+      await manager.query(
+        `INSERT INTO auth_sessions (user_id, token_hash, expires_at, mfa_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $5)`,
+        [session.userId, session.tokenHash, session.expiresAt, enabled ? now : null, now],
+      )
+      return { mfa: enabled }
+    })
   }
 
   findByTokenHash(tokenHash: string): Promise<Session | null> {

@@ -398,7 +398,7 @@ describe('用验证码重置密码', () => {
     const user = await registeredUser()
     await testApp.dataSource.query(change)
 
-    await expect(testApp.app.get(SessionService).create(user)).resolves.toBeNull()
+    await expect(testApp.app.get(SessionService).create(user, false)).resolves.toBeNull()
 
     expect(await sessions(testApp)).toHaveLength(0)
   })
@@ -409,7 +409,7 @@ describe('用验证码重置密码', () => {
     try {
       await change.startTransaction()
       await change.query(`UPDATE users SET password_hash = 'changed'`)
-      const created = testApp.app.get(SessionService).create(user)
+      const created = testApp.app.get(SessionService).create(user, false)
       await waitForLockWaiters(testApp.dataSource, 1)
       await change.commitTransaction()
 
