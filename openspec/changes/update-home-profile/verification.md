@@ -116,7 +116,7 @@
 
 ## Human Acceptance
 
-2026-12-27 owner 看过 c84ecf4 的截图并同意（待办 78，事件 e1789；范围见 design.md D32）。上线后仍需人工验收：
+2026-12-27 owner 看过真实页面的截图（c84ecf4）并同意（待办 78，事件 e1789；范围见 design.md D32）。iPhone 上的项目上线后再验收：
 
 - [ ] iPhone Safari：横向划动自媒体一排，跟手、不跳位、按钮变「继续」；没有惯性是否可接受；屏幕左缘划动不与返回手势打架
 - [ ] 安卓真机：快速划一下自媒体那一排后马上点，第一下就打开；很短的轻弹后再点也一样
@@ -229,6 +229,23 @@ iPhone Safari、安卓真机、桌面 Safari 与 Firefox；性能分与 LCP；�
 
 填了自媒体链接并再发布一次之后再做：横向划动那一排（跟手、不跳位、按钮变「继续」，没有惯性能否接受，左缘不与返回手势打架）；竖向划动页面照常滚；点方格能打开；公众号二维码在深色下能扫。安卓真机项目见下面「Human Acceptance」。
 
+### 处理结论（2026-12-27，verify 之后；改代码的会话就是做 verify 的会话）
+
+- **W1 已处理**：owner 在待办 78 事件 e1799 答「留着，注明年份」，并在对话里说「2019年拿的」。中文改为「AWS 大数据（专项，2019 年）」，英文改为「AWS Big Data – Specialty (2019)」（`8db03e4`）；其他七项不动。`.superpowers/inputs/home-content.json`（不进 git）同步。design.md D8 已按事实改写。
+- **W2 已处理**：`social.test.tsx`「只有两个平台」补上静止断言（这一排套 `.still`，样式表里只有 `.loop` 之下的规则声明动画），不另外构建站点（`8db03e4`）。临时给 `.still .track` 加动画，2 个和 3 个平台两条都失败；临时把外层固定成 `.loop`，同样两条失败；改回后通过。
+- **S1、S2 不改**：onshore / offshore 与 Certified Scrum Master 是 owner 英文简历里的原话（协调者回报）。
+- **S5 已批准**：见 design.md D33。
+- **S6**：另开 PR 改 arch.md §8。**S7**：PR 25 的标题和说明由协调者改。
+
+| 命令（`apps/home`，排在共享锁内，代码 `8db03e4` 的内容） | 结果 |
+|---|---|
+| 改文字前 `vitest run About.test.tsx social.test.tsx` | 「中文内容」「英文内容与中文对应」2 条按预期失败（找不到带年份的文字） |
+| `pnpm exec vitest run` | 38 个文件、598 通过 |
+| `pnpm typecheck`、`lint`、`format:check` | 退出码 0 |
+| `pnpm exec playwright test home.spec.ts no-links.spec.ts` | 40 通过（其余端到端本次没跑，交给 GitHub） |
+
+独立评审（没参与本次改动的子代理，看 `8db03e4` 与文档改动，复跑两个测试文件 32 通过）：0 CRITICAL；1 WARNING（arch §5 那一行没同步 W2 的结论，已改）；2 SUGGESTION（去掉一处遗留加粗，已改；静止断言理论上可被 `.loop .still .track` 绕过，两个类由三元表达式互斥，且测试断言外层没有 `.loop`，不处理）。
+
 ## Baseline Compliance
 
 | 基线条款 | 证据 | 结论 |
@@ -239,14 +256,14 @@ iPhone Safari、安卓真机、桌面 Safari 与 Firefox；性能分与 LCP；�
 | design §3 字重 400 / 600、rem | grep 全部 CSS 无其他字重；字号端到端断言 | 符合 |
 | design §4 零阴影渐变 | grep 无 `box-shadow`、`gradient(`；Instagram 渐变在图标图片里（D18） | 符合 |
 | design §4 容器 1200px | 滚动那一排通栏。G1 批准的 design.md（`42cfef8`）已列此项，D32 owner 看过页面 | 偏离已批准（此前记「待评审确认」，按此结清） |
-| design §4 圆角 | 方格、面板、弹窗用 `radius-lg`；**页眉「下载」展开框也用 `radius-lg`**，基线未列这一用途 | 小偏差，未记批准 |
+| design §4 圆角 | 方格、面板、弹窗用 `radius-lg`；页眉「下载」展开框也用 `radius-lg`，基线未列这一用途 | 偏离已批准（D33，e1799，只限展开框） |
 | design §5 页眉、页脚、链接、按钮 | 组件与端到端；每屏一个主按钮；基线已改导航项 | 符合 |
-| design §5 图片：alt、宽高、首屏以下懒加载 | alt 齐全；尺寸由属性或 CSS 给定；**自媒体图标没有 `loading="lazy"`**（手机上可能在首屏以下） | 小偏差，未记批准 |
+| design §5 图片：alt、宽高、首屏以下懒加载 | alt 齐全；尺寸由属性或 CSS 给定；自媒体图标没有 `loading="lazy"`（手机上可能在首屏以下） | 偏离已批准（D33，e1799，只限自媒体图标；补链接时改） |
 | design §6、prod AC-6 空与错误状态 | 文章占位、无链接整段不显示、`ShowcaseError` | 符合（下载页分包加载失败无端到端） |
 | design §7、§8 可访问性、320px、200% | axe、320px 根字号 16 / 32、焦点环、单一 h1、标题不跳级 | 符合（Chromium；iPhone Safari 待验收） |
 | design §9 文案 | 读过全部文字：无感叹号、表情；中英数字间有空格 | 符合 |
 | arch §4 编码 | typecheck、lint 通过；新增行无 `any`、`dangerouslySetInnerHTML`、`console.` | 符合 |
-| arch §5 每个 Scenario 有测试 | 见上；W2 一处只证明一半。axe 放在 `apps/home/e2e/` 已在 design.md 说明 | 基本符合 |
+| arch §5 每个 Scenario 有测试 | 见上；W2 已在 `8db03e4` 补上。axe 放在 `apps/home/e2e/` 已在 design.md 说明 | 符合 |
 | arch §6 首屏 JS ≤ 150 KB | 118052 B | 符合；Lighthouse 未测 |
 | arch §7 隐私与依赖 | 无新依赖、无第三方脚本；`localStorage` 语言偏好隐私政策已写 | 符合 |
 | arch §8 发布 | curryxu.com 只手动发布 | 符合 |
