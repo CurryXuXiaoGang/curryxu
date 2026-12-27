@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import icon from '../../components/app-icon.png'
 import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
+import { leaveGuard } from './leaveGuard'
 import { avatarText } from './profile'
 import styles from './account.module.css'
 
@@ -46,15 +47,7 @@ function SiteTile({
   disabled: boolean
 }) {
   return (
-    <a
-      href={href}
-      className={styles.tile}
-      aria-disabled={disabled || undefined}
-      onClick={(event) => {
-        // 点按和回车都走这里
-        if (disabled) event.preventDefault()
-      }}
-    >
+    <a href={href} className={styles.tile} {...leaveGuard(disabled)}>
       {icon}
       <span>
         <span className={styles.tileTitle}>{title}</span>

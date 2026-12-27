@@ -246,40 +246,87 @@
   border-radius: var(--radius-lg);
 }
 
-/* 整行可点 */
-.row {
+/* ─── 协议有更新 ─── */
+
+.notice {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-3);
-  min-height: var(--space-12);
+  grid-column: 1 / -1;
+}
+
+/* ─── 卡片里的一行：左边标题和说明，右边按钮 ─── */
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* 和两步验证那一行同样的换行点；用 rem 才会随字号放大 */
+.itemText {
+  --item-text-min: 12rem;
+  flex: 1 1 var(--item-text-min);
+  min-width: 0;
+}
+
+.itemTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* 盖过按钮的通栏 */
+.item .itemAction {
+  width: auto;
+}
+
+/* 下面没有两步验证时不留分隔线 */
+.divided {
+  padding-block-end: var(--space-4);
   border-block-end: 1px solid var(--border);
 }
 
-/* 卡片里只剩这一行时（没有两步验证）不留底线 */
-.row:last-child {
+.divided:last-child {
+  padding-block-end: 0;
   border-block-end: 0;
 }
 
-.row[aria-disabled='true'] {
+/* ─── 协议 ─── */
+
+/* 两个链接分开放，各自够点 */
+.documents {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+
+.document {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--space-12);
+  min-height: var(--space-12);
+}
+
+.document[aria-disabled='true'] {
   color: var(--muted);
   text-decoration: none;
   cursor: default;
 }
 
-/* 行尾箭头用边框画：字符在有些手机上会变成表情 */
-.row::after {
-  content: '';
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-inline-end: var(--space-1);
-  border-block-start: 2px solid currentcolor;
-  border-inline-end: 2px solid currentcolor;
-  transform: rotate(45deg);
+/* ─── 注销 ─── */
+
+.delete {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
 }
 
-/* ─── 注销 ─── */
+/* 展开的确认说明 */
+section.delete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
 
 .dangerButton:not([aria-disabled='true']) {
   border-color: var(--danger);
