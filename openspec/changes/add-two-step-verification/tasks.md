@@ -33,7 +33,7 @@
 
 ## 6. 协议正文（owner 同意后）
 
-- [ ] 6.1 用 `drafts/` 替换四份正文，`LEGAL_VERSION` 改为通知的发布日期，更新版本断言和手册（Req: 载明两步验证的数据、正文版本号一致；Verify: 协议单元与集成测试，逐字节对比 `drafts/`）
+- [x] 6.1 用 `drafts/` 替换四份正文，`LEGAL_VERSION` 改为通知的发布日期，更新版本断言和手册（Req: 载明两步验证的数据、正文版本号一致；Verify: 协议单元与集成测试，逐字节对比 `drafts/`）
 
 ## Workflow follow-up
 
