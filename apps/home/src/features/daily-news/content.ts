@@ -7,6 +7,9 @@ type Content = {
   sections: Record<SectionKey, string>
   /** 页末一句：链接前后的文字 */
   builtOn: [before: string, after: string]
+  loading: string
+  loadFailed: string
+  empty: string
 }
 
 export const content: Record<Lang, Content> = {
@@ -20,6 +23,9 @@ export const content: Record<Lang, Content> = {
       insights: '今日洞察',
     },
     builtOn: ['基于开源项目 ', '。'],
+    loading: '加载中…',
+    loadFailed: '早报没有读取到',
+    empty: '还没有早报',
   },
   en: {
     intro: 'Every day, AI picks the few most worth reading from more than 300 sources.',
@@ -31,5 +37,8 @@ export const content: Record<Lang, Content> = {
       insights: 'Insights',
     },
     builtOn: ['Built on the open-source project ', '.'],
+    loading: 'Loading…',
+    loadFailed: "Couldn't load the digest.",
+    empty: 'No digests yet.',
   },
 }
