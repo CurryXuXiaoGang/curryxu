@@ -8,7 +8,7 @@ import { AccountPage } from '.'
 
 const LOGIN = '/login?next=https%3A%2F%2Fcurryxu.com%2Faccount'
 const user = { id: '10001', email: 'alice@example.com', nickname: '小艾', nicknameRev: 0 }
-const SHARED = '我的秘书用同一个昵称，那边最多 15 分钟后跟着变'
+const SHARED = '我的秘书用同一个昵称，那边最多 15 分钟后跟着变。'
 
 type Reply = { status: number; body: unknown } | 'pending' | Promise<Response>
 const ok = (body: unknown = { success: true }): Reply => ({ status: 200, body })
