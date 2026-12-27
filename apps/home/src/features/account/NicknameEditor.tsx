@@ -212,7 +212,7 @@ export function NicknameEditor({
         <button
           ref={entry}
           type="button"
-          className={`${form.textButton} ${styles.nicknameEntry}`}
+          className={form.secondaryButton}
           aria-disabled={held || undefined}
           onClick={open}
         >
