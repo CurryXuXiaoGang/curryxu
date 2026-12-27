@@ -123,6 +123,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Produces: `ProfileCard` 底部接 `children`（退出按钮放这里，Task 7 在其上方加编辑）。
 - **单独一步：改两步验证写的解析代码。** `Session` 的 `totpEnabled` 改为 `totpEnabled?: boolean`：响应里没有这个字段（或不是布尔）→ `undefined`；有且为 `false` → `false`。`mfa` 不变（缺省 `false`）。两步验证现有测试「按要求重新做两步验证：session 带 totpEnabled 和 mfa，缺省 false」与 `client.test.ts` 里期望 `totpEnabled: false` 的旧形状用例要跟着改：缺字段时期望 `totpEnabled` 为 `undefined`。`features/sign-in/entry.ts` 用 `totpEnabled ? 'form' : 'mfa-setup'`，缺失仍走 `mfa-setup`，行为不变，跑它的测试确认。
 - RED: 上列场景（`2026-12-25T17:00:00Z` → `2026-12-26`；家庭表情整个作头像；无昵称时头像「A」、「还没有昵称」、邮箱只出现一次；旧版响应不显示日期且无报错）；`session` 解析三种输入（缺失、`false`、`true`）分别得 `undefined`、`false`、`true`。预期：页面没有这些内容，缺失被解析成 `false`。
+- 恢复码未确认时（D22）：两个站点入口保留 `href`、`aria-disabled`、取消点击和回车、看上去不可点；`onSaved` 后恢复。`codesUnsaved` 从 `AccountPanel` 传给 `SiteLinks`。测到（含确认后恢复）。
 - GREEN: `h1` 保留「账号」、只给读屏（`globals.css` 没有现成类就在 `account.module.css` 里写）；昵称是 `h2`。≥ 768px 两列（左名片右内容），以下单列。站点地址用 `origins.secretary`、`origins.blog`，当前标签页；两个方格用 `radius-lg`、`surface-warm` 底；文字照样图：「我的秘书 / 用说话就能管日程的 AI 秘书」（现有词条）、「博客 / 文章和笔记」。加载用 `<Delayed>` 包骨架屏加 `role="status"` 的 `t.checkingSignIn`。「设置昵称」按钮由 Task 7 接上，本 Task 只显示「还没有昵称」。
 - Verify: `pnpm --dir apps/home exec vitest run` 全过；`lockf -k -t 3600 /tmp/curryxu-full-check.lock pnpm --dir apps/home build` 通过。
 - Commit: `feat(home): 账号页换成名片加站点入口`
@@ -139,6 +140,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Produces: `AuthApi.setNickname(nickname: string): Promise<Result<{ nickname: string; nicknameRev: number }>>`。
   - Produces: `NicknameEditor` props `{ api, user, loginHref, onSaved(next: { nickname: string; nicknameRev: number }) }`。只有 `user.nicknameRev !== undefined` 时渲染。昵称保存在 `AccountPanel` 的 state 里，`onSaved` 更新名片和头像。
 - RED: 上列场景；另：成功后调用一次 `auth/refresh`，续期失败仍显示「昵称已保存」；前后空格去掉后提交；21 个字符和换行给现有词条 `nicknameTooLong`、`nicknameHasLineBreak` 且不发请求；`isComposing` 时按回车不提交；保存中连点只发一次；切换语言保留已填内容、丢掉服务端提示；没有 `nicknameRev` 时没有按钮。预期：没有「修改昵称」按钮。
+- 恢复码未确认时（D22）：`NicknameEditor` 另收 `held: boolean`，停用「修改昵称」「设置昵称」入口和已展开的「保存」（回车同样不提交），「取消」可用；确认后恢复。测到。
 - GREEN: 校验用 `features/sign-in/validation.ts` 的 `validateNickname`，经 `features/sign-in/index.ts` 导出。输入框 `autoComplete="nickname"`、`enterKeyHint="done"`、不设 `maxlength`、字号 `text-lg`。「保存」「取消」都用次要按钮，输入框下有「1 到 20 个字符」。400 显示服务端提示；401 跳 `loginHref`；403 同其他失败；其余「保存失败，请稍后重试」，服务端提示用 `useLangBound`。成功后焦点回「修改昵称」，提示放 `role="status"`。下方常驻「我的秘书用同一个昵称，那边最多 15 分钟后跟着变」（英文 `mysecretary uses the same nickname and updates within 15 minutes.`）。
 - Verify: `pnpm --dir apps/home exec vitest run` 全过。
 - Commit: `feat(home): 账号页可以修改昵称`
@@ -154,6 +156,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Consumes: Task 6 的 `User`、`totpEnabled`、`formatDay`；Task 7 的 `NicknameEditor`；两步验证的 `TwoStepPanel`（props 以合并后的代码为准；它是独立一块、不带卡片和页面标题）。
   - `AccountPanel` 另收 `status: 'active' | 'terms_required'` 和 `totpEnabled?: boolean`。
 - RED: 上列场景；改密日期行「上次修改：YYYY-MM-DD」与「注册后还没改过」，`passwordUpdatedAt` 缺失时整行说明不显示；`totpEnabled` 为 `undefined` 时没有两步验证一行、`false` 时有；`termsVersion` 缺失时只有两个链接；`terms_required` 时顶部有「协议有更新，确认后才能继续使用三个站。」和「去确认」（`href` 为 `loginHref`，次要按钮样式，D16），没有改昵称按钮，退出和注销可用；注销确认就地展开，焦点与取消行为沿用。现有「注销账号需二次确认」「页面语言跟随访客选择」各用例保持通过。预期：没有这两块。
+- 恢复码未确认时（D22）：「用户协议」「隐私政策」「去确认」和「修改密码」同样停用（保留 `href`、`aria-disabled`、取消点击、看上去不可点），确认后恢复；改 `totpCodesHint` 中英文（原句见 D22），引用旧文字的断言一起改。测到场景「恢复码未确认时」全部各项和「确认保存后恢复」。
 - GREEN: 注销入口搬进「协议和数据」，`DeleteAccountPanel` 去掉自带的卡片外框；说明行「清除账号和个人数据，不能恢复。」。协议行「已同意 <版本> 版，<日期> 同意」；`terms_required` 时「有新版协议，尚未同意。上次同意的是 <版本> 版。」（版本为 `null` 时只留前一句）；「用户协议」「隐私政策」两个链接，不做整行可点。`TwoStepPanel` 让退出、注销和「修改密码」停用的机制（`onHoldChange`）原样接上，不另写一套。一屏只有两步验证「开启」一个主要按钮。
 - Verify: `pnpm --dir apps/home exec vitest run` 全过。
 - Commit: `feat(home): 账号页分出安全与协议两块`
