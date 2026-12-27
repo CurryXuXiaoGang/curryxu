@@ -8,6 +8,7 @@ import { SwitchLang } from '../../../lib/i18n/testing'
 import { contrastRatio, parseColor, readTokens } from '../../../styles/contrast'
 import type { SocialConfig } from './config'
 import { visiblePlatforms } from './platforms'
+import styles from './social.module.css'
 import { SocialRow } from './SocialRow'
 
 function open(config?: SocialConfig) {
@@ -159,6 +160,14 @@ const focusable = (container: HTMLElement) => [
 
 const items = (container: HTMLElement) => [...container.querySelectorAll('li')]
 
+/** social.module.css 里声明了动画（none 除外）的选择器 */
+function animatedSelectors() {
+  const css = readFileSync(join(import.meta.dirname, 'social.module.css'), 'utf8')
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /(^|;)\s*animation(-name)?\s*:(?!\s*none\b)/.test(body))
+    .flatMap(([, selectors]) => selectors.split(',').map((selector) => selector.trim()))
+}
+
 describe('自媒体滚动可停', () => {
   it('自媒体滚动可停 / 悬停与键盘：九个平台重复四份，只有第一份可读可聚焦', () => {
     const { container } = open(ALL)
@@ -202,12 +211,19 @@ describe('自媒体滚动可停', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
   })
 
-  it.each([2, 3])('自媒体滚动可停 / 只有两个平台：%i 个平台各一次，没有暂停按钮', (count) => {
+  it.each([2, 3])('自媒体滚动可停 / 只有两个平台：%i 个平台静止，各一次，没有暂停按钮', (count) => {
     const { douyin, x, youtube } = ALL
     const { container } = open(count === 2 ? { douyin, youtube } : { douyin, x, youtube })
     expect(items(container)).toHaveLength(count)
     expect(focusable(container)).toHaveLength(count)
     expect(screen.queryByRole('button', { name: '暂停' })).toBeNull()
+    // jsdom 不跑动画：这一排套的是静止样式，样式表里只有 .loop 之下的规则能让它动
+    const wrapper = screen.getByRole('list').parentElement!
+    expect(wrapper).toHaveClass(styles.still)
+    expect(wrapper).not.toHaveClass(styles.loop)
+    const animated = animatedSelectors()
+    expect(animated).not.toHaveLength(0)
+    expect(animated.filter((selector) => !/^\.loop[ :]/.test(selector))).toEqual([])
   })
 
   it.each([

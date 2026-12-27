@@ -66,6 +66,7 @@ describe('关于我', () => {
       '教育',
       '认证',
     ])
+    expect(screen.getByText('AWS 大数据（专项，2019 年）')).toBeInTheDocument()
     expect(screen.getByText('山东交通学院，本科')).toBeInTheDocument()
     expect(screen.getByText('2007–2011')).toBeInTheDocument()
   })
@@ -81,6 +82,7 @@ describe('关于我', () => {
         certs: 'Certifications',
       }),
     ).toEqual(EXPECTED)
+    expect(screen.getByText('AWS Big Data – Specialty (2019)')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/\p{Script=Han}/u)
   })
 })

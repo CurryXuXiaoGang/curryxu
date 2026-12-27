@@ -82,7 +82,7 @@ export const content: Record<Lang, HomeContent> = {
     certs: [
       'AWS 解决方案架构师（专业级）',
       'AWS DevOps 工程师（专业级）',
-      'AWS 大数据（专项）',
+      'AWS 大数据（专项，2019 年）',
       'Azure 数据基础',
       'MuleSoft 开发者（一级）',
       'Scrum Master',
@@ -148,7 +148,7 @@ export const content: Record<Lang, HomeContent> = {
     certs: [
       'AWS Solutions Architect – Professional',
       'AWS DevOps Engineer – Professional',
-      'AWS Big Data – Specialty',
+      'AWS Big Data – Specialty (2019)',
       'Azure Data Fundamentals',
       'MuleSoft Certified Developer – Level 1',
       'Certified Scrum Master',
