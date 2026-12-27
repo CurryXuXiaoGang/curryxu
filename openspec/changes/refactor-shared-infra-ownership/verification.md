@@ -418,12 +418,12 @@ REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博�
 
 - C1 任务 2.3 未完成：它的验证方式是「owner 评审」，没有任何评审记录（PR 21 的 reviews 为空）。
 - C2 G2 条件不满足（sdd-standard §5「关键代码经过人工 review」）：代码只经过子 Agent 评审（design D20）。
-- 处理结论：待 owner。要看的文件见「Human Acceptance」。没有归档。
+- 处理结论：C1、C2 已处理（2026-12-27），依据是 owner 在待办 59 的回答，范围见「Human Acceptance」。
 
 **WARNING（3）**
 
-- W1 验收标准 2 规定的办法没有做全：切换后没有对 `-app`、`-ops` 生成变更集来查看。替代依据：两栈的资源清单里没有共用资源（变更集只会列本栈的资源），`-ops` 在步 11 的实际更新只动了 `ErrorSubscription`。处理：按 design D21 接受。
-- W2 arch.md §5 要求测试名含 Requirement 或 Scenario 名称：`shared_test.sh`、`test_shared.py` 的用例名没有。处理：本次不改代码，待 owner 接受或另开 change。
+- W1 验收标准 2 规定的办法没有做全：切换后没有对 `-app`、`-ops` 生成变更集来查看。替代依据：两栈的资源清单里没有共用资源（变更集只会列本栈的资源），`-ops` 在步 11 的实际更新只动了 `ErrorSubscription`。处理：按 design D21 接受；owner 2026-12-27 接受。
+- W2 arch.md §5 要求测试名含 Requirement 或 Scenario 名称：`shared_test.sh`、`test_shared.py` 的用例名没有。处理：本次不改代码；owner 2026-12-27 接受，只限本 change。
 - W3 切换后秘书的发版工作流还没有跑过，「从 `mysecretary-site` 读值发版」只有权限和代码层面的证据。处理：下一次秘书发版时看结果。
 
 **SUGGESTION（3）**
@@ -432,7 +432,7 @@ REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博�
 - S2 本仓库 `deploy/` 是搬走前的博客部署，`lib/common.sh` 仍按内部资源编号读共用栈；随清理 change 删掉。
 - S3 `shared.sh` 给模板的每个参数传 `UsePreviousValue`，以后给 `shared.yaml` 加参数会建不出变更集；清理迁移代码时一起处理。
 
-结论：2 critical issue(s) found. Fix before archiving.
+本次结论：2 critical issue(s) found. Fix before archiving.
 
 清理建议（只列，不做；另开 change）：
 
@@ -440,15 +440,22 @@ REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博�
 2. 迁移用的 `infra/cfn/shared-u0、u1、u2、u3、u3r、u4i.yaml` 删掉，连同 `shared.sh` 的 `u1`–`u4` 阶段、`rollback`、前提检查和对应测试。旧证书已删，这些退回路径已经走不通或只剩一部分。`compare` 保留 `final`。
 3. 和 S1–S3 一起处理。
 
+### 2026-12-27，owner 回答后重新得出结论（同一会话；没有重跑代码核对，`578b0ed` 之后只改过文档）
+
+- CRITICAL：0。C1、C2 已处理。
+- WARNING：3。W1、W2 owner 接受；W3 保留，理由：只能在下一次秘书发版时看到结果。
+- SUGGESTION：3（S1–S3），留给清理 change。
+- 结论：No critical issues. 3 warning(s) to consider. Ready for archive (with noted improvements).
+
 ## Baseline Compliance
 
 | 基线条款 | 证据 | 结论 |
 |---|---|---|
 | arch.md §1 CloudFormation + bash | `infra/cfn/shared.yaml`、`infra/shared.sh`；解析记录由秘书脚本维护 | 符合 |
-| arch.md §1 共用 ALB、数据库归属 | arch.md 两行已更新，和线上一致 | 符合（改基线本身，归属由 owner 2026-12-26 批准；文字还没经 owner 评审，见 C1） |
+| arch.md §1 共用 ALB、数据库归属 | arch.md 两行已更新，和线上一致 | 符合（改基线本身，归属由 owner 2026-12-26 批准；owner 2026-12-27 看过新增文字） |
 | arch.md §2 绿灯 = `make check` | 见「Implementation Evidence」 | 符合 |
 | arch.md §5 测试不访问真实 AWS | 假 `aws`、假 `curl` | 符合 |
-| arch.md §5 测试名可追溯 | 见 W2 | 偏离，未批准 |
+| arch.md §5 测试名可追溯 | 见 W2 | 偏离，owner 2026-12-27 接受，只限本 change |
 | arch.md §6 备份 | 切换前手动快照 `available`（见「上线：步 4–6」） | 符合 |
 | arch.md §7 IAM 最小权限 | CI 角色对 `mysecretary-site` 只有 `DescribeStacks` | 符合 |
 | arch.md §8 发布与回滚 | 本站发布流程未改 | 符合 |
@@ -466,8 +473,16 @@ REMOVED「接入共用负载均衡不影响『我的秘书』」：本仓库博�
 | 「都正常」 | 步 10 之后（含步 9）：三个站加登录 |
 
 - 结论：关键功能人工验收通过。步 7 第一次没等到结果退回后，owner 另回过「我在，重来」。
-- **人工看关键代码：没有做过。** 文档评审（任务 2.3）：没有做过。要 owner 看：
-  1. `infra/shared.sh`：`check_changes`、`check_preconditions`、`change_set`、`rollback_u4`、栈策略放开与收回（`on_exit`、`unlock`）。
-  2. `infra/cfn/shared.yaml`：长期使用的共用栈模板。
-  3. `infra/smoke.sh` 本次改动：直连改用 `shared.curryxu.com`、秘书检查只提示。
-  4. `infra/README.md`「共用栈」一节和 `docs/baseline/arch.md` 本次改的几行（任务 2.3）。
+### 代码与文档评审（2026-12-27，待办 59）
+
+| 问题 | owner 的回答 |
+|---|---|
+| 「这 5 处代码可以吗？可以的话我就归档，并合并只改文档的 PR。可以吗？」 | 「看过了，可以」 |
+| 「两处没有完全照流程做的地方，这次接受吗？」（W2、design D21） | 「接受」 |
+
+评审范围：协调会话把关键代码摘成一页给 owner 看，默认展开约 80 行，**不是逐行看完整个 `shared.sh`**。摘录是：
+
+- `infra/cfn/shared.yaml` 的 `HttpsListener`、`DbSecurityGroup` 两段切换前后对比；整份模板的全部改动在同一页的折叠部分。
+- `infra/shared.sh` 三段：`check_changes` 里判断单项动作的 `case`；`change_set` 里检查清单、输入 `yes` 的部分；`on_exit` 里收回栈策略的部分。
+- `infra/smoke.sh` 本次的全部改动。
+- `docs/baseline/arch.md` 新加的三句、`infra/README.md`「共用栈」一节的开头，并附整个文件的链接（任务 2.3）。

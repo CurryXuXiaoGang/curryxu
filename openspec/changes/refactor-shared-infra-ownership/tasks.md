@@ -12,7 +12,7 @@
 - [x] 2.0 开工前把本分支更新到最新的 main（含客服收信 `7ffb927`）（Req: 共用资源由本仓库统一管理；Verify: `git log HEAD..origin/main` 为空，`make check`）
 - [x] 2.1 `smoke.sh` 直连改用 `shared.curryxu.com`，秘书检查只提示；步 10 合并（Req: 线上检查在 GitHub Actions 里运行；Verify: `make check`，线上 smoke 通过）
 - [x] 2.2 `infra/cfn/shared.yaml`、`infra/shared.sh`、迁移中间模板与测试（Req: 共用资源防误改、共用资源由本仓库统一管理；Verify: `make check`，最终模板与线上 `get-template` 逐项比对）
-- [ ] 2.3 `infra/README.md`、`docs/baseline/arch.md` 记下归属（Req: 共用资源由本仓库统一管理；Verify: owner 评审）
+- [x] 2.3 `infra/README.md`、`docs/baseline/arch.md` 记下归属（Req: 共用资源由本仓库统一管理；Verify: owner 评审）
 
 ## 3. 演练
 
