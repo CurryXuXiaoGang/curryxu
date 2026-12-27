@@ -405,7 +405,7 @@ describe('会话状态带账号页资料', () => {
     return testApp.email.lastCode()
   }
 
-  async function register(): Promise<string> {
+  async function register(): Promise<{ accessToken: string; refreshToken: string }> {
     const res = await testApp.http
       .post('/api/auth/register')
       .set('X-Client', 'app')
@@ -417,7 +417,7 @@ describe('会话状态带账号页资料', () => {
         termsVersion: TERMS,
       })
       .expect(201)
-    return (res.body as { refreshToken: string }).refreshToken
+    return res.body as { accessToken: string; refreshToken: string }
   }
 
   async function account() {
@@ -464,8 +464,14 @@ describe('会话状态带账号页资料', () => {
   })
 
   it('会话状态带账号页资料：从未改过密码', async () => {
-    const res = await query(await register()).expect(200)
+    const { accessToken, refreshToken } = await register()
+    const res = await query(refreshToken).expect(200)
 
+    const [, payload] = accessToken.split('.')
+    expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toHaveProperty(
+      'nickname_rev',
+      0,
+    )
     expect(res.body).toHaveProperty('user.passwordUpdatedAt', null)
   })
 
