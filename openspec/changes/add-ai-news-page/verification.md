@@ -69,3 +69,237 @@ GitHub 检查（协调者推送到 PR 27）：Task 1–8 各自的提交全部�
 - 闭合 `**` 后紧跟拉丁字母仍显示星号（CommonMark 行为）。
 - `isDate` 接受不存在的日期；`pnpm dev` 没有 `/daily` 数据；存储写入的脚本测试只检查 `s3 cp`。
 - 其余评审 Minor：窄表格在没有 ResizeObserver 时只在挂载时判断可聚焦；恶意嵌套强调解析较慢；链接 title 丢弃；`####` 开头的部分标题级别跳级；从不存在的日期进入时新日期可能不播报；加载与失败样式照抄协议页。
+
+## OpenSpec Verify
+
+时间：2026-12-28 04:00（+0800）。代码 commit `635982c`，分支头 `5f095d4`（其后只有文档）。**新上下文，没有参与实现。**
+
+**有两条安全问题，已单独报告，定为合并前修。**
+
+### 本次运行的命令
+
+| 命令 | 结果 |
+|---|---|
+| `npx vitest run src/features/daily-news src/lib/daily-feed edge src/app e2e/support` | 322 通过 1 跳过 |
+| `AIDAILY_SAMPLES=/Users/cxu160/aidaily-samples npx vitest run …/samples.test.tsx` | 1 通过 |
+| `python -m unittest discover -s infra/tests -p test_edge.py` | 24 通过 |
+| `cfn-lint==1.64.0 infra/cfn/edge.yaml` | 通过 |
+| `bash infra/tests/run.sh` | 通过 377，失败 0 |
+| `pnpm build`（排队锁内） | 首屏 118404 B，`/news` 143836 B，上限 153600 B |
+| `npx playwright test news.spec home.spec routing.spec download.spec`（macOS，Chromium） | 64 通过 |
+| `openspec validate add-ai-news-page --strict` | 通过 |
+| `gh pr checks 27`（`5f095d4`） | check ×2、e2e、security 全部通过 |
+
+另用临时探针（跑完已删）试了放行函数的路径写法、早报的恶意写法、320px 版式和 768–1100px 页眉。没有运行任何 AWS 命令，没有真机。`origin/main` 仍是 `89d225e`，分支没有落后。
+
+### 结论
+
+| 维度 | 状态 |
+|---|---|
+| Completeness | 13/13 任务；daily-news 与 home-page 的要求里，「公开版只含给读者看的内容」本仓库无实现（由 aidaily 做） |
+| Correctness | 41 个场景：31 个有测试证明，2 个只证明了一部分，2 个本仓库没有测试，6 个不在本仓库（未验证） |
+| Coherence | 实现与 design.md D1–D8、D13–D19 一致（D9–D10 属 aidaily，未验证）；没有发现未批准的偏离 |
+
+**CRITICAL 0 条，WARNING 4 条，SUGGESTION 7 条。** 有未验证项，不下「可以归档」的结论。
+
+#### WARNING
+
+| # | 内容 | 合并前要不要修 | 处理结论 |
+|---|---|---|---|
+| W1 | 安全问题一（见单独报告） | 要 | 协调者已重现，定为合并前修，另行安排 |
+| W2 | 安全问题二（见单独报告） | 要 | 同上 |
+| W3 | 「公开版只含给读者看的内容」6 个场景：本仓库无实现、无测试，由 aidaily PR 87 实现（未合并）。按技能默认会记 CRITICAL，这里降为 WARNING：design.md D9 与 Test Strategy 本来就把它划给 aidaily | 不在本 PR 修 | 上线前必须先合并 aidaily PR 87；归档会把这条要求写进主规格，归档时确认它已合并 |
+| W4 | 「网页发布不影响早报 / 只发早报」「公开范围限于公开副本 / 直接访问存储」没有自动化测试能证明。上文 Scenario 表把后者记到 `test_edge.py`，它只断言了模板里的源配置，证明不了匿名访问得 403（那取决于 aidaily 桶的设置）。arch.md §5「每个 Scenario 至少一个自动化测试」在这两条上没做到 | 不用 | design.md Test Strategy 已列为上线后人工验收（见下面步 7、步 10） |
+
+#### SUGGESTION
+
+1. 「同一天重发」：`lib/daily-feed/index.test.ts` 只证明日期列表去重，没证明「只显示后一份内容」。后半靠同名覆盖（aidaily）与 `cache: 'no-cache'`。
+2. 「英文导航」：`Header.test.tsx:59` 起只查链接存在和地址，没查「第三项」。顺序来自同一个 `NAV` 数组，中文键盘顺序用例间接证明。
+3. `/daily/*` 的 `Content-Type` 建议在本站固定，评估见下。
+4. 页眉多一项后放大字号更容易折行（D17 已记）。实测 768px：中文 24px 由 1 行变 2 行，32px 变 3 行；英文 32px、768–800px 由 2 行变 4 行（高 228px）。768–1100px、16–32px、两种语言共 40 组，无横向滚动、无重叠；默认 16px 下高度不变。
+5. `infra/edge.sh` 之后、静态页发布之前（以及回退网页之后），直接输入 `/news` 会看到「服务暂时不可用，请稍后重试」，状态码 200。此时旧页面没有导航入口。实测方法：让当前打包产物打开一个它没有路由的地址。
+6. 一期都没发过时没有 `index.json`，页面显示「早报没有读取到」，不是「还没有早报」（D13 的结果）。按下面的顺序先有数据再发页面即可避开。
+7. `infra/smoke.sh` 只查 `/news` 返回 200，不查 `/daily/*` 的响应头与放行规则；以后模板改坏了线上检查看不出来。
+
+### 场景与测试的核对
+
+逐个读了测试断言。上表列出的以外，daily-news 与 home-page 的场景都有断言对应场景本身。三类只能离线证明到配置层，真实行为上线时验：「读不到原始早报」「被写入了网页内容」（端到端用假站点套同一份响应头，模板测试比对一致）「5 分钟内生效」。「回退网页」的脚本测试只检查 `s3 cp`（上文已记）。
+
+### 原始早报读不读得到
+
+放行函数本机试过：大小写、`//`、`./`、`../`、结尾的 `.` `/` 换行空格、`%00`、`%69`、全角数字、`%2e%2e%2f`、反斜杠、分号、带查询串，全部 404；只有 `index.json` 和 `YYYY-MM-DD.json` 放行。默认行为对 `/news-data/…`、`/public/…`、`/Daily/…` 只会去本站桶。模板：源路径固定 `/public`，只许 GET、HEAD，不转发查询串、Cookie、请求头。结论：离线没有找到读到 `public/daily/` 之外的办法。CloudFront 的路径归一化发生在行为匹配时，函数拿到的是归一化前还是后**没有证实**；两种情况下能放行的地址都只对应公开文件名。真实行为用步 7 的命令验。
+
+### `/daily/*` 的 `Content-Type`
+
+现状：取自 aidaily 上传的对象元数据。要利用它，得同时能写 aidaily 的 `public/daily/`，又能在本站页面里插入 `<script src>`（本次没有找到插入办法）。`attachment` 不阻止脚本引用，`nosniff` 只在类型不是脚本时阻止。
+
+固定的代价小：在 `DailyHeadersPolicy` 和 `daily-headers.json` 各加一项 `Content-Type: application/json; charset=utf-8`（Override），改两处测试，约十行；部署权限不用扩大。CloudFront 是否允许响应头策略覆盖 `Content-Type` **没有证实**（文档的禁删名单里没有它），部署时若被拒，栈会回滚；备用办法是加一个 viewer-response 函数（约二十行，部署策略已允许 `curryxu-com-*` 函数）。建议做，不阻塞合并。
+
+### 批准记录
+
+- 「网页直接读文件、不走公开接口」：design.md「批准记录」逐条写明的项里有「一处偏离：网页直接读文件，不走统一的公开接口（arch.md §3）」，e1752。写明了。
+- 「早报数据不进缓存」：D5 与 Baseline Compliance 表记有待办 82、事件 e1763。
+- 只核对了仓库里的记录，没有查看事件原文。
+
+### 页面在各种情况下的样子（读代码与组件测试）
+
+| 情况 | 访客看到 |
+|---|---|
+| 一期都没发布过（没有 `index.json`） | 「早报没有读取到」+「重试」 |
+| `index.json` 的 `dates` 为空 | 「还没有早报」 |
+| 当天还没发或当天失败 | 最新一期，上方「今天的早报还没发布」（北京时间 0 点起） |
+| 过去某天失败 | 翻页跳过；直接访问该日为「这一天没有早报」+「查看最新一期」 |
+| aidaily 停了几天 | 同「当天还没发」，靠日期看出是旧的 |
+| 撤掉桶策略 | 「早报没有读取到」+「重试」 |
+
+## Baseline Compliance
+
+对照 arch.md、design.md（基线）与本 change design.md 的 Baseline Compliance 表。
+
+| 条款 | 证据 | 结论 |
+|---|---|---|
+| arch §1 静态页与回源结构 | `docs/baseline/arch.md` 本分支已记第三个源 | 符合（改基线） |
+| arch §1 缓存遵循源站 | `edge.yaml` `/daily/*` 用 CachingDisabled | 偏离，已批准（e1763） |
+| arch §3 公开读接口在 `/api/v1/` | `/daily/*` 是静态文件 | 偏离，已批准（e1752） |
+| arch §3 前端分层、不散落 `fetch` | 非认证的 `fetch` 只在 `lib/daily-feed/index.ts`；`features/daily-news` 经 `index.ts` 引用 | 符合 |
+| arch §4 无 `any`、无 `dangerouslySetInnerHTML` | 对两个新目录搜 `: any`、`innerHTML` 无结果 | 符合 |
+| arch §4 外部调用有超时 | 读取 15 秒超时，有用例 | 符合 |
+| arch §5 每个 Scenario 有自动化测试 | 见 W3、W4 | 部分符合 |
+| arch §5 可访问性 axe | `news.spec.ts` 两种语言、两种外观、320px、16/32px | 符合 |
+| arch §6 首屏 JS ≤ 150 KB | 118404 / 143836 B | 符合 |
+| arch §7 最小权限、桶私有 | 本站只加源与行为；读权限在 aidaily 桶策略（未验证） | 本仓库部分符合 |
+| arch §7 输入白名单消毒（BR-5） | 元素与链接协议白名单 | 有两条安全问题，已单独报告，定为合并前修 |
+| arch §7 依赖说明 | `marked`，MIT，只在懒加载块 | 符合 |
+| design §2/§4 令牌 | `src/styles` 24 个用例通过；栏宽 55rem 与点按高度 2.75rem 是写死值（D8） | 符合 |
+| design §3 字号 | 按 D8；h1 用 `text-page-title`，随方案批准 | 符合 |
+| design §5 导航与链接 | §5 清单已更新；正文链接常驻下划线、悬停加粗（`news.spec.ts`） | 符合 |
+| design §6 加载、空、失败 | 1 秒占位、重试、空列表均有用例 | 符合 |
+| design §7 键盘、焦点、语义、播报 | 键盘滚动表格、翻到头不丢焦点、`aria-live`、`lang="zh-CN"` 有用例 | 符合 |
+| design §8 320px 无横向滚动 | 端到端用例，另试 15 种长内容，页宽都是 320 | 符合 |
+| design §8 浏览器范围 | 只跑了 Chromium | Safari、Firefox 未验证；iPhone 待上线后验收 |
+| design §9 文案与日期 | `content.ts`；日期 `2026-12-27` | 符合 |
+| design §10 深浅色、200% 字号、标题层级、单一 h1 | 同上用例；`####` 开头的部分会跳一级（上文已记） | 基本符合 |
+| design §10 减少动态效果 | 唯一过渡用 `--motion-fast`，该偏好下归零 | 符合 |
+| prod §3 能力地图、BR-6、AC-1 | `prod.md` 登记 `daily-news`；访问不发 `/api` | 符合 |
+| 版式与样图一致 | owner 只看过样图，没看过真的页面 | 待上线后验收 |
+
+## 上线步骤（本次验证整理，全部未执行）
+
+身份见 `infra/README.md`「先读」。【curryxu】是 IAM 用户，【管理员】是控制台或本机管理员，【owner】是 owner 的 `gh`。改 AWS、GitHub 或触发工作流的步骤，Agent 代跑前要先问 owner。aidaily 仓库里的部署、开关、撤下命令本次按要求没有读，写明由它提供。
+
+**步 0**（协调者）两条安全问题修完并复验，PR 27 检查通过，按流程归档。
+
+**步 1**（owner 合并，aidaily 自动部署）合并 aidaily PR 87。应看到 app 栈部署成功。
+
+**步 2**【curryxu】取分发 ID：
+
+```bash
+export AWS_REGION=ap-southeast-1
+aws sts get-caller-identity --query Arn --output text    # 应以 user/curryxu 结尾
+DIST=$(aws cloudformation describe-stacks --stack-name curryxu-com-edge --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
+D=https://$(aws cloudformation describe-stacks --stack-name curryxu-com-edge --query "Stacks[0].Outputs[?OutputKey=='DistributionDomainName'].OutputValue" --output text)
+echo "$DIST $D"
+```
+
+**步 3**（owner，【管理员】）部署 `ai-daily-ci` 栈，参数传 `$DIST`（命令由 aidaily 提供）。然后核对：
+
+```bash
+# 【管理员】
+export AWS_REGION=ap-southeast-1
+BUCKET=ai-daily-$(aws sts get-caller-identity --query Account --output text)-ap-southeast-1
+aws s3api get-bucket-location --bucket "$BUCKET" --output text          # ap-southeast-1；否则停下，edge.yaml 里的源域名对不上
+aws s3api get-public-access-block --bucket "$BUCKET"                    # 四项都是 true
+aws s3api get-bucket-policy --bucket "$BUCKET" --query Policy --output text
+# 主体只有 cloudfront.amazonaws.com，动作只有 s3:GetObject，资源只到 /public/*，AWS:SourceArn 是 $DIST 那个分发
+```
+
+**步 4**（owner / aidaily）打开公开发布开关（aidaily 定名），等至少一次早报。然后【管理员】：
+
+```bash
+aws s3 ls "s3://$BUCKET/public/daily/"              # index.json 和至少一个日期文件
+aws s3 cp "s3://$BUCKET/public/daily/index.json" -  # {"version":1,"dates":[…]}
+```
+
+owner 打开一两个日文件看内容：没有写给自己看的话，没评论的新闻没有「讨论总结」。
+
+**步 5**（owner）合并 PR 27。合并后到步 6 完成前不要跑线上检查、发布或回退：`smoke.sh` 会查 `/news`，此时还是 404。
+
+**步 6**【curryxu】部署边缘栈（先于发布静态页，否则导航点进去是 404）：
+
+```bash
+git switch main && git pull --ff-only
+infra/edge.sh          # 应打印 AttachDomain=true 和「部署完成」
+aws cloudfront get-distribution --id "$DIST" --query Distribution.Status --output text   # 等到 Deployed
+```
+
+**步 7**（任何人，走 `*.cloudfront.net`，本机可访问）。`DAY` 用步 4 看到的日期；`RAW` 是原始早报文件名，【管理员】用 `aws s3 ls "s3://$BUCKET/news-data/"` 取。任何一项不符就停，不发布页面。
+
+```bash
+DAY=<YYYY-MM-DD>; RAW=<news-data 里的文件名>
+# 7.1 两个数据文件：200；content-type application/json；content-security-policy: default-src 'none'; sandbox; frame-ancestors 'none'；
+#     x-content-type-options: nosniff；content-disposition: attachment；另有 HSTS、x-frame-options: DENY、referrer-policy
+curl -sS -D - -o /dev/null "$D/daily/index.json"
+curl -sS -D - -o /dev/null "$D/daily/$DAY.json"
+curl -sS -D - -o /dev/null "$D/daily/$DAY.json" | grep -i x-cache      # Miss from cloudfront（不缓存）
+# 7.2 没有的日期：403，头同上；响应体里不应出现账号号码（12 位数字）或 arn:（有就先停下告诉协调者）
+curl -sS -i "$D/daily/2000-01-01.json"
+# 7.3 路径写法：每个都是 403 或 404，响应体里没有早报内容、没有 <ListBucketResult
+for p in /daily/x.html /daily/x.js /daily/a/index.json /daily/INDEX.json /daily//index.json /daily/index.json/ \
+  "/daily/../news-data/$RAW" "/daily/%2e%2e/news-data/$RAW" "/daily/..%2fnews-data%2f$RAW" "/daily/%2e%2e%2fnews-data%2f$RAW" \
+  /daily/%2e%2e%2fconfig%2fconfig.json "/news-data/$RAW" "/%2e%2e/news-data/$RAW" "//news-data/$RAW" /public/daily/index.json; do
+  echo "== $p"; curl -sS --path-as-is -i "$D$p" | head -15
+done
+# 7.4 编码过的合法名字：404，或 200 且内容与公开的 index.json 相同
+curl -sS --path-as-is -i "$D/daily/%69ndex.json" | head -15
+# 7.5 查询串不转给存储：前两个与 index.json 内容相同，第三个 404
+curl -sS "$D/daily/index.json?list-type=2&prefix=news-data/"
+curl -sS "$D/daily/index.json?versionId=x&response-content-type=text/html"
+curl -sS -i "$D/daily/?list-type=2&prefix=news-data/"
+# 7.6 方法：写方法与 OPTIONS 全是 403；HEAD 是 200
+for m in POST PUT PATCH DELETE OPTIONS; do curl -sS -o /dev/null -w "$m %{http_code}\n" -X $m "$D/daily/index.json"; done
+curl -sS -I "$D/daily/index.json" | head -1
+# 7.7 匿名直接访问存储：全是 403（BUCKET 同步 3）
+for k in public/daily/index.json "news-data/$RAW" "?list-type=2"; do
+  curl -sS -o /dev/null -w '%{http_code}\n' "https://$BUCKET.s3.ap-southeast-1.amazonaws.com/$k"
+done
+# 7.8 明文：301 到 https
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "${D/https:/http:}/daily/index.json"
+```
+
+**步 8**（owner，或经 owner 同意的 Agent）只发静态页。**不要用 `release-all`**，它会连登录服务和新版协议一起发出去。
+
+```bash
+git fetch origin
+gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=release-web \
+  -f version=$(git rev-parse --short=8 origin/main) -f url=https://curryxu.com
+# 应成功，日志里有「通过 /news 页面」和「线上检查全部通过」
+```
+
+**步 9**（owner）做下面的 iPhone 清单。
+
+**步 10**（owner）试一次撤下（命令由 aidaily 提供）：撤掉某一天，5 分钟内重新打开 `/news?date=<那天>` 应显示「这一天没有早报」，再重新发布。下一次早报发出后 5 分钟内打开 `/news` 应看到新一期。
+
+**退回**
+
+```bash
+gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml        # 找上一次成功发布的版本
+gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=<旧版本> -f url=https://curryxu.com
+```
+
+回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
+
+## iPhone 验收清单（owner）
+
+用手机流量，Safari。
+
+1. 打开 `curryxu.com`，点右上角菜单，点「每日 AI 新闻」。
+2. 从上往下看：标题、一句说明、日期、「内容由 AI 生成，请以原文为准」，然后是重点新闻、GitHub 趋势、Hacker News 热议、今日洞察（当天没有的部分不显示），最后是「基于开源项目 AI Daily」。
+3. 快速划一遍：没有露出 `**`、`##` 这类符号，整页不能左右拖动。
+4. 点一条「原文」：在新标签页打开对应网站；关掉回来。
+5. 找到一张表格左右划：只有表格动。
+6. 回到顶部点「上一期」，日期变早；用 Safari 返回键回到最新；再用「往期」选一天。（要有两期以上）
+7. 点语言按钮切到英文：界面文字变英文，正文还是中文，日期不变；切回中文。
+8. 地址栏输入 `curryxu.com/news?date=2020-01-01`：看到「这一天没有早报」，点「查看最新一期」回到最新。
+9. 系统切到深色外观，看一眼文字和链接是否清楚。
+10. 用地址栏的大小菜单放大到 200%：页眉和正文不重叠、不缺字。
+11. 再打开首页、下载页、登录页，和以前一样。
