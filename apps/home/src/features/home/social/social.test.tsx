@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -174,6 +174,14 @@ describe('自媒体滚动可停', () => {
       expect(item.firstElementChild).toHaveAttribute('tabindex', '-1')
     }
     expect(screen.getByRole('list').style.getPropertyValue('--loop-duration')).toBe('90s')
+  })
+
+  it('自媒体滚动可停：鼠标按下重复的方格不取得焦点，第一份照常', () => {
+    const { container } = open(ALL)
+    const tiles = items(container).map((item) => item.firstElementChild!)
+    // fireEvent 在默认行为被阻止时返回 false
+    expect(tiles.slice(0, 9).map((tile) => fireEvent.mouseDown(tile))).toEqual(Array(9).fill(true))
+    expect(tiles.slice(9).map((tile) => fireEvent.mouseDown(tile))).toEqual(Array(27).fill(false))
   })
 
   it('自媒体滚动可停：四个平台每半段重复三份', () => {
