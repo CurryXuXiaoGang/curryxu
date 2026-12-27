@@ -181,6 +181,53 @@ test.describe('主页内容与个人介绍', () => {
   })
 })
 
+test.describe('自媒体入口', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [scheme, tile, suffix] of [
+    ['light', 'rgb(243, 244, 245)', ''],
+    ['dark', 'rgb(35, 36, 39)', '-dark'],
+  ] as const) {
+    test(`自媒体入口：方格与图标（${scheme}）`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto('/')
+      const region = page.getByRole('region', { name: '在这些平台找到我' })
+      await expect(region.getByRole('listitem')).toHaveCount(9)
+
+      const link = region.getByRole('link', { name: 'Instagram' })
+      await expect(link).toHaveCSS('background-color', tile)
+      await expect(link).toHaveCSS('border-radius', '20px')
+
+      // 图标都能画出来，是单独的同源文件（CSP 不放行 data:），深色下换成深色版
+      for (const image of await region.locator('img').all()) {
+        await image.scrollIntoViewIfNeeded()
+        await expect(image).not.toHaveJSProperty('naturalWidth', 0)
+        expect(await image.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(
+          /^https:\/\/curryxu\.com\/assets\/.+\.svg$/,
+        )
+      }
+      for (const name of ['抖音', 'Instagram', 'X']) {
+        const image = region.getByRole('link', { name, exact: true }).locator('img')
+        const id = name === '抖音' ? 'douyin' : name.toLowerCase()
+        expect(await image.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(
+          new RegExp(`/${id}${suffix}-[\\w-]{8}\\.svg$`),
+        )
+      }
+    })
+  }
+
+  test('自媒体入口：方格在手机上 144px，768px 起 168px', async ({ page }) => {
+    const tile = page.getByRole('link', { name: 'Facebook' })
+    await page.setViewportSize({ width: 767, height: 720 })
+    await page.goto('/')
+    await expect(tile).toHaveCSS('width', '144px')
+    await expect(tile).toHaveCSS('height', '144px')
+    await page.setViewportSize({ width: 768, height: 720 })
+    await expect(tile).toHaveCSS('width', '168px')
+    await expect(tile).toHaveCSS('height', '168px')
+  })
+})
+
 test.describe('最近的文章占位', () => {
   test.use({ locale: 'zh-CN' })
 
@@ -211,7 +258,7 @@ test.describe('首页区块标题字号', () => {
     test(`首页区块标题字号 / ${device}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
       await page.goto('/')
-      for (const name of ['最近的文章', '关于我']) {
+      for (const name of ['在这些平台找到我', '最近的文章', '关于我']) {
         const title = page.getByRole('heading', { level: 2, name })
         await expect(title).toHaveCSS('font-size', size)
         await expect(title).toHaveCSS('font-weight', '600')
@@ -233,7 +280,7 @@ test.describe('主页不需要登录', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
 
     await expectEntries(page)
-    for (const name of ['最近的文章', '关于我']) {
+    for (const name of ['在这些平台找到我', '最近的文章', '关于我']) {
       await expect(page.getByRole('region', { name })).toBeVisible()
     }
     await expect(page.getByRole('alert')).toHaveCount(0)
@@ -321,7 +368,7 @@ test.describe('外观与小屏可访问', () => {
   test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
     await page.goto('/')
     await expectEntries(page)
-    expect(await tabThrough(page, 12)).toEqual([
+    expect(await tabThrough(page, 21)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
@@ -331,6 +378,15 @@ test.describe('外观与小屏可访问', () => {
       'English',
       '更多介绍',
       '我的秘书',
+      '抖音',
+      '小红书',
+      'Facebook',
+      'Instagram',
+      'Telegram',
+      'X',
+      'Reddit',
+      'YouTube@example',
+      '微信公众号',
       '用户协议',
       '隐私政策',
       '回到顶部',
