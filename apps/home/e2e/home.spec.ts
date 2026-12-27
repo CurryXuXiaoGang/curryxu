@@ -23,7 +23,9 @@ async function expectHeader(page: Page, entries: typeof ENTRIES | typeof ENTRIES
 }
 
 async function expectEntries(page: Page, entries: typeof ENTRIES | typeof ENTRIES_EN = ENTRIES) {
-  await expect(page.locator('h1')).toHaveText('curryxu')
+  await expect(page.locator('h1')).toHaveText(
+    entries === ENTRIES_EN ? 'Hi, I’m Curry' : '你好，我是 Curry',
+  )
   await expectHeader(page, entries)
 }
 
@@ -134,6 +136,40 @@ test.describe('主页内容与入口', () => {
   })
 })
 
+test.describe('主页内容与个人介绍', () => {
+  test.use({ locale: 'zh-CN' })
+
+  const about = (page: Page) => page.getByRole('heading', { level: 2, name: '关于我' })
+
+  test('主页内容与个人介绍 / 跳到关于我：点「更多介绍」', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 })
+    await page.goto('/')
+    await expect(about(page)).not.toBeInViewport()
+    await page.getByRole('link', { name: '更多介绍' }).click()
+    await expect(about(page)).toBeInViewport()
+  })
+
+  test('主页内容与个人介绍 / 跳到关于我：直接打开 /#about', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 })
+    await page.goto('/#about')
+    await expect(about(page)).toBeInViewport()
+  })
+
+  test('工作年限自动计算 / 按设备日期', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2027, 5, 30, 12))
+    await page.goto('/')
+    await expect(page.getByRole('main')).toContainText('超过 15 年')
+  })
+
+  test('照片不带元数据：照片是单独的同源文件', async ({ page }) => {
+    await page.goto('/')
+    const photo = page.getByRole('img', { name: 'Curry' })
+    await expect(photo).toHaveJSProperty('naturalWidth', 624)
+    await expect(photo).toHaveJSProperty('naturalHeight', 624)
+    expect(await photo.getAttribute('src')).toMatch(/^\/assets\/.+\.jpg$/)
+  })
+})
+
 test.describe('主页不需要登录', () => {
   test.use({ locale: 'zh-CN' })
 
@@ -232,7 +268,7 @@ test.describe('外观与小屏可访问', () => {
   test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
     await page.goto('/')
     await expectEntries(page)
-    expect(await tabThrough(page, 10)).toEqual([
+    expect(await tabThrough(page, 12)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
@@ -240,6 +276,8 @@ test.describe('外观与小屏可访问', () => {
       '下载',
       '账号',
       'English',
+      '更多介绍',
+      '我的秘书',
       '用户协议',
       '隐私政策',
       '回到顶部',
