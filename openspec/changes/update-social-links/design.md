@@ -38,6 +38,7 @@
 - **D13 做法：把句子里「引号 + 名字 + 引号」单独包一个 `display: inline-block` 的 `span`** —— 备选：`white-space: nowrap`（字号放大后会横向溢出）；缩小说明字号或加宽弹窗（换个名字或语言又会断） —— 理由：放得下就整体换到下一行，只有整行都放不下时才在内部换行，两条要求都满足；文字内容不变。注意 Playwright 计算可访问描述时会在 `inline-block` 两侧加空格，端到端改用 `toHaveText` 核对句子。协调者 2026-12-28 在 Chromium 实测：中英文，视口宽 320、360、390、430、768，根字号 16 与 32，`inline-block` 都是一行、不溢出；现状中文在根字号 16 时都断成两行，中文根字号 32 和英文不断，所以「先失败」的用例用中文、根字号 16 —— 来源：Agent 自定 —— 依据：docs/baseline/design.md §7、§8。
 - **D14 端到端假配置的公众号也填「小刚AI搭子」** —— 备选：另做一份构建 —— 理由：真实页面上才能量是否断行；「没有配置名字」仍由组件测试证明。方格的可访问名称随之改变，`social.spec.ts`、`home.spec.ts` 的相应断言一起改 —— 来源：Agent 自定 —— 依据：arch.md §5。
 - **D15 全量检查与全部端到端在 GitHub 上跑（草稿 PR 的 `ci`），本机只跑定向用例和主页的单元检查；本机的端到端、构建用 `lockf` 排队** —— 备选：本机跑 `make check` —— 理由：这台电脑上还有别的会话在写代码 —— 来源：协调者定 —— 依据：arch.md §2、§8。
+- **D16 图标还没给地址时用 `visibility: hidden` 藏起来，位置照留** —— 备选：保持现状；给一张占位图 —— 理由：实施时在 Chromium 实测，没有 `src` 的 `<img>` 即使 `alt=""` 也会画出破图框，手机打开首页时闪约两帧。这是 Non-Goals「样式只为名字不断行而改」之外的一处样式改动 —— 来源：Agent 自定（依据协调者任务说明「懒加载不能让图标闪一下或者空着」） —— 依据：docs/baseline/design.md §5。
 
 ## Baseline Compliance
 
@@ -45,7 +46,7 @@
 |---|---|---|
 | docs/baseline/design.md §5 图片有 `alt`、写明宽高、首屏以下懒加载 | 图标仍是装饰图，尺寸由样式给定；D5 补上懒加载；二维码打开弹窗时才请求 | 否。D33 里「自媒体图标」这处偏离到此结束 |
 | docs/baseline/design.md §1、§7 动效与可访问性 | 动画、暂停、键盘、减少动态效果都不改 | 否 |
-| docs/baseline/design.md §2 令牌 | 只加 `display: inline-block`，没有色值、字号、间距 | 否 |
+| docs/baseline/design.md §2 令牌 | 只加 `display: inline-block`（D13）与 `visibility: hidden`（D16），没有色值、字号、间距 | 否 |
 | docs/baseline/design.md §8 最小宽度 320px | D13：320px 与放大字号下弹窗不横向溢出 | 否 |
 | arch.md §2 绿灯 = `make check`，端到端 `make e2e` | `make check` 与 `make e2e` 由 GitHub 在草稿 PR 上跑（D15），结果记入 verification.md | 否 |
 | arch.md §4 TypeScript / React | `strict`，不加依赖 | 否 |
