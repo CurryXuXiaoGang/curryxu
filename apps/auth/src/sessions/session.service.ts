@@ -52,7 +52,7 @@ export class SessionService {
     return { session, user }
   }
 
-  extend(session: Session): Promise<boolean> {
+  extend(session: Session): Promise<{ mfa: boolean } | null> {
     const now = this.clock.now()
     return this.sessions.extend(session, this.expiryFrom(now), now)
   }

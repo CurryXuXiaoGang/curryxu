@@ -135,9 +135,9 @@ describe('会话续期', () => {
     const later = new Date(now.getTime() + 31 * DAY_MS)
     const sessions = testApp.app.get(SessionRepository)
 
-    expect(await sessions.extend({ id, userId: other }, later, now)).toBe(false)
+    expect(await sessions.extend({ id, userId: other }, later, now)).toBeNull()
     expect(await expiries()).toEqual(before)
-    expect(await sessions.extend({ id, userId: owner }, later, now)).toBe(true)
+    expect(await sessions.extend({ id, userId: owner }, later, now)).toEqual({ mfa: false })
     expect(await expiries()).toEqual([later.getTime()])
   })
 
@@ -191,7 +191,7 @@ describe('会话续期', () => {
   it('失效的会话：查到会话之后被删掉', async () => {
     await insertUser()
     const token = await newToken()
-    const extend = vi.spyOn(testApp.app.get(SessionService), 'extend').mockResolvedValueOnce(false)
+    const extend = vi.spyOn(testApp.app.get(SessionService), 'extend').mockResolvedValueOnce(null)
     try {
       await refreshApp(token).expect(401)
       expect(extend).toHaveBeenCalledOnce()
