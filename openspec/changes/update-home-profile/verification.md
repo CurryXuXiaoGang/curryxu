@@ -93,7 +93,7 @@
 
 ### 评审
 
-10 个 Task 各有独立评审并通过；整分支终审（ca3fa4e..e268800）结论为「修完可合并」，无 Critical；两条 Important：后退缓存恢复时语言不更新（020bfea 修复，复审通过），合并会触发博客发布（写入 design.md Migration Plan）。
+10 个 Task 各有独立评审并通过；整分支终审（ca3fa4e..e268800）结论为「修完可合并」，无 Critical；两条 Important：后退缓存恢复时语言不更新（020bfea 修复，复审通过），合并会触发博客发布（写入 design.md Migration Plan；**verify 时发现这一条不成立**：`deploy.yml` 已停用，Migration Plan 已更正）。
 
 未处理的小项：`tokens.test.ts` 的「令牌都存在」清单未加新令牌；下载页分包加载失败无 e2e；下载页 `ol` 与区域同名；原图检查只扫 jpg/png 且只认原尺寸；英文「教育」未数条数；自媒体恰为 4 或 6 个时超宽屏（约 2200px 以上）每轮末尾露空白；公众号弹窗关闭后一帧内重开被忽略；320px 且根字号 32px 时长平台名在词中折行；另一个已打开的标签页不会跟着换语言。
 
@@ -124,3 +124,131 @@
 - [ ] iPhone Safari：点「继续」从停住处接着移动；切换语言后按后退，页面是新语言
 - [ ] 拿到真实二维码后：深色下能扫
 - [ ] 线上 `/download` 返回 200，安装包能下载
+
+## OpenSpec Verify
+
+时间：2026-12-27 20:42 +0800。commit：`f4ced58`（代码到 `89c73fb`）。**新上下文，没有参与实现**，没有用子代理。只改了文档。
+
+### 本次复跑（排在共享锁内）
+
+| 命令（`apps/home`，另注明的除外） | 结果 |
+|---|---|
+| `pnpm exec vitest run` | 38 个文件、598 通过 |
+| `pnpm exec playwright test` | 131 通过 |
+| `pnpm typecheck`、`lint`、`format:check` | 通过 |
+| `vite build`（不带任何 `VITE_*`，输出到缓存目录）+ `scripts/check-size.mjs` | 首屏 JS 118052 B（上限 153600 B）；产物里 `example.com`、`fixture-qr` 0 处 |
+| `apps/web`：`vitest run src/styles` | 33 通过 |
+| `bash infra/tests/run.sh` | 通过 377、失败 0 |
+| `openspec validate update-home-profile --strict` | 通过 |
+
+`make check` 整套本机没跑；PR 25 上 `39bed91` 的检查全部通过（`gh pr view 25` 核对）。
+
+### Summary
+
+| Dimension | Status |
+|---|---|
+| Completeness | 15/15 任务；ADDED / MODIFIED 18 条 requirement 都有实现；1 条 REMOVED 已确认去掉（「只有中文、不出现个人经历」）；1 条 RENAMED 行为保留 |
+| Correctness | 47 个 Scenario 都有对应测试，46 个测的就是它说的事，1 个只证明了一半（W2） |
+| Coherence | design.md 的决定抽查无违背；基线见下节 |
+
+### CRITICAL
+
+无。
+
+### WARNING
+
+- **W1 公开页面列了一项按 AWS 规则已经过期的认证。** `apps/home/src/features/home/content.ts` 中英文的「AWS 大数据（专项）/ AWS Big Data – Specialty」。AWS 在 2020-04 把这门考试改名为 Data Analytics – Specialty，之后考过的人拿新名字；认证有效期 3 年。所以叫旧名字的证书最晚 2023-04 失效（[改名公告](https://aws.amazon.com/blogs/big-data/highlight-the-breadth-of-your-data-and-analytics-technical-expertise-with-new-aws-certification-beta/)、[有效期](https://aws.amazon.com/blogs/training-and-certification/aws-certification-retirements-and-launches/)）。D8 记着 owner 确认过「认证八项全部有效」，与此对不上。影响 owner 本人的可信度。处理：把这一事实告诉 owner，由他决定保留、标注年份或删掉；他决定保留则不用改。其他七项的取得年份和有效期**没有证实**。
+- **W2 「只有两个平台」里的「静止」没有测试。** `social.test.tsx`「只有两个平台」只断言各出现一次、没有暂停按钮；jsdom 不跑动画，端到端没有少于 4 个平台的用例。代码现在是对的（动画只挂在 `.loop .track`，少于 4 个时用 `.still`）。重现缺口：给 `.still .track` 加上动画，全部测试仍通过（按代码推断，没实际改代码试）。影响：以后回归发现不了。可不在合并前修。
+
+### SUGGESTION
+
+- **S1** 大数据平台一条，中文「异地的开发团队」，英文写成 onshore / offshore，读起来像跨国团队，比中文说得多。整理稿原文如此。
+- **S2** 中文「Scrum Master」，英文「Certified Scrum Master」。后者是一个特定机构的证书名，请 owner 确认证书全称。
+- **S3** 下载页「过期没做完的事，夜里自动挪到后面」比 App 实际简化：发布版只挪最近 7 天内的，方案练习不挪（mysecretary `backend/src/batch-compute/overdue-reschedule.ts`，tag 对应提交 `64f85aa6`）。
+- **S4** 没有测试守着的小处：主页「不出现电话、住址、证件号」（本次人工读过全部文字，没有）；配置了链接时「自媒体在最近的文章之前」的顺序；英文「教育」条数；`tokens.test.ts` 的「令牌都存在」清单没加新令牌。
+- **S5** 基线小偏差两处，见下节。
+- **S6** `docs/baseline/arch.md` §8 仍写「合并到 main 后构建镜像……发布到生产」，`deploy.yml` 停用后已不是事实。改基线另开 PR。
+- **S7** PR 25 标题还带「（进行中）」，Evidence 写着「做完后补」；另带了一处与本功能无关的 `.gitleaks.toml` 放行（另一分支的假密码），合并前在 PR 说明里写上。
+- **S8** 下面「Human Acceptance」里划动和二维码那几项，首次上线做不了（链接全空，没有那一排），要等填了链接以后。
+
+此前记录的未处理小项（超宽屏 4 或 6 个平台露空白、320px 放大字号时长平台名词中折行、另一个标签页不跟着换语言等）仍在，没有逐项复现。
+
+### 另外几项核对
+
+- **公开文字**：`content.ts`、下载页文字与 `.superpowers/inputs/home-content.json` 逐字比对 110 条，0 处不同；区块标题等与样图一致。没有客户名、公司名、内部项目名、邮箱、电话。图标 9 个与 Simple Icons 上游路径一致，图标说明属实。安装包地址今天实测 200、63,099,115 字节（「约 60 MB」成立）；发布说明写 Android 8.0 及以上。
+- **账号与协议页**：语言状态、后退缓存、进行中请求的处理读过 diff；原有端到端全部通过。改掉的旧断言都对应本次有意改变的行为。没发现原有行为被弄坏。
+- **安全**：`edge/headers.json`、`package.json`、锁文件无改动，`edge.yaml` 只加 `/download`；新标签页外链带 `rel="noopener"`（同页跳转的链接不需要）；产物没有第三方资源请求；照片只有 JFIF 段，历史里只提交过 624×624 这一版；`release-web.sh` 清空 `VITE_SOCIAL_FIXTURE`，有脚本测试。
+- **上线与退回**：顺序（先 `edge.sh`，后 `release-web`）正确。中间状态：`/download` 返回 200，内容是旧页面的 React Router 默认英文出错页，没有链接指向它，其他页面不变；发布工作流先跑 `make check`，这个状态大约持续十几分钟（上一次发布作业 11 分钟）。反过来做则 `/download` 是 404，且发布后的线上检查失败。
+
+### 没有证实
+
+iPhone Safari、安卓真机、桌面 Safari 与 Firefox；性能分与 LCP；「我的秘书」网页版在 iPhone 上能否正常用；线上 edge 栈除本次改动外是否与 `main` 一致；S3 里 `releases/ce66e0b5/` 是否还在（没有运行 AWS 命令）。
+
+### 上线步骤（改 AWS 或 GitHub 的每一步，Agent 执行前都要先问 owner）
+
+1. owner 决定 W1。要改文字就先改、重新检查。
+2. Agent：在本 worktree 运行 `/openspec-archive-change update-home-profile`。
+3. 【GitHub】`git push origin feature/update-home-profile`（`f4ced58` 及之后的提交还没推），再 `gh pr checks 25 --watch`。
+4. 【GitHub】owner 同意后：`gh pr ready 25`，`gh pr merge 25 --merge`。合并不发布。
+5. 在主检出：`git switch main && git pull --ff-only origin main`。
+6. 【curryxu】（IAM 用户，owner 或经同意的 Agent）：
+   ```bash
+   export AWS_PROFILE=<本机里 curryxu 用户的 profile 名>
+   aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text   # 应以 user/curryxu 结尾
+   bucket="$(aws cloudformation describe-stacks --region ap-southeast-1 --stack-name curryxu-com-edge --query "Stacks[0].Outputs[?OutputKey=='WebBucketName'].OutputValue | [0]" --output text)"
+   aws s3 ls "s3://$bucket/releases/ce66e0b5/"   # 只读；确认退回用的版本还在
+   infra/edge.sh                                 # 应打印 AttachDomain=true 和「部署完成」
+   ```
+7. 【GitHub】紧接着发布静态页（AWS 侧由工作流用 OIDC 角色 `curryxu-com-ci`）。用 `release-web`，**不要用 `release-all`**（会把登录服务一起发出去）：
+   ```bash
+   git fetch origin
+   git rev-parse --short=8 origin/main
+   gh workflow run curryxu-com-release.yml --ref main -f action=release-web -f version=<上一行的输出> -f url=https://curryxu.com
+   gh run list --workflow curryxu-com-release.yml --limit 1
+   gh run watch <上一行的 run id> --exit-status
+   ```
+8. 工作流末尾自动跑 `infra/smoke.sh`，应有「通过 /download 页面」和「线上检查全部通过」。一分钟内不要重跑。
+9. 退回（需要时）：
+   ```bash
+   gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f version=ce66e0b5 -f url=https://curryxu.com
+   ```
+   `ce66e0b5` 是最后一次成功发布静态页的版本（run 51879496694）。edge 栈多一个 `/download` 不用退。
+
+### 上线后 owner 在 iPhone 上的验收（待上线后验收）
+
+用手机流量（公司网络可能打不开），Safari。
+
+1. 打开 https://curryxu.com：有照片和「你好，我是 Curry」，没有「在这些平台找到我」，页面不能左右拖动。
+2. 点「更多介绍」，应跳到「关于我」；滑到底点「回到顶部」。
+3. 点右上角「English」，整页变英文；关掉标签页重新打开，仍是英文。再切回「中文」。
+4. 点右上角菜单按钮，应有博客、我的秘书、账号，以及「下载」下的「我的秘书」；点最后这个，进下载页。
+5. 下载页点「打开网页版」，登录后说一句「明天下午三点开会」，看能不能用。
+6. 回 curryxu.com，菜单里进「账号」（未登录会到登录页；已登录可先退出）。邮箱填一半时切换语言，已填内容应还在；再登录一次。
+7. 打开首页，菜单进「账号」页，在那里切换语言，然后用左缘右滑返回：首页应是新语言。
+8. 手机改为深色模式，看首页和下载页，文字和按钮都看得清。
+
+填了自媒体链接并再发布一次之后再做：横向划动那一排（跟手、不跳位、按钮变「继续」，没有惯性能否接受，左缘不与返回手势打架）；竖向划动页面照常滚；点方格能打开；公众号二维码在深色下能扫。安卓真机项目见下面「Human Acceptance」。
+
+## Baseline Compliance
+
+| 基线条款 | 证据 | 结论 |
+|---|---|---|
+| design §1、§7 不自动播放 | `social.spec` 暂停、悬停、键盘、减少动态效果；基线 §1、§7 已写例外（D1） | 偏离已批准 |
+| design §2 令牌、不写死值 | 两份 `tokens.test.ts`、`no-hardcoded-values.test.ts` 通过；新颜色已登记，与 `surface` / `bg` 同值 | 符合 |
+| design §2.5 深浅色跟随系统 | 端到端两种外观；无手动开关 | 符合 |
+| design §3 字重 400 / 600、rem | grep 全部 CSS 无其他字重；字号端到端断言 | 符合 |
+| design §4 零阴影渐变 | grep 无 `box-shadow`、`gradient(`；Instagram 渐变在图标图片里（D18） | 符合 |
+| design §4 容器 1200px | 滚动那一排通栏。G1 批准的 design.md（`42cfef8`）已列此项，D32 owner 看过页面 | 偏离已批准（此前记「待评审确认」，按此结清） |
+| design §4 圆角 | 方格、面板、弹窗用 `radius-lg`；**页眉「下载」展开框也用 `radius-lg`**，基线未列这一用途 | 小偏差，未记批准 |
+| design §5 页眉、页脚、链接、按钮 | 组件与端到端；每屏一个主按钮；基线已改导航项 | 符合 |
+| design §5 图片：alt、宽高、首屏以下懒加载 | alt 齐全；尺寸由属性或 CSS 给定；**自媒体图标没有 `loading="lazy"`**（手机上可能在首屏以下） | 小偏差，未记批准 |
+| design §6、prod AC-6 空与错误状态 | 文章占位、无链接整段不显示、`ShowcaseError` | 符合（下载页分包加载失败无端到端） |
+| design §7、§8 可访问性、320px、200% | axe、320px 根字号 16 / 32、焦点环、单一 h1、标题不跳级 | 符合（Chromium；iPhone Safari 待验收） |
+| design §9 文案 | 读过全部文字：无感叹号、表情；中英数字间有空格 | 符合 |
+| arch §4 编码 | typecheck、lint 通过；新增行无 `any`、`dangerouslySetInnerHTML`、`console.` | 符合 |
+| arch §5 每个 Scenario 有测试 | 见上；W2 一处只证明一半。axe 放在 `apps/home/e2e/` 已在 design.md 说明 | 基本符合 |
+| arch §6 首屏 JS ≤ 150 KB | 118052 B | 符合；Lighthouse 未测 |
+| arch §7 隐私与依赖 | 无新依赖、无第三方脚本；`localStorage` 语言偏好隐私政策已写 | 符合 |
+| arch §8 发布 | curryxu.com 只手动发布 | 符合 |
+| prod §1 不做多语言 | 基线 §1 已修订 | 偏离已批准 |
+| prod BR-9、BR-10 | 不收集访客数据；GitHub 下载是普通链接 | 符合 |
