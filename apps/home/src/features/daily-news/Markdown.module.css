@@ -1,0 +1,89 @@
+.root {
+  font-size: var(--text-lg);
+  line-height: var(--leading-reading);
+  overflow-wrap: break-word;
+}
+
+.root h3 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
+.root h4 {
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+
+.root a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.root blockquote {
+  margin-inline: 0;
+  padding-inline-start: var(--space-4);
+  border-inline-start: var(--space-1) solid var(--border);
+  color: var(--fg-2);
+}
+
+.root hr {
+  border: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.root code {
+  font-family: var(--font-mono);
+}
+
+.root pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-warm);
+}
+
+.raw {
+  white-space: pre-wrap;
+}
+
+.root table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.root th,
+.root td {
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  /* 数字和单词不从中间拆开 */
+  overflow-wrap: normal;
+}
+
+.root th:first-child,
+.root td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.root [data-align='center'] {
+  text-align: center;
+}
+
+.root [data-align='right'] {
+  text-align: end;
+}
+
+.wide {
+  overflow-x: auto;
+}
+
+/* 中文可以逐字换行，不给最小宽度的话小屏上会挤成一字一行而不是滚动 */
+.wide table {
+  min-width: calc(var(--space-12) * 14);
+}
+
+.wide th:first-child,
+.wide td:first-child {
+  overflow-wrap: normal;
+}
