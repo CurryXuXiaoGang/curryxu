@@ -29,7 +29,7 @@
 
 ## 5. 约定
 
-- [ ] 5.1 把 design.md 的接口约定并入 `docs/contracts/login.md` 并更新登录服务 README（Req: 访问令牌的格式；Verify: 对照 design.md 逐条核对）
+- [x] 5.1 把 design.md 的接口约定并入 `docs/contracts/login.md` 并更新登录服务 README（Req: 访问令牌的格式；Verify: 对照 design.md 逐条核对）
 
 ## 6. 协议正文（owner 同意后）
 
