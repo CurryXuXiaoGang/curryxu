@@ -1,6 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
+import { ALICE, expectAccessible, overlaps } from './support/pages.ts'
 
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
@@ -8,20 +12,263 @@ const ENTRIES = [
   ['账号', '/account'],
 ] as const
 
-async function expectEntries(page: Page) {
-  await expect(page.locator('h1')).toHaveText('curryxu')
-  for (const [name, href] of ENTRIES) {
-    await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
+const ENTRIES_EN = [
+  ['Blog', 'https://blog.curryxu.com'],
+  ['mysecretary', 'https://mysecretary.curryxu.com'],
+  ['Account', '/account'],
+] as const
+
+async function expectHeader(page: Page, entries: typeof ENTRIES | typeof ENTRIES_EN = ENTRIES) {
+  const header = page.getByRole('banner')
+  for (const [name, href] of entries) {
+    await expect(header.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
   }
 }
+
+async function expectEntries(page: Page, entries: typeof ENTRIES | typeof ENTRIES_EN = ENTRIES) {
+  await expect(page.locator('h1')).toHaveText(
+    entries === ENTRIES_EN ? 'Hi, I’m Curry' : '你好，我是 Curry',
+  )
+  await expectHeader(page, entries)
+}
+
+test.describe('顶部导航', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('顶部导航 / 桌面导航：/ 与 /login 页眉相同', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    const texts: string[] = []
+    for (const path of ['/', '/login']) {
+      await page.goto(path)
+      await expectHeader(page)
+      texts.push(await page.getByRole('banner').innerText())
+    }
+    expect(texts[1]).toBe(texts[0])
+  })
+
+  test('顶部导航 / 手机菜单', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 720 })
+    await page.goto('/')
+    const header = page.getByRole('banner')
+    const button = header.getByRole('button', { name: '菜单' })
+    await expect(header.getByRole('link')).toHaveText(['curryxu'])
+
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(header.getByRole('link')).toHaveText([
+      'curryxu',
+      '博客',
+      '我的秘书',
+      '账号',
+      '我的秘书',
+    ])
+    await expect(header.getByRole('list', { name: '下载' }).getByRole('link')).toHaveText([
+      '我的秘书',
+    ])
+
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape')
+    await expect(header.getByRole('link')).toHaveText(['curryxu'])
+    await expect(button).toBeFocused()
+  })
+
+  test('顶部导航：768px 起不收进菜单', async ({ page }) => {
+    await page.setViewportSize({ width: 767, height: 720 })
+    await page.goto('/')
+    const menu = page.getByRole('button', { name: '菜单' })
+    await expect(menu).toBeVisible()
+    await page.setViewportSize({ width: 768, height: 720 })
+    await expect(menu).toHaveCount(0)
+
+    // 展开的下载列表不能撑出横向滚动条
+    await page.getByRole('button', { name: '下载' }).click()
+    await expectAccessible(page, '下载展开')
+  })
+})
+
+test.describe('下载入口', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('下载入口 / 收起', async ({ page }) => {
+    await page.goto('/')
+    const button = page.getByRole('button', { name: '下载' })
+    const item = page.getByRole('banner').locator('a[href="/download"]')
+
+    await button.hover()
+    await expect(item).toBeHidden()
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(item).toBeVisible()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape')
+    await expect(item).toBeHidden()
+    await expect(button).toBeFocused()
+
+    await button.click()
+    await expect(item).toBeVisible()
+    await page.locator('h1').click()
+    await expect(item).toBeHidden()
+  })
+})
+
+test.describe('语言选择', () => {
+  test.use({ locale: 'en-US' })
+
+  test('语言选择 / 切换并记住', async ({ page }) => {
+    await page.goto('/')
+    await expectHeader(page, ENTRIES_EN)
+    await page.getByRole('button', { name: '中文' }).click()
+    await expectHeader(page)
+
+    await page.reload()
+    await expectHeader(page)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await page.goto('/login')
+    await expect(page.locator('h1')).toHaveText('登录')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  })
+})
 
 test.describe('主页内容与入口', () => {
   test.use({ locale: 'en-US' })
 
-  test('主页内容与入口：英文浏览器看到的主页仍是中文', async ({ page }) => {
+  test('主页内容与入口：英文浏览器看到英文主页', async ({ page }) => {
     await page.goto('/')
-    await expectEntries(page)
+    await expectEntries(page, ENTRIES_EN)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
+})
+
+test.describe('主页内容与个人介绍', () => {
+  test.use({ locale: 'zh-CN' })
+
+  const about = (page: Page) => page.getByRole('heading', { level: 2, name: '关于我' })
+
+  test('主页内容与个人介绍 / 跳到关于我：点「更多介绍」', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 })
+    await page.goto('/')
+    await expect(about(page)).not.toBeInViewport()
+    await page.getByRole('link', { name: '更多介绍' }).click()
+    await expect(about(page)).toBeInViewport()
+  })
+
+  test('主页内容与个人介绍 / 跳到关于我：直接打开 /#about', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 })
+    await page.goto('/#about')
+    await expect(about(page)).toBeInViewport()
+  })
+
+  test('工作年限自动计算 / 按设备日期', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2027, 5, 30, 12))
+    await page.goto('/')
+    await expect(page.getByRole('main')).toContainText('超过 15 年')
+  })
+
+  test('主页内容与个人介绍：照片在手机上 148px，768px 起 208px', async ({ page }) => {
+    const photo = page.getByRole('img', { name: 'Curry' })
+    await page.setViewportSize({ width: 767, height: 720 })
+    await page.goto('/')
+    await expect(photo).toHaveCSS('width', '148px')
+    await expect(photo).toHaveCSS('height', '148px')
+    await page.setViewportSize({ width: 768, height: 720 })
+    await expect(photo).toHaveCSS('width', '208px')
+    await expect(photo).toHaveCSS('height', '208px')
+  })
+
+  test('照片不带元数据：照片是单独的同源文件', async ({ page }) => {
+    await page.goto('/')
+    const photo = page.getByRole('img', { name: 'Curry' })
+    await expect(photo).toHaveJSProperty('naturalWidth', 624)
+    await expect(photo).toHaveJSProperty('naturalHeight', 624)
+    expect(await photo.getAttribute('src')).toMatch(/^\/assets\/.+\.jpg$/)
+  })
+})
+
+test.describe('自媒体入口', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [scheme, tile, suffix] of [
+    ['light', 'rgb(243, 244, 245)', ''],
+    ['dark', 'rgb(35, 36, 39)', '-dark'],
+  ] as const) {
+    test(`自媒体入口：方格与图标（${scheme}）`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto('/')
+      const region = page.getByRole('region', { name: '在这些平台找到我' })
+      await expect(region.getByRole('listitem')).toHaveCount(9)
+
+      const link = region.getByRole('link', { name: 'Instagram' })
+      await expect(link).toHaveCSS('background-color', tile)
+      await expect(link).toHaveCSS('border-radius', '20px')
+
+      // 图标都能画出来，是单独的同源文件（CSP 不放行 data:），深色下换成深色版。
+      // 这一排在移动，不能对里面的元素用 scrollIntoViewIfNeeded
+      for (const image of await region.locator('img').all()) {
+        await expect(image).not.toHaveJSProperty('naturalWidth', 0)
+        expect(await image.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(
+          /^https:\/\/curryxu\.com\/assets\/.+\.svg$/,
+        )
+      }
+      for (const name of ['抖音', 'Instagram', 'X']) {
+        const image = region.getByRole('link', { name, exact: true }).locator('img')
+        const id = name === '抖音' ? 'douyin' : name.toLowerCase()
+        expect(await image.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(
+          new RegExp(`/${id}${suffix}-[\\w-]{8}\\.svg$`),
+        )
+      }
+    })
+  }
+
+  test('自媒体入口：方格在手机上 144px，768px 起 168px', async ({ page }) => {
+    const tile = page.getByRole('link', { name: 'Facebook' })
+    await page.setViewportSize({ width: 767, height: 720 })
+    await page.goto('/')
+    await expect(tile).toHaveCSS('width', '144px')
+    await expect(tile).toHaveCSS('height', '144px')
+    await page.setViewportSize({ width: 768, height: 720 })
+    await expect(tile).toHaveCSS('width', '168px')
+    await expect(tile).toHaveCSS('height', '168px')
+  })
+})
+
+test.describe('最近的文章占位', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('最近的文章占位 / 博客不可用', async ({ page }) => {
+    const blogRequests: string[] = []
+    await page.route('https://blog.curryxu.com/**', (route) => route.abort())
+    page.on('request', (request) => {
+      if (new URL(request.url()).hostname === 'blog.curryxu.com') blogRequests.push(request.url())
+    })
+
+    await page.goto('/', { waitUntil: 'networkidle' })
+
+    const posts = page.getByRole('region', { name: '最近的文章' })
+    await expect(posts).toContainText('文章即将上线')
+    await expect(posts).toContainText('第一篇写好后，会出现在这里')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(blogRequests).toEqual([])
+  })
+})
+
+test.describe('首页区块标题字号', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [device, width, size, lineHeight] of [
+    ['桌面', 1280, '32px', '38.4px'],
+    ['手机', 375, '26px', '31.2px'],
+  ] as const) {
+    test(`首页区块标题字号 / ${device}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await page.goto('/')
+      for (const name of ['在这些平台找到我', '最近的文章', '关于我']) {
+        const title = page.getByRole('heading', { level: 2, name })
+        await expect(title).toHaveCSS('font-size', size)
+        await expect(title).toHaveCSS('font-weight', '600')
+        await expect(title).toHaveCSS('line-height', lineHeight)
+      }
+    })
+  }
 })
 
 test.describe('主页不需要登录', () => {
@@ -37,6 +284,9 @@ test.describe('主页不需要登录', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
 
     await expectEntries(page)
+    for (const name of ['在这些平台找到我', '最近的文章', '关于我']) {
+      await expect(page.getByRole('region', { name })).toBeVisible()
+    }
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect(apiRequests).toEqual([])
   })
@@ -66,9 +316,9 @@ test.describe('主页不需要登录', () => {
 test.describe('外观与小屏可访问', () => {
   test.use({ locale: 'zh-CN' })
 
-  for (const [scheme, background] of [
-    ['light', 'rgb(247, 248, 248)'],
-    ['dark', 'rgb(15, 16, 17)'],
+  for (const [scheme, showcase, plain] of [
+    ['light', 'rgb(255, 255, 255)', 'rgb(247, 248, 248)'],
+    ['dark', 'rgb(15, 16, 17)', 'rgb(15, 16, 17)'],
   ] as const) {
     test(`外观与小屏可访问：两种外观的检查（${scheme}）`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme })
@@ -82,7 +332,7 @@ test.describe('外观与小屏可访问', () => {
             ? getComputedStyle(document.documentElement).backgroundColor
             : body
         })
-        expect(painted, path).toBe(background)
+        expect(painted, path).toBe(path === '/' ? showcase : plain)
         const { violations } = await new AxeBuilder({ page }).analyze()
         expect(
           violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
@@ -92,25 +342,264 @@ test.describe('外观与小屏可访问', () => {
     })
   }
 
-  test('外观与小屏可访问：小屏与键盘', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto('/')
-    await expectEntries(page)
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-      ),
-    ).toBe(true)
+  test('外观与小屏可访问：账号页面底色不变', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    for (const [path, background] of [
+      ['/', 'rgb(255, 255, 255)'],
+      ['/login', 'rgb(247, 248, 248)'],
+    ]) {
+      await page.goto(path)
+      await expect(page.locator('h1')).toBeVisible()
+      await expect(page.locator('html')).toHaveCSS('background-color', background)
+    }
+    await expect(page.getByRole('banner')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  })
 
+  async function tabThrough(page: Page, count: number) {
     const reached: string[] = []
-    // 跳到正文、站名、三个入口
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < count; i++) {
       await page.keyboard.press('Tab')
       const focused = page.locator(':focus')
       await expect(focused).toHaveCSS('outline-style', 'solid')
       await expect(focused).toHaveCSS('outline-width', '2px')
-      reached.push((await focused.innerText()).trim())
+      reached.push(
+        await focused.evaluate((el) => (el.getAttribute('aria-label') ?? el.textContent)!.trim()),
+      )
     }
-    expect(reached).toEqual(['跳到正文', 'curryxu', '博客', '我的秘书', '账号'])
+    return reached
+  }
+
+  test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
+    await page.goto('/')
+    await expectEntries(page)
+    expect(await tabThrough(page, 22)).toEqual([
+      '跳到正文',
+      'curryxu',
+      '博客',
+      '我的秘书',
+      '下载',
+      '账号',
+      'English',
+      '更多介绍',
+      '我的秘书',
+      '暂停',
+      '抖音',
+      '小红书',
+      'Facebook',
+      'Instagram',
+      'Telegram',
+      'X',
+      'Reddit',
+      'YouTube@example',
+      '微信公众号',
+      '用户协议',
+      '隐私政策',
+      '回到顶部',
+    ])
+    await expectAccessible(page, '/')
+  })
+
+  for (const rootSize of [16, 32]) {
+    test(`外观与小屏可访问：小屏与键盘（根字号 ${rootSize}px）`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 })
+      await page.goto('/')
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`
+      }, rootSize)
+      await expect(page.locator('h1')).toBeVisible()
+      await expectAccessible(page, '/')
+
+      expect(await tabThrough(page, 4)).toEqual(['跳到正文', 'curryxu', 'English', '菜单'])
+      await page.keyboard.press('Enter')
+      await expectAccessible(page, '菜单展开')
+      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '账号', '我的秘书'])
+    })
+  }
+})
+
+test.describe('外观与小屏可访问（整站验收）', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const [scheme, background] of [
+    ['light', 'rgb(255, 255, 255)'],
+    ['dark', 'rgb(15, 16, 17)'],
+  ] as const) {
+    test(`外观与小屏可访问：两种外观的检查，页眉页脚同底色（${scheme}）`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      for (const path of ['/', '/download']) {
+        await page.goto(path)
+        await expect(page.locator('h1')).toBeVisible()
+        // 页眉、页脚自己不上色或与页面同色
+        for (const landmark of [page.getByRole('banner'), page.getByRole('contentinfo')]) {
+          const painted = await landmark.evaluate((el) => getComputedStyle(el).backgroundColor)
+          expect(['rgba(0, 0, 0, 0)', background], path).toContain(painted)
+        }
+        await expect(page.locator('html')).toHaveCSS('background-color', background)
+      }
+    })
+  }
+
+  for (const path of ['/', '/download']) {
+    for (const rootSize of [16, 32]) {
+      test(`外观与小屏可访问：小屏与键盘，${path} 全部控件与不重叠（根字号 ${rootSize}px）`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 640 })
+        await page.goto(path)
+        // 经 CSSOM 设置，不受 style-src 'self' 限制
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = `${size}px`
+        }, rootSize)
+        await expect(page.locator('h1')).toBeVisible()
+        expect(await overlaps(page)).toEqual([])
+
+        const controls = await page
+          .locator('a[href]:visible:not([tabindex="-1"]), button:visible:not([tabindex="-1"])')
+          .count()
+        const reached = new Set<number>()
+        for (let i = 0; i < controls; i++) {
+          await page.keyboard.press('Tab')
+          const focused = page.locator(':focus')
+          await expect(focused).toHaveCSS('outline-style', 'solid')
+          await expect(focused).toHaveCSS('outline-width', '2px')
+          await expect(focused).toBeInViewport()
+          reached.add(
+            await focused.evaluate((el) => [...document.querySelectorAll('*')].indexOf(el)),
+          )
+        }
+        expect(reached.size).toBe(controls)
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        )
+        expect(overflow).toBeLessThanOrEqual(0)
+      })
+    }
+  }
+
+  test('外观与小屏可访问：主页与下载页没有内容安全策略违规', async ({ page }) => {
+    const messages: string[] = []
+    page.on('console', (message) => messages.push(message.text()))
+    page.on('pageerror', (error) => messages.push(error.message))
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
+      })
+    })
+    // 二维码同源应答，弹窗打开时的图片请求也过一遍
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
+      }),
+    )
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 720 })
+        await page.goto('/', { waitUntil: 'networkidle' })
+        await page.getByRole('button', { name: '微信公众号' }).click()
+        await expect(page.getByRole('dialog')).toBeVisible()
+        await page.goto('/download', { waitUntil: 'networkidle' })
+        await expect(page.locator('h1')).toHaveText('我的秘书')
+      }
+    }
+    expect(messages.filter((m) => /content security policy|securitypolicy/i.test(m))).toEqual([])
+  })
+})
+
+test.describe('语言选择（整站验收）', () => {
+  test.use({ locale: 'en-US' })
+
+  test('语言选择 / 浏览器禁止本地存储', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      const blocked = () => {
+        throw new DOMException('blocked', 'SecurityError')
+      }
+      Storage.prototype.getItem = blocked
+      Storage.prototype.setItem = blocked
+    })
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('Hi, I’m Curry')
+
+    await page.getByRole('button', { name: '中文' }).click()
+    await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
+  test('页面语言跟随访客选择 / 选择优先于浏览器：/login 输错密码', async ({ page, auth }) => {
+    auth.seedUser(ALICE)
+    await page.addInitScript(() => localStorage.setItem('lang', 'zh'))
+    await page.goto('/login')
+    await page.getByLabel('邮箱').fill(ALICE.email)
+    await page.getByLabel('密码', { exact: true }).fill('wrong-one')
+    await page.getByRole('button', { name: '登录' }).click()
+    await expect(page.getByRole('alert')).toHaveText(/邮箱或密码/)
+  })
+
+  test('关于我 / 英文内容与中文对应：整页除「中文」按钮外没有汉字', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('Hi, I’m Curry')
+    await expect(page.getByRole('button', { name: '中文' })).toHaveCount(1)
+    const text = await page.locator('body').innerText()
+    expect(text.replace('中文', '')).not.toMatch(/\p{Script=Han}/u)
+  })
+})
+
+// 图标对比度按 SVG 里写的颜色算（social.test.tsx）；没写 fill 的路径缺省是黑色，会漏算
+test('外观与小屏可访问：深色下每个平台图标与方格底色的对比度，图形都写明颜色', () => {
+  const dir = join(import.meta.dirname, '../src/features/home/social/icons')
+  for (const name of readdirSync(dir).filter((file) => file.endsWith('.svg'))) {
+    const svg = readFileSync(join(dir, name), 'utf8')
+    for (const [shape] of svg.matchAll(/<(path|circle|rect|polygon|ellipse)\b[^>]*>/g)) {
+      expect(shape, name).toMatch(/ fill="(#[0-9A-Fa-f]{6}|url\(#ig\))"/)
+    }
+  }
+})
+
+test.describe('照片不带元数据（构建产物）', () => {
+  const APP = join(import.meta.dirname, '..')
+
+  /** PNG 读 IHDR，JPEG 找 SOF 段 */
+  function size(file: Buffer) {
+    if (file.toString('latin1', 1, 4) === 'PNG') {
+      return [file.readUInt32BE(16), file.readUInt32BE(20)]
+    }
+    for (let at = 2; at + 9 <= file.length; at += 2 + file.readUInt16BE(at + 2)) {
+      if ([0xc0, 0xc1, 0xc2].includes(file[at + 1])) {
+        return [file.readUInt16BE(at + 7), file.readUInt16BE(at + 5)]
+      }
+    }
+  }
+
+  test('照片不带元数据 / 检查发布的照片', async ({ page }) => {
+    const response = page.waitForResponse(/\/assets\/portrait-.+\.jpg$/)
+    await page.goto('/')
+    // 与源文件逐字节相同，源文件的尺寸、体积和段检查（assets.test.ts）对产物同样成立
+    const served = await (await response).body()
+    expect(served.equals(readFileSync(join(APP, 'src/features/home/portrait.jpg')))).toBe(true)
+  })
+
+  test('照片不带元数据 / 原图不公开：构建产物与受版本控制的文件', () => {
+    const root = join(APP, '../..')
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      .map((name) => join(root, name))
+    const built = readdirSync(join(APP, 'dist'), { recursive: true, encoding: 'utf8' }).map(
+      (name) => join(APP, 'dist', name),
+    )
+    const images = [...tracked, ...built].filter((name) =>
+      /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp)$/i.test(name),
+    )
+    expect(images.length).toBeGreaterThan(0)
+    for (const image of images) {
+      // 出现新的位图格式时这里读不出尺寸，测试失败，需要补上读法
+      const dimensions = size(readFileSync(image))
+      expect(dimensions, image).toBeDefined()
+      expect(dimensions, image).not.toEqual([1079, 1489])
+    }
   })
 })

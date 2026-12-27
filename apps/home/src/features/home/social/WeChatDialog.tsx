@@ -1,0 +1,45 @@
+import { useEffect, useId, useRef } from 'react'
+import { useI18n } from '../../../lib/i18n'
+import styles from './social.module.css'
+
+type Props = {
+  qr: string
+  /** 公众号名字，写进说明里：用手机看网页的人扫不了自己的屏幕 */
+  handle?: string
+  open: boolean
+  onClose: () => void
+}
+
+/** 公众号二维码弹窗。Esc 和焦点限制由原生 dialog 提供 */
+export function WeChatDialog({ qr, handle, open, onClose }: Props) {
+  const { t } = useI18n()
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const hintId = useId()
+
+  useEffect(() => {
+    if (open) ref.current!.showModal()
+  }, [open])
+
+  return (
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      aria-labelledby={titleId}
+      aria-describedby={hintId}
+      onClose={onClose}
+    >
+      <h3 id={titleId} className={styles.dialogTitle}>
+        {t.wechatTitle}
+      </h3>
+      {/* 打开时才请求图片 */}
+      {open && <img className={styles.qr} src={qr} alt={t.wechatQrAlt} />}
+      <p id={hintId} className={styles.hint}>
+        {handle ? t.wechatScanOrSearch.replace('{name}', () => handle) : t.wechatScan}
+      </p>
+      <button type="button" className={styles.close} onClick={() => ref.current!.close()}>
+        {t.close}
+      </button>
+    </dialog>
+  )
+}

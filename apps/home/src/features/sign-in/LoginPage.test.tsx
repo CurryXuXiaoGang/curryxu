@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { LoginPage } from '.'
 
@@ -15,7 +16,8 @@ const ACTIVE = { status: 200, body: { status: 'active', user } }
 const REFRESHED = { status: 200, body: { success: true } }
 const WRONG = { status: 401, body: { statusCode: 401, message: '邮箱或密码错误' } }
 
-type Reply = { status: number; body: unknown } | 'pending'
+type Answer = { status: number; body: unknown }
+type Reply = Answer | 'pending' | Promise<Answer>
 
 /** 按接口排好回复；用完后重复最后一个 */
 function open(path: string, replies: Record<string, Reply[]>, language = 'zh-CN', strict = false) {
@@ -25,12 +27,15 @@ function open(path: string, replies: Record<string, Reply[]>, language = 'zh-CN'
     const reply = queue.length > 1 ? queue.shift() : queue[0]
     if (reply === undefined) return Promise.reject(new Error(`没有准备 ${String(url)} 的回复`))
     if (reply === 'pending') return new Promise(() => {})
-    return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }))
+    return Promise.resolve(reply).then(
+      (answer) => new Response(JSON.stringify(answer.body), { status: answer.status }),
+    )
   })
   vi.stubGlobal('fetch', fetch)
   const page = (
     <MemoryRouter initialEntries={[path]}>
       <I18nProvider>
+        <SwitchLang to="en" />
         <LoginPage />
       </I18nProvider>
     </MemoryRouter>
@@ -344,6 +349,18 @@ describe('登录不来回跳', () => {
     await waitFor(() => expect(sent('login')).toHaveLength(2))
   })
 
+  it('从后退缓存回来且语言已在别处改过：用新语言的接口重新判断', async () => {
+    const { fetch } = open('/login', { session: [ANONYMOUS] })
+    await signInButton()
+    localStorage.setItem('lang', 'en')
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await screen.findByRole('button', { name: 'Sign in' })
+    const languages = fetch.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('accept-language'),
+    )
+    expect(languages).toEqual(['zh-CN', 'en'])
+  })
+
   it('重置密码后的登录页从后退缓存回来：按钮可再次提交，仍不查状态', async () => {
     const { sent } = open('/login?reset=1', { login: ['pending'] })
     await fill('alice@example.com', 'abc12345')
@@ -354,7 +371,7 @@ describe('登录不来回跳', () => {
   })
 })
 
-describe('页面语言跟随浏览器', () => {
+describe('页面语言跟随访客选择', () => {
   it('英文浏览器：标题与按钮为 Sign in，校验提示为英文', async () => {
     open('/login', { session: [ANONYMOUS] }, 'en-US')
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
@@ -391,5 +408,72 @@ describe('失败提示在操作处可见 / 登录页字段错误再次通知读�
 
     await userEvent.type(screen.getByLabelText('邮箱'), 'alice')
     expect(alertOf('请输入密码')).toBe(first)
+  })
+})
+
+describe('页面语言跟随访客选择', () => {
+  const switchToEnglish = () => userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+  const acceptLanguage = (fetch: ReturnType<typeof open>['fetch'], url: string) =>
+    fetch.mock.calls
+      .filter(([called]) => called === url)
+      .map(([, init]) => new Headers(init?.headers).get('Accept-Language'))
+
+  it('选择优先于浏览器：页面与登录请求头用所选语言', async () => {
+    localStorage.setItem('lang', 'zh')
+    const { fetch } = open('/login', { session: [ANONYMOUS], login: [WRONG] }, 'en-US')
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+
+    expect(await screen.findByText('邮箱或密码错误')).toBeInTheDocument()
+    expect(acceptLanguage(fetch, '/api/auth/login')).toEqual(['zh-CN'])
+  })
+
+  it('填到一半切换：已填内容保留，服务端提示消失，之后的请求头是 en', async () => {
+    const { fetch } = open('/login', { session: [ANONYMOUS], login: [WRONG] })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await screen.findByText('邮箱或密码错误')
+
+    await switchToEnglish()
+
+    expect(screen.queryByText('邮箱或密码错误')).toBeNull()
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('Password')).toHaveValue('abc12345')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(acceptLanguage(fetch, '/api/auth/login')).toEqual(['zh-CN', 'en']))
+  })
+
+  it('登录后进到确认协议页再切换语言：停在确认页，不退回登录表单', async () => {
+    open('/login', {
+      session: [ANONYMOUS],
+      login: [{ status: 200, body: { status: 'terms_required' } }],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await screen.findByRole('button', { name: '同意并继续' })
+
+    await switchToEnglish()
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms updated')
+    expect(screen.queryByLabelText('Email')).toBeNull()
+  })
+
+  it('请求途中切换语言：旧语言的提示不显示，按钮恢复可用', async () => {
+    let reply: (answer: Answer) => void = () => {}
+    const pending = new Promise<Answer>((resolve) => (reply = resolve))
+    open('/login', { session: [ANONYMOUS], login: [pending] })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await switchToEnglish()
+
+    await act(async () => {
+      reply(WRONG)
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+
+    expect(screen.queryByText('邮箱或密码错误')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sign in' })).not.toHaveAttribute('aria-disabled')
   })
 })

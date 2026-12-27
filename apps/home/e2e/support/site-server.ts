@@ -52,6 +52,7 @@ function serveDefault(
   uri: string,
   handler: Handler,
   securityHeaders: Record<string, string>,
+  dist: string,
 ) {
   const headers = Object.fromEntries(
     Object.entries(req.headers).map(([name, value]) => [name, { value: String(value) }]),
@@ -67,7 +68,7 @@ function serveDefault(
   }
   let body: Buffer
   try {
-    body = readFileSync(join(DIST, result.uri))
+    body = readFileSync(join(dist, result.uri))
   } catch {
     res.writeHead(404, securityHeaders)
     res.end()
@@ -81,7 +82,15 @@ function serveDefault(
 }
 
 /** 按线上的分发行为模拟三个站：只监听本机，证书现生成、不落库。 */
-export async function startSite({ port, api = unavailable }: { port: number; api?: Api }) {
+export async function startSite({
+  port,
+  api = unavailable,
+  dist = DIST,
+}: {
+  port: number
+  api?: Api
+  dist?: string
+}) {
   const handler = loadViewerRequest()
   const securityHeaders: Record<string, string> = JSON.parse(
     readFileSync(join(ROOT, 'edge/headers.json'), 'utf8'),
@@ -92,7 +101,7 @@ export async function startSite({ port, api = unavailable }: { port: number; api
     const { pathname } = new URL(`https://curryxu.com${req.url ?? '/'}`)
     if (host === 'curryxu.com') {
       if (pathname.startsWith('/api/')) api(req, res)
-      else serveDefault(req, res, pathname, handler, securityHeaders)
+      else serveDefault(req, res, pathname, handler, securityHeaders, dist)
     } else if (OTHER_SITES.includes(host)) {
       res.writeHead(200, { 'content-type': TYPES['.html'] })
       res.end(`<!doctype html><meta charset="UTF-8"><title>${host}</title><h1>${host}</h1>`)
