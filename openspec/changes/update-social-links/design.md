@@ -82,8 +82,8 @@
 
 日志里已经出现「版本 … 已发布」、之后的线上检查才变红时，网页已经换掉了。先看是哪几项「失败」：
 
-- 和首页无关的（登录与博客：`jwks 公钥`、`/api/legal/version`、`/api/auth/session 未登录`、登录与续期各项、直连负载均衡两项、`blog.curryxu.com/healthz`）：记下来告诉协调者，不退回。
-- 和首页有关的（`/ 页面`、`/ 入口每次回源确认`、`/assets/…`），以及同一次发出的其他静态页（`/login 页面`、`/download 页面`、`/no-such-page 页面`、`http://curryxu.com/login` 重定向）：按第 3 步退回。
+- 和首页无关的（登录与博客：`jwks 公钥`、`/api/legal/version`、`/api/auth/session 未登录`、登录与续期各项、直连负载均衡两项、`https://blog.curryxu.com/healthz`）：记下来告诉协调者，不退回。
+- 和首页有关的（`/ 页面`、`/ 入口每次回源确认`、`/assets/…`），以及同一次发出的其他静态页（`/login 页面`、`/download 页面`、`/no-such-page 页面`、`http://curryxu.com/login 重定向到 HTTPS`）：按第 3 步退回。
 
 如果两步验证的分支先合进了 `main`，停下来告诉协调者，不单独发布。
 
