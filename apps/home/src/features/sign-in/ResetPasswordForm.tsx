@@ -7,6 +7,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import { CodeField } from './CodeField'
 import { useSendCode } from './useSendCode'
@@ -17,14 +18,12 @@ type Field = 'email' | 'code' | 'password'
 export function ResetPasswordForm({ api, destination }: { api: AuthApi; destination: string }) {
   const { t } = useI18n()
   const [values, setValues] = useState({ email: '', code: '', password: '' })
-  const [fieldError, setFieldError] = useState<{ field: Field; text: string; seq: number } | null>(
-    null,
-  )
+  const [fieldError, setFieldError] = useLangBound<{ field: Field; text: string; seq: number }>()
   // 同样的字段错误再次出现也要换节点
   const errorSeq = useRef(0)
   // 两个按钮各有各的提示，一个请求的结果不会盖掉另一个的
-  const [codeFailure, setCodeFailure] = useState<string | null>(null)
-  const [submitFailure, setSubmitFailure] = useState<string | null>(null)
+  const [codeFailure, setCodeFailure] = useLangBound<string>()
+  const [submitFailure, setSubmitFailure] = useLangBound<string>()
   const [codeSent, setCodeSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   // state 要等重新渲染才生效，挡不住连点

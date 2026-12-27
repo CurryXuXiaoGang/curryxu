@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { LoginPage } from '.'
 
@@ -41,6 +42,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
   const page = (
     <MemoryRouter initialEntries={[`/login?next=${encodeURIComponent(SECRETARY)}`]}>
       <I18nProvider>
+        <SwitchLang to="en" />
         <LoginPage />
       </I18nProvider>
     </MemoryRouter>
@@ -226,5 +228,22 @@ describe('重新确认新版协议', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms updated')
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+})
+
+describe('页面语言跟随访客选择', () => {
+  it('确认协议时切换语言仍在确认页，服务端提示消失', async () => {
+    const { sent } = open({ 'auth/terms/agree': [error(429, '尝试次数过多')] })
+    await ready()
+    await userEvent.click(screen.getByRole('button', { name: '同意并继续' }))
+    await screen.findByText('尝试次数过多')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terms updated')
+    expect(screen.getByRole('button', { name: 'Agree and continue' })).toBeInTheDocument()
+    expect(screen.queryByText('尝试次数过多')).toBeNull()
+    expect(sent('auth/session')).toHaveLength(1)
   })
 })

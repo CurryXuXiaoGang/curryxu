@@ -35,10 +35,10 @@ describe('页面语言跟随浏览器', () => {
     expect(document.documentElement.lang).toBe('en')
   })
 
-  it('主页固定中文：英文浏览器不改 lang', () => {
+  it('英文浏览器：主页的 lang 与跳过链接是英文', () => {
     open('/')
-    expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
-    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('en')
   })
 })
 
@@ -59,7 +59,7 @@ describe('页面语言跟随浏览器 / 标签页标题', () => {
   })
 
   it('主页的标题是站名，不随语言变', () => {
-    document.title = 'curryxu'
+    document.title = '别的页面'
     open('/')
     expect(document.title).toBe('curryxu')
   })

@@ -5,7 +5,6 @@ import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in
 import type { MessageKey } from '../lib/i18n'
 import { LocalizedShell } from './LocalizedShell'
 import { HomeError, LocalizedError } from './RouteError'
-import { Shell } from './Shell'
 
 // 懒加载：dompurify 不进首屏
 const LegalPage = lazy(() =>
@@ -19,7 +18,7 @@ const legal = (kind: 'terms' | 'privacy') => (
   </Suspense>
 )
 
-// 账号与协议页面，语言跟随浏览器
+// 账号与协议页面
 const localized: { path: string; title: MessageKey; element: ReactNode; error?: MessageKey }[] = [
   { path: '/login', title: 'signIn', element: <LoginPage /> },
   { path: '/register', title: 'register', element: <RegisterPage /> },
@@ -35,18 +34,17 @@ const localized: { path: string; title: MessageKey; element: ReactNode; error?: 
 ]
 
 export const routes = [
-  // 主页固定中文
   {
     path: '/',
     element: (
-      <Shell>
+      <LocalizedShell>
         <HomePage />
-      </Shell>
+      </LocalizedShell>
     ),
     errorElement: (
-      <Shell>
+      <LocalizedShell>
         <HomeError />
-      </Shell>
+      </LocalizedShell>
     ),
   },
   ...localized.map(({ path, title, element, error = 'serviceUnavailable' }) => ({

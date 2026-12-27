@@ -7,6 +7,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
 import { CodeField } from './CodeField'
@@ -20,8 +21,11 @@ type FieldError = { field: Field; text: string; registered?: true; seq: number }
 type Notice = { kind: 'unagreed' | 'termsChanged' | 'failure'; text: string }
 /** seq 每次都不同：同样的提示再次出现也要换成新节点，读屏才会再念 */
 type ShownNotice = Notice & { seq: number }
+type Notices = Record<At, ShownNotice | null>
 /** 哪个按钮。两个按钮各有各的提示位置，一个请求的结果不会盖掉另一个的 */
 type At = 'code' | 'submit'
+
+const NONE: Record<At, null> = { code: null, submit: null }
 
 const noticeId = (at: At) => `register-${at}-notice`
 
@@ -38,11 +42,9 @@ export function RegisterForm({
   const { version, reload } = useTermsVersion(api)
   const [values, setValues] = useState({ email: '', code: '', nickname: '', password: '' })
   const [agreed, setAgreed] = useState(false)
-  const [fieldError, setFieldError] = useState<FieldError | null>(null)
-  const [notices, setNotices] = useState<Record<At, ShownNotice | null>>({
-    code: null,
-    submit: null,
-  })
+  const [fieldError, setFieldError] = useLangBound<FieldError>()
+  // null 表示两处都没有提示
+  const [notices, setNotices] = useLangBound<Notices>()
   const [codeSent, setCodeSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const sender = useSendCode(api, 'register', values.email)
@@ -62,7 +64,7 @@ export function RegisterForm({
 
   const noticeSeq = useRef(0)
   const setNotice = (at: At, next: ShownNotice | null) =>
-    setNotices((current) => ({ ...current, [at]: next }))
+    setNotices((current) => ({ ...NONE, ...current, [at]: next }))
 
   function showNotice(at: At, next: Notice) {
     noticeSeq.current += 1
@@ -75,7 +77,7 @@ export function RegisterForm({
   function requireAgreement(at: At) {
     // 协议提示只留一条
     const other = at === 'code' ? 'submit' : 'code'
-    if (notices[other]?.kind === 'unagreed') setNotice(other, null)
+    if (notices?.[other]?.kind === 'unagreed') setNotice(other, null)
     showNotice(at, { kind: 'unagreed', text: t.agreementRequired })
     checkbox.current?.focus({ preventScroll: true })
   }
@@ -106,7 +108,7 @@ export function RegisterForm({
     event.preventDefault()
     if (submitBusy.current) return
     setFieldError(null)
-    setNotices({ code: null, submit: null })
+    setNotices(null)
     const invalid = validateRegister({ agreed, ...values })
     if (invalid?.field === 'agreed') return requireAgreement('submit')
     if (invalid) return failField({ field: invalid.field, text: t[invalid.message] })
@@ -148,14 +150,14 @@ export function RegisterForm({
         // 「已发送」和发送失败说的都是改之前的邮箱
         setCodeSent(false)
         setNotices((current) =>
-          current.code?.kind === 'failure' ? { ...current, code: null } : current,
+          current?.code?.kind === 'failure' ? { ...current, code: null } : current,
         )
       }
     },
   })
   const errorOf = (field: Field) => (fieldError?.field === field ? fieldError.text : undefined)
   const noticeAt = (at: At) => {
-    const notice = notices[at]
+    const notice = notices?.[at]
     return (
       notice && (
         <FormAlert
@@ -169,7 +171,7 @@ export function RegisterForm({
       )
     )
   }
-  const unagreedAt = (['code', 'submit'] as const).find((at) => notices[at]?.kind === 'unagreed')
+  const unagreedAt = (['code', 'submit'] as const).find((at) => notices?.[at]?.kind === 'unagreed')
 
   return (
     // noValidate：用本页自己的提示，不用浏览器的气泡
@@ -241,10 +243,13 @@ export function RegisterForm({
             onChange={(event) => {
               setAgreed(event.target.checked)
               if (!event.target.checked) return
-              setNotices(({ code, submit }) => ({
-                code: code?.kind === 'failure' ? code : null,
-                submit: submit?.kind === 'failure' ? submit : null,
-              }))
+              setNotices(
+                (current) =>
+                  current && {
+                    code: current.code?.kind === 'failure' ? current.code : null,
+                    submit: current.submit?.kind === 'failure' ? current.submit : null,
+                  },
+              )
             }}
             aria-invalid={unagreedAt ? true : undefined}
             aria-describedby={unagreedAt && noticeId(unagreedAt)}
