@@ -59,6 +59,9 @@ regexes = [
   # generic-api-key 规则把 `secret:<这个字面量>` 当成密钥。已经在 git 历史里，改文件抹不掉，
   # 用 ^ 与 $ 锁定整串，只放行这一个字面量。
   '''^rehearsal-r1-secret-1226211610-dKb2PH$''',
+  # 假密码：add-two-step-verification 的登录测试（提交 088c70f）里用作「本身以 6 位数字结尾的密码」，
+  # 验证旧版 App 拼接写法不会误拆。不是任何真实账号的密码；它已在历史里，改测试也抹不掉。
+  '''^abc987654321$''',
 ]
 
 [[allowlists]]
