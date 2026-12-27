@@ -77,6 +77,13 @@
   overflow-wrap: anywhere;
 }
 
+/* 名片比别的卡片窄：内边距收到 24px，编辑昵称时两个按钮才并排得下 */
+@media (min-width: 640px) {
+  .profile {
+    padding: var(--space-6);
+  }
+}
+
 .avatar {
   --avatar-size: calc(var(--space-12) + var(--space-8));
   display: grid;

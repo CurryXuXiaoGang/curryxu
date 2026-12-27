@@ -138,6 +138,20 @@ test.describe('账号页的版式与入口', () => {
     }
   })
 
+  test('账号页修改昵称：电脑上「取消」「保存」在同一行', async ({ page }) => {
+    await signIn(page)
+    for (const width of [768, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/account')
+      await page.getByRole('button', { name: '修改昵称' }).click()
+      const [cancel, save] = await Promise.all(
+        ['取消', '保存'].map((name) => box(page.getByRole('button', { name }))),
+      )
+      expect(save.top).toBe(cancel.top)
+      expect(save.left).toBeGreaterThan(cancel.right)
+    }
+  })
+
   test('账号页的站点入口：去两个站', async ({ page, context }) => {
     await signIn(page)
     for (const { tile, url } of SITES) {
