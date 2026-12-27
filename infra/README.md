@@ -459,6 +459,8 @@ git rev-parse --short=8 origin/main
 gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位> -f url=https://curryxu.com
 ```
 
+**前提：密钥 `curryxu-com/auth` 里要先有 `AUTH_TOTP_KEY`，否则登录服务不能发布**（`release-auth`、`release-all`、`rollback-auth` 都一样）。补法见「两步验证」上线步骤第 1 步。没补就发布：新任务取不到密钥、起不来，部署断路器回到旧版，发布以失败结束；旧版继续服务，但 `release-*` 这次的数据库迁移已经跑过；`release-all` 的静态页也不会发。补上密钥后重跑即可。
+
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
 
 **协议 V3.1（客服来信）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（现为 `2026-12-27`）：发布日期如果不是 2026-12-27，发布前要先改它并合进 `main`。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
@@ -555,7 +557,7 @@ infra/secrets.sh totp-key
 [10:00:00] 密钥已更新
 ```
 
-已经有时打印 `AUTH_TOTP_KEY 已经存在，保持原值`。
+已经有时打印 `AUTH_TOTP_KEY 已经存在，保持原值`。现有的值是空的或不是 64 位十六进制时报错退出、不覆盖，先手工查清。
 
 **2. 发布。** 先登录服务（先迁移后换服务），再静态页。没开启两步验证的账号，旧网页和旧 App 行为不变；协议换了版本，网页上所有账号要重新同意一次。
 
@@ -571,7 +573,7 @@ gh run watch
 
 **4. 验证**（不用 AWS 身份）：用无痕窗口走一次网页两步登录；App 退出登录后，把验证器里的 6 位验证码直接接在密码后面登录一次。任何一步不行，就在仍登录着的网页上关闭两步验证。
 
-**5. 接口约定**（不用 AWS 身份）：把 design.md「接口约定改动」一节并入 `docs/contracts/login.md`，转给博客和秘书。
+**5. 接口约定**（不用 AWS 身份）：把 `docs/contracts/login.md`（已含两步验证）转给博客和秘书应用。
 
 回滚：
 
@@ -597,13 +599,16 @@ infra/totp-reset.sh <邮箱>
 [10:00:00] 已清除（任务 task0001）。现在只凭密码即可登录
 ```
 
-邮箱没有账号时非零退出、什么都不改：
+只有任务确定没有启动时，脚本才说「什么都没改」。其余失败（启动结果不明、等待超时、读不到结果、退出码不是 0）都说「不确定有没有清除」，并打印查日志的命令，例如邮箱没有账号时：
 
 ```text
-[错误] 没有清除（任务 task0001，退出码 1）。邮箱没有账号时日志里是 account_not_found。日志：/ecs/curryxu-com/auth 里的流 migrate/migrate/task0001
+[错误] 不确定有没有清除：任务 task0001 没有成功结束，退出码 1。日志里 totp_reset_failed 的原因是 account_not_found 时，是邮箱没有账号，什么都没清
+确认方法（任务和日志可能有延迟，没查到就过几分钟再查）：
+  aws logs filter-log-events --region ap-southeast-1 --log-group-name /ecs/curryxu-com/auth --log-stream-name-prefix migrate/migrate/task0001 --start-time 1798362000000 --filter-pattern '?totp_cleared ?totp_reset_failed' --query 'events[].message' --output text
+有 totp_cleared 就是已清除。直接重跑是安全的（清除可以重复做）。
 ```
 
-日志里成功是 `totp_cleared`（只带账号编号），失败是 `totp_reset_failed`。邮箱会留在本机的命令历史里。
+日志里成功是 `totp_cleared`（只带账号编号），失败是 `totp_reset_failed`。查日志用【curryxu】。邮箱会留在本机的命令历史里。
 
 ## 共用栈
 
