@@ -173,6 +173,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Proves: sign-in-pages / 账号页开启两步验证、账号页关闭两步验证与换恢复码
 - Files（`apps/home/`）:
   - Create: `src/features/account/TwoStepPanel.tsx`、`src/features/account/TwoStepPanel.test.tsx`、`src/lib/qr.ts`
+  - 版式（协调者 2026-12-27）：账号页改版由另一个 change `update-account-page` 做。`TwoStepPanel` 是独立的一块，不带外层卡片和页面标题，样式放自己的 `TwoStepPanel.module.css`；收起时照 `.superpowers/inputs/account-b/`「登录和安全」那一行（「两步验证」加状态标签、一句说明、右侧按钮）。现有账号页只做最小改动接上。
   - Modify: `src/features/account/{AccountPanel.tsx,DeleteAccountPanel.tsx,account.module.css}`、`src/lib/i18n/{zh,en}.ts`、`package.json`、`pnpm-lock.yaml`
 - Interfaces:
   - Consumes: Task 7 的五个方法。
