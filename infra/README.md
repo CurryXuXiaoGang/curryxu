@@ -552,6 +552,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 - 两个 change 都已合进 `main`，owner 看过协议正文。
 - `LEGAL_VERSION`（`apps/auth/src/legal/legal.service.ts`，现为 `2026-12-28`）**必须等于实际发布日期**；不是就先改它并合进 `main`，再开始。
 - 提前通知秘书方哪天上线，请他们当天发版。秘书的改动在 mysecretary 仓库 PR #138，合进它的 `main` 就自动部署，**上线当天之前一直保持草稿，不要合**。
+- **先看 `main` 上有没有合了还没发布的网页改动。** `release-web` 发的是 `main` 当前提交，这些改动会跟着一起发出去。目前在排队的：每日 AI 新闻（PR #27，发它之前要先运行 `infra/edge.sh`）、首页自媒体。有的话先单独发掉，确认没问题，再按本节顺序做。单独发要赶在本 change 合进 `main` 之前（发布版本只能是 `main` 当前提交）；本 change 已经合进去了就分不开，停下来问 owner。
 - **先记下退回用的版本号**（当天发过静态页以后，最近一次成功的发布就是新版了，容易认错）：登录服务用上一次成功的 `release-auth` 或 `release-all` 的版本，静态页用上一次成功的 `release-web` 或 `release-all` 的版本。用 `gh run list --workflow curryxu-com-release.yml` 找发布记录，`gh run view <编号> --log` 看那次的动作和版本。
   - 登录服务退回版本：______
   - 静态页退回版本：______
@@ -593,7 +594,7 @@ gh run watch
 
 **5. 通知博客。** `release-auth` 成功后告诉博客方：新隐私政策已经上线。博客的写作接口在等它。
 
-**6. 验收。** owner 照 change `update-account-page` 的 `acceptance.md`（归档后在 `openspec/changes/archive/` 下）逐条打勾，再做下面「上线步骤」的第 3、4、5 步。
+**6. 验收。** owner 照 change `update-account-page` 的 `acceptance.md`（归档后在 `openspec/changes/archive/` 下）逐条打勾（清单里的「两步验证」一节就是下面「上线步骤」的第 3、4 步，做过不用再做一遍），再做第 5 步。
 
 退回：版本号用「上线前」记下的两个，不要照发布记录里最近一次成功的取。**先退登录服务**（`rollback-auth`，命令见本节末尾），账号页自动收起新功能，隐私政策一起退回。登录服务没退时**不要单独退秘书**。确需再退网页、秘书时，放在退登录服务之后：网页用 `rollback-web`（命令见「发布与回滚」），秘书请秘书方退回。新列留着，不回滚迁移。
 
