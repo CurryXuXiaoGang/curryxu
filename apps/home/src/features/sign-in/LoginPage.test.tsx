@@ -359,7 +359,7 @@ describe('登录不来回跳', () => {
   })
 })
 
-describe('页面语言跟随浏览器', () => {
+describe('页面语言跟随访客选择', () => {
   it('英文浏览器：标题与按钮为 Sign in，校验提示为英文', async () => {
     open('/login', { session: [ANONYMOUS] }, 'en-US')
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))

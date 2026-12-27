@@ -21,10 +21,20 @@ export function AccountPage() {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Loaded | null>(null)
 
+  const started = useRef<{ attempt: number; result: Promise<Loaded>; applied: boolean } | null>(
+    null,
+  )
+
   useEffect(() => {
+    // 每次尝试只查一次、只用一次：切换语言会换 api、重跑这里，不能因此丢掉已经显示的面板
+    if (started.current?.attempt !== attempt) {
+      started.current = { attempt, result: api.session(), applied: false }
+    }
+    const check = started.current
     let current = true
-    void api.session().then((loaded) => {
-      if (!current) return
+    void check.result.then((loaded) => {
+      if (!current || check.applied) return
+      check.applied = true
       setResult(loaded)
       if (loaded.ok && loaded.value.status === 'anonymous') navigate.replace(LOGIN_HREF)
     })

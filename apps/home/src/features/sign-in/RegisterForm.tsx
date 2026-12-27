@@ -17,8 +17,8 @@ import { isValidEmail, normalizeCode, validateRegister } from './validation'
 
 type Field = 'email' | 'code' | 'nickname' | 'password'
 type FieldError = { field: Field; text: string; registered?: true; seq: number }
-/** 按钮旁的提示；unagreed、termsChanged 勾选协议后消失 */
-type Notice = { kind: 'unagreed' | 'termsChanged' | 'failure'; text: string }
+/** 按钮旁的提示；unagreed 勾选协议后消失 */
+type Notice = { kind: 'unagreed' | 'failure'; text: string }
 /** seq 每次都不同：同样的提示再次出现也要换成新节点，读屏才会再念 */
 type ShownNotice = Notice & { seq: number }
 type Notices = Record<At, ShownNotice | null>
@@ -45,6 +45,8 @@ export function RegisterForm({
   const [fieldError, setFieldError] = useLangBound<FieldError>()
   // null 表示两处都没有提示
   const [notices, setNotices] = useLangBound<Notices>()
+  // 不按语言绑定：勾选被取消了，切换语言也得说得出原因
+  const [termsChanged, setTermsChanged] = useState(false)
   const [codeSent, setCodeSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const sender = useSendCode(api, 'register', values.email)
@@ -109,6 +111,7 @@ export function RegisterForm({
     if (submitBusy.current) return
     setFieldError(null)
     setNotices(null)
+    setTermsChanged(false)
     const invalid = validateRegister({ agreed, ...values })
     if (invalid?.field === 'agreed') return requireAgreement('submit')
     if (invalid) return failField({ field: invalid.field, text: t[invalid.message] })
@@ -135,7 +138,8 @@ export function RegisterForm({
     setSubmitting(false)
     if (latest !== null && latest !== version) {
       setAgreed(false)
-      return showNotice('submit', { kind: 'termsChanged', text: t.termsChanged })
+      setTermsChanged(true)
+      return setReveals((counts) => ({ ...counts, submit: counts.submit + 1 }))
     }
     showNotice('submit', { kind: 'failure', text: result.message ?? t.serviceUnavailable })
   }
@@ -160,12 +164,7 @@ export function RegisterForm({
     const notice = notices?.[at]
     return (
       notice && (
-        <FormAlert
-          key={notice.seq}
-          id={noticeId(at)}
-          tone={notice.kind === 'termsChanged' ? 'info' : 'danger'}
-          live="alert"
-        >
+        <FormAlert key={notice.seq} id={noticeId(at)} tone="danger" live="alert">
           {notice.text}
         </FormAlert>
       )
@@ -243,6 +242,7 @@ export function RegisterForm({
             onChange={(event) => {
               setAgreed(event.target.checked)
               if (!event.target.checked) return
+              setTermsChanged(false)
               setNotices(
                 (current) =>
                   current && {
@@ -266,6 +266,11 @@ export function RegisterForm({
           </span>
         </label>
         <div className={form.actions}>
+          {termsChanged && (
+            <FormAlert tone="info" live="alert">
+              {t.termsChanged}
+            </FormAlert>
+          )}
           {noticeAt('submit')}
           <button
             type="submit"

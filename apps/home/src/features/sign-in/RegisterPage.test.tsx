@@ -480,7 +480,7 @@ describe('登录后的去向 / 注册页', () => {
   })
 })
 
-describe('页面语言跟随浏览器 / 注册页', () => {
+describe('页面语言跟随访客选择 / 注册页', () => {
   it('英文浏览器：界面是英文', async () => {
     open({}, { language: 'en-US' })
     await userEvent.click(await screen.findByRole('button', { name: 'Send code' }))
@@ -564,5 +564,36 @@ describe('页面语言跟随访客选择', () => {
 
     expect(screen.queryByRole('alert')).toBeNull()
     expect(checkbox()).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+describe('页面语言跟随访客选择 / 协议已更新的提示不因切换语言丢失', () => {
+  const NOTICE = 'The terms have been updated. Please read them and confirm again.'
+  const replies = () => ({
+    'legal/version': [version('2026-12-25'), version('2026-12-26')],
+    'auth/register': [error(400, '协议版本已更新'), ok({ status: 'active' })],
+  })
+
+  it('请求途中切换语言：取消勾选的同时用新语言说明原因', async () => {
+    open(replies())
+    await fill()
+    fireEvent.click(submitButton())
+    fireEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTICE)
+    expect(checkbox()).not.toBeChecked()
+  })
+
+  it('提示出现后切换语言：提示换成新语言，重新勾选后消失', async () => {
+    open(replies())
+    await fill()
+    await userEvent.click(submitButton())
+    await screen.findByText('协议已更新，请阅读后再确认')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(NOTICE)
+
+    await userEvent.click(checkbox())
+    expect(screen.queryByText(NOTICE)).toBeNull()
   })
 })
