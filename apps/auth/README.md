@@ -60,7 +60,8 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 - 加密密钥是上表的 `AUTH_TOTP_KEY`。
 - 验证器和恢复码都丢了时用 `infra/totp-reset.sh <邮箱>` 清除，它在 ECS 一次性任务里运行 `dist/totp-reset.js`。用法、密钥的补充和上线步骤见 [infra/README.md「两步验证」](../../infra/README.md#两步验证)。
-- 日志事件只带账号编号：`totp_enabled`、`totp_disabled`、`totp_recovery_codes_regenerated`、`totp_recovery_code_used`、`totp_code_rejected`、`totp_limit_reached`。
+- 服务的日志事件只带事件名和账号编号（`userId`）：`totp_enabled`、`totp_disabled`、`totp_recovery_codes_regenerated`、`totp_recovery_code_used`、`totp_code_rejected`、`totp_limit_reached`。
+- 清除任务的日志：成功是 `totp_cleared`（带 `userId`）；失败是 `totp_reset_failed`（不带 `userId`，只带原因、出错的变量名，或错误类型与调用栈，不记错误文字）。
 
 ## 本机联调
 
