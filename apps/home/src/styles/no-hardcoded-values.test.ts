@@ -18,8 +18,8 @@ function findCssFiles(dir: string): string[] {
   return results
 }
 
-// 页眉和主页入口是导航链接，静止时可以不加下划线（设计基线 §5）
-const NAV_STYLES = ['app/Shell.module.css', 'features/home/HomePage.module.css']
+// 页眉和页脚是导航链接，静止时可以不加下划线（设计基线 §5）
+const NAV_STYLES = ['app/Header.module.css', 'components/Footer.module.css']
 
 /** Returns a list of underline-rule violations for a single CSS file.
  * file: path relative to src, e.g. 'components/SiteHeader.module.css'
@@ -156,7 +156,7 @@ describe('外观与小屏可访问：样式约束', () => {
     // Self-check ②: navigation file with :hover AND :focus-visible underline → no violation (rule ②).
     expect(
       findLinkUnderlineViolations(
-        'app/Shell.module.css',
+        'app/Header.module.css',
         '.navLink { text-decoration: none; }\n' +
           '.navLink:hover, .navLink:focus-visible { text-decoration: underline; }',
       ),
@@ -165,7 +165,7 @@ describe('外观与小屏可访问：样式约束', () => {
     // Self-check ③: navigation file with only :hover, no :focus-visible → violation (rule ②).
     expect(
       findLinkUnderlineViolations(
-        'app/Shell.module.css',
+        'app/Header.module.css',
         '.navLink { text-decoration: none; }\n.navLink:hover { text-decoration: underline; }',
       ),
     ).not.toHaveLength(0)

@@ -1,0 +1,193 @@
+.header {
+  position: relative;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 主页与下载页：页眉与展开的菜单用同一底色（设计基线 §2.3） */
+:global([data-page='showcase']) .header,
+:global([data-page='showcase']) .dropdown,
+:global([data-page='showcase']) .sheet {
+  background-color: var(--bg-showcase);
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.siteName {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-12);
+  margin-inline-end: auto;
+  color: var(--fg);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.siteName:hover,
+.siteName:focus-visible {
+  text-decoration: underline;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink,
+.menuButton,
+.language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.navLink {
+  gap: var(--space-2);
+  min-height: var(--space-12);
+  padding: 0;
+  border: 0;
+  color: var(--fg-2);
+  text-decoration: none;
+}
+
+.navLink:hover,
+.navLink:focus-visible {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* 箭头用边框画：生成内容里放字符会被读进按钮名称 */
+.chevron {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.group {
+  position: relative;
+}
+
+.dropdown {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  width: calc(var(--space-12) * 6);
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.dropdown[hidden] {
+  display: none;
+}
+
+.dropdownLink {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.dropdownLink:hover,
+.dropdownLink:focus-visible {
+  background-color: var(--surface-warm);
+  text-decoration: underline;
+}
+
+.itemLabel {
+  font-weight: 600;
+}
+
+.itemDescription {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.language {
+  /* 44px：手机上的目标尺寸（设计基线 §7） */
+  min-height: calc(var(--space-12) - var(--space-1));
+  padding: var(--space-1) var(--space-4);
+  margin-inline-start: var(--space-4);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  color: var(--fg);
+}
+
+.language:hover {
+  background-color: var(--surface-warm);
+}
+
+.menuButton {
+  width: var(--space-12);
+  min-height: var(--space-12);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--fg);
+}
+
+.menuIcon {
+  width: var(--space-6);
+  height: var(--space-3);
+  border-block: 2px solid currentcolor;
+}
+
+.sheet {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  inset-inline: 0;
+  padding-block: var(--space-3) var(--space-6);
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheetLink {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-12);
+  color: var(--fg);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sheetLink:hover,
+.sheetLink:focus-visible {
+  text-decoration: underline;
+}
+
+.groupTitle {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

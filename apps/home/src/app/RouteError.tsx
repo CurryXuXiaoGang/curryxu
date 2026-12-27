@@ -22,7 +22,11 @@ function RouteError({ title, message, retry }: Props) {
 /** 主页没有页面名字，标题用站名 */
 export function HomeError() {
   const { t } = useI18n()
-  return <RouteError title="curryxu" message={t.serviceUnavailable} retry={t.retry} />
+  return (
+    <div className={`container ${styles.showcase}`}>
+      <RouteError title="curryxu" message={t.serviceUnavailable} retry={t.retry} />
+    </div>
+  )
 }
 
 export function LocalizedError({ title, message }: { title: MessageKey; message: MessageKey }) {

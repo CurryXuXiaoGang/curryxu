@@ -76,7 +76,12 @@ export const en: Messages = {
   deleting: 'Deleting…',
   deleteFailed: 'Could not delete your account. Please try again.',
   accountDeleted: 'Your account has been deleted.',
-  homeEntries: 'Links',
   blog: 'Blog',
   secretary: 'mysecretary',
+  secretaryTagline: 'An AI secretary that runs your schedule by conversation',
+  download: 'Download',
+  mainNav: 'Main',
+  menu: 'Menu',
+  otherLanguage: '中文',
+  backToTop: 'Back to top',
 }
