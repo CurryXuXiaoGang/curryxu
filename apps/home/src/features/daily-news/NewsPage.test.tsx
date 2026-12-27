@@ -49,13 +49,9 @@ const bodies = () => Array.from(main().querySelectorAll('[lang="zh-CN"]'), (el) 
 const precedes = (a: Node, b: Node) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-// 页面是懒加载的：先载入一次，假时钟的用例单独运行时也能立刻渲染
+// 页面是懒加载的：先把模块载入，用例里的等待时间不用包含首次编译
 beforeAll(async () => {
-  open()
-  await loaded()
-  cleanup()
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
+  await import('../../features/daily-news')
 })
 
 afterEach(() => {
@@ -247,6 +243,28 @@ describe('加载与读取失败', () => {
     await go('/news?date=2026-12-27')
     await go('/news?date=2026-12-26')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('失败后重试：换了日期之后才到的上一天响应，不改变当前显示', async () => {
+    let arrive = () => {}
+    open('/news?date=2026-12-26', 'zh-CN', (name) =>
+      name === '2026-12-26'
+        ? new Promise((resolve) => {
+            arrive = () => resolve(new Response(JSON.stringify(DAYS[name])))
+          })
+        : undefined,
+    )
+    await screen.findByRole('heading', { level: 1 })
+    await go('/news?date=2026-12-27')
+    await loaded()
+    const shown = bodies()
+    await act(async () => {
+      arrive()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByText('2026-12-27')).toBeInTheDocument()
+    expect(bodies()).toEqual(shown)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it.each([
