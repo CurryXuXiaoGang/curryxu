@@ -4,6 +4,7 @@
 // 新增页面路由时同步改这里，测试会和 src/app/routes.tsx 比对
 const PAGES = [
   '/',
+  '/download',
   '/login',
   '/register',
   '/forgot-password',

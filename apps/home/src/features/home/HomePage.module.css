@@ -1,55 +1,78 @@
-.page {
-  max-width: calc(var(--space-12) * 10);
-  margin-inline: auto;
-  padding-block: var(--space-8);
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: var(--section-y-phone);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 紧跟 hero 的区块不再叠一层上间距，用 hero 的下内边距 */
+.hero + section {
+  padding-block-start: 0;
 }
 
 .notice {
+  align-self: stretch;
   margin-block-end: var(--space-6);
 }
 
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.portrait {
+  --portrait-size: calc(var(--space-12) * 3 + var(--space-1));
+  width: var(--portrait-size);
+  height: var(--portrait-size);
+  margin-block-end: var(--space-8);
+  border-radius: var(--radius-pill);
 }
 
-.entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--control-height);
-  padding: var(--space-3) var(--space-5);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--fg);
+.title {
+  margin: 0;
+  font-size: var(--text-hero-phone);
+}
+
+.role {
+  margin-block: var(--space-4) 0;
   font-size: var(--text-lg);
   font-weight: 600;
-  text-decoration: none;
-  transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
-.entry:hover,
-.entry:focus-visible {
-  text-decoration: underline;
+.bio {
+  max-width: 38em;
+  margin-block: var(--space-4) var(--space-8);
+  color: var(--fg-2);
+  font-size: var(--text-lg);
+  line-height: var(--leading-reading);
+  text-wrap: balance;
 }
 
-.entry:hover {
-  background-color: var(--surface-warm);
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
 }
 
-/* 箭头用边框画：生成内容里放字符会被读进链接名称 */
-.entry::after {
-  content: '';
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-top: 2px solid var(--muted);
-  border-right: 2px solid var(--muted);
-  transform: rotate(45deg);
+/* 表单按钮默认占满一行，这里两个并排 */
+.actions .button {
+  width: auto;
+  padding-inline: var(--space-6);
+}
+
+@media (min-width: 768px) {
+  .hero {
+    padding-block: var(--section-y-desktop);
+  }
+
+  .portrait {
+    --portrait-size: calc(var(--space-12) * 4 + var(--space-4));
+  }
+
+  .title {
+    font-size: var(--text-hero);
+  }
+
+  .role,
+  .bio {
+    font-size: var(--text-xl);
+  }
 }

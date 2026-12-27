@@ -10,10 +10,11 @@ type Auth = FakeAuth & {
   advance(ms: number): void
 }
 
-export const test = base.extend<{ auth: Auth }, { site: Auth }>({
+export const test = base.extend<{ auth: Auth }, { site: Auth; siteDist: string | undefined }>({
+  // 假站点读哪份构建产物；缺省是 dist/
+  siteDist: [undefined, { option: true, scope: 'worker' }],
   site: [
-    // Playwright 要求第一个参数写成解构
-    async ({}, provide) => {
+    async ({ siteDist }, provide) => {
       let offset = 0
       const fake = createFakeAuth({
         // 构建产物用的是缺省线上地址
@@ -26,7 +27,7 @@ export const test = base.extend<{ auth: Auth }, { site: Auth }>({
         secure: true,
         now: () => Date.now() + offset,
       })
-      const site = await startSite({ port: SITE_PORT, api: fake.handle })
+      const site = await startSite({ port: SITE_PORT, api: fake.handle, dist: siteDist })
       await provide({
         ...fake,
         advance: (ms) => {

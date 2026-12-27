@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
+import { SwitchLang } from '../../lib/i18n/testing'
 import { navigate } from '../../lib/navigate'
 import { RegisterPage } from '.'
 
@@ -44,6 +45,7 @@ function open(replies: Record<string, Reply[]> = {}, { language = 'zh-CN', searc
   render(
     <MemoryRouter initialEntries={[`/register${search}`]}>
       <I18nProvider>
+        <SwitchLang to="en" />
         <RegisterPage />
       </I18nProvider>
     </MemoryRouter>,
@@ -478,7 +480,7 @@ describe('登录后的去向 / 注册页', () => {
   })
 })
 
-describe('页面语言跟随浏览器 / 注册页', () => {
+describe('页面语言跟随访客选择 / 注册页', () => {
   it('英文浏览器：界面是英文', async () => {
     open({}, { language: 'en-US' })
     await userEvent.click(await screen.findByRole('button', { name: 'Send code' }))
@@ -520,5 +522,78 @@ describe('失败提示在操作处可见 / 注册页字段错误再次通知读�
 
     await userEvent.click(codeButton())
     expect(screen.getByRole('alert')).not.toBe(first)
+  })
+})
+
+describe('页面语言跟随访客选择', () => {
+  const switchToEnglish = () => userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+  it('填到一半切换：邮箱、昵称保留，服务端提示消失', async () => {
+    open({ 'auth/register': [error(429, '尝试次数过多')] })
+    await fill()
+    await userEvent.click(submitButton())
+    await screen.findByText('尝试次数过多')
+
+    await switchToEnglish()
+
+    expect(screen.queryByText('尝试次数过多')).toBeNull()
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('Nickname')).toHaveValue(' 小艾 ')
+    expect(checkbox()).toBeChecked()
+  })
+
+  it('填到一半切换：已注册的字段错误和「获取验证码」旁的提示消失', async () => {
+    open({ 'auth/email/send-code': [error(409, '该邮箱已注册')] })
+    await fill()
+    await userEvent.click(codeButton())
+    await screen.findByText('该邮箱已注册')
+
+    await switchToEnglish()
+
+    expect(screen.queryByText('该邮箱已注册')).toBeNull()
+    expect(screen.getByLabelText('Email')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('填到一半切换：没勾选协议的提示消失', async () => {
+    open()
+    await ready()
+    await userEvent.click(submitButton())
+    expect(screen.getByRole('alert')).toHaveTextContent(HINT)
+
+    await switchToEnglish()
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(checkbox()).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+describe('页面语言跟随访客选择 / 协议已更新的提示不因切换语言丢失', () => {
+  const NOTICE = 'The terms have been updated. Please read them and confirm again.'
+  const replies = () => ({
+    'legal/version': [version('2026-12-25'), version('2026-12-26')],
+    'auth/register': [error(400, '协议版本已更新'), ok({ status: 'active' })],
+  })
+
+  it('请求途中切换语言：取消勾选的同时用新语言说明原因', async () => {
+    open(replies())
+    await fill()
+    fireEvent.click(submitButton())
+    fireEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTICE)
+    expect(checkbox()).not.toBeChecked()
+  })
+
+  it('提示出现后切换语言：提示换成新语言，重新勾选后消失', async () => {
+    open(replies())
+    await fill()
+    await userEvent.click(submitButton())
+    await screen.findByText('协议已更新，请阅读后再确认')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(NOTICE)
+
+    await userEvent.click(checkbox())
+    expect(screen.queryByText(NOTICE)).toBeNull()
   })
 })

@@ -6,6 +6,8 @@ import { vi } from 'vitest'
 // Explicit cleanup in case RTL's auto-cleanup heuristic is ever skipped.
 afterEach(() => {
   cleanup()
+  // 记住的语言不带到下一个用例
+  if (typeof window !== 'undefined') window.localStorage.clear()
 })
 
 // RTL's asyncWrapper does not advance Vitest fake timers; override to drain
@@ -27,5 +29,10 @@ configure({
 // jsdom 没有排版，缺这两个接口；有的测试文件在 node 环境里跑
 if (typeof window !== 'undefined') {
   Element.prototype.scrollIntoView ??= () => {}
-  window.matchMedia ??= ((media: string) => ({ matches: false, media })) as typeof matchMedia
+  window.matchMedia ??= ((media: string) => ({
+    matches: false,
+    media,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof matchMedia
 }
