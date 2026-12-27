@@ -76,4 +76,7 @@ export const en: Messages = {
   deleting: 'Deleting…',
   deleteFailed: 'Could not delete your account. Please try again.',
   accountDeleted: 'Your account has been deleted.',
+  homeEntries: 'Links',
+  blog: 'Blog',
+  secretary: 'mysecretary',
 }

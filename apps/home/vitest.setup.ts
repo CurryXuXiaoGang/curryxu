@@ -6,6 +6,8 @@ import { vi } from 'vitest'
 // Explicit cleanup in case RTL's auto-cleanup heuristic is ever skipped.
 afterEach(() => {
   cleanup()
+  // 记住的语言不带到下一个用例
+  if (typeof window !== 'undefined') window.localStorage.clear()
 })
 
 // RTL's asyncWrapper does not advance Vitest fake timers; override to drain

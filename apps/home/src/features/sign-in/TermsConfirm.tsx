@@ -4,6 +4,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
 import { useTermsVersion } from './useTermsVersion'
@@ -25,7 +26,7 @@ export function TermsConfirm({
   const { t } = useI18n()
   const { version, reload } = useTermsVersion(api)
   const [pending, setPending] = useState<'agree' | 'signOut' | null>(null)
-  const [agreeFailure, setAgreeFailure] = useState<Failure | null>(null)
+  const [agreeFailure, setAgreeFailure] = useLangBound<Failure>()
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
   const [agreeFailures, setAgreeFailures] = useState(0)

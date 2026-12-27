@@ -8,9 +8,15 @@ const ENTRIES = [
   ['账号', '/account'],
 ] as const
 
-async function expectEntries(page: Page) {
+const ENTRIES_EN = [
+  ['Blog', 'https://blog.curryxu.com'],
+  ['mysecretary', 'https://mysecretary.curryxu.com'],
+  ['Account', '/account'],
+] as const
+
+async function expectEntries(page: Page, entries: typeof ENTRIES | typeof ENTRIES_EN = ENTRIES) {
   await expect(page.locator('h1')).toHaveText('curryxu')
-  for (const [name, href] of ENTRIES) {
+  for (const [name, href] of entries) {
     await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
   }
 }
@@ -18,9 +24,10 @@ async function expectEntries(page: Page) {
 test.describe('主页内容与入口', () => {
   test.use({ locale: 'en-US' })
 
-  test('主页内容与入口：英文浏览器看到的主页仍是中文', async ({ page }) => {
+  test('主页内容与入口：英文浏览器看到英文主页', async ({ page }) => {
     await page.goto('/')
-    await expectEntries(page)
+    await expectEntries(page, ENTRIES_EN)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
 })
 

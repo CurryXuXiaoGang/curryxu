@@ -72,6 +72,9 @@ export const zh = {
   deleting: '注销中…',
   deleteFailed: '注销失败，请稍后重试',
   accountDeleted: '账号已注销。',
+  homeEntries: '入口',
+  blog: '博客',
+  secretary: '我的秘书',
 }
 
 export type MessageKey = keyof typeof zh
