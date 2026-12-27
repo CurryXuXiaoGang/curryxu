@@ -87,5 +87,7 @@
 ### 没有证据或没验证的
 
 - 旧版 App 的拼接写法没有在真机上试过（上线时 owner 验收）。
-- `totp-reset.sh`、`secrets.sh totp-key` 只在假 AWS 上测过；线上 IAM 权限是否与 `infra/iam` 文件一致未核对。
+- `totp-reset.sh`、`secrets.sh totp-key` 只在假 AWS 上测过；两个脚本的线上权限见下一条。
+- 线上权限（协调者 2026-12-27 告知，本会话未查 AWS）：owner 的 `curryxu` 用户现在附加着 `curryxu-com-deploy`；仓库里那份策略允许读写 `curryxu-com/*` 的密钥、跑任务和查日志，两个脚本要用的都有。控制台里的版本是否与仓库一致没有核对，**上线前由 owner 看一眼**。
+- design.md 的 D17、D18、D19–D24 和固定窗口（D8）仍是「owner 未看过」，由协调者挑要紧的告知，不改成人确认。
 - 代码登录与「关闭后又重新开启」重叠的竞态未堵（design.md D20）。
