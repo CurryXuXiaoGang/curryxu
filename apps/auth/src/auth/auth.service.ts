@@ -11,19 +11,23 @@ import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { logFailure } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
+import { TotpService } from '../totp/totp.service'
 import { AccessTokenService } from '../tokens/access-token.service'
 import { AccountDeletionRepository } from './account-deletion.repository'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
 import { normalizeEmail } from './email.util'
+import { assertNotLocked, LOCK_MS } from './lockout'
 import { assertValidPassword } from './password-rules'
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util'
 import { parseProfileName } from './profile-name'
 import { UserRepository } from './user.repository'
 
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
-const LOCK_MS = 15 * 60 * 1000
 
 type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
+
+// 旧版 App 没有验证码输入框，把 6 位验证码直接接在密码后面
+const APP_SUFFIXED = /^(.*)(\d{6})$/s
 
 // invalid：会话不存在、过期或账号非正常；terms_required：只有网页会得到
 type RefreshResult =
@@ -31,7 +35,12 @@ type RefreshResult =
 
 type SessionStatus =
   | { status: 'anonymous' }
-  | { status: 'active' | 'terms_required'; user: Pick<User, 'id' | 'email' | 'nickname'> }
+  | {
+      status: 'active' | 'terms_required'
+      user: Pick<User, 'id' | 'email' | 'nickname'>
+      totpEnabled: boolean
+      mfa: boolean
+    }
 
 @Injectable()
 export class AuthService {
@@ -45,6 +54,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly accessTokens: AccessTokenService,
     private readonly accountEvents: AccountEventDispatcher,
+    private readonly totp: TotpService,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -91,17 +101,17 @@ export class AuthService {
     )
     if (!user) throw apiError(409, 'auth.emailTaken')
 
-    const tokens = await this.sessions.create(user)
+    const tokens = await this.sessions.create(user, false)
     // 只有账号在这一瞬间被改密或封禁才会到这里
-    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    if (!tokens || tokens === 'code_required') throw apiError(401, 'auth.loginFailed')
     return tokens
   }
 
-  login(dto: LoginDto): Promise<LoginResult> {
+  login(dto: LoginDto, app: boolean): Promise<LoginResult> {
     const email = this.tryNormalizeEmail(dto.email)
-    if (!email) return this.loginNow(null, dto.password)
+    if (!email) return this.loginNow(null, dto, app)
     // 锁定状态要在耗时的密码核对之前读，同一邮箱不排队，并发请求就全都能试密码
-    return this.logins.run(email, () => this.loginNow(email, dto.password))
+    return this.logins.run(email, () => this.loginNow(email, dto, app))
   }
 
   async refresh(token: string | undefined, checkTerms: boolean): Promise<RefreshResult> {
@@ -109,8 +119,10 @@ export class AuthService {
     if (!found) return { status: 'invalid' }
     // 网页没同意新版协议时不续命
     if (checkTerms && found.user.termsVersion !== LEGAL_VERSION) return { status: 'terms_required' }
-    if (!(await this.sessions.extend(found.session))) return { status: 'invalid' }
-    return { status: 'active', accessToken: await this.sessions.signAccessToken(found.user) }
+    const extended = await this.sessions.extend(found.session)
+    if (!extended) return { status: 'invalid' }
+    const accessToken = await this.sessions.signAccessToken(found.user, extended.mfa)
+    return { status: 'active', accessToken }
   }
 
   async logout(token: string | undefined): Promise<void> {
@@ -133,7 +145,12 @@ export class AuthService {
     if (!found) return { status: 'anonymous' }
     const { id, email, nickname, termsVersion } = found.user
     const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
-    return { status, user: { id, email, nickname } }
+    return {
+      status,
+      user: { id, email, nickname },
+      totpEnabled: await this.totp.isEnabled(id),
+      mfa: found.session.mfaAt !== null,
+    }
   }
 
   // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
@@ -170,32 +187,70 @@ export class AuthService {
     )
   }
 
-  private async loginNow(email: string | null, password: string): Promise<LoginResult> {
+  private async loginNow(email: string | null, dto: LoginDto, app: boolean): Promise<LoginResult> {
+    const { password } = dto
+    const code = dto.code?.trim() || undefined
+    // 是否拆分只看请求本身：账号存在与否、开没开启，耗时都一样
+    const [, head, suffix] = (app && !code && APP_SUFFIXED.exec(password)) || []
     const user = email ? await this.users.findByEmail(email) : null
     const now = this.clock.now().getTime()
 
     // 封禁账号不提示锁定：它和账号不存在、密码错误必须是同一个 401
-    if (user?.status === 1 && user.lockedUntil && user.lockedUntil.getTime() > now) {
-      const seconds = Math.ceil((user.lockedUntil.getTime() - now) / 1000)
-      throw apiError(429, 'auth.locked', { minutes: Math.ceil(seconds / 60) }, seconds)
-    }
+    if (user?.status === 1) assertNotLocked(user, now)
 
     if (!user || user.status !== 1) {
       await burnPasswordCheck(password)
+      if (head !== undefined) await burnPasswordCheck(head)
       throw apiError(401, 'auth.loginFailed')
     }
 
-    if (!(await verifyPassword(password, user.passwordHash))) {
-      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS), new Date(now))
+    const whole = await verifyPassword(password, user.passwordHash)
+    const headOnly = head !== undefined && (await verifyPassword(head, user.passwordHash))
+    const enabled = (whole || headOnly) && (await this.totp.isEnabled(user.id))
+    // 拼接写法只对开启了两步验证的账号有效
+    if (!whole && !(headOnly && enabled)) {
+      await this.recordFailure(user.id, now)
       throw apiError(401, 'auth.loginFailed')
     }
 
+    if (enabled) await this.checkLoginCode(user.id, whole ? code : suffix, app)
+
+    const tokens = await this.sessions.create(user, enabled)
+    // 两步验证在核对密码之后才开启：按缺验证码处理
+    if (tokens === 'code_required') throw this.codeMissing(app)
+    if (!tokens) throw apiError(401, 'auth.loginFailed')
+    // 建成会话才清零：只给对密码不能清掉失败次数
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.users.clearLoginFailures(user.id, this.clock.now())
     }
-    const tokens = await this.sessions.create(user)
-    if (!tokens) throw apiError(401, 'auth.loginFailed')
     return { tokens, termsCurrent: user.termsVersion === LEGAL_VERSION }
+  }
+
+  // 没给验证码不算一次失败，也不能清掉已有的失败次数
+  private async checkLoginCode(userId: string, code: string | undefined, app: boolean) {
+    const extra = { mfaRequired: true } as const
+    if (!code) throw this.codeMissing(app)
+    const result = await this.totp.verifySecondFactor(userId, code)
+    switch (result) {
+      case 'ok':
+        return
+      case 'wrong':
+        await this.recordFailure(userId, this.clock.now().getTime())
+        throw apiError(401, 'totp.codeRejected', undefined, undefined, extra)
+      case 'limited':
+        throw await this.totp.tooManyError(userId)
+      default:
+        result satisfies never
+    }
+  }
+
+  private codeMissing(app: boolean) {
+    const key = app ? 'totp.appSuffix' : 'totp.required'
+    return apiError(401, key, undefined, undefined, { mfaRequired: true })
+  }
+
+  private recordFailure(userId: string, now: number): Promise<void> {
+    return this.users.recordLoginFailure(userId, new Date(now + LOCK_MS), new Date(now))
   }
 
   private tryNormalizeEmail(raw: string): string | null {

@@ -12,6 +12,7 @@ const keyPair = rsaPems()
 const PRIVATE_KEY = keyPair.privateKey
 const HMAC_SECRET = randomBytes(32).toString('hex')
 const ORIGIN_SECRET = randomBytes(16).toString('hex')
+const TOTP_KEY = randomBytes(32).toString('hex')
 
 const production: NodeJS.ProcessEnv = {
   APP_ENV: 'production',
@@ -25,6 +26,7 @@ const production: NodeJS.ProcessEnv = {
   AUTH_SIGNING_PRIVATE_KEY: PRIVATE_KEY,
   AUTH_CODE_HMAC_SECRET: HMAC_SECRET,
   AUTH_ORIGIN_SECRETS: ORIGIN_SECRET,
+  AUTH_TOTP_KEY: TOTP_KEY,
   DB_HOST: 'db.internal',
   DB_NAME: 'curryxu',
   DB_USER: 'curryxu_app',
@@ -74,6 +76,7 @@ describe('启动时校验密钥与配置', () => {
       extraPublicKeys: [],
       codeHmacSecret: HMAC_SECRET,
       originSecrets: [ORIGIN_SECRET],
+      totpKey: TOTP_KEY,
     })
   })
 
@@ -87,6 +90,7 @@ describe('启动时校验密钥与配置', () => {
     'AUTH_SECRETARY_ORIGIN',
     'AUTH_BLOG_ORIGIN',
     'AUTH_COOKIE_DOMAIN',
+    'AUTH_TOTP_KEY',
   ])('缺私钥拒绝启动：生产环境缺 %s', (name) => {
     expect(failure({ ...production, [name]: undefined }).message).toContain(name)
     expect(failure({ ...production, [name]: '' }).message).toContain(name)
@@ -223,6 +227,24 @@ describe('启动时校验密钥与配置', () => {
     expect(message).not.toContain('not-a-pem')
   })
 
+  it.each([
+    ['短一位', 'a'.repeat(63)],
+    ['长一位', 'a'.repeat(65)],
+    ['不是十六进制', 'g'.repeat(64)],
+  ])('缺密钥或密文被挪用：AUTH_TOTP_KEY %s时拒绝启动，错误不含值', (_, value) => {
+    for (const env of [production, local]) {
+      const { message, variables } = failure({ ...env, AUTH_TOTP_KEY: value })
+      expect(variables).toEqual(['AUTH_TOTP_KEY'])
+      expect(message).not.toContain(value)
+    }
+  })
+
+  it('缺密钥或密文被挪用：本机缺 AUTH_TOTP_KEY 时随机生成', () => {
+    const { totpKey } = loadConfig(local)
+    expect(totpKey).toMatch(/^[0-9a-f]{64}$/)
+    expect(loadConfig(local).totpKey).not.toBe(totpKey)
+  })
+
   it('本地环境自动生成临时密钥：缺密钥与回源密钥可通过', () => {
     const config = loadConfig(local)
     expect(config.appEnv).toBe('local')
@@ -286,6 +308,18 @@ describe('启动时校验密钥与配置', () => {
       expect(output).not.toContain(HMAC_SECRET)
       expect(output).not.toContain(ORIGIN_SECRET)
     })
+
+    it('缺密钥或密文被挪用：生产缺 AUTH_TOTP_KEY 时进程非零退出并指出变量名', () => {
+      const failed = spawnSync(process.execPath, [join(outDir, 'main.js')], {
+        env: { ...production, AUTH_TOTP_KEY: undefined, PORT: '0' },
+        encoding: 'utf8',
+        timeout: 20_000,
+      })
+      expect(failed.status).toBe(1)
+      const output = failed.stdout + failed.stderr
+      expect(output).toContain('AUTH_TOTP_KEY')
+      expect(output).not.toContain(HMAC_SECRET)
+    }, 20_000)
 
     it('监听失败时记结构化日志并以 1 退出', async () => {
       const blocker = createServer()

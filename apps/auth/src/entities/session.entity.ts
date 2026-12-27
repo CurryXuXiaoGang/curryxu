@@ -36,6 +36,10 @@ export class Session {
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt!: Date
 
+  // 本会话通过两步验证的时间；空表示没通过
+  @Column({ name: 'mfa_at', type: 'timestamptz', nullable: true })
+  mfaAt!: Date | null
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

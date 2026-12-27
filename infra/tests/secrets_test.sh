@@ -47,8 +47,24 @@ for name in ("added", "swapped", "prepared"):
     if name != "prepared":
         other["AUTH_SIGNING_PRIVATE_KEY"] = read("next.pem")
     states[name + "_other"] = dict(states[name], **other)
+states["totp"] = {"AUTH_TOTP_KEY": "5" * 64}
+states["totp_upper"] = {"AUTH_TOTP_KEY": "A" * 64}
+states["totp_empty"] = {"AUTH_TOTP_KEY": ""}
+states["totp_short"] = {"AUTH_TOTP_KEY": "5" * 63}
+states["totp_nothex"] = {"AUTH_TOTP_KEY": "z" * 64}
+# 写坏的 next.json：丢了键、别的值变了、该改的键没了、多了键、半截
+states["bad_lost"] = {}
+states["bad_altered"] = {"ORIGIN_SEND": new}
+states["bad_target"] = {}
+states["bad_extra"] = {"EXTRA": "x"}
 for name, change in states.items():
-    json.dump(dict(base, **change), open(f"{d}/{name}.json", "w"))
+    value = dict(base, **change)
+    if name == "bad_lost":
+        del value["AUTH_SIGNING_PRIVATE_KEY"]
+    if name == "bad_target":
+        del value["AUTH_CODE_HMAC_SECRET"]
+    json.dump(value, open(f"{d}/{name}.json", "w"))
+open(f"{d}/bad_half.json", "w").write('{"AUTH_SIGNING_PRIVATE_KEY": "')
 # 「不够 930 秒」的时间留足余量：整个文件在慢机器上要跑几分钟
 now = datetime.datetime.now(datetime.timezone.utc)
 for name, ago in (("t2000", 2000), ("t1500", 1500), ("t1000", 1000), ("t600", 600)):
@@ -143,6 +159,21 @@ for v in json.load(open(sys.argv[1])).values():
   done
 }
 
+# 假 python3：只对写 next.json 的那次动手脚。
+# FAKE_NEXT_LIMIT：限制文件大小，让写入中途失败；FAKE_NEXT_FILE：写完后换成这个文件
+mkdir "$_SEC/py"
+{
+  printf '#!/bin/bash\n'
+  printf 'real="%s"\n' "$(command -v python3)"
+  cat <<'SH'
+case "${5:-}" in *json.dump*) ;; *) exec "$real" "$@" ;; esac
+[ -z "${FAKE_NEXT_LIMIT:-}" ] || ulimit -f 1
+"$real" "$@" || exit
+[ -z "${FAKE_NEXT_FILE:-}" ] || cp "$FAKE_NEXT_FILE" "$4/next.json"
+SH
+} >"$_SEC/py/python3"
+chmod +x "$_SEC/py/python3"
+
 _PUT='aws secretsmanager put-secret-value'
 _RESTART='aws ecs update-service'
 _STABLE='aws ecs wait services-stable'
@@ -159,8 +190,8 @@ _sec_run init
 assert_exit "$RC" 0
 assert_called '--secret-string file://'
 assert_called '--tags Key=Project,Value=curryxu-com'
-_sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT"])'
-_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"]'
+_sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT","AUTH_TOTP_KEY"])'
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"] and hex64(d["AUTH_TOTP_KEY"]) and d["AUTH_TOTP_KEY"] not in (d["AUTH_CODE_HMAC_SECRET"], d["ORIGIN_SEND"])'
 _sec_no_leak
 _sec_run init
 assert_exit "$RC" 0
@@ -188,6 +219,35 @@ assert_exit "$RC" 1
 [ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
 assert_not_called "$_RESTART"
 _sec_no_leak
+end_case
+
+# ---------------------------------------------------------------- 写坏的内容不上传
+
+_sec_begin "写 next.json 中途失败：非零退出，不上传半截内容" idle
+run_cmd env PATH="$_SEC/py:$PATH" FAKE_NEXT_LIMIT=1 BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" code-hmac
+assert_exit "$RC" 1
+assert_not_called "$_PUT"
+assert_not_called "$_RESTART"
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+_sec_no_leak
+end_case
+
+for _bad in bad_lost bad_altered bad_target bad_extra bad_half; do
+  _sec_begin "上传前回读核对：${_bad} 时不上传" idle
+  run_cmd env PATH="$_SEC/py:$PATH" FAKE_NEXT_FILE="$_SEC/$_bad.json" BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" code-hmac
+  assert_exit "$RC" 1
+  assert_contains "$OUT" '没有上传'
+  assert_not_called "$_PUT"
+  assert_not_called "$_RESTART"
+  assert_output_lacks "$OUT" 3333333333333333
+  end_case
+done
+
+_sec_begin "上传前回读核对：signing 2 该删的键还在时不上传" prepared
+run_cmd env PATH="$_SEC/py:$PATH" FAKE_NEXT_FILE="$_SEC/prepared.json" BASE_SH="$_SEC/base.sh" EDGE_SH="$_SEC/edge.sh" bash "$_SEC_SH" signing 2
+assert_exit "$RC" 1
+assert_contains "$OUT" '没有上传'
+assert_not_called "$_PUT"
 end_case
 
 # ---------------------------------------------------------------- 回源密钥
@@ -316,6 +376,55 @@ assert_exit "$RC" 0
 _sec_uploaded 'hex64(d["AUTH_CODE_HMAC_SECRET"]) and d["AUTH_CODE_HMAC_SECRET"] != "3" * 64 and d["ORIGIN_SEND"] == old and d["AUTH_SIGNING_PRIVATE_KEY"] == r("old.pem")'
 assert_line_order "$_PUT" "$_RESTART"
 _sec_no_leak
+end_case
+
+# ---------------------------------------------------------------- 验证器加密密钥
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 缺时补 64 位十六进制，其余不动，不重启" idle
+_sec_run totp-key
+assert_exit "$RC" 0
+_sec_uploaded 'hex64(d["AUTH_TOTP_KEY"]) and {k: v for k, v in d.items() if k != "AUTH_TOTP_KEY"} == json.loads(r("idle.json"))'
+assert_not_called "$_RESTART"
+assert_not_called base.sh
+assert_not_called edge.sh
+_sec_no_leak
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+end_case
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 已有时不写" totp
+_sec_run totp-key
+assert_exit "$RC" 0
+assert_not_called "$_PUT"
+assert_not_called "$_RESTART"
+assert_output_lacks "$OUT" 5555555555555555
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+end_case
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 大写十六进制算已有" totp_upper
+_sec_run totp-key
+assert_exit "$RC" 0
+assert_contains "$OUT" '已经存在'
+assert_not_called "$_PUT"
+end_case
+
+for _bad in totp_empty totp_short totp_nothex; do
+  _sec_begin "验证器密钥加密存放 / 部署：totp-key 现有值不合格（${_bad}）时非零、不覆盖、不打印" "$_bad"
+  _sec_run totp-key
+  assert_exit "$RC" 1
+  assert_contains "$OUT" '不是 64 位十六进制'
+  assert_output_lacks "$OUT" '已经存在'
+  assert_output_lacks "$OUT" 55555555
+  assert_output_lacks "$OUT" zzzzzzzz
+  assert_not_called "$_PUT"
+  [ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+  end_case
+done
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 读不到密钥时不写"
+set_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth' 'An error occurred (AccessDeniedException)' 254
+_sec_run totp-key
+assert_exit "$RC" 1
+assert_not_called "$_PUT"
 end_case
 
 # ---------------------------------------------------------------- 等待期间的并发改动

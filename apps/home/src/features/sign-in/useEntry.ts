@@ -14,22 +14,27 @@ export function useEntry({
   api,
   destination,
   skip = false,
+  requireMfa = false,
 }: {
   api: AuthApi
   destination: string
   /** 不查登录状态，直接显示表单 */
   skip?: boolean
+  requireMfa?: boolean
 }) {
-  const [attempt, setAttempt] = useState(0)
+  const [{ attempt, afterSignIn }, setRun] = useState({ attempt: 0, afterSignIn: false })
   const [entry, setEntry] = useState<Entry | null>(null)
   const started = useRef<{ attempt: number; result: Promise<Entry>; applied: boolean } | null>(null)
 
+  // 刚登录完要重新判断时，skip 不再适用
+  const skipped = skip && !afterSignIn
+
   useEffect(() => {
-    if (skip) return
+    if (skipped) return
     // 开发模式会把 effect 跑两遍，同一次判断只能续期、跳转一次
     if (started.current?.attempt !== attempt) {
       const guard = createJumpGuard(getSessionStorage())
-      const result = resolveEntry({ api, destination, guard })
+      const result = resolveEntry({ api, destination, guard, requireMfa, afterSignIn })
       started.current = { attempt, result, applied: false }
     }
     const check = started.current
@@ -43,14 +48,23 @@ export function useEntry({
     return () => {
       current = false
     }
-  }, [api, destination, skip, attempt])
+  }, [api, destination, skipped, requireMfa, afterSignIn, attempt])
 
-  const restart = useCallback(() => {
+  const run = useCallback((afterSignIn: boolean) => {
     setEntry(null)
-    setAttempt((n) => n + 1)
+    setRun(({ attempt }) => ({ attempt: attempt + 1, afterSignIn }))
   }, [])
+  /** 从后退缓存回来：当作重新打开 */
+  const restart = useCallback(() => run(false), [run])
+  /** 点「重试」：是不是刚登录过照旧 */
+  const retry = useCallback(() => {
+    setEntry(null)
+    setRun((last) => ({ ...last, attempt: last.attempt + 1 }))
+  }, [])
+  /** 在本页登录或确认协议之后，重新判断一次 */
+  const recheck = useCallback(() => run(true), [run])
 
   useBackCacheRestore(restart)
 
-  return { entry: entry ?? (skip ? FORM : null), attempt, setEntry, restart }
+  return { entry: entry ?? (skipped ? FORM : null), attempt, setEntry, retry, recheck }
 }

@@ -8,6 +8,8 @@ import { KEY_SET, type KeySet } from './keys'
 const AUDIENCE = 'curryxu'
 const LIFETIME_SECONDS = 900
 const CLOCK_TOLERANCE_SECONDS = 30
+// RFC 8176；恢复码同样记 otp
+const MFA_AMR = ['pwd', 'otp', 'mfa']
 
 @Injectable()
 export class AccessTokenService {
@@ -18,10 +20,14 @@ export class AccessTokenService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  sign(user: { id: string; nickname: string | null }): Promise<string> {
+  sign(user: { id: string; nickname: string | null }, mfa: boolean): Promise<string> {
     const iat = Math.floor(this.clock.now().getTime() / 1000)
     return this.jwt.signAsync(
-      { iat, ...(user.nickname ? { nickname: user.nickname } : {}) },
+      {
+        iat,
+        ...(user.nickname ? { nickname: user.nickname } : {}),
+        ...(mfa ? { amr: MFA_AMR } : {}),
+      },
       {
         algorithm: 'RS256',
         keyid: this.keys.signing.kid,

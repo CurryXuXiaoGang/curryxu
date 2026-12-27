@@ -274,6 +274,8 @@ describe('已登录时不再要求输密码：会话（约定 §5）', () => {
     expect((await get('auth/session', { cookie })).body).toEqual({
       status: 'active',
       user: { id: '10001', email: EMAIL, nickname: '小艾' },
+      totpEnabled: false,
+      mfa: false,
     })
     fake.seedUser({ email: 'bob@example.com', password: PASSWORD, nickname: null })
     const bob = await call('auth/login', { email: 'bob@example.com', password: PASSWORD })
@@ -690,5 +692,167 @@ describe('提示文字与真实登录服务一样', () => {
     )
     expect(stale.status).toBe(400)
     expect(stale.body.message).toBe(outdated)
+  })
+})
+
+const CODE = '246810'
+const loginWith = (code?: string, password = PASSWORD) =>
+  call('auth/login', { email: EMAIL, password, code })
+const post = (op: string, cookie: string, body: object) => call(`auth/totp/${op}`, body, { cookie })
+const statusOf = async (cookie: string) => (await get('auth/totp', { cookie })).body
+const sessionBody = async (cookie: string) => (await get('auth/session', { cookie })).body
+
+/** 登录并开启两步验证，返回会话和恢复码 */
+async function enabled() {
+  const cookie = await signedIn()
+  await post('setup', cookie, { password: PASSWORD })
+  const { body } = await post('enable', cookie, { code: CODE })
+  return { cookie, recoveryCodes: body.recoveryCodes as string[] }
+}
+
+describe('登录时输入验证码：假服务（约定 §3.1）', () => {
+  it('两步登录：缺验证码或填错 401 带 mfaRequired，填对后会话记为通过', async () => {
+    await enabled()
+    expect((await loginWith()).body).toEqual({
+      statusCode: 401,
+      message: '请输入两步验证码',
+      mfaRequired: true,
+    })
+    const wrong = await loginWith('000000')
+    expect([wrong.status, wrong.body.mfaRequired, wrong.body.message]).toEqual([
+      401,
+      true,
+      '验证码错误或已用过',
+    ])
+    expect((await loginWith(CODE, 'wrong-111')).body).not.toHaveProperty('mfaRequired')
+    const done = await loginWith('246 810')
+    expect(done.status).toBe(200)
+    expect(await sessionBody(sessionOf(done))).toMatchObject({ totpEnabled: true, mfa: true })
+  })
+
+  it('两步登录：未开启的账号忽略 code', async () => {
+    const cookie = await signedIn()
+    expect((await loginWith('000000')).status).toBe(200)
+    expect(await sessionBody(cookie)).toMatchObject({ totpEnabled: false, mfa: false })
+  })
+
+  it('两步登录：恢复码只能用一次，不分大小写、连字符可省', async () => {
+    const { recoveryCodes } = await enabled()
+    const code = recoveryCodes[0].replace('-', '').toUpperCase()
+    expect((await loginWith(code)).status).toBe(200)
+    expect((await loginWith(recoveryCodes[0])).status).toBe(401)
+  })
+
+  it('验证码错误：24 小时内错满 10 次后 429，不带 mfaRequired', async () => {
+    await enabled()
+    for (let i = 0; i < 10; i++) {
+      // 按 IP 限流每分钟 10 次，5 次锁定 15 分钟
+      clock += 16 * MINUTE
+      expect((await loginWith('000000')).status).toBe(401)
+    }
+    clock += 16 * MINUTE
+    const limited = await loginWith(CODE)
+    expect(limited.status).toBe(429)
+    expect(limited.body.retryAfterSeconds).toBeGreaterThan(0)
+    expect(limited.body).not.toHaveProperty('mfaRequired')
+    clock += DAY
+    expect((await loginWith(CODE)).status).toBe(200)
+  })
+})
+
+describe('账号页开启两步验证：假服务（约定 §3.1）', () => {
+  it('开启：取密钥、确认后返回 10 个恢复码，当前会话记为通过', async () => {
+    const cookie = await signedIn()
+    expect(await statusOf(cookie)).toEqual({ enabled: false, recoveryCodesLeft: 0 })
+    const setup = await post('setup', cookie, { password: PASSWORD })
+    expect(setup.body.secret).toMatch(/^[A-Z2-7]{32}$/)
+    expect(setup.body.otpauthUri).toContain(`secret=${setup.body.secret}`)
+    const { body } = await post('enable', cookie, { code: CODE })
+    expect(body.recoveryCodes).toHaveLength(10)
+    expect(body.recoveryCodes[0]).toMatch(/^[a-z2-7]{5}-[a-z2-7]{5}$/)
+    expect(await statusOf(cookie)).toEqual({ enabled: true, recoveryCodesLeft: 10 })
+    expect(await sessionBody(cookie)).toMatchObject({ totpEnabled: true, mfa: true })
+  })
+
+  it('密码错误与刷新：密码或验证码错 400，设置过期 400，已开启 409', async () => {
+    const cookie = await signedIn()
+    const wrong = await post('setup', cookie, { password: 'wrong-111' })
+    expect([wrong.status, wrong.body.message]).toEqual([400, '密码错误'])
+    await post('setup', cookie, { password: PASSWORD })
+    expect((await post('enable', cookie, { code: '000000' })).status).toBe(400)
+    clock += 10 * MINUTE
+    const expired = await post('enable', cookie, { code: CODE })
+    expect([expired.status, expired.body.message]).toEqual([400, '设置已过期，请重新开始'])
+    await post('setup', cookie, { password: PASSWORD })
+    await post('enable', cookie, { code: CODE })
+    expect((await post('setup', cookie, { password: PASSWORD })).status).toBe(409)
+    expect((await post('enable', cookie, { code: CODE })).status).toBe(409)
+  })
+
+  it('未登录：没有会话一律 401，Origin 不对 403', async () => {
+    expect((await get('auth/totp')).status).toBe(401)
+    for (const op of ['setup', 'enable', 'disable', 'recovery-codes']) {
+      expect((await call(`auth/totp/${op}`, {})).status).toBe(401)
+      expect((await call(`auth/totp/${op}`, {}, { origin: BLOG })).status).toBe(403)
+    }
+  })
+
+  it('开启：连错 5 次锁定账号，429 带等待秒数', async () => {
+    const cookie = await signedIn()
+    for (let i = 0; i < 5; i++) await post('setup', cookie, { password: 'wrong-111' })
+    const locked = await post('setup', cookie, { password: PASSWORD })
+    expect([locked.status, locked.body.retryAfterSeconds]).toEqual([429, 900])
+  })
+})
+
+describe('账号页关闭两步验证与换恢复码：假服务（约定 §3.1）', () => {
+  it('关闭：恢复码可用来关闭，之后会话不再算通过', async () => {
+    const { cookie, recoveryCodes } = await enabled()
+    const off = await post('disable', cookie, { password: PASSWORD, code: recoveryCodes[1] })
+    expect(off.body).toEqual({ success: true })
+    expect(await statusOf(cookie)).toEqual({ enabled: false, recoveryCodesLeft: 0 })
+    expect(await sessionBody(cookie)).toMatchObject({ totpEnabled: false, mfa: false })
+    expect((await post('disable', cookie, { password: PASSWORD, code: CODE })).status).toBe(409)
+  })
+
+  it('快用完：换恢复码只认验证码，旧的全部作废', async () => {
+    const { cookie, recoveryCodes } = await enabled()
+    await loginWith(recoveryCodes[0])
+    expect(await statusOf(cookie)).toEqual({ enabled: true, recoveryCodesLeft: 9 })
+    const refused = await post('recovery-codes', cookie, {
+      password: PASSWORD,
+      code: recoveryCodes[1],
+    })
+    expect(refused.status).toBe(400)
+    const next = await post('recovery-codes', cookie, { password: PASSWORD, code: CODE })
+    expect(next.body.recoveryCodes).toHaveLength(10)
+    expect((await loginWith(recoveryCodes[1])).status).toBe(401)
+  })
+})
+
+describe('假服务与登录服务一致', () => {
+  it('关闭：验证码错误次数随两步验证一起清掉', async () => {
+    const { cookie } = await enabled()
+    for (let i = 0; i < 9; i++) {
+      // 避开按 IP 限流和账号锁定
+      clock += 16 * MINUTE
+      await loginWith('000000')
+    }
+    clock += 16 * MINUTE
+    await post('disable', cookie, { password: PASSWORD, code: CODE })
+    await post('setup', cookie, { password: PASSWORD })
+    await post('enable', cookie, { code: CODE })
+    expect((await loginWith('000000')).status).toBe(401)
+    // 这是连续第 5 次输错，过了账号锁定再试
+    clock += 16 * MINUTE
+    expect((await loginWith(CODE)).status).toBe(200)
+  })
+
+  it('两步登录：code 超过 32 个字符先于密码核对返回 400，不计失败', async () => {
+    await signedIn()
+    for (let i = 0; i < 5; i++) {
+      expect((await loginWith('1'.repeat(33), 'wrong-111')).status).toBe(400)
+    }
+    expect((await loginWith()).status).toBe(200)
   })
 })
