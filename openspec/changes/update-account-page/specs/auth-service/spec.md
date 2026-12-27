@@ -85,6 +85,19 @@
 
 ## MODIFIED Requirements
 
+### Requirement: 验证码试错次数限制
+从第一次输错起的 24 小时内，一个账号提交错误的验证码或恢复码累计 10 次后，系统 MUST 在窗口结束前拒绝一切验证码和恢复码，返回 429、`retryAfterSeconds` 和「验证码错误次数过多，请 24 小时后再试，或重置密码」。重置密码成功 MUST 清零。并发请求 MUST NOT 突破上限。
+
+#### Scenario: 第 11 次
+- **GIVEN** 从第一次输错起的 24 小时内已错 10 次（跨多次锁定）
+- **WHEN** 账号未锁定时用正确密码和正确验证码登录
+- **THEN** 响应 429，`retryAfterSeconds` 不超过 86400
+
+#### Scenario: 重置密码后恢复
+- **GIVEN** 同上
+- **WHEN** 重置密码后用新密码和正确验证码登录
+- **THEN** 登录成功
+
 ### Requirement: 网页写请求的来源校验
 不带 `X-Client: app` 的写请求 MUST 带名单内的 `Origin`，否则返回 403 且不产生任何作用；只认 Bearer 访问令牌的 `/api/auth/nickname/sync` 除外。名单由配置的三个站地址得出：续期与退出接受三个站，注销接受自己的地址和秘书的地址，其余只接受自己的地址。App 请求 MUST NOT 检查 `Origin`。
 
