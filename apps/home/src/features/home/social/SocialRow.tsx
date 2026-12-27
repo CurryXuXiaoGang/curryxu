@@ -88,6 +88,8 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                   key={`${copy}-${platform.id}`}
                   className={styles.item}
                   aria-hidden={copy === 0 ? undefined : true}
+                  // 鼠标点重复的方格照常打开，但不让焦点落在对读屏隐藏的元素上
+                  onMouseDown={copy === 0 ? undefined : (event) => event.preventDefault()}
                 >
                   {platform.url ? (
                     <a

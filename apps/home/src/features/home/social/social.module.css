@@ -72,9 +72,15 @@
   animation: loop var(--loop-duration) linear infinite;
 }
 
-.loop:hover .track,
 .loop .track.paused {
   animation-play-state: paused;
+}
+
+/* 触屏点过之后 :hover 会一直留着，只在能悬停的设备上用它停 */
+@media (hover: hover) {
+  .loop:hover .track {
+    animation-play-state: paused;
+  }
 }
 
 /* 键盘聚焦时取消位移，被聚焦的方格才能完整可见 */

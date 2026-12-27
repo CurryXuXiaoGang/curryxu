@@ -128,6 +128,46 @@ test.describe('自媒体滚动可停', () => {
     })
   }
 
+  test('自媒体滚动可停 / 暂停与继续：悬停再移开不会解除暂停', async ({ page }) => {
+    await page.goto('/')
+    await row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await pause(page).click()
+    await expectPlayState(page, 'paused')
+
+    const box = (await firstTile(page).boundingBox())!
+    await page.mouse.move(page.viewportSize()!.width / 2, box.y + box.height / 2)
+    await page.mouse.move(0, 0)
+    await expectPlayState(page, 'paused')
+    await expectStill(page)
+  })
+
+  test('自媒体滚动可停：鼠标点重复的方格能打开，但不让它得到焦点', async ({ page }) => {
+    await page.goto('/')
+    await row(page).evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+      el.getAnimations()[0].currentTime = 40_000
+      el.addEventListener('click', (event) => {
+        event.preventDefault()
+        el.dataset.clicked = (event.target as Element).closest('li')!.ariaHidden ?? 'first'
+      })
+    })
+    const box = (await row(page).locator('li').first().boundingBox())!
+    // 鼠标移上去这一排就停了，再取正中间那个方格
+    const point = { x: page.viewportSize()!.width / 2, y: box.y + box.height / 2 }
+    await page.mouse.move(point.x, point.y)
+    await expectPlayState(page, 'paused')
+    const tile = await page.evaluate(({ x, y }) => {
+      const link = document.elementFromPoint(x, y)!.closest('li')!
+      const rect = link.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, hidden: link.ariaHidden }
+    }, point)
+    expect(tile.hidden).toBe('true')
+
+    await page.mouse.click(tile.x, point.y)
+    await expect(row(page)).toHaveAttribute('data-clicked', 'true')
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  })
+
   test('自媒体滚动可停：时长按份数算，内容安全策略不拦', async ({ page }) => {
     await page.addInitScript(() => {
       const violations: string[] = []
@@ -146,6 +186,33 @@ test.describe('自媒体滚动可停', () => {
     expect(
       await page.evaluate(() => (window as unknown as { violations: string[] }).violations),
     ).toEqual([])
+  })
+})
+
+test.describe('自媒体滚动可停（触屏）', () => {
+  test.use({
+    locale: 'zh-CN',
+    viewport: { width: 375, height: 720 },
+    hasTouch: true,
+    isMobile: true,
+  })
+
+  test('自媒体滚动可停 / 暂停与继续：触屏点一下之后照常移动', async ({ page }) => {
+    await page.goto('/')
+    await row(page).evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+      // 只看停不停，不真的打开新标签页
+      el.addEventListener('click', (event) => {
+        event.preventDefault()
+        el.dataset.clicked = 'true'
+      })
+    })
+    await expectMoving(page)
+    const box = (await row(page).boundingBox())!
+    await page.touchscreen.tap(100, box.y + box.height / 2)
+    await expect(row(page)).toHaveAttribute('data-clicked', 'true')
+    await expectMoving(page)
+    await expect(pause(page)).toBeVisible()
   })
 })
 
