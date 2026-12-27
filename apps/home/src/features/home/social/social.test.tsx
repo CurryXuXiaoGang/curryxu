@@ -303,6 +303,75 @@ describe('自媒体滚动可停', () => {
   })
 })
 
+/** 记下观察选项和回调，由测试决定何时算"接近" */
+function stubIntersectionObserver() {
+  const observer = {
+    options: undefined as IntersectionObserverInit | undefined,
+    report: (() => {}) as (...intersecting: boolean[]) => void,
+  }
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        observer.options = options
+        observer.report = (...intersecting) =>
+          act(() =>
+            callback(
+              intersecting.map(
+                (isIntersecting) => ({ isIntersecting }) as IntersectionObserverEntry,
+              ),
+              this as unknown as IntersectionObserver,
+            ),
+          )
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  return observer
+}
+
+describe('自媒体图标按需加载', () => {
+  const images = (container: HTMLElement) => [...container.querySelectorAll('li img')]
+  const sources = (container: HTMLElement) => container.querySelectorAll('li source')
+  const withSrc = (container: HTMLElement) =>
+    images(container).filter((image) => image.hasAttribute('src'))
+
+  it('自媒体图标按需加载 / 滚近后移动中的方格都有图标', () => {
+    const observer = stubIntersectionObserver()
+    const { container } = open(ALL)
+    expect(images(container)).toHaveLength(36)
+    expect(withSrc(container)).toHaveLength(0)
+    expect(sources(container)).toHaveLength(0)
+    expect(observer.options).toEqual({ rootMargin: '200px 0px' })
+
+    observer.report(false, true)
+    expect(withSrc(container)).toHaveLength(36)
+    expect(sources(container)).toHaveLength(12)
+
+    observer.report(false)
+    expect(withSrc(container)).toHaveLength(36)
+    expect(sources(container)).toHaveLength(12)
+  })
+
+  it('自媒体图标按需加载：减少动态效果时也一样', () => {
+    stubReducedMotion(true)
+    const observer = stubIntersectionObserver()
+    const { container } = open(ALL)
+    expect(images(container)).toHaveLength(9)
+    expect(withSrc(container)).toHaveLength(0)
+
+    observer.report(true)
+    expect(withSrc(container)).toHaveLength(9)
+  })
+
+  it('自媒体图标按需加载：没有 IntersectionObserver 时直接加载', () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const { container } = open(ALL)
+    expect(withSrc(container)).toHaveLength(36)
+  })
+})
+
 describe('公众号二维码', () => {
   // jsdom 没有实现 showModal / close
   beforeEach(() => {

@@ -688,3 +688,78 @@ test.describe('公众号二维码：名字不断行', () => {
     }
   })
 })
+
+test.describe('自媒体图标按需加载', () => {
+  test.use({ locale: 'zh-CN' })
+
+  // 只认平台图标，别处的 svg 不算
+  const ICON =
+    /\/assets\/(douyin|xiaohongshu|facebook|instagram|telegram|x|reddit|youtube|wechat)(-dark)?-[\w-]{8}\.svg$/
+
+  function iconRequests(page: Page) {
+    const urls = new Set<string>()
+    page.on('request', (request) => {
+      if (ICON.test(request.url())) urls.add(request.url())
+    })
+    return urls
+  }
+
+  const scrollToRow = (page: Page) =>
+    row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+
+  /** 没画出来的图标个数，连重复的方格一起数 */
+  const blankIcons = (page: Page) =>
+    row(page).evaluate(
+      (el) => [...el.querySelectorAll('img')].filter((image) => image.naturalWidth === 0).length,
+    )
+
+  async function openFarAbove(page: Page) {
+    await page.setViewportSize({ width: 375, height: 400 })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    expect(await region(page).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(600)
+  }
+
+  test('自媒体图标按需加载 / 离得远时不请求', async ({ page }) => {
+    const requests = iconRequests(page)
+    await openFarAbove(page)
+    expect([...requests]).toEqual([])
+
+    // 同一个过滤条件滚近后认得出全部 9 个，上面的 0 才算数
+    await scrollToRow(page)
+    await expect.poll(() => requests.size).toBe(9)
+  })
+
+  test('自媒体图标按需加载 / 滚近后移动中的方格都有图标', async ({ page }) => {
+    await openFarAbove(page)
+    await scrollToRow(page)
+    await row(page).evaluate((el) => {
+      const animation = el.getAnimations()[0]
+      animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+    })
+    await expect(row(page).locator('img')).toHaveCount(36)
+    await expect.poll(() => blankIcons(page)).toBe(0)
+  })
+
+  test('自媒体图标按需加载 / 图标取不到', async ({ page }) => {
+    let failed = 0
+    await page.route(ICON, (route) => {
+      failed++
+      return route.abort()
+    })
+    await openFarAbove(page)
+    await scrollToRow(page)
+    await expect.poll(() => failed).toBeGreaterThan(0)
+
+    await expect(firstTile(page)).toBeVisible()
+    await expect(firstTile(page)).toHaveAttribute('href', 'https://example.com/douyin')
+    await expect(firstTile(page)).toHaveText('抖音')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('自媒体图标按需加载：打开就在屏幕里时不用滚动', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1600 })
+    await page.goto('/')
+    await expect(row(page)).toBeInViewport()
+    await expect.poll(() => blankIcons(page)).toBe(0)
+  })
+})
