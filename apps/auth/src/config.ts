@@ -123,6 +123,13 @@ export function loadDbConfig(env: NodeJS.ProcessEnv): AuthConfig['db'] {
   return db
 }
 
+// 只给运维任务 totp-reset.ts 用，由 infra/totp-reset.sh 启动任务时传入
+export function loadTotpResetHash(env: NodeJS.ProcessEnv): string {
+  const value = env.TOTP_RESET_EMAIL_SHA256 ?? ''
+  if (!/^[0-9a-f]{64}$/.test(value)) throw new ConfigError(['TOTP_RESET_EMAIL_SHA256'])
+  return value
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const invalid: string[] = []
   const appEnv = appEnvOf(env)

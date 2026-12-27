@@ -47,6 +47,7 @@ for name in ("added", "swapped", "prepared"):
     if name != "prepared":
         other["AUTH_SIGNING_PRIVATE_KEY"] = read("next.pem")
     states[name + "_other"] = dict(states[name], **other)
+states["totp"] = {"AUTH_TOTP_KEY": "5" * 64}
 for name, change in states.items():
     json.dump(dict(base, **change), open(f"{d}/{name}.json", "w"))
 # 「不够 930 秒」的时间留足余量：整个文件在慢机器上要跑几分钟
@@ -159,8 +160,8 @@ _sec_run init
 assert_exit "$RC" 0
 assert_called '--secret-string file://'
 assert_called '--tags Key=Project,Value=curryxu-com'
-_sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT"])'
-_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"]'
+_sec_uploaded 'sorted(d) == sorted(["AUTH_SIGNING_PRIVATE_KEY","AUTH_EXTRA_PUBLIC_KEYS","AUTH_CODE_HMAC_SECRET","AUTH_ORIGIN_SECRETS","ORIGIN_SEND","ORIGIN_ALT","AUTH_TOTP_KEY"])'
+_sec_uploaded 'd["AUTH_SIGNING_PRIVATE_KEY"].startswith("-----BEGIN PRIVATE KEY-----") and d["AUTH_EXTRA_PUBLIC_KEYS"] == " " and hex64(d["AUTH_CODE_HMAC_SECRET"]) and hex64(d["ORIGIN_SEND"]) and d["ORIGIN_SEND"] == d["ORIGIN_ALT"] == d["AUTH_ORIGIN_SECRETS"] != d["AUTH_CODE_HMAC_SECRET"] and hex64(d["AUTH_TOTP_KEY"]) and d["AUTH_TOTP_KEY"] not in (d["AUTH_CODE_HMAC_SECRET"], d["ORIGIN_SEND"])'
 _sec_no_leak
 _sec_run init
 assert_exit "$RC" 0
@@ -316,6 +317,35 @@ assert_exit "$RC" 0
 _sec_uploaded 'hex64(d["AUTH_CODE_HMAC_SECRET"]) and d["AUTH_CODE_HMAC_SECRET"] != "3" * 64 and d["ORIGIN_SEND"] == old and d["AUTH_SIGNING_PRIVATE_KEY"] == r("old.pem")'
 assert_line_order "$_PUT" "$_RESTART"
 _sec_no_leak
+end_case
+
+# ---------------------------------------------------------------- 验证器加密密钥
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 缺时补 64 位十六进制，其余不动，不重启" idle
+_sec_run totp-key
+assert_exit "$RC" 0
+_sec_uploaded 'hex64(d["AUTH_TOTP_KEY"]) and {k: v for k, v in d.items() if k != "AUTH_TOTP_KEY"} == json.loads(r("idle.json"))'
+assert_not_called "$_RESTART"
+assert_not_called base.sh
+assert_not_called edge.sh
+_sec_no_leak
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+end_case
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 已有时不写" totp
+_sec_run totp-key
+assert_exit "$RC" 0
+assert_not_called "$_PUT"
+assert_not_called "$_RESTART"
+assert_output_lacks "$OUT" 5555555555555555
+[ -z "$(ls -A "$TMPDIR")" ] || _fail "TMPDIR 不为空"
+end_case
+
+_sec_begin "验证器密钥加密存放 / 部署：totp-key 读不到密钥时不写"
+set_resp 'aws secretsmanager get-secret-value --secret-id curryxu-com/auth' 'An error occurred (AccessDeniedException)' 254
+_sec_run totp-key
+assert_exit "$RC" 1
+assert_not_called "$_PUT"
 end_case
 
 # ---------------------------------------------------------------- 等待期间的并发改动

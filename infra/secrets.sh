@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 生成和更换登录服务的密钥（Secrets Manager：curryxu-com/auth），owner 在本机运行。
-# 用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac
+# 用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac | totp-key
 # 每步一条命令，上一步检查通过再做下一步。中途失败时按报错里写的命令继续
 # （下一步会先确认上一步已经生效）。
 # 没有额外公钥时 AUTH_EXTRA_PUBLIC_KEYS 存一个空格：Fargate 能否注入空值没有把握，登录服务会去掉空白。
@@ -23,7 +23,7 @@ DIR=""
 NEXT=""
 
 usage() {
-  die "用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac"
+  die "用法：secrets.sh init | origin 1|2|3 | signing 1|2|3 | signing-leaked | code-hmac | totp-key"
 }
 
 # ---------------------------------------------------------------- 密钥读写
@@ -165,10 +165,11 @@ init() {
   gen_key key.pem
   gen_hex hmac
   gen_hex origin
+  gen_hex totp
   edit 'origin = f("origin")
 d = {"AUTH_SIGNING_PRIVATE_KEY": f("key.pem"), "AUTH_EXTRA_PUBLIC_KEYS": " ",
      "AUTH_CODE_HMAC_SECRET": f("hmac"), "AUTH_ORIGIN_SECRETS": origin,
-     "ORIGIN_SEND": origin, "ORIGIN_ALT": origin}'
+     "ORIGIN_SEND": origin, "ORIGIN_ALT": origin, "AUTH_TOTP_KEY": f("totp")}'
   aws_cli secretsmanager create-secret --name "$SECRET" --secret-string "file://$DIR/next.json" \
     --tags Key=Project,Value=curryxu-com >/dev/null || die "创建密钥 ${SECRET} 失败"
   log "密钥 ${SECRET} 已创建"
@@ -330,9 +331,25 @@ code_hmac() {
   restart_service
 }
 
+# 验证器密钥的加密密钥。只在缺的时候补：换掉它会让已开启账号的验证码全部失效。
+# 不重启服务：下一次发布时任务才读它
+totp_key() {
+  local state
+  read_secret
+  state="$(py 'print("present" if "AUTH_TOTP_KEY" in d else "missing")')" ||
+    die "读不懂密钥 ${SECRET} 的内容"
+  if [ "$state" = present ]; then
+    log "AUTH_TOTP_KEY 已经存在，保持原值"
+    return 0
+  fi
+  gen_hex new
+  edit 'd["AUTH_TOTP_KEY"] = f("new")'
+  upload
+}
+
 main() {
   case "$# ${1:-} ${2:-}" in
-    "1 init " | "1 signing-leaked " | "1 code-hmac ") ;;
+    "1 init " | "1 signing-leaked " | "1 code-hmac " | "1 totp-key ") ;;
     "2 origin "[123] | "2 signing "[123]) ;;
     *) usage ;;
   esac
@@ -349,6 +366,7 @@ main() {
     signing) signing "$2" ;;
     signing-leaked) signing_leaked ;;
     code-hmac) code_hmac ;;
+    totp-key) totp_key ;;
   esac
 }
 
