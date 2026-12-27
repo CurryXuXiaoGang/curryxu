@@ -2,7 +2,13 @@ import type { PlatformId } from './platforms'
 
 export type SocialConfig = Partial<
   Record<Exclude<PlatformId, 'wechat'>, { url: string; handle?: string }>
-> & { wechat?: { qr: string; handle?: string } }
+> & {
+  wechat?: {
+    /** 图片要自带白底和留白区（静区）：深色模式下弹窗是深色的，透明底扫不出来 */
+    qr: string
+    handle?: string
+  }
+}
 
 /**
  * 各平台的链接（只认 https://）、账号名和公众号二维码图片地址。
