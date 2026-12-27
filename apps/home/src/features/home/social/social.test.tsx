@@ -134,7 +134,7 @@ describe('自媒体图标', () => {
   const files = readdirSync(dir).filter((name) => name.endsWith('.svg'))
   const read = (name: string) => readFileSync(join(dir, name), 'utf8')
 
-  it('照片不带元数据：图标只有图形，没有脚本、元数据和外部引用', () => {
+  it('自媒体入口：图标只有图形，没有脚本、元数据和外部引用', () => {
     expect(files).toHaveLength(12)
     for (const name of files) {
       expect(read(name), name).not.toMatch(
