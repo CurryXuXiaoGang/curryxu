@@ -241,6 +241,23 @@
   grid-column: 1 / -1;
 }
 
+/* 放得下时提示和按钮同一行，按钮随文字宽、靠右 */
+@media (min-width: 768px) {
+  .notice {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .notice > :first-child {
+    flex: 1;
+  }
+
+  .notice > a {
+    flex: none;
+    width: auto;
+  }
+}
+
 /* ─── 卡片里的一行：左边标题和说明，右边按钮 ─── */
 
 .item {
