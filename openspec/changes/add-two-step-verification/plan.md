@@ -190,13 +190,13 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 ### Task 10: 发布协议正文（owner 同意后）
 
 - OpenSpec tasks: 6.1
-- Proves: legal-documents / 载明两步验证的数据（四个场景）、正文版本号一致
+- Proves: legal-documents / 载明两步验证的数据（四个场景）、载明博客不收集个人数据（写作后台读取登录标记）、正文版本号一致
 - Files:
   - Modify: `apps/auth/src/legal/content/{terms,privacy}.{zh,en}.html`、`legal/legal.service.ts`、`apps/auth/README.md`、`infra/README.md`
   - Test: `apps/auth/test/unit/{legal-content,legal-clauses}.test.ts`、`test/integration/terms-agree.test.ts`
 - Interfaces: `LEGAL_VERSION` = 协调者给的发布日期，晚于 `2026-12-27`。
 - 开始前核对：`main` 上的正文仍与起草时一致（有别的协议改动就停下）；V3.1 实际发布日期是 2026-12-27（不是就停下，版本历史要改并给 owner 看）；对照实现代码逐句核对两步验证段落，不符只报告、不改正文。
-- RED: 版本标签断言改 `V3.2`；版本号晚于 `2026-12-27`；`legal-clauses` 加 `describe('载明两步验证的数据：…')`，字符串逐字取自本 change 的 delta；同意过 `2026-12-27` 的账号网页得 `terms_required`、App 续期照常。预期：标签和字符串不符。
+- RED: 版本标签断言改 `V3.2`；版本号晚于 `2026-12-27`；`legal-clauses` 加 `describe('载明两步验证的数据：…')`，字符串逐字取自本 change 的 delta；「写作后台读取登录标记」也按 delta 的中英文字符串断言；同意过 `2026-12-27` 的账号网页得 `terms_required`、App 续期照常。预期：标签和字符串不符。
 - GREEN: 用 `cp` 把 `drafts/` 四份复制到 `content/`；改常量；README 里写死的版本标签改 `V3.2`。
 - Verify: `pnpm --dir apps/auth exec vitest run`、`pnpm --dir apps/home exec vitest run src/features/legal` 全过；`cmp` 四份与 `drafts/` 无输出。
 - Commit: `feat(auth): 协议补两步验证数据（V3.2）`
