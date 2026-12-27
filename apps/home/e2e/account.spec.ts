@@ -232,7 +232,7 @@ test.describe('账号页的版式与入口', () => {
       await page.goto('/account')
       await expect(avatar).toHaveText(nickname)
       const size = await box(avatar)
-      expect(size.width, `${width}px 圆框宽`).toBe(size.bottom - size.top)
+      expect(size.width, `${width}px 圆框宽高相等`).toBe(size.bottom - size.top)
       await expect(avatar).toHaveCSS('overflow', 'hidden')
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -242,7 +242,6 @@ test.describe('账号页的版式与入口', () => {
   })
 
   test('恢复码未确认时：离开本页的链接看上去不可点，保存后恢复', async ({ page, auth }) => {
-    auth.seedUser(ALICE)
     await signIn(page)
     // 协议过期时才有「去确认」，五个链接一次测全
     auth.setTermsVersion('2026-12-26')
