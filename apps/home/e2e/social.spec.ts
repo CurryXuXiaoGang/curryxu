@@ -487,8 +487,37 @@ test.describe('自媒体滚动可停（触屏划动）', () => {
     await swipe(page, { x: 330, y }, { x: 80, y })
     await expectPlayState(page, 'paused')
 
-    await page.touchscreen.tap(100, y)
-    await expect(row(page)).toHaveAttribute('data-clicks', '1')
+    // 划动停在哪取决于划动前自动走了多久，固定坐标可能落在方格间隙里：量一个完整露出的链接方格
+    const target = await row(page).evaluate((el, y) => {
+      const box = [...el.querySelectorAll('a')]
+        .map((a) => a.getBoundingClientRect())
+        .find(({ left, right }) => left >= 0 && right <= window.innerWidth)!
+      const x = box.left + box.width / 2
+      const events: string[] = []
+      for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+        el.addEventListener(type, (event) => {
+          events.push(`${type}:${(event.target as Element).tagName}`)
+          el.dataset.events = events.join(' ')
+        })
+      }
+      const hit = document.elementFromPoint(x, y)
+      return {
+        x,
+        y,
+        hit: hit?.closest('a, button')?.outerHTML.slice(0, 120) ?? hit?.tagName,
+        rowLeft: el.getBoundingClientRect().left,
+      }
+    }, y)
+    await page.touchscreen.tap(target.x, y)
+    // 失败时带出点击位置命中的元素、这一排的位置和收到的事件
+    await expect
+      .poll(() =>
+        row(page).evaluate((el, target) => {
+          const { clicks, events } = (el as HTMLElement).dataset
+          return clicks === '1' ? 'clicked' : JSON.stringify({ clicks, events, ...target })
+        }, target),
+      )
+      .toBe('clicked')
 
     // 把公众号方格拨到视口中间
     await row(page).evaluate((el: HTMLElement) => {
