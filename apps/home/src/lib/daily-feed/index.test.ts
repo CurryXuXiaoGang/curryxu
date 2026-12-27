@@ -31,6 +31,21 @@ function hang() {
   return fetchMock
 }
 
+// 响应头马上到、正文永远读不完
+function stallBody() {
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    const body = new ReadableStream({
+      start(stream) {
+        const signal = init?.signal
+        signal?.addEventListener('abort', () => stream.error(signal.reason))
+      },
+    })
+    return new Response(body)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -120,6 +135,34 @@ describe('加载与读取失败 / 读取慢', () => {
     await vi.advanceTimersByTimeAsync(14999)
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toHaveBeenCalledWith(expect.any(Error))
+  })
+
+  it.each([
+    ['the date list', () => loadIndex()],
+    ['a day file', () => loadDigest(DATE)],
+  ])('gives up on a stalled body of %s after 15 seconds', async (_name, load) => {
+    vi.useFakeTimers()
+    stallBody()
+    const settled = vi.fn()
+    load().then(settled, settled)
+
+    await vi.advanceTimersByTimeAsync(14999)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toHaveBeenCalledWith(expect.any(Error))
+  })
+
+  it('rejects when the caller aborts while the body is being read', async () => {
+    vi.useFakeTimers()
+    stallBody()
+    const controller = new AbortController()
+    const settled = vi.fn()
+    loadIndex(controller.signal).then(settled, settled)
+    await vi.advanceTimersByTimeAsync(0)
+
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(0)
     expect(settled).toHaveBeenCalledWith(expect.any(Error))
   })
 
