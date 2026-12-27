@@ -1,7 +1,7 @@
+import icon from '../../components/app-icon.png'
 import form from '../../components/form/form.module.css'
 import { useI18n } from '../../lib/i18n'
 import { origins } from '../../lib/config/origins'
-import icon from './app-icon.png'
 import { content } from './content'
 import styles from './DownloadPage.module.css'
 

@@ -1,5 +1,5 @@
 // 按登录接口约定检查响应的形状：不符合返回 null，不抛异常；只取用到的字段
-import type { RecoveryCodes, Session, TotpSetup, TotpStatus } from './types'
+import type { RecoveryCodes, Session, TotpSetup, TotpStatus, User } from './types'
 
 function fields(body: unknown): Record<string, unknown> {
   return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
@@ -18,6 +18,24 @@ export function parseLogin(body: unknown): { status: 'active' | 'terms_required'
   return status === 'active' || status === 'terms_required' ? { status } : null
 }
 
+// 账号页的资料：类型不对按缺失处理
+const date = (value: unknown) =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined
+const orNull = (value: unknown, parse: (value: unknown) => string | undefined) =>
+  value === null ? null : parse(value)
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+function profile(user: Record<string, unknown>): Partial<User> {
+  const { createdAt, passwordUpdatedAt, termsVersion, termsAgreedAt, nicknameRev } = user
+  return {
+    createdAt: date(createdAt),
+    passwordUpdatedAt: orNull(passwordUpdatedAt, date),
+    termsVersion: orNull(termsVersion, text),
+    termsAgreedAt: orNull(termsAgreedAt, date),
+    nicknameRev: typeof nicknameRev === 'number' ? nicknameRev : undefined,
+  }
+}
+
 export function parseSession(body: unknown): Session | null {
   const { status, user, totpEnabled, mfa } = fields(body)
   if (status === 'anonymous') return { status }
@@ -27,8 +45,8 @@ export function parseSession(body: unknown): Session | null {
   if (nickname !== null && typeof nickname !== 'string') return null
   return {
     status,
-    user: { id, email, nickname },
-    totpEnabled: totpEnabled === true,
+    user: { id, email, nickname, ...profile(fields(user)) },
+    totpEnabled: typeof totpEnabled === 'boolean' ? totpEnabled : undefined,
     mfa: mfa === true,
   }
 }

@@ -138,4 +138,8 @@ export const en: Messages = {
   totpDisableHint:
     'After this, signing in only needs your password, and your recovery codes stop working.',
   totpRegenerateHint: 'You get 10 new recovery codes, and the old ones stop working.',
+  // account page: profile card and site entries
+  noNickname: 'No nickname yet',
+  joinedOn: 'Joined {date}',
+  blogTagline: 'Posts and notes',
 }

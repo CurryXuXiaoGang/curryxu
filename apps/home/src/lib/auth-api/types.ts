@@ -9,14 +9,24 @@ export type Failure = {
 }
 export type Result<T> = { ok: true; value: T } | Failure
 
-export type User = { id: string; email: string; nickname: string | null }
+/** 后面几项旧版登录服务不返回：缺失就是 undefined，页面据此不显示，不能补 null 或 0 */
+export type User = {
+  id: string
+  email: string
+  nickname: string | null
+  createdAt?: string
+  passwordUpdatedAt?: string | null
+  termsVersion?: string | null
+  termsAgreedAt?: string | null
+  nicknameRev?: number
+}
 export type Session =
   | { status: 'anonymous' }
   | {
       status: 'active' | 'terms_required'
       user: User
-      /** 账号是否开启两步验证 */
-      totpEnabled: boolean
+      /** 账号是否开启两步验证；登录服务还不支持时没有这个字段 */
+      totpEnabled?: boolean
       /** 本会话是否通过两步验证 */
       mfa: boolean
     }

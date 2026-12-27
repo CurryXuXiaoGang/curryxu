@@ -6,21 +6,26 @@ import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
+import { ProfileCard } from './ProfileCard'
+import { SiteLinks } from './SiteLinks'
 import { TwoStepPanel } from './TwoStepPanel'
 import styles from './account.module.css'
 
 export function AccountPanel({
   api,
   user,
+  totpEnabled,
   loginHref,
 }: {
   api: AuthApi
   user: User
+  /** undefined：登录服务还不支持两步验证 */
+  totpEnabled?: boolean
   loginHref: string
 }) {
   const { t } = useI18n()
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
-  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出、注销和修改密码都停用
+  // 恢复码正在生成或还没确认保存：离开就再也看不到，退出、注销、修改密码和两个站点入口都停用
   const [codesUnsaved, setCodesUnsaved] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
@@ -56,27 +61,9 @@ export function AccountPanel({
   const locked = pending !== null || codesUnsaved
 
   return (
-    <>
-      <div className={styles.card}>
-        <p className={styles.name}>{user.nickname || user.email}</p>
-        <a
-          href="/forgot-password"
-          aria-disabled={codesUnsaved || undefined}
-          className={styles.row}
-          onClick={(event) => {
-            // 点按和回车都走这里
-            if (codesUnsaved) event.preventDefault()
-          }}
-        >
-          {t.changePassword}
-        </a>
-        <TwoStepPanel
-          api={api}
-          loginHref={loginHref}
-          disabled={pending !== null}
-          onHoldChange={setCodesUnsaved}
-        />
-        <div ref={signOutActions} className={form.actions}>
+    <div className={styles.columns}>
+      <ProfileCard user={user}>
+        <div ref={signOutActions} className={`${form.actions} ${styles.signOut}`}>
           {signOutFailed && <FormAlert tone="danger">{t.signOutFailed}</FormAlert>}
           <button
             type="button"
@@ -89,14 +76,38 @@ export function AccountPanel({
             {pending === 'signOut' ? t.signingOut : t.signOut}
           </button>
         </div>
+      </ProfileCard>
+      <div className={styles.main}>
+        <SiteLinks disabled={codesUnsaved} />
+        <div className={styles.card}>
+          <a
+            href="/forgot-password"
+            aria-disabled={codesUnsaved || undefined}
+            className={styles.row}
+            onClick={(event) => {
+              // 点按和回车都走这里
+              if (codesUnsaved) event.preventDefault()
+            }}
+          >
+            {t.changePassword}
+          </a>
+          {totpEnabled !== undefined && (
+            <TwoStepPanel
+              api={api}
+              loginHref={loginHref}
+              disabled={pending !== null}
+              onHoldChange={setCodesUnsaved}
+            />
+          )}
+        </div>
+        <DeleteAccountPanel
+          api={api}
+          loginHref={loginHref}
+          disabled={locked}
+          deleting={pending === 'delete'}
+          run={(request) => run('delete', request)}
+        />
       </div>
-      <DeleteAccountPanel
-        api={api}
-        loginHref={loginHref}
-        disabled={locked}
-        deleting={pending === 'delete'}
-        run={(request) => run('delete', request)}
-      />
-    </>
+    </div>
   )
 }

@@ -9,6 +9,8 @@ import { AccountPage } from '.'
 
 const LOGIN = '/login?next=https%3A%2F%2Fcurryxu.com%2Faccount'
 const user = { id: '10001', email: 'alice@example.com', nickname: '小艾' }
+const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
+const signedInAs = (extra: object) => ok({ status: 'active', user: { ...user, ...extra } })
 
 type Reply = { status: number; body: unknown } | 'pending'
 const ok = (body: unknown = { success: true }): Reply => ({ status: 200, body })
@@ -22,7 +24,7 @@ const EXPIRED: Reply = {
 function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict = false) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const all: Record<string, Reply[]> = {
-    'auth/session': [ok({ status: 'active', user })],
+    'auth/session': [ok({ status: 'active', user, totpEnabled: false })],
     'auth/logout': [ok()],
     'auth/account/delete': [ok()],
     'auth/totp': [ok({ enabled: false, recoveryCodesLeft: 0 })],
@@ -269,5 +271,89 @@ describe('页面语言跟随访客选择 / 账号页切换语言', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(sent('auth/session')).toBe(1)
+  })
+})
+
+describe('账号页名片', () => {
+  it('账号页名片 / 中文昵称：头像取首字，注册日期按上海时间', async () => {
+    open({
+      'auth/session': [signedInAs({ nickname: '小明', createdAt: '2026-12-25T17:00:00Z' })],
+    })
+    expect(await screen.findByRole('heading', { level: 2, name: '小明' })).toBeInTheDocument()
+    expect(screen.getByText('小')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument()
+    expect(screen.getByText('注册于 2026-12-26')).toBeInTheDocument()
+  })
+
+  it('账号页名片 / 表情开头：头像是完整的这一个表情', async () => {
+    open({ 'auth/session': [signedInAs({ nickname: `${FAMILY}一家` })] })
+    expect(await screen.findByText(FAMILY, { exact: true })).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('账号页名片 / 没有昵称：头像「A」、「还没有昵称」，邮箱只出现一次', async () => {
+    open({ 'auth/session': [signedInAs({ nickname: null })] })
+    expect(await screen.findByRole('heading', { level: 2, name: '还没有昵称' })).toBeInTheDocument()
+    expect(screen.getByText('A', { exact: true })).toBeInTheDocument()
+    expect(screen.getAllByText(/alice@example\.com/)).toHaveLength(1)
+  })
+
+  it('账号页名片：英文界面的注册日期', async () => {
+    open({ 'auth/session': [signedInAs({ createdAt: '2026-12-25T17:00:00Z' })] }, 'en-US')
+    expect(await screen.findByText('Joined 2026-12-26')).toBeInTheDocument()
+  })
+})
+
+describe('账号页的站点入口', () => {
+  it('账号页的站点入口 / 去两个站：两个整块链接，带说明，在当前标签页打开', async () => {
+    open()
+    const secretary = await screen.findByRole('link', { name: /^我的秘书/ })
+    const blog = screen.getByRole('link', { name: /^博客/ })
+    expect(secretary).toHaveAttribute('href', 'https://mysecretary.curryxu.com')
+    // 读屏念到的和看到的是同一段文字
+    expect(secretary).toHaveAccessibleName(/^我的秘书\s*用说话就能管日程的 AI 秘书$/)
+    expect(blog).toHaveAttribute('href', 'https://blog.curryxu.com')
+    expect(blog).toHaveAccessibleName(/^博客\s*文章和笔记$/)
+    for (const link of [secretary, blog]) {
+      expect(link).not.toHaveAttribute('target')
+      expect(link).not.toHaveAttribute('aria-disabled')
+    }
+  })
+
+  it('账号页的站点入口：英文界面', async () => {
+    open({}, 'en-US')
+    expect(await screen.findByRole('link', { name: /^mysecretary/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Blog/ })).toHaveTextContent('Posts and notes')
+  })
+})
+
+describe('账号页缺少数据时的显示', () => {
+  it('账号页缺少数据时的显示 / 旧版认证服务：不显示日期和两步验证，其余可用', async () => {
+    const { sent } = open({ 'auth/session': [ok({ status: 'active', user })] })
+    expect(await screen.findByRole('heading', { level: 2, name: '小艾' })).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/注册于|两步验证|undefined|Invalid Date|NaN/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('link', { name: /^我的秘书/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^博客/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '修改密码' })).toBeInTheDocument()
+    expect(await signOut()).toBeInTheDocument()
+    expect(await entry()).toBeInTheDocument()
+    expect(sent('auth/totp')).toBe(0)
+  })
+
+  it('账号页缺少数据时的显示：totpEnabled 为 false 时有两步验证', async () => {
+    open()
+    expect(await screen.findByRole('heading', { name: '两步验证 未开启' })).toBeInTheDocument()
+  })
+
+  it('账号页缺少数据时的显示 / 读取超过 1 秒：骨架屏和读屏提示，返回前没有账号资料', async () => {
+    vi.useFakeTimers()
+    open({ 'auth/session': ['pending'] })
+    await act(() => vi.advanceTimersByTimeAsync(900))
+    expect(document.querySelector('[data-skeleton]')).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(document.querySelector('[data-skeleton]')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('正在检查登录状态')
+    expect(screen.queryByRole('link')).toBeNull()
+    expectNoAccount()
   })
 })

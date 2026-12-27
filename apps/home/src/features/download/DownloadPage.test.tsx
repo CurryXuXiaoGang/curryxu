@@ -60,7 +60,7 @@ describe('下载页内容', () => {
   })
 
   it('下载页内容：应用图标不带元数据', () => {
-    const png = readFileSync(join(import.meta.dirname, 'app-icon.png'))
+    const png = readFileSync(join(import.meta.dirname, '../../components/app-icon.png'))
     const chunks: string[] = []
     for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
       chunks.push(png.toString('latin1', at + 4, at + 8))
