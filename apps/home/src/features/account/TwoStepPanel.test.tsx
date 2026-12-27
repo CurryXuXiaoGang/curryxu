@@ -423,7 +423,7 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     await toCodes()
     expect(
       screen.getByText(
-        '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+        '手机不在身边时，可以用恢复码登录，每个只能用一次。登录用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
       ),
     ).toBeInTheDocument()
     const links = screen.getAllByRole('link')
@@ -564,6 +564,8 @@ describe('账号页关闭两步验证与换恢复码', () => {
     await click('关闭两步验证')
     expect(await heading('关闭两步验证')).toHaveFocus()
     expect(button('改用恢复码')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'support@curryxu.com' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('support@curryxu.com')
     await click('关闭两步验证')
     expect(screen.getByLabelText('密码')).toHaveFocus()
     expect(sent('auth/totp/disable')).toEqual([])

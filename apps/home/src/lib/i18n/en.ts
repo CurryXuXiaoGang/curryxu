@@ -95,6 +95,7 @@ export const en: Messages = {
   totpHint: 'Enter the 6-digit code from your authenticator app, or a recovery code',
   totpUseRecovery: 'Use a recovery code',
   totpUseAuthenticator: 'Use an authenticator code',
+  totpLostBoth: 'Lost both your authenticator and recovery codes? Email {email}.',
   totpCodeRequired: 'Enter the verification code.',
   mfaSetupRequired: 'Turn on two-step verification first',
   // two-step verification: account page
@@ -132,7 +133,7 @@ export const en: Messages = {
   totpCopyFailed: 'Could not copy. Please select it and copy it yourself.',
   totpCodesTitle: 'Save your recovery codes',
   totpCodesHint:
-    'Use a recovery code to sign in when you do not have your phone. Each one works once. They are shown only this time, and you can use the rest of this page only after you choose “I have saved them”.',
+    'Use a recovery code to sign in when you do not have your phone. Each one works once. Signing in uses one, and turning off two-step verification takes another. They are shown only this time, and you can use the rest of this page only after you choose “I have saved them”.',
   totpCopyCodes: 'Copy',
   totpSaved: 'I have saved them',
   totpDisableHint:

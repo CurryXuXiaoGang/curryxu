@@ -91,6 +91,7 @@ export const zh = {
   totpHint: '填验证器里的 6 位验证码，也可以填一个恢复码',
   totpUseRecovery: '改用恢复码',
   totpUseAuthenticator: '改用验证器验证码',
+  totpLostBoth: '验证器和恢复码都没有了？请发邮件到 {email}。',
   totpCodeRequired: '请输入验证码',
   mfaSetupRequired: '需要先开启两步验证',
   // 两步验证：账号页
@@ -126,7 +127,7 @@ export const zh = {
   totpCopyFailed: '没能复制，请手动选中后复制',
   totpCodesTitle: '保存恢复码',
   totpCodesHint:
-    '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+    '手机不在身边时，可以用恢复码登录，每个只能用一次。登录用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
   totpCopyCodes: '复制',
   totpSaved: '我已保存',
   totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',
