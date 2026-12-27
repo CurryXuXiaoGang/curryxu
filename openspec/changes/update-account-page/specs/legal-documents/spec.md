@@ -14,3 +14,11 @@
 - **WHEN** 读取两种语言的账号部分和 `cx_access` 行
 - **THEN** 中文含「修改过的次数」，英文含 `how many times it has been changed`
 - **AND** 中文不含「您注册时填写的昵称；」和「它在我的秘书里的显示」，英文不含 `the nickname you enter when you register;`
+
+### Requirement: 载明设置两步验证时的输错次数
+两种语言的隐私政策 MUST 载明设置或使用两步验证时输错验证码、恢复码也计入连续输错次数，MUST NOT 声称只有已开启两步验证的账号才计入。
+
+#### Scenario: 设置或使用两步验证
+- **WHEN** 读取中文和英文隐私政策的账号部分
+- **THEN** 中文含「设置或使用两步验证时」，英文含 `when you set up or use two-step verification`
+- **AND** 中文不含「开启两步验证的账号还包括」，英文不含 `if two-step verification is on`
