@@ -9,6 +9,7 @@ import { AccountDeletionRepository } from './account-deletion.repository'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { LegalAgreeController } from './legal-agree.controller'
+import { NicknameSyncController } from './nickname-sync.controller'
 import { UserRepository } from './user.repository'
 import { TotpController } from '../totp/totp.controller'
 import { TotpRepository } from '../totp/totp.repository'
@@ -21,7 +22,7 @@ import { TotpService } from '../totp/totp.service'
     TokensModule,
     ThrottlerModule.forRootAsync({ inject: [AUTH_CONFIG], useFactory: authThrottleOptions }),
   ],
-  controllers: [AuthController, LegalAgreeController, TotpController],
+  controllers: [AuthController, LegalAgreeController, NicknameSyncController, TotpController],
   providers: [AuthService, UserRepository, AccountDeletionRepository, TotpService, TotpRepository],
 })
 export class AuthModule {}

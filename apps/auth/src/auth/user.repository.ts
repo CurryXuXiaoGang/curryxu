@@ -85,7 +85,7 @@ export class UserRepository {
   ): Promise<Pick<User, 'nickname' | 'nicknameRev'> | null> {
     const [rows] = await this.dataSource.query<[Pick<User, 'nickname' | 'nicknameRev'>[], number]>(
       `UPDATE users SET nickname = $2, nickname_rev = nickname_rev + 1, updated_at = $3
-       WHERE id = $1 AND status = 1 AND ($4::int IS NULL OR nickname_rev = $4::int)
+       WHERE id = $1 AND status = 1 AND ($4::bigint IS NULL OR nickname_rev = $4::bigint)
        RETURNING nickname, nickname_rev AS "nicknameRev"`,
       [id, nickname, now, ifRev ?? null],
     )
