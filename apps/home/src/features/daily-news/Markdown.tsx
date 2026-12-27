@@ -1,6 +1,51 @@
-import { marked, type Token, type Tokens } from 'marked'
+import { Marked, Tokenizer, type Token, type Tokens } from 'marked'
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './Markdown.module.css'
+
+// CommonMark 按英文的空格分词判断 ** 能否开合，中文里「**说明：**正文」会原样露出星号。
+// 做法同 markdown-cjk-friendly：星号一侧是标点、另一侧是中日韩文字时，也允许开合
+const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]$/u
+const CJK_FIRST = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
+const PUNCT = /^(?![*_])[\p{P}\p{S}]$/u
+
+// 只改 marked 用来找定界符的遮罩串，显示的文字不受影响。把标点当成普通字母，
+// 这一串星号就两侧都能开合。换的是标点而不是汉字：「**注：**是**的」里一个字夹在两串星号之间
+function maskPunctuation(masked: string): string {
+  // 裸地址里的星号不处理
+  const urls = Array.from(masked.matchAll(/https?:\/\/[!-~]*/g), (m) => [
+    m.index,
+    m.index + m[0].length,
+  ])
+  const chars = masked.split('')
+  let url = 0
+  for (const run of masked.matchAll(/\*+/g)) {
+    const start = run.index
+    const end = start + run[0].length
+    while (url < urls.length && urls[url][1] <= start) url += 1
+    if (url < urls.length && urls[url][0] <= start) continue
+    // 取两个码元，增补平面的汉字和符号才是完整的
+    const before = [...masked.slice(Math.max(0, start - 2), start)].at(-1) ?? ''
+    const after = [...masked.slice(end, end + 2)][0] ?? ''
+    if (PUNCT.test(before) && CJK_FIRST.test(after)) {
+      chars.fill('a', start - before.length, start)
+    } else if (CJK.test(before) && PUNCT.test(after)) {
+      chars.fill('a', end, end + after.length)
+    }
+  }
+  return chars.join('')
+}
+
+// 独立实例：不改全局的 marked。默认选项仍在，GFM 表格照常
+const markdown = new Marked({
+  hooks: { emStrongMask: maskPunctuation },
+  tokenizer: {
+    // 开头的 ** 后面是标点时，marked 另外拿原文里的前一个字判断，遮罩管不到
+    emStrong(src, masked, prevChar = '') {
+      const opensBeforePunct = /^\*+(?!\*)[\p{P}\p{S}]/u.test(src) && CJK.test(prevChar)
+      return Tokenizer.prototype.emStrong.call(this, src, masked, opensBeforePunct ? ' ' : prevChar)
+    },
+  },
+})
 
 // marked 把实体原样留在文字里。一次只解一个实体，解析器碰不到任何标签
 function decode(text: string): string {
@@ -55,9 +100,17 @@ function bareLink(raw: string, key: number, depth: number): ReactNode {
   return (
     <Fragment key={key}>
       {href ? anchor(href, 0, address) : address}
-      {end < raw.length && inline(marked.Lexer.lexInline(raw.slice(end)), depth)}
+      {end < raw.length &&
+        inline(markdown.Lexer.lexInline(raw.slice(end), markdown.defaults), depth)}
     </Fragment>
   )
+}
+
+function hasText(tokens: Token[]): boolean {
+  return tokens.some((token) => {
+    const t = token as Tokens.Generic
+    return t.tokens ? hasText(t.tokens) : decode(t.text ?? '').trim() !== ''
+  })
 }
 
 function withBreaks(text: string): ReactNode {
@@ -132,7 +185,9 @@ function inline(tokens: Token[], depth: number, inLink = false): ReactNode[] {
         if (!inLink && t.raw === t.text) return bareLink(t.raw, key, depth)
         const href = inLink ? null : httpsUrl(t.href)
         if (!href) return <Fragment key={key}>{children()}</Fragment>
-        return anchor(href, key, inline(t.tokens ?? [], depth + 1, true))
+        const label = t.tokens ?? []
+        // 没有文字的链接读屏软件读不出去向，也点不到
+        return anchor(href, key, hasText(label) ? inline(label, depth + 1, true) : href)
       }
       default:
         return <Fragment key={key}>{withBreaks(t.raw)}</Fragment>
@@ -263,7 +318,7 @@ function blocks(tokens: Token[], context: Context, depth = 0): ReactNode[] {
 function render(source: string, label: string): ReactNode {
   try {
     // 不传选项：传了会整个替换默认值，GFM 表格随之失效
-    return blocks(marked.lexer(source), { label, wideTables: 0 })
+    return blocks(markdown.lexer(source), { label, wideTables: 0 })
   } catch (error) {
     // 上面的层数上限管不到切词：marked 按嵌套层数递归，过深时它自己就栈溢出
     if (!(error instanceof RangeError)) throw error

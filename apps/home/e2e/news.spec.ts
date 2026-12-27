@@ -102,6 +102,18 @@ test.describe('每日 AI 新闻', () => {
     expect(popups).toEqual([])
   })
 
+  test('正文用长文阅读色，链接悬停时下划线加粗', async ({ page }) => {
+    await openLatest(page)
+    const article = page.getByRole('article')
+    // 浅色下 --fg-reading 和 --fg 同值，深色下才分得开（#e3e6ea）
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.soft(article.getByText('::: note')).toHaveCSS('color', 'rgb(227, 230, 234)')
+    const link = article.locator('a[target="_blank"]').first()
+    await expect(link).toHaveCSS('text-decoration-line', 'underline')
+    await link.hover()
+    await expect.soft(link).toHaveCSS('text-decoration-thickness', '2px')
+  })
+
   test('早报公开阅读 / 认证服务不可用', async ({ page }) => {
     await page.route('**/api/**', (route) => route.fulfill({ status: 500 }))
     await page.goto('/news', { waitUntil: 'networkidle' })
