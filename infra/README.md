@@ -536,7 +536,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 ## 共用栈
 
-ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/refactor-shared-infra-ownership/design.md`（归档后在 `openspec/changes/archive/` 下）。
+ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-base`，模板（`infra/cfn/shared.yaml`）和脚本（`infra/shared.sh`）由本仓库管；栈名、资源名和标签不改。设计见 `openspec/changes/archive/2026-12-27-refactor-shared-infra-ownership/design.md`。
 
 **切换完成之前，不要在下面「切换共用栈」的步骤之外运行 `apply`。** 本仓库的 PR 21（新 `smoke.sh` 与 `shared.sh`）在步 10 合并。它不能早于步 5 合并（发布后的线上检查直连步 5 建的 `shared.curryxu.com`）；步 5 已做完，这一条已满足。合并之前要运行 `shared.sh`，用这个 PR 分支的检出。
 
@@ -557,6 +557,8 @@ ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-
 脚本超过限时（`apply u2`、`rollback u2` 3 分钟，其他 20 分钟）就不再等。**超时不等于失败**：不取消、不退回，更新可能仍在进行，更新结束前建不了变更集；按它打印的提示做。中途被打断或失败时它会说明怎样查栈状态；提示栈策略没有收回时马上 `bash infra/shared.sh lock`。
 
 ## 切换共用栈（步 4–11）
+
+**2026-12-27 已全部做完。** 以下是当时的操作手册，只作记录，不要照着再执行。
 
 步号同 design.md「步骤」。一次性的操作，做完后本节可删。
 
@@ -1568,7 +1570,7 @@ aws cloudformation set-stack-policy --region ap-southeast-1 --stack-name mysecre
 
 ### 演练记录
 
-R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/refactor-shared-infra-ownership/verification.md`。
+R1–R7 于 2026-12-26 全部通过并清理完，记录在 `openspec/changes/archive/2026-12-27-refactor-shared-infra-ownership/verification.md`。
 
 **演练没有覆盖的，当天要多看一眼**：
 
