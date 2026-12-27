@@ -19,7 +19,8 @@ import { isApp } from '../sessions/client'
 import { clearSessionCookies, readCookie } from '../sessions/cookies'
 import { SessionService } from '../sessions/session.service'
 import { EnableTotpDto, PasswordAndCodeDto, SetupTotpDto } from './dto'
-import { TotpService, type TotpSession } from './totp.service'
+import type { TotpSession } from './totp.repository'
+import { TotpService } from './totp.service'
 
 type TotpRequest = Request & { totpSession?: TotpSession }
 
