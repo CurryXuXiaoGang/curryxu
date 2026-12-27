@@ -54,6 +54,7 @@ APP_SECRETS = {
             "AUTH_EXTRA_PUBLIC_KEYS",
             "AUTH_CODE_HMAC_SECRET",
             "AUTH_ORIGIN_SECRETS",
+            "AUTH_TOTP_KEY",
         )
     },
 }
