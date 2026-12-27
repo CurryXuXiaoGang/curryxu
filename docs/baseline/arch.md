@@ -246,7 +246,7 @@ tools/<tool>/  每个工具一个模块
 
 ## 8. 可观测性与运维
 - **环境**：本地（docker compose）和生产两套；暂不建 staging，控制成本。
-- **发布**：PR 必须通过 `make check`；博客已迁到仓库 `CurryXuXiaoGang/blog`（约 2026-12-26），本仓库的 `.github/workflows/deploy.yml` 已在 GitHub 上停用（`disabled_manually`），合并到 `main` 不再由它构建镜像或发布博客。`curryxu.com` 例外：合并后不自动构建发布，只由 owner 手动触发 `workflow_dispatch`，凭分支限定（`main`）的 OIDC 角色发布，不经 `production` Environment（`add-curryxu-com-deployment`，已批准 owner 2026-12-25）。数据库迁移作为独立步骤先于应用部署，且遵守 §3 的兼容规则（当前 `add-site-deployment` 不涉及数据库）。
+- **发布**：PR 必须通过 `make check`；博客已迁到仓库 `CurryXuXiaoGang/blog`（约 2026-12-26），本仓库的 `.github/workflows/deploy.yml` 已在 GitHub 上停用（`disabled_manually`），合并到 `main` 不再由它构建镜像或发布博客。`curryxu.com`：合并后不自动构建发布，只由 owner 手动触发 `workflow_dispatch`，凭分支限定（`main`）的 OIDC 角色发布，不经 `production` Environment（`add-curryxu-com-deployment`，已批准 owner 2026-12-25）。数据库迁移作为独立步骤先于应用部署，且遵守 §3 的兼容规则（当前 `add-site-deployment` 不涉及数据库）。
 - **回滚**：应用回滚到上一个镜像版本（`deploy/rollback.sh <标签>`，用已有的 ECR 镜像重新部署 app 栈）；数据库按「扩展 / 收缩」设计，不依赖回滚迁移。
 - **日志**：应用与 worker 输出结构化 JSON 到 CloudWatch Logs，设置保留期。
 - **告警**：健康检查失败、5xx 比例、数据库存储与连接数、**队列积压与死信队列非空**、**SES 退信与投诉率（启用 SES 后）**、AWS Budgets 超预算。
