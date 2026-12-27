@@ -254,9 +254,9 @@ test.describe('最近的文章占位', () => {
 test.describe('首页区块标题字号', () => {
   test.use({ locale: 'zh-CN' })
 
-  for (const [device, width, size] of [
-    ['桌面', 1280, '32px'],
-    ['手机', 375, '26px'],
+  for (const [device, width, size, lineHeight] of [
+    ['桌面', 1280, '32px', '38.4px'],
+    ['手机', 375, '26px', '31.2px'],
   ] as const) {
     test(`首页区块标题字号 / ${device}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
@@ -265,6 +265,7 @@ test.describe('首页区块标题字号', () => {
         const title = page.getByRole('heading', { level: 2, name })
         await expect(title).toHaveCSS('font-size', size)
         await expect(title).toHaveCSS('font-weight', '600')
+        await expect(title).toHaveCSS('line-height', lineHeight)
       }
     })
   }
