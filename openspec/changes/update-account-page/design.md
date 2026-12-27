@@ -80,13 +80,15 @@
 
 **D18 偏离基线：docs/baseline/design.md §4**：账号页的两个站点方格用 `radius-lg`、`surface-warm` 底；该条把 `radius-lg` 的方格限在首页与下载页。owner 选的样图如此（「方格和首页同一种风格」）。已批准，账号页补进该条，由 plan Task 6 和页面代码一起改 —— **人确认**（e1861）。
 
-**D19 协议版本不另开**：两步验证合进 `main` 后，在它的 V3.2 正文上改，两者一起发布，只重新同意一次。改动见下 —— **人确认**（e1850 要改隐私政策；e1861 中文四处原句和改后、只重新同意一次）。四处指下表的一（一）、一（二）、一（三）和七。英文措辞为 Agent 自定，随方案一起批准：只告诉 owner「意思相同」，没有逐句看。
+**D19 协议版本不另开**：两步验证合进 `main` 后，在它的 V3.2 正文上改，两者一起发布，只重新同意一次。改动见下 —— **人确认**（e1850 要改隐私政策；e1861 中文四处原句和改后、只重新同意一次）。四处指下表的一（一）昵称、一（二）、一（三）和七；第五处见 D21。英文措辞为 Agent 自定，随方案一起批准：只告诉 owner「意思相同」，没有逐句看。
 
 **D20 写 plan 时定的细节** —— Agent 自定，随方案一起批准（owner 批准之后才写下，没有单独问过）：
 - App 请求 `POST /api/auth/nickname` 不读 Cookie，返回 401，和现有会话接口一致。
 - `ifRev` 给了但不是非负整数时返回 400。
 - 手册里两步验证上线步骤原写的 `release-all` 一并改成分两次发布。
 - 上线验收清单放在本 change 的 `acceptance.md`。
+
+**D21 隐私政策补一处：设置两步验证时输错也计数** —— 正在设置、还没开启时输错验证码也算进「连续输错」次数，现有政策没写到。2026-12-27，待办 88，事件 e1906（问题在 e1904），owner 同意改准。中文改后原句**人确认**；英文只告诉 owner「同样意思」，没有逐句看。改动见下表「一（一）输错次数」两行。
 
 ## 一起变：各种情况的结果
 
@@ -111,6 +113,8 @@
 |---|---|---|
 | 一（一）中 | 您注册时填写的昵称； | 您的昵称（注册时填写，之后可以修改）和修改过的次数； |
 | 一（一）英 | the nickname you enter when you register; | your nickname (entered when you register and changeable later) and how many times it has been changed; |
+| 一（一）输错次数 中 | 连续输错密码（开启两步验证的账号还包括验证码和恢复码）的次数和临时锁定时间； | 连续输错密码（设置或使用两步验证时，还包括验证码和恢复码）的次数和临时锁定时间； |
+| 一（一）输错次数 英 | (including wrong verification or recovery codes if two-step verification is on) | (including wrong verification or recovery codes when you set up or use two-step verification) |
 | 一（二）`cx_access` 中 | 里面含您的账号编号和昵称； | 里面含您的账号编号、昵称和昵称修改过的次数； |
 | 一（二）`cx_access` 英 | contains your account number and nickname, and | contains your account number, your nickname and how many times it has been changed, and |
 | 一（三）中 | 昵称（您可以在“我的”页面修改它在我的秘书里的显示） | 昵称（与账号是同一个昵称，可在 curryxu.com 账号页面或“我的”页面修改，改一处，另一处跟着变） |

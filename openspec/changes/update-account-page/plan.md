@@ -98,12 +98,12 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 ### Task 5: 隐私政策昵称两处共用
 
 - OpenSpec tasks: 3.1
-- Proves: legal-documents / 载明昵称两处共用（两处修改、修改次数与旧说法）
+- Proves: legal-documents / 载明昵称两处共用（两处修改、修改次数与旧说法）、载明设置两步验证时的输错次数（设置或使用两步验证）
 - Files（`apps/auth/`）:
   - Modify: `src/legal/content/privacy.{zh,en}.html`、`test/unit/legal-clauses.test.ts`
 - Interfaces: `LEGAL_VERSION`、版本标签 V3.2、用户协议都**不改**。
-- RED: 加 `describe('载明昵称两处共用：…')`，断言字符串逐字取自本 change 的 delta（含应有和不应有的两组）。预期：旧措辞仍在。
-- GREEN: 改动逐字照 design.md「隐私政策改前改后」表，中英各四处；别的一个字不动。动手前核对四处「改前」原文还在，对不上就停下问人。中文改后措辞 owner 已确认，英文 owner 只知道「意思相同」：照表写，不自行润色。
+- RED: 加 `describe('载明昵称两处共用：…')` 和 `describe('载明设置两步验证时的输错次数：…')`，断言字符串逐字取自本 change 的 delta（含应有和不应有的两组）。预期：旧措辞仍在。
+- GREEN: 改动逐字照 design.md「隐私政策改前改后」表，中英各五处；别的一个字不动。动手前核对五处「改前」原文还在，对不上就停下问人。两步验证现有断言「还包括验证码和恢复码」和 `including wrong verification or recovery codes` 仍成立，不改。中文改后措辞 owner 已确认，英文 owner 只知道「意思相同」：照表写，不自行润色。
 - Verify: `pnpm --dir apps/auth exec vitest run`、`pnpm --dir apps/home exec vitest run src/features/legal` 全过；`git diff --stat` 只有这两份正文和测试。
 - Commit: `feat(auth): 隐私政策写明昵称两处共用`
 
