@@ -45,6 +45,17 @@ describe('消息目录', () => {
     ['totp.setupExpired', '设置已过期，请重新开始', 'Setup expired. Please start again.'],
     ['totp.alreadyEnabled', '两步验证已经开启', 'Two-step verification is already on'],
     ['totp.notEnabled', '两步验证没有开启', 'Two-step verification is not on'],
+    ['totp.required', '请输入两步验证码', 'Enter your two-step verification code'],
+    [
+      'totp.appSuffix',
+      '请把验证器里的 6 位验证码直接接在密码后面再登录',
+      'Add the 6-digit code from your authenticator right after your password',
+    ],
+    [
+      'totp.tooMany',
+      '验证码错误次数过多，请 24 小时后再试',
+      'Too many wrong codes. Try again in 24 hours.',
+    ],
   ] as const)('%s 的文案', (key, zh, en) => {
     expect(MESSAGES[key]).toEqual({ zh, en })
   })

@@ -18,6 +18,12 @@ export class LoginDto {
   @IsString()
   @MaxLength(256)
   password!: string
+
+  // 两步验证码或恢复码
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  code?: string
 }
 
 // 只管类型和长度上限；格式与规则由 service 按固定顺序校验，好给出各自的提示

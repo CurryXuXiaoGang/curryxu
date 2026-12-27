@@ -47,7 +47,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { tokens, termsCurrent } = await this.auth.login(dto)
+    const { tokens, termsCurrent } = await this.auth.login(dto, isApp(req))
     return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
   }
 

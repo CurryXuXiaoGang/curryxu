@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common'
+import { type HttpException, Inject, Injectable } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { assertNotLocked, LOCK_MS } from '../auth/lockout'
 import { verifyPassword } from '../auth/password.util'
@@ -18,6 +18,7 @@ const PENDING_MS = 10 * 60 * 1000
 // 从失效时间起算，加上 10 分钟有效期正好是取得密钥后 24 小时
 const PENDING_RETENTION_MS = 24 * 60 * 60 * 1000 - PENDING_MS
 const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000
+const FAILURE_LIMIT = 10
 const TOTP_CODE = /^\d{6}$/
 
 export type SecondFactorResult = 'ok' | 'wrong' | 'limited'
@@ -28,6 +29,7 @@ type TotpEvent =
   | 'totp_recovery_codes_regenerated'
   | 'totp_recovery_code_used'
   | 'totp_code_rejected'
+  | 'totp_limit_reached'
 
 const stripSpaces = (code: string) => code.replace(/\s/g, '')
 
@@ -61,21 +63,33 @@ export class TotpService {
     return Math.max(0, Math.ceil(left / 1000))
   }
 
-  // 6 位数字按验证码，其他按恢复码；恢复码通过即作废
-  async verifySecondFactor(userId: string, code: string): Promise<SecondFactorResult> {
+  // 6 位数字按验证码，其他按恢复码；恢复码通过即作废。totpOnly：恢复码一律不认也不消耗
+  async verifySecondFactor(
+    userId: string,
+    code: string,
+    { totpOnly = false } = {},
+  ): Promise<SecondFactorResult> {
     const row = await this.totp.find(userId)
     if (!row?.enabledAt) return 'wrong'
     const input = stripSpaces(code)
-    if (TOTP_CODE.test(input)) {
-      if (this.matches(userId, row.secretCiphertext, input)) return 'ok'
-    } else if (
-      await this.totp.consumeRecoveryCode(userId, hashRecoveryCode(input), this.clock.now())
-    ) {
-      this.log('totp_recovery_code_used', userId)
-      return 'ok'
-    }
-    this.log('totp_code_rejected', userId)
-    return 'wrong'
+    return this.limited(userId, async () => {
+      if (TOTP_CODE.test(input)) {
+        const step = this.matchingStep(userId, row.secretCiphertext, input)
+        return step !== null && this.totp.claimStep(userId, step, this.clock.now())
+      }
+      if (totpOnly) return false
+      const used = await this.totp.consumeRecoveryCode(
+        userId,
+        hashRecoveryCode(input),
+        this.clock.now(),
+      )
+      if (used) this.log('totp_recovery_code_used', userId)
+      return used
+    })
+  }
+
+  async tooManyError(userId: string): Promise<HttpException> {
+    return apiError(429, 'totp.tooMany', undefined, await this.retryAfterSeconds(userId))
   }
 
   setup(session: TotpSession, password: string): Promise<{ secret: string; otpauthUri: string }> {
@@ -108,10 +122,14 @@ export class TotpService {
       if (!row?.pendingExpiresAt || row.pendingExpiresAt.getTime() <= now.getTime()) {
         throw apiError(400, 'totp.setupExpired')
       }
-      if (!this.matches(userId, row.secretCiphertext, stripSpaces(code))) {
-        this.log('totp_code_rejected', userId)
-        return this.reject(userId, 'totp.codeRejected')
-      }
+      let usedStep: number | null = null
+      await this.assertAccepted(
+        userId,
+        await this.limited(userId, () => {
+          usedStep = this.matchingStep(userId, row.secretCiphertext, stripSpaces(code))
+          return Promise.resolve(usedStep !== null)
+        }),
+      )
       const recoveryCodes = newRecoveryCodes()
       const enabled = this.stillAuthenticated(
         await this.totp.enable(
@@ -119,6 +137,7 @@ export class TotpService {
           {
             secretCiphertext: row.secretCiphertext,
             codeHashes: recoveryCodes.map(hashRecoveryCode),
+            usedStep: usedStep!,
           },
           this.clock,
         ),
@@ -133,7 +152,7 @@ export class TotpService {
     const { userId } = session
     return this.attempts.run(userId, async () => {
       await this.checkEnabledWithPassword(userId, password)
-      await this.checkSecondFactor(userId, code)
+      await this.assertAccepted(userId, await this.verifySecondFactor(userId, code))
       this.stillAuthenticated(await this.totp.disable(session, this.clock))
       this.log('totp_disabled', userId)
     })
@@ -148,11 +167,10 @@ export class TotpService {
     return this.attempts.run(userId, async () => {
       await this.checkEnabledWithPassword(userId, password)
       // 换码只认验证器：拿到一个恢复码的人不能借此换出一整组
-      if (!TOTP_CODE.test(stripSpaces(code))) {
-        this.log('totp_code_rejected', userId)
-        return this.reject(userId, 'totp.codeRejected')
-      }
-      await this.checkSecondFactor(userId, code)
+      await this.assertAccepted(
+        userId,
+        await this.verifySecondFactor(userId, code, { totpOnly: true }),
+      )
       const recoveryCodes = newRecoveryCodes()
       const replaced = this.stillAuthenticated(
         await this.totp.replaceRecoveryCodes(
@@ -200,9 +218,35 @@ export class TotpService {
     if (!(await this.isEnabled(userId))) throw apiError(409, 'totp.notEnabled')
   }
 
-  private async checkSecondFactor(userId: string, code: string): Promise<void> {
-    if ((await this.verifySecondFactor(userId, code)) !== 'ok') {
-      await this.reject(userId, 'totp.codeRejected')
+  private async limited(
+    userId: string,
+    accept: () => Promise<boolean>,
+  ): Promise<SecondFactorResult> {
+    const attempts = await this.totp.reserveAttempt(userId, {
+      now: this.clock.now(),
+      windowMs: FAILURE_WINDOW_MS,
+      limit: FAILURE_LIMIT,
+    })
+    if (attempts === null) return 'limited'
+    if (await accept()) {
+      await this.totp.releaseAttempt(userId, this.clock.now())
+      return 'ok'
+    }
+    this.log('totp_code_rejected', userId)
+    if (attempts === FAILURE_LIMIT) this.log('totp_limit_reached', userId)
+    return 'wrong'
+  }
+
+  private async assertAccepted(userId: string, result: SecondFactorResult): Promise<void> {
+    switch (result) {
+      case 'ok':
+        return
+      case 'wrong':
+        return this.reject(userId, 'totp.codeRejected')
+      case 'limited':
+        throw await this.tooManyError(userId)
+      default:
+        result satisfies never
     }
   }
 
@@ -216,9 +260,9 @@ export class TotpService {
     throw apiError(400, key)
   }
 
-  private matches(userId: string, sealed: string, code: string): boolean {
+  private matchingStep(userId: string, sealed: string, code: string): number | null {
     const secret = openSecret(this.key(), userId, sealed)
-    return !!secret && matchStep(secret, code, this.clock.now()) !== null
+    return secret && matchStep(secret, code, this.clock.now())
   }
 
   private key(): Buffer {

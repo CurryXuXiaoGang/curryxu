@@ -13,6 +13,7 @@ const BLOG = 'http://localhost:3001'
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
+const STEP_MS = 30_000
 const BASE = '/api/auth/totp'
 
 const UNAUTHORIZED = { statusCode: 401, message: 'refresh token 已过期，请重新登录' }
@@ -92,9 +93,11 @@ async function setup(token: string): Promise<string> {
   return (res.body as { secret: string }).secret
 }
 
+// 开启后时钟走一个时段：开启用掉的那个验证码不能再用
 async function enable(token: string) {
   const secret = await setup(token)
   const res = await post('enable', token, { code: codeFor(secret) }).expect(200)
+  testApp.clock.advance(STEP_MS)
   return { secret, recoveryCodes: (res.body as { recoveryCodes: string[] }).recoveryCodes }
 }
 
@@ -433,8 +436,13 @@ describe('两步验证管理只给本人的网页会话：请求途中会话失�
     })
   }
 
+  // 只比设置本身：提交的验证码在写事务之前就已记为用过
   async function snapshot(userId: string) {
-    return [await totpRows(userId), await codeRows(userId)]
+    const settings = await query(
+      'SELECT secret_ciphertext, pending_expires_at, enabled_at FROM user_totp WHERE user_id = $1',
+      [userId],
+    )
+    return [settings, await codeRows(userId)]
   }
 
   describe.each(REVOCATIONS)('%s', (_name, revoke) => {
@@ -489,8 +497,10 @@ describe('两步验证管理只给本人的网页会话：请求途中会话失�
 
 describe('关闭两步验证', () => {
   it('关闭成功：删密钥和恢复码，清掉所有会话的通过标记', async () => {
-    const { userId, token, secret } = await enabledUser()
+    const userId = await insertUser()
+    const token = await newToken()
     await newToken()
+    const { secret } = await enable(token)
     await query('UPDATE auth_sessions SET mfa_at = now() WHERE user_id = $1', [userId])
 
     const res = await post('disable', token, {
@@ -685,6 +695,7 @@ describe('两步验证操作记入日志', () => {
     const secret = await setup(token)
     const { recoveryCodes } = (await post('enable', token, { code: codeFor(secret) }).expect(200))
       .body as { recoveryCodes: string[] }
+    testApp.clock.advance(STEP_MS)
     const wrong = wrongCode(secret)
     await post('disable', token, { password: PASSWORD, code: wrong }).expect(400)
     const code = codeFor(secret)

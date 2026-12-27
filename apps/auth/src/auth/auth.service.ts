@@ -11,6 +11,7 @@ import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { logFailure } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
+import { TotpService } from '../totp/totp.service'
 import { AccessTokenService } from '../tokens/access-token.service'
 import { AccountDeletionRepository } from './account-deletion.repository'
 import type { LoginDto, RegisterDto, ResetPasswordDto } from './dto'
@@ -23,7 +24,10 @@ import { UserRepository } from './user.repository'
 
 const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000
 
-type LoginResult = { tokens: SessionTokens; termsCurrent: boolean }
+type LoginResult = { tokens: SessionTokens; termsCurrent: boolean; mfa: boolean }
+
+// 旧版 App 没有验证码输入框，把 6 位验证码直接接在密码后面
+const APP_SUFFIXED = /^(.*)(\d{6})$/s
 
 // invalid：会话不存在、过期或账号非正常；terms_required：只有网页会得到
 type RefreshResult =
@@ -45,6 +49,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly accessTokens: AccessTokenService,
     private readonly accountEvents: AccountEventDispatcher,
+    private readonly totp: TotpService,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -97,11 +102,11 @@ export class AuthService {
     return tokens
   }
 
-  login(dto: LoginDto): Promise<LoginResult> {
+  login(dto: LoginDto, app: boolean): Promise<LoginResult> {
     const email = this.tryNormalizeEmail(dto.email)
-    if (!email) return this.loginNow(null, dto.password)
+    if (!email) return this.loginNow(null, dto, app)
     // 锁定状态要在耗时的密码核对之前读，同一邮箱不排队，并发请求就全都能试密码
-    return this.logins.run(email, () => this.loginNow(email, dto.password))
+    return this.logins.run(email, () => this.loginNow(email, dto, app))
   }
 
   async refresh(token: string | undefined, checkTerms: boolean): Promise<RefreshResult> {
@@ -170,7 +175,11 @@ export class AuthService {
     )
   }
 
-  private async loginNow(email: string | null, password: string): Promise<LoginResult> {
+  private async loginNow(email: string | null, dto: LoginDto, app: boolean): Promise<LoginResult> {
+    const { password } = dto
+    const code = dto.code?.trim() || undefined
+    // 是否拆分只看请求本身：账号存在与否、开没开启，耗时都一样
+    const [, head, suffix] = (app && !code && APP_SUFFIXED.exec(password)) || []
     const user = email ? await this.users.findByEmail(email) : null
     const now = this.clock.now().getTime()
 
@@ -179,20 +188,52 @@ export class AuthService {
 
     if (!user || user.status !== 1) {
       await burnPasswordCheck(password)
+      if (head !== undefined) await burnPasswordCheck(head)
       throw apiError(401, 'auth.loginFailed')
     }
 
-    if (!(await verifyPassword(password, user.passwordHash))) {
-      await this.users.recordLoginFailure(user.id, new Date(now + LOCK_MS), new Date(now))
+    const whole = await verifyPassword(password, user.passwordHash)
+    const headOnly = head !== undefined && (await verifyPassword(head, user.passwordHash))
+    const enabled = (whole || headOnly) && (await this.totp.isEnabled(user.id))
+    // 拼接写法只对开启了两步验证的账号有效
+    if (!whole && !(headOnly && enabled)) {
+      await this.recordFailure(user.id, now)
       throw apiError(401, 'auth.loginFailed')
     }
+
+    if (enabled) await this.checkLoginCode(user.id, whole ? code : suffix, app)
 
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.users.clearLoginFailures(user.id, this.clock.now())
     }
     const tokens = await this.sessions.create(user)
     if (!tokens) throw apiError(401, 'auth.loginFailed')
-    return { tokens, termsCurrent: user.termsVersion === LEGAL_VERSION }
+    return { tokens, termsCurrent: user.termsVersion === LEGAL_VERSION, mfa: enabled }
+  }
+
+  // 没给验证码不算一次失败，也不能清掉已有的失败次数
+  private async checkLoginCode(userId: string, code: string | undefined, app: boolean) {
+    const extra = { mfaRequired: true } as const
+    if (!code) {
+      const key = app ? 'totp.appSuffix' : 'totp.required'
+      throw apiError(401, key, undefined, undefined, extra)
+    }
+    const result = await this.totp.verifySecondFactor(userId, code)
+    switch (result) {
+      case 'ok':
+        return
+      case 'wrong':
+        await this.recordFailure(userId, this.clock.now().getTime())
+        throw apiError(401, 'totp.codeRejected', undefined, undefined, extra)
+      case 'limited':
+        throw await this.totp.tooManyError(userId)
+      default:
+        result satisfies never
+    }
+  }
+
+  private recordFailure(userId: string, now: number): Promise<void> {
+    return this.users.recordLoginFailure(userId, new Date(now + LOCK_MS), new Date(now))
   }
 
   private tryNormalizeEmail(raw: string): string | null {
