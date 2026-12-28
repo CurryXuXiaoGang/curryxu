@@ -98,8 +98,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
     if (!unsaved.current) visit.current = readVisitLang()
-    // 点的选择已在别处作废
-    if (!visit.current) dropUnresolved()
+    // 离开期间可能在别的页面登录、退出过：之前点的不能记到现在这个账号
+    dropUnresolved()
     const stored = visit.current ?? readAccountLang()
     if (stored) setState(stored)
   }, [dropUnresolved])
