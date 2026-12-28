@@ -149,11 +149,15 @@ describe('等待博客时', () => {
 
 describe('取不到文章时', () => {
   it.each([
-    ['状态码 500', async () => new Response(null, { status: 500 })],
-    ['格式不对', async () => new Response('<!doctype html>')],
-    ['网络或被拦', async () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['格式不对', async () => Response.json({ items: [post(1, { url: 'https://evil.test/a' })] })],
-  ])('占位两句、没有按钮和链接，警告一次：%s', async (reason, fetchImpl) => {
+    ['博客报错', '状态码 500', async () => new Response(null, { status: 500 })],
+    ['返回的是网页', '格式不对', async () => new Response('<!doctype html>')],
+    ['被拦下', '网络或被拦', async () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      '指向别处的地址',
+      '格式不对',
+      async () => Response.json({ items: [post(1, { url: 'https://evil.test/a' })] }),
+    ],
+  ])('%s：占位两句、没有按钮和链接，警告一次', async (_, reason, fetchImpl) => {
     const warn = spyWarn()
     vi.stubGlobal('fetch', vi.fn(fetchImpl))
     open()

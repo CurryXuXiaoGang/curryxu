@@ -463,6 +463,8 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 每日 AI 新闻还没上线：发带它的网页之前要先运行 `infra/edge.sh`，上线步骤见 change `add-ai-news-page` 的 verification.md（归档后在 `openspec/changes/archive/` 下）。
 
+首页「最近的文章」接博客接口还没上线：安全策略要先放行博客来源，所以先运行 `infra/edge.sh`，再发布静态页（顺序反了，请求被旧策略拦下，这一段显示占位两句，直到边缘更新）。`edge.sh` 部署整份模板、静态页是整个 `main`，会把早报一起带上：早报还没按上一段上线时，先做完它的步骤，或者明知会一起发出去。上线后按「分辨还没有文章和没取到」核对。
+
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
 
 **协议 V3.2（两步验证数据）已于 2026-12-28 生效。** 以后改协议正文：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`，**必须等于实际发布日期**：不是就先改它并合进 `main` 再发。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
@@ -500,6 +502,19 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 ```
 
 工作流里实际跑的脚本是 `infra/check-version.sh`、`infra/release-auth.sh`、`infra/release-web.sh`、`infra/smoke.sh`。
+
+### 首页「最近的文章」：分辨还没有文章和没取到
+
+两种情况页面一样，都显示「文章即将上线」。用能访问线上的电脑浏览器打开 `https://curryxu.com/`，开着开发者工具刷新一次：
+
+- 控制台**没有**以「最近的文章没取到」开头的警告，网络面板里 `/api/v1/posts?page_size=3` 是 200 或 304 且 `items` 为空：还没有文章。
+- 控制台**有**这条警告：没取到。按警告里的原因排查：
+  - `状态码 …`：看博客服务。
+  - `超时`：8 秒没答复。
+  - `网络或被拦`：看网络面板里这条请求，是跨域头（博客只对 `https://curryxu.com` 放行）、安全策略（边缘是否已更新）还是连不上。
+  - `格式不对`：答复和约定不一致，包括文章地址不在 `https://blog.curryxu.com/` 下。
+
+发第一篇文章后确认首页出现；下线后刷新首页确认消失。
 
 ### 早报数据（`/daily/*`）
 
