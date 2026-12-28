@@ -5,7 +5,6 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
-import { storeAccountLang } from '../../lib/i18n/detect'
 import { navigate } from '../../lib/navigate'
 import styles from './account.module.css'
 
@@ -65,7 +64,7 @@ function DeleteConfirm({
   run,
   onCancel,
 }: Props & { onCancel(): void }) {
-  const { t } = useI18n()
+  const { t, forgetAccount } = useI18n()
   const [failed, setFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
   const [failures, setFailures] = useState(0)
@@ -82,7 +81,7 @@ function DeleteConfirm({
       setFailed(false)
       const result = await api.deleteAccount()
       if (result.ok) {
-        storeAccountLang(null)
+        forgetAccount()
         navigate.replace('/?notice=account-deleted')
         return true
       }

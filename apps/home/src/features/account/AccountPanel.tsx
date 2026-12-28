@@ -4,7 +4,6 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
-import { storeAccountLang } from '../../lib/i18n/detect'
 import { navigate } from '../../lib/navigate'
 import { AgreementSection } from './AgreementSection'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
@@ -30,7 +29,7 @@ export function AccountPanel({
   totpEnabled?: boolean
   loginHref: string
 }) {
-  const { t } = useI18n()
+  const { t, forgetAccount } = useI18n()
   // 改昵称成功后名片和头像跟着换，不重查整页
   const [profile, setProfile] = useState(user)
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
@@ -60,7 +59,7 @@ export function AccountPanel({
       const { ok } = await api.logout()
       if (ok) {
         // 现在就忘掉：等主页的会话答复会先闪一下账号语言
-        storeAccountLang(null)
+        forgetAccount()
         navigate.replace('/')
       } else {
         setSignOutFailed(true)

@@ -7,6 +7,7 @@ import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import { parseNext, withNext } from '../../lib/next-url'
+import { notifySessionChanged } from '../../lib/session-changed'
 import { EntryStatus } from './EntryStatus'
 import { LoginForm } from './LoginForm'
 import styles from './sign-in.module.css'
@@ -53,6 +54,13 @@ export function LoginPage() {
     recheck()
   }
 
+  // 页面马上跳走时不用告诉页眉；mfa=1 还留在本页
+  function signedIn() {
+    if (!requireMfa) return navigate.replace(destination)
+    notifySessionChanged()
+    checkAgain()
+  }
+
   switch (entry?.kind) {
     case 'form':
       return (
@@ -69,8 +77,11 @@ export function LoginPage() {
             <LoginForm
               key={attempt}
               api={api}
-              onSignedIn={requireMfa ? checkAgain : () => navigate.replace(destination)}
-              onTermsRequired={() => show({ kind: 'terms' })}
+              onSignedIn={signedIn}
+              onTermsRequired={() => {
+                notifySessionChanged()
+                show({ kind: 'terms' })
+              }}
             />
             <a href={withNext('/forgot-password', next)} className={styles.entry}>
               {t.forgotPassword}
