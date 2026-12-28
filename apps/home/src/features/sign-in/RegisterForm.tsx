@@ -256,11 +256,11 @@ export function RegisterForm({
           />
           <span>
             {t.agreementBefore}
-            <a href="/legal/terms" target="_blank" rel="noopener">
+            <a href="/legal/terms" target="_blank" rel="opener">
               {t.agreementTerms}
             </a>
             {t.agreementBetween}
-            <a href="/legal/privacy" target="_blank" rel="noopener">
+            <a href="/legal/privacy" target="_blank" rel="opener">
               {t.agreementPrivacy}
             </a>
           </span>

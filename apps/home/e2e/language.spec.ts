@@ -116,3 +116,12 @@ test('打开页面时账号语言的取得 / 老用户打开不闪', async ({ pa
   await expect(accountLink(page, 'Account')).toBeVisible()
   expect(await headings()).toEqual([HOME_EN])
 })
+
+test('语言选择：协议在新标签页打开，沿用这次访问选的语言', async ({ page }) => {
+  await page.goto('/register')
+  await page.getByRole('button', { name: 'English' }).click()
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Terms of Service' }).click()
+  const terms = await opened
+  await expect(terms.locator('html')).toHaveAttribute('lang', 'en')
+})

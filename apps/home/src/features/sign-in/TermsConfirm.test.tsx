@@ -88,7 +88,8 @@ describe('重新确认新版协议', () => {
       const link = screen.getByRole('link', { name })
       expect(link).toHaveAttribute('href', href)
       expect(link).toHaveAttribute('target', '_blank')
-      expect(link).toHaveAttribute('rel', 'noopener')
+      // 新标签页要能带走这次访问选的语言（sessionStorage）
+      expect(link).toHaveAttribute('rel', 'opener')
     }
     expect(screen.getByRole('link', { name: '管理账号' })).toHaveAttribute('href', '/account')
     expect(signOut()).toBeInTheDocument()

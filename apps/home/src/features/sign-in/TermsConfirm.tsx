@@ -129,7 +129,7 @@ export function TermsConfirm({
         <ul className={styles.documents}>
           {documents.map(({ href, title }) => (
             <li key={href}>
-              <a href={href} target="_blank" rel="noopener" className={styles.document}>
+              <a href={href} target="_blank" rel="opener" className={styles.document}>
                 {title}
               </a>
             </li>
