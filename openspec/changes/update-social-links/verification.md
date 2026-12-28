@@ -23,6 +23,7 @@
 | `317b095`（Task 1） | 全部通过，没有重跑：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52179501635 |
 | `edd78f2`（Task 2） | 全部通过，没有重跑 |
 | `9a364da`（Task 3） | 全部通过，没有重跑：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52185271761 |
+| `b9111eb`（verify 问题修复后） | 全部通过，没有重跑：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52189894620 |
 
 ### TDD 与评审
 
@@ -97,7 +98,7 @@ CRITICAL 0 条，WARNING 2 条，SUGGESTION 3 条。没有发现安全问题。`
 - 现状：本 change 的 delta 只有 ADDED，没有修改这条场景。`About.test.tsx` 与 `home.spec.ts` 的断言改成放过这个名字，只在本文件「和规划不一样的地方」记为 Agent 自定，design.md 的 Decisions 与 G1 记录里都没有（CLAUDE.md 硬性规则 9）。
 - 影响：页面表现本身合理（账号名照原样显示，delta 的「名字不断行」也要求英文界面显示它）；问题是归档后主规格会自相矛盾。owner 是否看过英文界面：没有证实。
 - 建议：delta 加 MODIFIED「关于我」，把该场景改成「除语言切换按钮和公众号名字外没有汉字」；design.md 补一条 Decision 并取得批准。**合并（归档）前改。**
-- 处理结论：已改，提交 `9fe3f7b`。delta 加 MODIFIED「关于我」，design.md 补 D17（协调者定，**合并前请 owner 确认，尚未确认**）。
+- 处理结论：已改，提交 `9fe3f7b`。delta 加 MODIFIED「关于我」，design.md 补 D17（写下时是协调者定；owner 已在 e1994 确认，见 Human Acceptance）。
 
 **W2　没有测试能发现配置里换错了二维码图片**
 - 位置：`social.test.tsx`。「八个平台与各自的地址」只断言 `wechat.qr` 非空；「公众号二维码可扫」的哈希测试直接读磁盘上的 `wechat-qr.png`，不经过配置。
@@ -119,7 +120,7 @@ CRITICAL 0 条，WARNING 2 条，SUGGESTION 3 条。没有发现安全问题。`
 - 提交：`45fb5ab`（测试）、`9fe3f7b`（delta spec 与 design.md）、`9ae5b85`（评审后的措辞）。产品代码没有改。
 - 本机检查（`9fe3f7b`）：`pnpm --dir apps/home test` 38 个文件、604 条通过；`lint`、`format:check`、`typecheck` 退出码 0；`social.spec.ts` 与 `home.spec.ts` 67 条通过（`lockf` 排队）；`.sdd/scripts/check.sh` 24 项通过；`openspec validate update-social-links --strict` 通过（`9ae5b85` 上复跑过）。
 - 子 Agent 评审 `c96a6f3..9fe3f7b`：没有 Critical、Important；2 条 Minor（线上检查项名称没写全），已在 `9ae5b85` 改掉。复审结论：可以合并。
-- GitHub 检查：这几个提交尚未推送，没有结果。
+- GitHub 检查：写下时尚未推送；推送后 `b9111eb` 全部通过，见上面「GitHub 检查」。
 
 ### Scenario → 测试
 
@@ -215,4 +216,32 @@ iPhone Safari 上的显示、划动、点按，微信扫码（浅色与深色）
 | arch.md §8 发布与回滚 | 符合 | 见「上线与退回」 |
 | prod.md §8 AC-6 | 符合 | 一个都没配置、图标取不到 |
 
-没有发现未批准的基线偏离。未批准的规格偏离有一处：W1。
+没有发现未批准的基线偏离。核对时未批准的规格偏离有一处：W1，已改并经 owner 确认（e1994）。
+
+## Human Acceptance
+
+- 问题（待办 87，事件 e1986）：「首页自媒体可以合并并上线吗？英文版也写「小刚AI搭子」。」附三张真实页面截图：电脑一排、手机上的公众号方格、手机上的二维码弹窗。正文写明：英文版首页也写「小刚AI搭子」；同意以后合并、发布网页、检查线上，只多出这一排，不对就退回。
+- 回答（事件 e1994）：「可以，合并并上线」。
+- 同意的范围：归档、合并 PR 29、发布网页。不含登录服务。
+- 关键代码是在 owner 同意之后才发给 owner 看的。
+- 以上由协调者转述。
+
+### 上线后验收
+
+下面是 `owner-checklist.md` 的全部项目，均未验收：
+
+- [ ] 刚滑到时图标都在；看它转一圈，没有空着图标的方格
+- [ ] 这一排有 8 个平台，没有 Reddit
+- [ ] 抖音：打开的是你本人的主页
+- [ ] 小红书：打开的是你本人的主页
+- [ ] Facebook：打开的是你本人的主页
+- [ ] Instagram：打开的是你本人的主页
+- [ ] Telegram：打开的是你本人的主页
+- [ ] X：打开的是你本人的主页
+- [ ] YouTube：打开的是你本人的频道
+- [ ] 手指划动这一排，划完马上点一个方格，能打开
+- [ ] 点「微信公众号」，用另一台手机扫，能进公众号
+- [ ] 关掉二维码弹窗后，这一排还在动、还能划
+- [ ] 手机横过来，重新打开页面，快速滑到这一排：没有一直空着的图标
+- [ ] 手机切到深色模式，再扫一次
+- [ ] 在微信里搜「小刚AI搭子」，能找到你的公众号
