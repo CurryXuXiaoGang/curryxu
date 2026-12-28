@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 顶部导航
-主页、下载页、账号与协议页面 MUST 使用同一页眉：站名（回主页）、「博客」（https://blog.curryxu.com）、「我的秘书」（https://mysecretary.curryxu.com）、「每日 AI 新闻」（/news）、「下载」、「账号」（/account）和语言切换。视口窄于 768px 时，除站名和语言切换外 MUST 收进一个菜单按钮。
+主页、下载页、账号与协议页面 MUST 使用同一页眉：站名（回主页）、「博客」（https://blog.curryxu.com）、「我的秘书」（https://mysecretary.curryxu.com）、「每日 AI 新闻」（/news）、「下载」、账号入口（「登录」或「账号」）和语言切换。视口窄于 768px 时，除站名和语言切换外 MUST 收进一个菜单按钮。
 
 #### Scenario: 桌面导航
 - **GIVEN** 视口宽 1280px
@@ -11,9 +11,9 @@
 - **THEN** 两页页眉有相同的上述各项
 
 #### Scenario: 手机菜单
-- **GIVEN** 视口宽 375px
+- **GIVEN** 视口宽 375px，访客未登录
 - **WHEN** 访客用键盘打开菜单，再按 Esc
-- **THEN** 菜单里依次有「博客」「我的秘书」「每日 AI 新闻」「账号」和分组「下载」下的「我的秘书」；Esc 后菜单收起，焦点回到菜单按钮
+- **THEN** 菜单里依次有「博客」「我的秘书」「每日 AI 新闻」「登录」和分组「下载」下的「我的秘书」；Esc 后菜单收起，焦点回到菜单按钮
 
 #### Scenario: 英文导航
 - **GIVEN** 访客选了英文，视口宽 1280px
