@@ -123,7 +123,7 @@
 - **THEN** 页面主体和页脚文字与未登录时逐字相同，页眉只有账号入口由「登录」变为「账号」，整页没有出现昵称或邮箱
 
 ### Requirement: 地址可直接打开
-/news、/download、/login、/register、/forgot-password、/account、/legal/terms、/legal/privacy MUST 在直接输入地址或刷新时显示对应页面，响应状态码为 200；其他不存在的页面地址 MUST 返回状态码 404，按当前界面语言说明页面不存在并给出回主页的链接。
+/news、/download、/login、/register、/forgot-password、/account、/legal/terms、/legal/privacy MUST 在直接输入地址或刷新时显示对应页面，响应状态码为 200；其他不存在的页面地址 MUST 返回状态码 404，按浏览器首选语言说明页面不存在并给出回主页的链接。
 
 #### Scenario: 直接打开和刷新登录页
 - **GIVEN** 浏览器没有打开过本站
