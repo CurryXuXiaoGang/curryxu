@@ -43,6 +43,7 @@
 - **D11 能力归 `home-page`** —— `post-listing` 指博客自己的首页与列表 —— Agent 自定。
 - **D12 先等 `add-ai-news-page` 合入** —— 见 Migration Plan —— 人确认（e2274）；做法 Agent 自定。
 - **D13 取不到时控制台留一条 `console.warn`** —— 以「最近的文章没取到」开头，只带原因类别（超时、网络或被拦、状态码、格式），不带 Cookie、地址参数或返回正文 —— 理由：D1 之后页面上看不出博客坏了 —— 备选：什么都不记 —— 协调者定。
+- **D15 worker 自己按 TDD 写，每个 Task 派子代理评审** —— 备选：按 subagent-driven-development 另派实现子代理 —— 依据：任务书要求自己做、只派评审 —— Agent 自定。
 - **D14 上线不需要 owner 敲命令** —— `infra/edge.sh` 与静态页发布由协调者安排执行 —— 人确认（e2274）。
 
 ## Baseline Compliance
@@ -85,6 +86,8 @@
 - 它改 `edge.yaml` 的页面白名单、新增早报的函数、响应头和回源行为，没改现有的 `connect-src`。本次只改 `connect-src`，预计无冲突。
 - 它改的 `home-page` 要求是「顶部导航」「地址可直接打开」，和本次不重叠。
 - `infra/edge.sh` 部署整份模板，静态页也是整个 `main`。所以本次上线会带上它：若它还没按自己的步骤上线（aidaily 侧的前置命令在前），先做完它的，或明知会一起发出去。两边都就绪时运行一次 `edge.sh` 即可。
+
+**开工时核对（2026-12-29）**：`add-ai-news-page` 还没进 `main`，协调者决定直接在它的分支上写（合入 `0b436d4`，合并顺序不变，仍是它先合），替代 D12 的「先等合入」。基线：arch.md v1.6、design.md v1.3、prod.md 加了 `daily-news` 一行，均不影响本设计。`openspec/specs/home-page` 没有新变化；它对「顶部导航」「地址可直接打开」的改动与本次不重叠。规格不用改，`openspec validate --strict` 通过。`x-baseline-rev` 更新到合并提交。
 
 **上线**：先运行 `infra/edge.sh`，再发布静态页（由协调者安排，D14）。反过来做，请求会被旧的安全策略拦下，这一段显示占位两句直到 edge 更新。
 
