@@ -91,4 +91,4 @@ owner 原话（聊天，2026-12-28，待办 99）：「公众号照片用这个�
 
 ## Open Questions
 
-无。
+- Azure AI Engineer Associate 是哪年拿的（协调者在问 owner）。回复前不写年份，不影响上线。
