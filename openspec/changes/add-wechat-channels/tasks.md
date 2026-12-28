@@ -20,7 +20,7 @@
 
 ## 4. 整体检查
 
-- [ ] 4.1 推分支、开草稿 PR，让 GitHub 跑全量检查与端到端，结果写进 verification.md（Req: 线上的自媒体平台；Verify: PR 的 `check`、`e2e`、`security` 与 `sdd-check` 全部通过）
+- [x] 4.1 推分支、开草稿 PR，让 GitHub 跑全量检查与端到端，结果写进 verification.md（Req: 线上的自媒体平台；Verify: PR 的 `check`、`e2e`、`security` 与 `sdd-check` 全部通过）
 
 ## Workflow follow-up
 
