@@ -82,8 +82,16 @@ describe('自媒体入口', () => {
     await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Find me on' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Douyin\s*@curry$/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Xiaohongshu' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'rednote' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'WeChat' })).toBeInTheDocument()
+  })
+
+  it('自媒体入口 / 英文界面的平台名：视频号与公众号', async () => {
+    const { defaults } = await import('./config')
+    open(defaults)
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('button', { name: /^WeChat Channels/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^WeChat(?! Channels)/ })).toBeInTheDocument()
   })
 
   it('自媒体入口 / 一个都没配置', () => {
@@ -105,27 +113,29 @@ describe('自媒体入口', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('线上的自媒体账号 / 八个平台与各自的地址', async () => {
+  it('线上的自媒体平台 / 九个平台与各自的地址', async () => {
     vi.stubEnv('VITE_SOCIAL_FIXTURE', '')
     const { defaults, socialConfig } = await import('./config')
     expect(socialConfig).toBe(defaults)
     const urls = {
       douyin:
         'https://www.douyin.com/user/MS4wLjABAAAAtZkLGJqBIAvTzsKUoFxxIDqleDRl93eauRTDgx61ihJnneVJM3TVSZ1qENP-dxQQ',
-      xiaohongshu: 'https://www.rednote.com/user/profile/69168574000000003202bcc3',
+      xiaohongshu: 'https://www.xiaohongshu.com/user/profile/69168574000000003202bcc3',
       facebook: 'https://www.facebook.com/profile.php?id=61597215337189',
       instagram: 'https://www.instagram.com/curry.xuxiaogang/',
       telegram: 'https://t.me/curryxu',
       x: 'https://x.com/CurryXuXiaoGang',
       youtube: 'https://www.youtube.com/channel/UCSstJCw0XpIyArLLf7IC60w',
     }
-    const { wechat, ...links } = defaults
+    const { 'wechat-channels': channels, wechat, ...links } = defaults
     expect(Object.fromEntries(Object.entries(links).map(([id, entry]) => [id, entry.url]))).toEqual(
       urls,
     )
     expect(wechat?.handle).toBe('小刚AI搭子')
     // 下面核对哈希的是这个文件，这里把配置和它绑在一起
     expect(wechat?.qr).toBe((await import('./wechat-qr.png')).default)
+    expect(channels?.handle).toBe('小刚AI搭子')
+    expect(channels?.qr).toBe((await import('./wechat-channels.png')).default)
 
     open(defaults)
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
@@ -136,6 +146,7 @@ describe('自媒体入口', () => {
       'Telegram',
       'X',
       'YouTube',
+      '微信视频号小刚AI搭子',
       '微信公众号小刚AI搭子',
     ])
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
@@ -437,20 +448,79 @@ describe('公众号二维码', () => {
     expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「$&号」')
   })
 
-  it('线上的自媒体账号 / 公众号二维码可扫：弹窗说明带公众号名字', async () => {
+  it('线上的自媒体平台 / 公众号二维码可扫：弹窗说明带公众号名字', async () => {
     const { defaults } = await import('./config')
     open(defaults)
     await userEvent.click(tile())
     expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「小刚AI搭子」')
   })
 
-  it('线上的自媒体账号 / 公众号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
+  it('线上的自媒体平台 / 公众号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
     const png = readFileSync(join(import.meta.dirname, 'wechat-qr.png'))
     expect(createHash('sha256').update(png).digest('hex')).toBe(
-      '795657b53cb4f041597b1344a2fd0b4f272cdd3075956a66e87d7d76af1e83c6',
+      'dad47e6e96cdf3501a75b47a0329504664ebe3882037621e43e6e37b181df216',
     )
     // IHDR 紧跟在 8 字节签名和 8 字节块头之后
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([720, 720])
+  })
+
+  it('线上的自媒体平台 / 视频号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
+    const png = readFileSync(join(import.meta.dirname, 'wechat-channels.png'))
+    expect(createHash('sha256').update(png).digest('hex')).toBe(
+      'b60cf37e50e58951bbdfdd03ed0be5329f480219d84094311816dc4ec333e866',
+    )
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([720, 720])
+  })
+
+  it('线上的自媒体平台 / 视频号二维码可扫：弹窗说明带视频号名字', async () => {
+    const { defaults } = await import('./config')
+    open(defaults)
+    await userEvent.click(screen.getByRole('button', { name: /^微信视频号/ }))
+    expect(screen.getByRole('dialog', { name: '微信视频号' })).toHaveAccessibleDescription(
+      '用微信扫一扫，或在微信里搜「小刚AI搭子」',
+    )
+  })
+
+  const BOTH: SocialConfig = { wechat: { qr: '/qr.png' }, 'wechat-channels': { qr: '/c.png' } }
+  const channelsTile = () => screen.getByRole('button', { name: '微信视频号' })
+
+  it('公众号二维码 / 视频号的弹窗：标题、图片和焦点都是自己的', async () => {
+    open(BOTH)
+    await userEvent.click(channelsTile())
+    expect(screen.getByRole('dialog', { name: '微信视频号' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '视频号二维码' })).toHaveAttribute('src', '/c.png')
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(channelsTile()).toHaveFocus()
+
+    await userEvent.click(tile())
+    expect(dialog()).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(tile()).toHaveFocus()
+  })
+
+  it('公众号二维码 / 视频号的弹窗：从重复的方格打开，焦点回第一份', async () => {
+    const { container } = open({ ...ALL, 'wechat-channels': { qr: '/c.png' } })
+    const tiles = [...container.querySelectorAll<HTMLElement>('li button')].filter((button) =>
+      button.textContent!.includes('视频号'),
+    )
+    expect(tiles.length).toBeGreaterThan(1)
+    await userEvent.click(tiles.at(-1)!)
+    act(() => screen.getByRole<HTMLDialogElement>('dialog', { name: '微信视频号' }).close())
+    expect(tiles[0]).toHaveFocus()
+  })
+
+  it('公众号二维码 / 视频号的弹窗：只配置视频号时一个按钮、一个弹窗', () => {
+    const { container } = open({ 'wechat-channels': { qr: '/c.png' } })
+    expect(screen.getAllByRole('button')).toContain(channelsTile())
+    expect(container.querySelectorAll('li button')).toHaveLength(1)
+    expect(container.querySelectorAll('dialog')).toHaveLength(1)
+  })
+
+  it('公众号二维码 / 没有二维码：视频号二维码为空时没有方格和弹窗', () => {
+    const { container } = open({ youtube: ALL.youtube, 'wechat-channels': { qr: '' } })
+    expect(screen.queryByRole('button', { name: '微信视频号' })).toBeNull()
+    expect(container.querySelector('dialog')).toBeNull()
   })
 
   it('公众号二维码 / 没有配置名字：中英文', async () => {
@@ -474,7 +544,7 @@ describe('自媒体图标', () => {
   const read = (name: string) => readFileSync(join(dir, name), 'utf8')
 
   it('自媒体入口：图标只有图形，没有脚本、元数据和外部引用', () => {
-    expect(files).toHaveLength(12)
+    expect(files).toHaveLength(13)
     for (const name of files) {
       expect(read(name), name).not.toMatch(
         /<(script|style|metadata|image|foreignObject)|href=|data:|currentColor| on\w+=/,
@@ -485,7 +555,10 @@ describe('自媒体图标', () => {
   it('外观与小屏可访问：深色下每个平台图标与方格底色的对比度 ≥ 3:1', () => {
     const tokens = readFileSync(join(import.meta.dirname, '../../../styles/tokens.css'), 'utf8')
     const tile = parseColor(readTokens(tokens, 'dark')['surface-warm'])
-    for (const { id, icon, darkIcon } of visiblePlatforms(ALL)) {
+    for (const { id, icon, darkIcon } of visiblePlatforms({
+      ...ALL,
+      'wechat-channels': { qr: '/c.png' },
+    })) {
       const svg = read(`${id}${darkIcon ? '-dark' : ''}.svg`)
       expect(darkIcon ?? icon).toContain(id)
       // 抖音错位的青、红两层只是衬边，辨认靠主体（最后一层）
