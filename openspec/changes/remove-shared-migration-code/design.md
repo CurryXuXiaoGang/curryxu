@@ -20,6 +20,7 @@
 - **D7 `curryxu-com-deployment` 移除两条要求、新增一条** —— 任务单只点名另外两个规格，但这两条要求依赖被删的脚本 —— Agent 自定。
 - **D8 `site-deployment` 的 Purpose 直接改主规格**：delta 改不了已有能力的 Purpose，schema 的 specs 说明要求直接编辑；与 CLAUDE.md 硬性规则 5 有冲突，单独一个提交，便于核对时撤掉 —— Agent 自定。
 - **D9 删掉迁移模板的测试后补一条**：`shared.yaml` 除两个中性资源和预算外都带 `Retain`（原来靠逐阶段比对间接保证） —— Agent 自定。
+- **D10 手册里 smoke 与手机验收挪到 `dns.sh point-new` 之后**：没有旧站和根记录时，写记录之前 `curryxu.com` 解析不到，原顺序做不了 —— Agent 自定。
 
 ## Baseline Compliance
 
