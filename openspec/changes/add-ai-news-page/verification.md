@@ -308,7 +308,7 @@ done
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "${D/https:/http:}/daily/index.json"
 ```
 
-**步 8**（owner，或经 owner 同意的 Agent）只发静态页。**不要用 `release-all`**，它会连登录服务和新版协议一起发出去。
+**步 8**（owner，或经 owner 同意的 Agent）只发静态页。**仍然只发网页，不要用 `release-all`**：新版协议和两步验证已经在线上，本 change 不改登录服务；`release-all` 会先重新构建、迁移并部署登录服务，是这次用不着的变更和风险。
 
 ```bash
 git fetch origin
@@ -328,7 +328,7 @@ gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml       
 gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=<旧版本> -f url=https://curryxu.com
 ```
 
-回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
+**旧版本必须是账号页改版上线之后成功发布过的网页版本**：两步验证已经在用，更早的登录页没有验证码框，开启的账号在网页上登不进去（`infra/README.md`「发布与回滚」）。回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
 
 ## iPhone 验收清单（owner）
 
