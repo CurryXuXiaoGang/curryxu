@@ -62,15 +62,16 @@
 - [带着失效 `cx_refresh` 打开主页时，登录服务会顺带清掉两个 Cookie] → 现在打开账号页、登录页也是如此，不改。
 - [查询比页面内容慢时，「登录」和「账号」出现得晚] → 1 秒后兜底。
 - [Playwright 或读屏把隐藏的 `::after` 读进链接名] → 端到端按精确名称断言；读进去就改用 `aria-hidden` 元素并改相关文字断言。
+- [带着失效 `cx_refresh` 打开 `/login` 时，页眉查询若比用户登录成功还晚返回，会清掉刚发的 Cookie（verify 时没有重现）] → 接受，出现时重新登录一次即可。
 - [PR 27 也改页眉与「顶部导航」需求] → 本 change 先上线，由那个分支合。
 
 ## Migration Plan
 
 没有接口、数据和本站 URL 变化。
 
-1. 发布前确认线上网页版本是 `d09e67e1`（查最近一次 `curryxu-com-release` 日志，命令见归档 `2026-12-28-update-social-links/design.md`）；不是，或 PR 27 已先合进 `main`，停下来告诉协调者。
+1. 发布前先确认 `d09e67e1..main` 只有本 change 的 PR（PR 30）；还有别的改动就停下来告诉协调者。再确认线上网页版本是 `d09e67e1`（查最近一次 `curryxu-com-release` 日志，命令见归档 `2026-12-28-update-social-links/design.md`）；不是，或 PR 27 已先合进 `main`，停下来告诉协调者。
 2. 合并后手动触发 `curryxu-com-release` 的 `release-web`（`version` 取 `main` 当前提交前 8 位，`url` 填 `https://curryxu.com`）。
-3. 退回：`rollback-web`，`version` 填 `d09e67e1`。
+3. 退回：`rollback-web`，`version` 填 `d09e67e1`，`url` 填 `https://curryxu.com`。
 
 ## Test Strategy
 

@@ -12,11 +12,11 @@
 ## 3. 端到端
 
 - [x] 3.1 改 `home.spec.ts` 的主页与导航断言，以及只让 `session` 出一次故障的几处用例（Req: 主页不需要登录；Verify: 改过的 spec 文件通过）
-- [ ] 3.2 增加点「登录」到回首页、延迟答复不跳动、英文手机菜单的用例（Req: 页眉的账号入口；Verify: `make e2e E2E_APP=home` 通过）
+- [x] 3.2 增加点「登录」到回首页、延迟答复不跳动、英文手机菜单的用例（Req: 页眉的账号入口；Verify: `make e2e E2E_APP=home` 通过）
 
 ## 4. 整体检查
 
-- [ ] 4.1 跑全量检查与端到端，记录改动前后的首屏 JS 体积（Req: 顶部导航；Verify: `make check`、`make e2e` 通过，输出记入 verification.md）
+- [x] 4.1 跑全量检查与端到端，记录改动前后的首屏 JS 体积（Req: 顶部导航；Verify: `make check`、`make e2e` 通过，输出记入 verification.md）
 
 ## Workflow follow-up
 

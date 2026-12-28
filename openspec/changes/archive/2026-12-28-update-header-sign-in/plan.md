@@ -1,6 +1,6 @@
 # Implementation Plan: update-header-sign-in
 
-Spec: openspec/changes/update-header-sign-in/
+Spec: openspec/changes/archive/2026-12-28-update-header-sign-in/
 Execution: superpowers:subagent-driven-development（禁止 Native / executing-plans）
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
