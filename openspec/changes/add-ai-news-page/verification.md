@@ -324,11 +324,11 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 **退回**
 
 ```bash
-gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml        # 找上一次成功发布的版本
-gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=<旧版本> -f url=https://curryxu.com
+gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml        # 确认 785603be 之后没有别的成功发布；有就改用那一个
+gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=785603be -f url=https://curryxu.com
 ```
 
-**旧版本必须是账号页改版上线之后成功发布过的网页版本**：两步验证已经在用，更早的登录页没有验证码框，开启的账号在网页上登不进去（`infra/README.md`「发布与回滚」）。回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
+退回版本是 `785603be`（PR 30 页眉账号入口，本次发布前线上的网页版本）。**任何情况下旧版本都必须是账号页改版上线之后成功发布过的网页版本**：两步验证已经在用，更早的登录页没有验证码框，开启的账号在网页上登不进去（`infra/README.md`「发布与回滚」）。回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
 
 ## iPhone 验收清单（owner）
 
@@ -379,3 +379,39 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 **评审**（未参与的子 Agent，看 `7701d3a`、`c92e461`、`b55eeb4`）：Critical、Important 均无。Minor 两条，都不改：合并提交单独构建超限（下一个提交修掉）；账号页的 `Suspense` 没有 fallback（与协议页、下载页一致）。
 
 **没做**：没推送、没跑 GitHub 全量检查、没运行 AWS 命令；Safari、Firefox、真机仍未验证。
+
+### 第二次合并 main：跟上页眉账号入口（2026-12-28）
+
+合入 `origin/main` `785603be`（PR 30 `update-header-sign-in`，已上线），合并提交 `ebb50f1`，原分支头 `29371aa`。上一节的体积数字和用例数是这次合并前的。
+
+**冲突**
+
+| 文件 | 解法 |
+|---|---|
+| `apps/home/src/app/Header.test.tsx` | 两边断言都留：早报链接在，账号项按未登录为「登录」；导航顺序为 curryxu、Blog、mysecretary、Daily AI News、Sign in |
+| `apps/home/e2e/home.spec.ts` | 两边的项都留：博客、我的秘书、每日 AI 新闻、登录；Tab 停靠数相应加一 |
+
+**合并后跟着改的**
+
+- `home.spec.ts` 里 `main` 新增的账号入口用例（自动合并、没有冲突）按多一项改了顺序和个数。
+- `/news` 的页眉现在查一次 `GET /api/auth/session`。`news.spec.ts`、`NewsPage.test.tsx` 改为断言 `/api` 请求只有这一次；改前分别红了 1 条和 9 条。
+- delta：`home-page`「顶部导航」改在新版主规格上，只加「每日 AI 新闻」；「地址可直接打开」与主规格逐段对照，只加 `/news` 和一个场景。`daily-news`「早报公开阅读」放行页眉那一次查询（design.md D22，Agent 自定，owner 未看过）。
+- 上线步骤的网页退回版本写为 `785603be`。
+
+**命令与结果**（`apps/home`，代码为 `ebb50f1`）
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm test` | 47 个文件通过、1 个跳过；1098 条通过、1 条跳过 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm format:check` | 通过 |
+| `pnpm build` | 通过；主页首屏 JS 122049 B，`/news` 148455 B（上限 153600 B） |
+| `.sdd/scripts/check.sh` | 28 项通过、0 失败 |
+| `lockf … playwright test news.spec.ts home.spec.ts account.spec.ts sign-in.spec.ts` | 104 通过 |
+
+**页眉 768–1100px**（临时用例，跑完已删）：`/` 与 `/news`，中英文，登录与未登录，宽 768、800、860、900、960、1024、1060、1100px，根字号 16px 与 32px。全部没有元素重叠、页面横向溢出或超出视口。
+
+- 16px（100%）：全部一行，高 65px。
+- 32px（200%）：**会折行**。中文 768px 三行、800–900px 两行、960px 起一行；英文 768–800px 四行、860–900px 三行、960–1060px 两行、1100px 一行。登录与未登录相同。
+- 对照（同一构建里藏掉早报一项）：中文各宽度都是一行，英文 768–860px 两行、900px 起一行。所以中文的折行全部、英文的一部分来自本 change 多出的导航项。D17 记过英文 768–800px 四行；这次没有改版式。
+
+**没做**：没推送、没跑 GitHub 全量检查、没运行 AWS 命令；Safari、Firefox、真机未验证；这次没有另派评审。

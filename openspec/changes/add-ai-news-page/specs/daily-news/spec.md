@@ -7,12 +7,12 @@
 ## ADDED Requirements
 
 ### Requirement: 早报公开阅读
-`https://curryxu.com/news` MUST 让访客和注册用户看到相同的早报。打开它 MUST NOT 要求登录，MUST NOT 向认证接口发出请求。
+`https://curryxu.com/news` MUST 让访客和注册用户看到相同的早报。打开它 MUST NOT 要求登录。除页眉查询登录状态（GET /api/auth/session）外，MUST NOT 向认证接口发出任何请求。
 
 #### Scenario: 访客阅读
 - **GIVEN** 访客没有任何会话，已发布 2026-12-27 的早报
 - **WHEN** 访客打开 /news
-- **THEN** 页面显示该日早报正文，浏览器没有发出任何 /api 请求
+- **THEN** 页面显示该日早报正文，浏览器发出的 /api 请求只有一次 GET /api/auth/session
 
 #### Scenario: 认证服务不可用
 - **GIVEN** /api 下的全部接口返回 500
