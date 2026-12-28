@@ -7,7 +7,6 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
-import { tieVisitLang } from '../../lib/i18n/detect'
 import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
@@ -39,7 +38,7 @@ export function RegisterForm({
   destination: string
   loginHref: string
 }) {
-  const { t } = useI18n()
+  const { t, tieVisit } = useI18n()
   const { version, reload } = useTermsVersion(api)
   const [values, setValues] = useState({ email: '', code: '', nickname: '', password: '' })
   const [agreed, setAgreed] = useState(false)
@@ -132,7 +131,7 @@ export function RegisterForm({
     })
     // 成功后按钮保持进行中：页面马上离开
     if (result.ok) {
-      tieVisitLang()
+      tieVisit()
       return navigate.replace(destination)
     }
 
