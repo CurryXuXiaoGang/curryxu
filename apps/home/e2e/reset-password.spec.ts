@@ -41,12 +41,14 @@ test('已登录时不再要求输密码：已登录时打开找回密码页', as
   await page.getByLabel('密码', { exact: true }).fill(ALICE.password)
   await page.getByRole('button', { name: '登录' }).click()
   await page.waitForURL('https://curryxu.com/')
+  await page.waitForLoadState('networkidle')
   const before = auth.requests.length
 
-  await page.goto('/forgot-password')
+  await page.goto('/forgot-password', { waitUntil: 'networkidle' })
   await expect(submitButton(page)).toBeVisible()
   await expect(page).toHaveURL('https://curryxu.com/forgot-password')
-  expect(auth.requests.length).toBe(before)
+  // 只有页眉查一次登录状态，找回密码页自己不查
+  expect(auth.requests.slice(before).map(({ op }) => op)).toEqual(['auth/session'])
 })
 
 test('用验证码重置密码：验证码错误时提示在按钮正上方', async ({ page, auth }) => {
