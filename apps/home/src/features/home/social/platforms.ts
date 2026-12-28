@@ -7,6 +7,7 @@ import instagramDark from './icons/instagram-dark.svg'
 import instagram from './icons/instagram.svg'
 import reddit from './icons/reddit.svg'
 import telegram from './icons/telegram.svg'
+import wechatChannels from './icons/wechat-channels.svg'
 import wechat from './icons/wechat.svg'
 import xDark from './icons/x-dark.svg'
 import x from './icons/x.svg'
@@ -27,6 +28,7 @@ const PLATFORMS = {
   x: { name: same('X'), icon: x, darkIcon: xDark },
   reddit: { name: same('Reddit'), icon: reddit },
   youtube: { name: same('YouTube'), icon: youtube },
+  'wechat-channels': { name: { zh: '微信视频号', en: 'WeChat Channels' }, icon: wechatChannels },
   wechat: { name: { zh: '微信公众号', en: 'WeChat' }, icon: wechat },
 } satisfies Record<string, Platform>
 
@@ -39,12 +41,12 @@ export type VisiblePlatform = Platform & {
   handle?: string
 }
 
-/** 配置了 https 链接（公众号为二维码）的平台，按固定顺序 */
+/** 配置了 https 链接（视频号与公众号为二维码）的平台，按固定顺序 */
 export function visiblePlatforms(config: SocialConfig): VisiblePlatform[] {
   return (Object.keys(PLATFORMS) as PlatformId[]).flatMap((id): VisiblePlatform[] => {
     const platform = { id, ...PLATFORMS[id] }
-    if (id === 'wechat') {
-      const entry = config.wechat
+    if (id === 'wechat' || id === 'wechat-channels') {
+      const entry = config[id]
       return entry?.qr ? [{ ...platform, qr: entry.qr, handle: entry.handle }] : []
     }
     const entry = config[id]
