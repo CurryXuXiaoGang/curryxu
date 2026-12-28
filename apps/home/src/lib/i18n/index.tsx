@@ -35,6 +35,8 @@ type I18n = {
   setLang(lang: Lang): void
   /** 发会话查询时调用，拿到的函数在答复到达时调用 */
   beginSessionQuery(): (result: Result<Session>) => void
+  /** 得知已经登录时调用：这次访问点的从此算登录期间用过的。马上跳走时页眉收不到答复，靠它记 */
+  tieVisit(): void
   /** 退出或注销成功、会话失效时调用：马上忘掉账号语言和这次访问点的 */
   forgetAccount(): void
 }
@@ -135,6 +137,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       t: DICTIONARIES[lang],
       beginSessionQuery,
       forgetAccount,
+      tieVisit,
       setLang(next) {
         if (status.current === 'unknown') unresolved.current = true
         if (status.current === 'active') {

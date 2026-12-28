@@ -760,6 +760,26 @@ describe('退出、注销、会话失效后回到系统语言', () => {
     expect(lang()).toBe('zh-CN')
   })
 
+  it('打开页面时账号语言的取得：存储禁用时登录后跳走、别处退出、后退回来是系统语言', async () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError')
+      })
+    }
+    const { answer } = openPage('/login', { 'auth/login': [{ status: 'active' }] })
+    await answer(0, guest)
+    await answer(1, guest)
+    click('English')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'passw0rd-long' } })
+    await press('Sign in')
+    expect(navigate.replace).toHaveBeenCalledTimes(1)
+    restore()
+    await answer(2, guest)
+    await answer(3, guest)
+    expect(lang()).toBe('zh-CN')
+  })
+
   it('打开页面时账号语言的取得：存储禁用时在确认页退出，也回到系统语言', async () => {
     for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
       vi.spyOn(Storage.prototype, method).mockImplementation(() => {

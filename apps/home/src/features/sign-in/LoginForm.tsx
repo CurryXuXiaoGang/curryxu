@@ -7,7 +7,6 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
-import { tieVisitLang } from '../../lib/i18n/detect'
 import { useLangBound } from '../../lib/i18n/useLangBound'
 import { notifyLoginStarting } from '../../lib/session-changed'
 import styles from './sign-in.module.css'
@@ -24,7 +23,7 @@ export function LoginForm({
   onSignedIn(): void
   onTermsRequired(): void
 }) {
-  const { t } = useI18n()
+  const { t, tieVisit } = useI18n()
   const [beforeEmail, afterEmail] = t.totpLostBoth.split('{email}')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -79,8 +78,7 @@ export function LoginForm({
     notifyLoginStarting()
     const result = await api.login({ email: email.trim(), password, code: sentCode })
     if (result.ok) {
-      // 马上跳走时页眉收不到已登录的答复，在这里记
-      tieVisitLang()
+      tieVisit()
       // 按钮保持进行中：页面马上离开，或者换成确认页
       if (result.value.status === 'active') onSignedIn()
       else onTermsRequired()
