@@ -11,6 +11,7 @@ import {
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { createAuthApi } from '../auth-api/client'
 import type { Result, Session } from '../auth-api/types'
+import { useLoginStarting } from '../session-changed'
 import {
   detectLang,
   dropLegacyLang,
@@ -50,7 +51,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // 禁止存储时访问选择只剩内存里这一份
   const visit = useRef(readVisitLang())
   const unsaved = useRef(false)
-  const clicks = useRef(0)
+  // 还不知道登录状态时点过、没等到答复处理：查询失败不清，之后重查到了照样算数
+  const unresolved = useRef(false)
   const status = useRef<'unknown' | Session['status']>('unknown')
   // 退出过几次：之前发出的查询，答复里还是退出前的账号
   const signOuts = useRef(0)
@@ -62,13 +64,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [])
   const beginSessionQuery = useCallback(() => {
     status.current = 'unknown'
-    const clicksBefore = clicks.current
     const signOutsBefore = signOuts.current
     return (result: Result<Session>) => {
       if (!result.ok || signOuts.current !== signOutsBefore) return
       const session = result.value
-      // 查询发出后点过的，这次答复不能盖掉它
-      const clicked = clicks.current !== clicksBefore
+      // 答复前点过的，这次答复不能盖掉它
+      const clicked = unresolved.current
+      unresolved.current = false
       status.current = session.status
       const account = session.status === 'anonymous' ? undefined : session.user.language
       if (session.status === 'active') {
@@ -82,17 +84,25 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (!clicked) setState(visit.current ?? account ?? detectLang(navigator))
     }
   }, [saveToAccount])
+  // 登录前点的不记到账号
+  const dropUnresolved = useCallback(() => {
+    unresolved.current = false
+  }, [])
+  useLoginStarting(dropUnresolved)
   const forgetAccount = useCallback(() => {
+    dropUnresolved()
     signOuts.current += 1
     status.current = 'anonymous'
     storeAccountLang(null)
-  }, [])
+  }, [dropUnresolved])
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
     if (!unsaved.current) visit.current = readVisitLang()
+    // 点的选择已在别处作废
+    if (!visit.current) dropUnresolved()
     const stored = visit.current ?? readAccountLang()
     if (stored) setState(stored)
-  }, [])
+  }, [dropUnresolved])
   useBackCacheRestore(restoreLang, true)
   useLayoutEffect(() => {
     document.documentElement.lang = htmlLang(lang)
@@ -104,7 +114,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       beginSessionQuery,
       forgetAccount,
       setLang(next) {
-        clicks.current += 1
+        if (status.current === 'unknown') unresolved.current = true
         if (status.current === 'active') {
           saveToAccount(next)
         } else {
