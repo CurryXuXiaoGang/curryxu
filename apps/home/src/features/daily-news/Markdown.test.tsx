@@ -11,6 +11,12 @@ afterEach(() => {
 
 const show = (source: string) => render(<Markdown source={source} />).container
 
+// 限时只防平方级退化（几万字卡十几秒），不比快慢。GitHub 慢机器上正常代码见过 2.5 秒，取它的四倍。
+// 有些写法退化后也超不过 10 秒，所以上限是否生效另有不看时间的断言
+const TIME_LIMIT = 10_000
+// vitest 默认 5 秒超时，要比 TIME_LIMIT 长，超时的用例才报得出实际耗时
+const TEST_TIMEOUT = 30_000
+
 const links = (source: string) =>
   Array.from(show(source).querySelectorAll('a'), (a) => a.getAttribute('href'))
 
@@ -352,11 +358,15 @@ describe('中文与标点相邻的加粗', () => {
     ['只有开头', '中**“'.repeat(3000)],
     ['长星号串', `中${'*'.repeat(20000)}“`],
     ['像地址的长串', `${'https://'.repeat(3000)}**中`],
-  ])('恶意输入（%s）在限时内显示完', (_, source) => {
-    const start = performance.now()
-    show(source)
-    expect(performance.now() - start).toBeLessThan(3000)
-  })
+  ])(
+    '恶意输入（%s）在限时内显示完',
+    (_, source) => {
+      const start = performance.now()
+      show(source)
+      expect(performance.now() - start).toBeLessThan(TIME_LIMIT)
+    },
+    TEST_TIMEOUT,
+  )
 })
 
 describe('没有文字的链接', () => {
@@ -463,6 +473,13 @@ describe('早报按不可信内容显示：表格与正文长度上限', () => {
     expect(show(fill('字', '**头**\n\n')).querySelector('strong')).not.toBeNull()
   })
 
+  it.each(['**重点**', '~~重点~~'])('扫描量超过上限时整段按原文显示：%s 很密的正文', (mark) => {
+    const source = fill(`${mark}${'字'.repeat(14)}`)
+    const el = show(source)
+    expect(el.querySelector('strong, del')).toBeNull()
+    expect(el.textContent).toBe(source)
+  })
+
   it.each([
     ['超大表格', table(MAX_LENGTH / 6, MAX_LENGTH / 6)],
     ['很多张小表格', fill(`${table(31, 31)}\n`)],
@@ -481,11 +498,16 @@ describe('早报按不可信内容显示：表格与正文长度上限', () => {
     ['地址后面的长串括号', fill(')', 'https://x.test/(')],
     ['地址里的长串协议分隔符', fill('://a', 'https://a')],
     ['很长的链接文字', `[${'a.'.repeat(MAX_LENGTH / 2 - 20)}](https://x.test/)`],
-  ])('长度取到上限的%s在限时内显示完', (_, source) => {
-    const start = performance.now()
-    show(source.slice(0, MAX_LENGTH))
-    expect(performance.now() - start).toBeLessThan(2000)
-  })
+  ])(
+    '长度取到上限的%s在限时内显示完',
+    (_, source) => {
+      const start = performance.now()
+      const el = show(source.slice(0, MAX_LENGTH))
+      expect(performance.now() - start).toBeLessThan(TIME_LIMIT)
+      expect(el.querySelectorAll('th, td').length).toBeLessThanOrEqual(MAX_CELLS)
+    },
+    TEST_TIMEOUT,
+  )
 })
 
 /** 页面上的字和能点的地方 */
