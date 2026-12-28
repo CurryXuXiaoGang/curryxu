@@ -257,7 +257,7 @@ aws s3api get-bucket-policy --bucket "$BUCKET" --query Policy --output text
 # 主体只有 cloudfront.amazonaws.com，动作只有 s3:GetObject，资源只到 /public/*，AWS:SourceArn 是 $DIST 那个分发
 ```
 
-**步 4**（owner / aidaily）打开公开发布开关（aidaily 定名），等至少一次早报。（开关已于 2026-12-28 打开；owner 2026-12-29 早上看过第一份公开版早报并同意上线。步 7 要用的 `DAY`、`RAW` 仍按下面和步 7 的命令取。）然后【管理员】：
+**步 4**（owner / aidaily）打开公开发布开关（aidaily 定名），等至少一次早报。（开关已于 2026-12-28 打开；第一份公开版早报预计 2026-12-29 08:00 生成，owner 还没有看，也还没有同意上线。步 7 要用的 `DAY`、`RAW` 仍按下面和步 7 的命令取。）然后【管理员】：
 
 ```bash
 aws s3 ls "s3://$BUCKET/public/daily/"              # index.json 和至少一个日期文件
