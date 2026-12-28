@@ -301,6 +301,14 @@ describe('账号页缺少数据时的显示：账号资料解析', () => {
     })
     for (const field of FIELDS) expect(user[field]).toBeUndefined()
   })
+
+  it('打开页面时账号语言的取得：只认 zh 和 en，其他值不带这一项', async () => {
+    expect((await userFrom({ language: 'zh' })).language).toBe('zh')
+    expect((await userFrom({ language: 'en' })).language).toBe('en')
+    for (const language of [undefined, null, 'fr', 1]) {
+      expect(await userFrom({ language })).not.toHaveProperty('language')
+    }
+  })
 })
 
 describe('账号页开启两步验证：接口客户端', () => {

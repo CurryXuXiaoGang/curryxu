@@ -5,6 +5,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { storeAccountLang } from '../../lib/i18n/detect'
 import { navigate } from '../../lib/navigate'
 import styles from './account.module.css'
 
@@ -81,6 +82,7 @@ function DeleteConfirm({
       setFailed(false)
       const result = await api.deleteAccount()
       if (result.ok) {
+        storeAccountLang(null)
         navigate.replace('/?notice=account-deleted')
         return true
       }
