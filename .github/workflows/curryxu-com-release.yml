@@ -21,7 +21,7 @@ on:
         type: string
         required: false
       url:
-        description: 线上检查的地址；切换前填 https://<新分发的默认域名>，切换后填 https://curryxu.com
+        description: 线上检查的地址；域名记录已指向本站时填 https://curryxu.com，还没指向时（首次部署或重建）填 https://<分发的默认域名>
         type: string
         required: true
 
