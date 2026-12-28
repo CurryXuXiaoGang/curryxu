@@ -18,7 +18,7 @@
 - **D5 保留 `dns.sh`**（重建时写根域名记录要用）：去掉「旧分发」分支后改为：没有记录就新建，已指本站分发不动，其他一律拒绝 —— 备选：允许改写指向任意 `*.cloudfront.net` 的记录（会盖掉有意的改动） —— Agent 自定。重建时残留的旧记录要管理员先删。只写缺的那几条、同一批、动作用 `CREATE`：查过之后被别处建出来的记录不会被盖掉 —— Agent 自定。
 - **D6 手册「上线」改写而不是删**：「第二次授权」改用 `edge.sh`，「第三次授权」去掉回退到旧站 —— 首次部署和重建仍照它做 —— Agent 自定。
 - **D7 `curryxu-com-deployment` 移除两条要求、新增一条** —— 任务单只点名另外两个规格，但这两条要求依赖被删的脚本 —— Agent 自定。
-- **D8 `site-deployment` 的 Purpose 直接改主规格**：delta 改不了已有能力的 Purpose，schema 的 specs 说明要求直接编辑；与 CLAUDE.md 硬性规则 5 有冲突，单独一个提交，便于核对时撤掉 —— Agent 自定。
+- **D8 `site-deployment` 的 Purpose 直接改主规格**：delta 改不了已有能力的 Purpose，schema 的 specs 说明要求直接编辑；与 CLAUDE.md 硬性规则 5 有冲突，单独一个提交，便于核对时撤掉 —— Agent 自定。核对后、归档前，`curryxu-com-deployment` 的 Purpose 按同一办法去掉「切换」（对应的要求本次移除）—— 协调会话定。
 - **D9 删掉迁移模板的测试后补一条**：`shared.yaml` 除两个中性资源和预算外都带 `Retain`（原来靠逐阶段比对间接保证） —— Agent 自定。
 - **D10 手册里 smoke 与手机验收挪到 `dns.sh point-new` 之后**：没有旧站和根记录时，写记录之前 `curryxu.com` 解析不到，原顺序做不了 —— Agent 自定。
 
