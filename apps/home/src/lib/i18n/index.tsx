@@ -4,15 +4,18 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
+import type { Result, Session } from '../auth-api/types'
 import {
   detectLang,
   dropLegacyLang,
   readAccountLang,
   readVisitLang,
+  storeAccountLang,
   storeVisitLang,
   type Lang,
 } from './detect'
@@ -22,24 +25,54 @@ import { zh, type Messages } from './zh'
 export type { Lang } from './detect'
 export type { MessageKey, Messages } from './zh'
 
-type I18n = { lang: Lang; t: Messages; setLang(lang: Lang): void }
+type I18n = {
+  lang: Lang
+  t: Messages
+  setLang(lang: Lang): void
+  /** 发会话查询时调用，拿到的函数在答复到达时调用 */
+  beginSessionQuery(): (result: Result<Session>) => void
+}
 
 const DICTIONARIES: Record<Lang, Messages> = { zh, en }
 const I18nContext = createContext<I18n | null>(null)
 
 const htmlLang = (lang: Lang) => (lang === 'zh' ? 'zh-CN' : 'en')
 
-const readChosenLang = () => readVisitLang() ?? readAccountLang()
-
 /** 这次访问点的优先，其次本机记着的账号语言，再次浏览器语言；同时设置 <html lang> */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setState] = useState<Lang>(() => {
     dropLegacyLang()
-    return readChosenLang() ?? detectLang(navigator)
+    return readVisitLang() ?? readAccountLang() ?? detectLang(navigator)
   })
+  // 禁止存储时访问选择只剩内存里这一份
+  const visit = useRef(readVisitLang())
+  const unsaved = useRef(false)
+  const clicks = useRef(0)
+  const status = useRef<'unknown' | Session['status']>('unknown')
+  const beginSessionQuery = useCallback(() => {
+    status.current = 'unknown'
+    const clicksBefore = clicks.current
+    return (result: Result<Session>) => {
+      if (!result.ok) return
+      const session = result.value
+      // 查询发出后点过的，这次答复不能盖掉它
+      const clicked = clicks.current !== clicksBefore
+      status.current = session.status
+      const account = session.status === 'anonymous' ? undefined : session.user.language
+      if (session.status === 'active') {
+        if (clicked) return
+        if (account) storeVisitLang((visit.current = null))
+      } else if (clicked) {
+        storeVisitLang(visit.current)
+      }
+      storeAccountLang(account ?? null)
+      if (!clicked) setState(visit.current ?? account ?? detectLang(navigator))
+    }
+  }, [])
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
-    const stored = readChosenLang()
+    if (!unsaved.current) visit.current = readVisitLang()
+    const stored = visit.current ?? readAccountLang()
     if (stored) setState(stored)
   }, [])
   useBackCacheRestore(restoreLang, true)
@@ -50,12 +83,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => ({
       lang,
       t: DICTIONARIES[lang],
+      beginSessionQuery,
       setLang(next) {
+        clicks.current += 1
+        visit.current = next
         storeVisitLang(next)
+        unsaved.current = readVisitLang() !== next
         setState(next)
       },
     }),
-    [lang],
+    [lang, beginSessionQuery],
   )
   return <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
 }

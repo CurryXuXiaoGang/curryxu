@@ -241,6 +241,32 @@ describe('注销账号需二次确认', () => {
   })
 })
 
+describe('打开页面时账号语言的取得 / 退出后跟系统走', () => {
+  const leave = {
+    退出: async () => userEvent.click(await signOut()),
+    注销: async () => {
+      await openPanel()
+      await userEvent.click(confirm())
+    },
+  }
+
+  it.each(['退出', '注销'] as const)('%s成功：立即忘掉本机记着的账号语言', async (action) => {
+    localStorage.setItem('accountLang', 'zh')
+    open()
+    await leave[action]()
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    expect(localStorage.getItem('accountLang')).toBeNull()
+  })
+
+  it.each(['退出', '注销'] as const)('%s失败：本机记着的账号语言保留', async (action) => {
+    localStorage.setItem('accountLang', 'zh')
+    open({ 'auth/logout': [BROKEN], 'auth/account/delete': [BROKEN] })
+    await leave[action]()
+    await screen.findByRole('alert')
+    expect(localStorage.getItem('accountLang')).toBe('zh')
+  })
+})
+
 describe('页面语言跟随访客选择 / 账号页', () => {
   it('英文浏览器：账号页与确认说明是英文', async () => {
     open({}, 'en-US')

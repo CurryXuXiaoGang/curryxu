@@ -1,3 +1,5 @@
+import type { Lang } from '../i18n/detect'
+
 /** message 为 null 时，页面显示自己的「服务暂时不可用，请稍后重试」。 */
 export type Failure = {
   ok: false
@@ -19,6 +21,7 @@ export type User = {
   termsVersion?: string | null
   termsAgreedAt?: string | null
   nicknameRev?: number
+  language?: Lang
 }
 export type Session =
   | { status: 'anonymous' }

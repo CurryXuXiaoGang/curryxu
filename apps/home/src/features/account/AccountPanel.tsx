@@ -4,6 +4,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi, User } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { storeAccountLang } from '../../lib/i18n/detect'
 import { navigate } from '../../lib/navigate'
 import { AgreementSection } from './AgreementSection'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
@@ -58,6 +59,8 @@ export function AccountPanel({
     run('signOut', async () => {
       const { ok } = await api.logout()
       if (ok) {
+        // 现在就忘掉：等主页的会话答复会先闪一下账号语言
+        storeAccountLang(null)
         navigate.replace('/')
       } else {
         setSignOutFailed(true)
