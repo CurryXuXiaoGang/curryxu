@@ -4,9 +4,9 @@
 
 ## 1. 登录服务保存账号语言
 
-- [ ] 1.1 添加迁移与实体字段 `users.language`（Req: 会话状态带账号语言；Verify: 登录服务集成测试跑迁移，非法值写不进）
-- [ ] 1.2 实现 `POST /api/auth/language`（Req: 网页保存账号语言；Verify: 集成测试覆盖成功、400、401、403、只改本人、日志）
-- [ ] 1.3 在会话状态里返回 `language`，更新 `docs/contracts/login.md`（Req: 会话状态带账号语言；Verify: 集成测试含注销后重新注册）
+- [x] 1.1 添加迁移与实体字段 `users.language`（Req: 会话状态带账号语言；Verify: 登录服务集成测试跑迁移，非法值写不进）
+- [x] 1.2 实现 `POST /api/auth/language`（Req: 网页保存账号语言；Verify: 集成测试覆盖成功、400、401、403、只改本人、日志）
+- [x] 1.3 在会话状态里返回 `language`，更新 `docs/contracts/login.md`（Req: 会话状态带账号语言；Verify: 集成测试含注销后重新注册）
 
 ## 2. 协议正文
 
