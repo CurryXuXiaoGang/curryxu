@@ -16,10 +16,7 @@ type Worker = { site: Auth; siteDist: string | undefined; fakeBlog: FakeBlog }
 export const test = base.extend<{ auth: Auth; blog: FakeBlog }, Worker>({
   // 假站点读哪份构建产物；缺省是 dist/
   siteDist: [undefined, { option: true, scope: 'worker' }],
-  fakeBlog: [
-    async ({}, provide) => provide(createFakeBlog()),
-    { scope: 'worker' },
-  ],
+  fakeBlog: [async ({}, provide) => provide(createFakeBlog()), { scope: 'worker' }],
   site: [
     async ({ siteDist, fakeBlog }, provide) => {
       let offset = 0
