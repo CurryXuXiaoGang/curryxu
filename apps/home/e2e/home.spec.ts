@@ -325,20 +325,33 @@ test.describe('主页不需要登录', () => {
       await page.locator('main').innerText(),
       await page.getByRole('contentinfo').innerText(),
     ]
+    const header = page.getByRole('banner')
     await page.goto('/')
     await expectEntries(page)
     const anonymous = await content()
+    const anonymousHeader = await header.innerText()
 
     await signIn(page)
 
     await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
-    const header = page.getByRole('banner')
     await expect(header.getByRole('link', { name: '账号', exact: true })).toBeVisible()
     expect(await content()).toEqual(anonymous)
+    expect(await header.innerText()).toBe(anonymousHeader.replace('登录', '账号'))
     await expect(page.locator('body')).not.toContainText(ALICE.email)
     await expect(page.locator('body')).not.toContainText(ALICE.nickname)
   })
 })
+
+/** 页眉和它里面账号入口以外各项的框 */
+async function otherBoxes(page: Page) {
+  const header = page.getByRole('banner')
+  const others = header.locator(
+    'a:visible:not([href="/login"], [href="/account"]), button:visible, p:visible',
+  )
+  const found = [await header.boundingBox()]
+  for (const item of await others.all()) found.push(await item.boundingBox())
+  return found
+}
 
 /** signIn 只认中文界面；这里中英文都能登录 */
 async function signInAnyLang(page: Page) {
@@ -485,15 +498,9 @@ for (const copy of [
         for (const name of [copy.signIn, copy.account]) {
           await expect(header.getByRole('link', { name, exact: true })).toHaveCount(0)
         }
-        const others = header.locator(
-          'a:visible:not([href="/login"], [href="/account"]), button:visible, p:visible',
-        )
-        const boxes = async () => {
-          const found = [await header.boundingBox()]
-          for (const item of await others.all()) found.push(await item.boundingBox())
-          return found
-        }
-        const before = await boxes()
+        const before = await otherBoxes(page)
+        // 页眉本身加账号入口以外的各项，少量到一项都说明选择器没选全
+        expect(before).toHaveLength(width === 375 ? 8 : 6)
         const pendingBox = await pending.boundingBox()
         expect(pendingBox).not.toBeNull()
 
@@ -501,10 +508,42 @@ for (const copy of [
 
         const account = header.getByRole('link', { name: copy.account, exact: true })
         await expect(account).toBeVisible()
-        expect(await boxes()).toEqual(before)
+        expect(await otherBoxes(page)).toEqual(before)
         expect(await account.boundingBox()).toEqual(pendingBox)
       })
     }
+
+    test('查询登录状态期间的账号入口 / 超过一秒先显示登录且不跳动', async ({ page, auth }) => {
+      auth.seedUser(ALICE)
+      await signInAnyLang(page)
+
+      await page.clock.install({ time: new Date('2027-01-01T00:00:00Z') })
+      await page.clock.pauseAt(new Date('2027-01-01T01:00:00Z'))
+      const gate = Promise.withResolvers<void>()
+      let held = 0
+      await page.route('**/api/auth/session', async (route) => {
+        held++
+        await gate.promise
+        await route.continue()
+      })
+      await page.goto('/')
+      await expect.poll(() => held).toBe(1)
+
+      const header = page.getByRole('banner')
+      await page.clock.runFor(1000)
+      const fallback = header.getByRole('link', { name: copy.signIn, exact: true })
+      await expect(fallback).toBeVisible()
+      const before = await otherBoxes(page)
+      expect(before).toHaveLength(6)
+      const fallbackBox = await fallback.boundingBox()
+
+      gate.resolve()
+
+      const account = header.getByRole('link', { name: copy.account, exact: true })
+      await expect(account).toBeVisible()
+      expect(await otherBoxes(page)).toEqual(before)
+      expect(await account.boundingBox()).toEqual(fallbackBox)
+    })
   })
 }
 
