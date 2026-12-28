@@ -1,4 +1,23 @@
 /* 最近的文章。占位、骨架、格子都装在同一个固定最小高度的位置里，答复到达时下面的内容不动 */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+/* 间距交给 .head，标题和注明按基线对齐 */
+.head h2 {
+  margin: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .slot {
   /* 224px：放得下两行标题、三行摘要和日期。用 min-height，放大字号时允许撑高 */
   --card-height: calc(var(--space-12) * 4 + var(--space-8));
@@ -107,6 +126,10 @@
 }
 
 @media (min-width: 768px) {
+  .head {
+    margin-block-end: var(--space-6);
+  }
+
   .list {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

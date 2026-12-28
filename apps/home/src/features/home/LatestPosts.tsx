@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Delayed } from '../../components/Delayed'
+import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { loadRecentPosts, PostsError, shanghaiDate, type Post } from '../../lib/blog-posts'
 import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
@@ -10,18 +11,31 @@ import styles from './sections.module.css'
 /** 博客最近的 3 篇；null 是还在等。取不到和没有文章一样是空的，只在控制台留一条警告 */
 function useRecentPosts() {
   const [items, setItems] = useState<Post[] | null>(null)
-  // 依赖里没有语言：切换语言不再请求
-  useEffect(() => {
+  const current = useRef<AbortController | null>(null)
+  // 依赖里没有语言：切换语言不再请求。重取时先留着旧内容
+  const load = useCallback(() => {
+    current.current?.abort()
     const controller = new AbortController()
-    loadRecentPosts(origins.blog, controller.signal).then(setItems, (error: unknown) => {
-      if (controller.signal.aborted) return
-      // 只写原因类别
-      const reason = error instanceof PostsError ? error.reason : '网络或被拦'
-      console.warn(`最近的文章没取到：${reason}`)
-      setItems([])
-    })
-    return () => controller.abort()
+    current.current = controller
+    loadRecentPosts(origins.blog, controller.signal).then(
+      (next) => {
+        if (!controller.signal.aborted) setItems(next)
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return
+        // 只写原因类别
+        const reason = error instanceof PostsError ? error.reason : '网络或被拦'
+        console.warn(`最近的文章没取到：${reason}`)
+        setItems([])
+      },
+    )
   }, [])
+  useEffect(() => {
+    load()
+    return () => current.current?.abort()
+  }, [load])
+  // 从后退缓存恢复时不会重新加载，下线的文章要重新确认
+  useBackCacheRestore(load)
   return items
 }
 
@@ -29,8 +43,14 @@ function PostCard({ post }: { post: Post }) {
   return (
     <li className={posts.item}>
       <a className={posts.cardLink} href={post.url}>
-        <h3 className={posts.title}>{post.title}</h3>
-        {post.summary !== '' && <p className={posts.summary}>{post.summary}</p>}
+        <h3 className={posts.title} lang="zh-CN">
+          {post.title}
+        </h3>
+        {post.summary !== '' && (
+          <p className={posts.summary} lang="zh-CN">
+            {post.summary}
+          </p>
+        )}
         <time className={posts.date} dateTime={post.publishedAt}>
           {shanghaiDate(post.publishedAt)}
         </time>
@@ -54,9 +74,13 @@ export function LatestPosts() {
   const items = useRecentPosts()
   return (
     <section className={`container ${styles.section}`} aria-labelledby="posts-title">
-      <h2 id="posts-title" className={styles.sectionTitle}>
-        {text.latestPosts}
-      </h2>
+      <div className={posts.head}>
+        <h2 id="posts-title" className={styles.sectionTitle}>
+          {text.latestPosts}
+        </h2>
+        {/* 各种状态都在，答复到达时不跳 */}
+        {text.postsNote !== '' && <p className={posts.note}>{text.postsNote}</p>}
+      </div>
       <div className={posts.slot}>
         {items === null && (
           <Delayed>
