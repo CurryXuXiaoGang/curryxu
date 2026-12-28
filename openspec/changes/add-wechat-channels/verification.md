@@ -74,7 +74,7 @@ PR 32（草稿）。
 | 提交 | 结果 |
 |---|---|
 | `803c868` | `sdd-check`、`check`、`security` 通过；`e2e` 失败：178 条通过、2 条失败，都在 `apps/home/e2e/account.spec.ts`（「账号页布局与可访问性：电脑与手机」「账号页的协议状态 / 需要重新确认」） |
-| `867cf9b` | `sdd-check`、`check`、`e2e`、`security` 全部通过（运行 52245298349、52245298427） |
+| `867cf9b` | `sdd-check`、`check`、`e2e`、`security` 全部通过，没有重跑：https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52245298427 （`sdd-check` 是运行 52245298349） |
 
 那两条与本 change 无关：换视口后立刻量位置，偶尔量在换版式之前。`867cf9b` 是从另一分支 cherry-pick 的测试修复（原提交 `0ede29a`，只改 `account.spec.ts`），不属于本 change 的内容；本机 `make e2e E2E_APP=home E2E_ARGS="e2e/account.spec.ts"` 22 条通过。
 
