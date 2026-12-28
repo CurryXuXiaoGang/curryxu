@@ -82,7 +82,7 @@ describe('自媒体入口', () => {
     await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Find me on' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Douyin\s*@curry$/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Xiaohongshu' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'rednote' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'WeChat' })).toBeInTheDocument()
   })
 
@@ -112,7 +112,7 @@ describe('自媒体入口', () => {
     const urls = {
       douyin:
         'https://www.douyin.com/user/MS4wLjABAAAAtZkLGJqBIAvTzsKUoFxxIDqleDRl93eauRTDgx61ihJnneVJM3TVSZ1qENP-dxQQ',
-      xiaohongshu: 'https://www.rednote.com/user/profile/69168574000000003202bcc3',
+      xiaohongshu: 'https://www.xiaohongshu.com/user/profile/69168574000000003202bcc3',
       facebook: 'https://www.facebook.com/profile.php?id=61597215337189',
       instagram: 'https://www.instagram.com/curry.xuxiaogang/',
       telegram: 'https://t.me/curryxu',
