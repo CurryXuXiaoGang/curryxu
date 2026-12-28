@@ -41,7 +41,9 @@ test.describe('中文', () => {
 
   test('账号页与退出：状态查询失败', async ({ page, auth }) => {
     await signIn(page)
-    auth.fault('auth/session', { status: 500 })
+    // 主页页眉的查询先发完；账号页的页眉和正文各查一次
+    await page.waitForLoadState('networkidle')
+    auth.fault('auth/session', { status: 500 }, 2)
     await page.goto('/account')
     await expect(page.getByRole('alert')).toHaveText(/服务暂时不可用，请稍后重试/)
     await expect(page).toHaveURL('https://curryxu.com/account')

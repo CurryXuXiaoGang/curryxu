@@ -71,12 +71,12 @@ test.describe('每日 AI 新闻', () => {
 
   test('早报公开阅读 / 访客阅读，早报按不可信内容显示 / 标签与脚本', async ({ page }) => {
     const unexpected: string[] = []
+    const apiRequests: string[] = []
     const popups: string[] = []
     page.context().on('request', (request) => {
       const url = new URL(request.url())
-      if (url.origin !== 'https://curryxu.com' || url.pathname.startsWith('/api')) {
-        unexpected.push(request.url())
-      }
+      if (url.origin !== 'https://curryxu.com') unexpected.push(request.url())
+      else if (url.pathname.startsWith('/api')) apiRequests.push(url.pathname)
     })
     page.on('dialog', (dialog) => {
       popups.push(dialog.message())
@@ -99,6 +99,8 @@ test.describe('每日 AI 新闻', () => {
     await expect(article.getByRole('link', { name: '脚本链接' })).toHaveCount(0)
     await expect(article.getByRole('link', { name: '明文链接' })).toHaveCount(0)
     expect(unexpected).toEqual([])
+    // 页眉的账号入口查一次登录状态，早报本身不碰 /api
+    expect(apiRequests).toEqual(['/api/auth/session'])
     expect(popups).toEqual([])
   })
 
