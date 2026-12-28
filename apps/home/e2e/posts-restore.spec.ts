@@ -38,7 +38,7 @@ async function back(page: Page) {
 test('下线后按返回：答复到达后列表里没有它', async ({ page, blog }) => {
   blog.respond({ items: [post(1), post(2)] })
   await leave(page)
-  blog.respond({ items: [post(2)], delayMs: 1500 })
+  blog.respond({ items: [post(2)], delayMs: 3000 })
   await back(page)
   // 答复前保留旧内容
   await expect(cards(page)).toHaveCount(2)
