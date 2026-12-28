@@ -4,18 +4,18 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { ALICE, expectAccessible, overlaps } from './support/pages.ts'
+import { ALICE, expectAccessible, overlaps, signIn } from './support/pages.ts'
 
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
   ['我的秘书', 'https://mysecretary.curryxu.com'],
-  ['账号', '/account'],
+  ['登录', '/login'],
 ] as const
 
 const ENTRIES_EN = [
   ['Blog', 'https://blog.curryxu.com'],
   ['mysecretary', 'https://mysecretary.curryxu.com'],
-  ['Account', '/account'],
+  ['Sign in', '/login'],
 ] as const
 
 async function expectHeader(page: Page, entries: typeof ENTRIES | typeof ENTRIES_EN = ENTRIES) {
@@ -59,7 +59,7 @@ test.describe('顶部导航', () => {
       'curryxu',
       '博客',
       '我的秘书',
-      '账号',
+      '登录',
       '我的秘书',
     ])
     await expect(header.getByRole('list', { name: '下载' }).getByRole('link')).toHaveText([
@@ -280,40 +280,249 @@ test.describe('主页不需要登录', () => {
     const apiRequests: string[] = []
     await page.route('**/api/**', (route) => route.fulfill({ status: 500 }))
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api')) apiRequests.push(request.url())
+      if (new URL(request.url()).pathname.startsWith('/api')) {
+        apiRequests.push(`${request.method()} ${request.url()}`)
+      }
     })
 
     await page.goto('/', { waitUntil: 'networkidle' })
 
+    await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
     await expectEntries(page)
     for (const name of ['在这些平台找到我', '最近的文章', '关于我']) {
       await expect(page.getByRole('region', { name })).toBeVisible()
     }
     await expect(page.getByRole('alert')).toHaveCount(0)
-    expect(apiRequests).toEqual([])
+    expect(apiRequests).toEqual(['GET https://curryxu.com/api/auth/session'])
   })
 
-  test('主页不需要登录：已登录时内容相同', async ({ page, context }) => {
+  test('主页不需要登录：已登录时内容相同', async ({ page, auth }) => {
+    auth.seedUser(ALICE)
+    const content = async () => [
+      await page.locator('main').innerText(),
+      await page.getByRole('contentinfo').innerText(),
+    ]
+    const header = page.getByRole('banner')
     await page.goto('/')
     await expectEntries(page)
-    const anonymous = await page.locator('main').innerText()
+    const anonymous = await content()
+    const anonymousHeader = await header.innerText()
 
-    await context.addCookies(
-      ['cx_access', 'cx_refresh'].map((name) => ({
-        name,
-        value: 'signed-in',
-        domain: 'curryxu.com',
-        path: '/',
-        secure: true,
-        httpOnly: true,
-      })),
-    )
-    await page.reload()
+    await signIn(page)
 
-    await expectEntries(page)
-    expect(await page.locator('main').innerText()).toBe(anonymous)
+    await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
+    await expect(header.getByRole('link', { name: '账号', exact: true })).toBeVisible()
+    expect(await content()).toEqual(anonymous)
+    expect(await header.innerText()).toBe(anonymousHeader.replace('登录', '账号'))
+    await expect(page.locator('body')).not.toContainText(ALICE.email)
+    await expect(page.locator('body')).not.toContainText(ALICE.nickname)
   })
 })
+
+/** 页眉和它里面账号入口以外各项的框 */
+async function otherBoxes(page: Page) {
+  const header = page.getByRole('banner')
+  const others = header.locator(
+    'a:visible:not([href="/login"], [href="/account"]), button:visible, p:visible',
+  )
+  const found = [await header.boundingBox()]
+  for (const item of await others.all()) found.push(await item.boundingBox())
+  return found
+}
+
+/** signIn 只认中文界面；这里中英文都能登录 */
+async function signInAnyLang(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel(/^(邮箱|Email)$/).fill(ALICE.email)
+  await page.getByLabel(/^(密码|Password)$/).fill(ALICE.password)
+  await page.getByRole('button', { name: /^(登录|Sign in)$/ }).click()
+  await page.waitForURL('https://curryxu.com/')
+  // 主页页眉的查询发完再往下走
+  await page.waitForLoadState('networkidle')
+}
+
+test.describe('页眉的账号入口', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test.beforeEach(({ auth }) => {
+    auth.seedUser(ALICE)
+  })
+
+  test('页眉的账号入口 / 未登录时点登录', async ({ page }) => {
+    await page.goto('/')
+    const header = page.getByRole('banner')
+    await header.getByRole('link', { name: '登录', exact: true }).click()
+    await expect(page).toHaveURL('https://curryxu.com/login')
+    await expect(page.getByLabel('邮箱')).toBeVisible()
+    await expect(page.getByText('需要登录后才能访问该页面')).toHaveCount(0)
+
+    await page.getByLabel('邮箱').fill(ALICE.email)
+    await page.getByLabel('密码', { exact: true }).fill(ALICE.password)
+    await page.getByRole('button', { name: '登录' }).click()
+    await page.waitForURL('https://curryxu.com/')
+    await expect(header.getByRole('link', { name: '账号', exact: true })).toBeVisible()
+  })
+
+  test('页眉的账号入口 / 已登录时显示账号', async ({ page }) => {
+    await signIn(page)
+    const header = page.getByRole('banner')
+    for (const path of ['/', '/download', '/legal/terms']) {
+      await page.goto(path)
+      await expect(header.getByRole('link', { name: '账号', exact: true })).toHaveAttribute(
+        'href',
+        '/account',
+      )
+      await expect(header).not.toContainText(ALICE.email)
+      await expect(header).not.toContainText(ALICE.nickname)
+    }
+  })
+})
+
+test.describe('页眉的账号入口（英文手机菜单）', () => {
+  test.use({ locale: 'en-US', viewport: { width: 375, height: 720 } })
+
+  test('页眉的账号入口 / 英文界面与手机菜单', async ({ page, auth }) => {
+    auth.seedUser(ALICE)
+    const header = page.getByRole('banner')
+    const menu = header.getByRole('button', { name: 'Menu' })
+
+    await page.goto('/')
+    await menu.click()
+    await expect(header.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+      'href',
+      '/login',
+    )
+
+    await signInAnyLang(page)
+    await menu.click()
+    await expect(header.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute(
+      'href',
+      '/account',
+    )
+  })
+})
+
+for (const copy of [
+  {
+    locale: 'zh-CN',
+    signIn: '登录',
+    account: '账号',
+    menu: '菜单',
+    desktopOrder: ['跳到正文', 'curryxu', '博客', '我的秘书', '下载', 'English'],
+    menuOrder: ['博客', '我的秘书', '我的秘书'],
+  },
+  {
+    locale: 'en-US',
+    signIn: 'Sign in',
+    account: 'Account',
+    menu: 'Menu',
+    desktopOrder: ['Skip to content', 'curryxu', 'Blog', 'mysecretary', 'Download', '中文'],
+    menuOrder: ['Blog', 'mysecretary', 'mysecretary'],
+  },
+]) {
+  test.describe(`查询登录状态期间的账号入口（${copy.locale}）`, () => {
+    test.use({ locale: copy.locale })
+
+    for (const width of [1280, 375]) {
+      test(`查询登录状态期间的账号入口 / 答复前空着且不跳动（${width}px）`, async ({
+        page,
+        auth,
+      }) => {
+        auth.seedUser(ALICE)
+        await page.setViewportSize({ width, height: 720 })
+        await signInAnyLang(page)
+
+        // 冻住页面里的定时器：超过 1 秒先显示「登录」的兜底不会触发
+        await page.clock.install({ time: new Date('2027-01-01T00:00:00Z') })
+        await page.clock.pauseAt(new Date('2027-01-01T01:00:00Z'))
+        const gate = Promise.withResolvers<void>()
+        let held = 0
+        await page.route('**/api/auth/session', async (route) => {
+          held++
+          await gate.promise
+          await route.continue()
+        })
+        await page.goto('/')
+        await expect.poll(() => held).toBe(1)
+
+        const header = page.getByRole('banner')
+        const tabbed = async (count: number) => {
+          const reached: string[] = []
+          for (let i = 0; i < count; i++) {
+            await page.keyboard.press('Tab')
+            reached.push(
+              await page
+                .locator(':focus')
+                .evaluate((el) => (el.getAttribute('aria-label') ?? el.textContent)!.trim()),
+            )
+          }
+          return reached
+        }
+        // Tab 顺序里没有账号入口：它前面一项之后直接是后面一项
+        if (width === 375) {
+          const menu = header.getByRole('button', { name: copy.menu })
+          await menu.focus()
+          await page.keyboard.press('Enter')
+          await expect(menu).toHaveAttribute('aria-expanded', 'true')
+          expect(await tabbed(3)).toEqual(copy.menuOrder)
+        } else {
+          expect(await tabbed(copy.desktopOrder.length)).toEqual(copy.desktopOrder)
+        }
+        await page.locator(':focus').blur()
+
+        const pending = header.locator('a[href="/login"]')
+        await expect(pending).toBeHidden()
+        for (const name of [copy.signIn, copy.account]) {
+          await expect(header.getByRole('link', { name, exact: true })).toHaveCount(0)
+        }
+        const before = await otherBoxes(page)
+        // 页眉本身加账号入口以外的各项，少量到一项都说明选择器没选全
+        expect(before).toHaveLength(width === 375 ? 8 : 6)
+        const pendingBox = await pending.boundingBox()
+        expect(pendingBox).not.toBeNull()
+
+        gate.resolve()
+
+        const account = header.getByRole('link', { name: copy.account, exact: true })
+        await expect(account).toBeVisible()
+        expect(await otherBoxes(page)).toEqual(before)
+        expect(await account.boundingBox()).toEqual(pendingBox)
+      })
+    }
+
+    test('查询登录状态期间的账号入口 / 超过一秒先显示登录且不跳动', async ({ page, auth }) => {
+      auth.seedUser(ALICE)
+      await signInAnyLang(page)
+
+      await page.clock.install({ time: new Date('2027-01-01T00:00:00Z') })
+      await page.clock.pauseAt(new Date('2027-01-01T01:00:00Z'))
+      const gate = Promise.withResolvers<void>()
+      let held = 0
+      await page.route('**/api/auth/session', async (route) => {
+        held++
+        await gate.promise
+        await route.continue()
+      })
+      await page.goto('/')
+      await expect.poll(() => held).toBe(1)
+
+      const header = page.getByRole('banner')
+      await page.clock.runFor(1000)
+      const fallback = header.getByRole('link', { name: copy.signIn, exact: true })
+      await expect(fallback).toBeVisible()
+      const before = await otherBoxes(page)
+      expect(before).toHaveLength(6)
+      const fallbackBox = await fallback.boundingBox()
+
+      gate.resolve()
+
+      const account = header.getByRole('link', { name: copy.account, exact: true })
+      await expect(account).toBeVisible()
+      expect(await otherBoxes(page)).toEqual(before)
+      expect(await account.boundingBox()).toEqual(fallbackBox)
+    })
+  })
+}
 
 test.describe('外观与小屏可访问', () => {
   test.use({ locale: 'zh-CN' })
@@ -374,13 +583,14 @@ test.describe('外观与小屏可访问', () => {
   test('外观与小屏可访问：键盘顺序与页脚', async ({ page }) => {
     await page.goto('/')
     await expectEntries(page)
+    await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
     expect(await tabThrough(page, 22)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
       '我的秘书',
       '下载',
-      '账号',
+      '登录',
       'English',
       '更多介绍',
       '我的秘书',
@@ -414,7 +624,8 @@ test.describe('外观与小屏可访问', () => {
       expect(await tabThrough(page, 4)).toEqual(['跳到正文', 'curryxu', 'English', '菜单'])
       await page.keyboard.press('Enter')
       await expectAccessible(page, '菜单展开')
-      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '账号', '我的秘书'])
+      await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
+      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '登录', '我的秘书'])
     })
   }
 })
