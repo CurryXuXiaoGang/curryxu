@@ -2,7 +2,7 @@
 
 ## 1. 开工前对齐
 
-- [ ] 1.1 合入含 `add-ai-news-page` 的 `main`，核对基线版本与 `home-page` 规格（Req: 主页不需要登录；Verify: `openspec validate` 与 `make check` 通过）
+- [x] 1.1 合入含 `add-ai-news-page` 的 `main`，核对基线版本与 `home-page` 规格（Req: 主页不需要登录；Verify: `openspec validate` 与 `make check` 通过）
 
 ## 2. 放行与取数
 
