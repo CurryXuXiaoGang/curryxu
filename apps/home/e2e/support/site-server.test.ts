@@ -4,6 +4,7 @@ import { request } from 'node:https'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import dailyHeaders from '../../edge/daily-headers.json' with { type: 'json' }
 import { DAYS, INDEX } from '../../src/features/daily-news/fixtures.ts'
+import { createFakeBlog } from './fake-blog.ts'
 import { startSite } from './site-server.ts'
 
 let site: Awaited<ReturnType<typeof startSite>>
@@ -14,13 +15,18 @@ beforeAll(async () => {
 afterAll(() => site.close())
 
 // 不用 fetch：它会把 //login 这样的路径改掉，也不能改 Host
-function get(path: string, host = 'curryxu.com', extra: Record<string, string> = {}) {
+function get(
+  path: string,
+  host = 'curryxu.com',
+  extra: Record<string, string> = {},
+  port = site.port,
+) {
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>(
     (resolve, reject) => {
       request(
         {
           host: '127.0.0.1',
-          port: site.port,
+          port,
           path,
           headers: { host, ...extra },
           rejectUnauthorized: false,
@@ -104,8 +110,7 @@ describe('早报数据不可当网页打开：假站点按线上分发模拟 /da
 })
 
 describe('向博客取文章：假站点缺省代博客作答，请求不出本机', () => {
-  const list = (origin: string) =>
-    get('/api/v1/posts?page_size=3', 'blog.curryxu.com', { origin })
+  const list = (origin: string) => get('/api/v1/posts?page_size=3', 'blog.curryxu.com', { origin })
 
   it('主页来的请求得到空列表和跨域头', async () => {
     const response = await list('https://curryxu.com')
@@ -120,6 +125,21 @@ describe('向博客取文章：假站点缺省代博客作答，请求不出本�
 
   it('别的来源没有跨域头', async () => {
     const response = await list('https://evil.test')
+    expect(response.headers).not.toHaveProperty('access-control-allow-origin')
+  })
+
+  it('可以让假博客不给跨域头，模拟浏览器拦下', async () => {
+    const blog = createFakeBlog()
+    blog.respond({ cors: false })
+    const other = await startSite({ port: 0, blog: blog.handle })
+    const response = await get(
+      '/api/v1/posts',
+      'blog.curryxu.com',
+      { origin: 'https://curryxu.com' },
+      other.port,
+    )
+    await other.close()
+    expect(response.status).toBe(200)
     expect(response.headers).not.toHaveProperty('access-control-allow-origin')
   })
 

@@ -9,6 +9,8 @@ export type Reply = {
   delayMs?: number
   /** 一直不答复 */
   hang?: boolean
+  /** false 时不给跨域头，浏览器会拦下答复 */
+  cors?: boolean
 }
 
 export type FakeBlog = {
@@ -28,7 +30,7 @@ export function createFakeBlog(): FakeBlog {
 
   function send(req: IncomingMessage, res: ServerResponse, answer: Reply) {
     const headers: Record<string, string> = { 'cache-control': 'no-cache', vary: 'Origin' }
-    if (req.headers.origin === ALLOWED_ORIGIN) {
+    if (answer.cors !== false && req.headers.origin === ALLOWED_ORIGIN) {
       headers['access-control-allow-origin'] = ALLOWED_ORIGIN
     }
     const items = answer.items ?? []
