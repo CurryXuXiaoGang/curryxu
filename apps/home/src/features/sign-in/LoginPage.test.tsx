@@ -516,6 +516,21 @@ describe('登录时输入验证码', () => {
     expect(sent('login')).toEqual([{ email: 'alice@example.com', password: 'abc12345' }])
   })
 
+  it('两步登录：验证码这一步给出求助邮箱，之前没有；登录时输入验证码 / 验证码这一步的求助说明', async () => {
+    open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    await screen.findByLabelText('邮箱')
+    expect(screen.queryByRole('link', { name: 'support@curryxu.com' })).toBeNull()
+
+    await reachCodeStep()
+    const link = screen.getByRole('link', { name: 'support@curryxu.com' })
+    expect(link).toHaveAttribute('href', 'mailto:support@curryxu.com')
+    expect(link.parentElement).toHaveTextContent(
+      '验证器和恢复码都没有了？请发邮件到 support@curryxu.com。',
+    )
+    const toggle = screen.getByRole('button', { name: '改用恢复码' })
+    expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
   it('两步登录：带验证码再提交，按登录后的去向跳转', async () => {
     const { sent } = open(WITH_NEXT, { session: [ANONYMOUS], login: [NEEDS_CODE, LOGGED_IN] })
     await userEvent.type(await reachCodeStep(), '246810')
@@ -598,6 +613,11 @@ describe('登录时输入验证码', () => {
     const code = await screen.findByLabelText('Verification code')
     expect(code).toHaveAccessibleDescription(/recovery code/)
     expect(screen.getByRole('button', { name: 'Use a recovery code' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'support@curryxu.com' }).parentElement,
+    ).toHaveTextContent(
+      'Lost both your authenticator and recovery codes? Email support@curryxu.com.',
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(code).toHaveAccessibleDescription(/Enter the verification code/)
 

@@ -8,7 +8,10 @@ import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { useLangBound } from '../../lib/i18n/useLangBound'
+import styles from './sign-in.module.css'
 import { validateLogin } from './validation'
+
+const SUPPORT_EMAIL = 'support@curryxu.com'
 
 export function LoginForm({
   api,
@@ -20,6 +23,7 @@ export function LoginForm({
   onTermsRequired(): void
 }) {
   const { t } = useI18n()
+  const [beforeEmail, afterEmail] = t.totpLostBoth.split('{email}')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   // 登录服务要求验证码之后才出现
@@ -126,16 +130,26 @@ export function LoginForm({
         errorKey={submits}
       />
       {codeStep && (
-        <OneTimeCodeField
-          id="code"
-          value={code}
-          onChange={(value) => {
-            setCode(value)
-            setErrors({ ...errors, code: undefined })
-          }}
-          error={errors.code && t[errors.code]}
-          errorKey={submits}
-        />
+        <div>
+          <OneTimeCodeField
+            id="code"
+            value={code}
+            onChange={(value) => {
+              setCode(value)
+              setErrors({ ...errors, code: undefined })
+            }}
+            error={errors.code && t[errors.code]}
+            errorKey={submits}
+          />
+          {/* 只在登录页：账号页的关闭步骤共用验证码框，不带这句 */}
+          <p className={styles.help}>
+            {beforeEmail}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={styles.helpLink}>
+              {SUPPORT_EMAIL}
+            </a>
+            {afterEmail}
+          </p>
+        </div>
       )}
       <div ref={actions} className={form.actions}>
         {failure && <FormAlert tone="danger">{failure}</FormAlert>}

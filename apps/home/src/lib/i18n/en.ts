@@ -95,6 +95,7 @@ export const en: Messages = {
   totpHint: 'Enter the 6-digit code from your authenticator app, or a recovery code',
   totpUseRecovery: 'Use a recovery code',
   totpUseAuthenticator: 'Use an authenticator code',
+  totpLostBoth: 'Lost both your authenticator and recovery codes? Email {email}.',
   totpCodeRequired: 'Enter the verification code.',
   mfaSetupRequired: 'Turn on two-step verification first',
   // two-step verification: account page
@@ -132,10 +133,38 @@ export const en: Messages = {
   totpCopyFailed: 'Could not copy. Please select it and copy it yourself.',
   totpCodesTitle: 'Save your recovery codes',
   totpCodesHint:
-    'Use a recovery code to sign in when you do not have your phone. Each one works once. They are shown only this time, and you cannot change your password, sign out or delete your account until you confirm you saved them.',
+    'Use a recovery code to sign in when you do not have your phone. Each one works once. Signing in with one uses it up, and turning off two-step verification takes another. They are shown only this time, and you can use the rest of this page only after you choose “I have saved them”.',
   totpCopyCodes: 'Copy',
   totpSaved: 'I have saved them',
   totpDisableHint:
     'After this, signing in only needs your password, and your recovery codes stop working.',
   totpRegenerateHint: 'You get 10 new recovery codes, and the old ones stop working.',
+  // account page: profile card and site entries
+  noNickname: 'No nickname yet',
+  joinedOn: 'Joined {date}',
+  blogTagline: 'Posts and notes',
+  // account page: nickname editing
+  editNickname: 'Edit nickname',
+  setNickname: 'Set nickname',
+  nicknameLength: '1 to 20 characters',
+  save: 'Save',
+  saving: 'Saving…',
+  nicknameSaved: 'Nickname saved',
+  saveFailed: 'Could not save. Please try again later.',
+  nicknameShared: 'mysecretary uses the same nickname and updates within 15 minutes.',
+  // account page: sign-in and security, agreements and data
+  securityTitle: 'Sign-in and security',
+  passwordUpdatedOn: 'Last changed: {date}',
+  passwordNeverUpdated: 'Not changed since you registered',
+  agreementsTitle: 'Agreements and data',
+  agreedTerms: 'You agreed to version {version}',
+  agreedTermsOn: 'You agreed to version {version} on {date}',
+  termsNotAgreed: 'There are new terms you have not agreed to.',
+  termsNotAgreedSince:
+    'There are new terms you have not agreed to. You last agreed to version {version}.',
+  termsNotice: 'The terms have changed. Confirm them to keep using all three sites.',
+  termsReview: 'Review and confirm',
+  deleteNote: 'Erases your account and personal data. This cannot be undone.',
+  loginPassword: 'Sign-in password',
+  agreementsRowTitle: 'Terms of Service and Privacy Policy',
 }

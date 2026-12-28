@@ -45,7 +45,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
   const all: Record<string, Reply[]> = {
-    'auth/session': [ok({ status: 'active', user })],
+    'auth/session': [ok({ status: 'active', user, totpEnabled: false })],
     'auth/logout': [ok()],
     'auth/account/delete': [ok()],
     'auth/totp': [OFF],
@@ -80,7 +80,7 @@ function open(replies: Record<string, Reply[]> = {}, language = 'zh-CN', strict 
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
-const heading = (name: string) => screen.findByRole('heading', { level: 2, name })
+const heading = (name: string) => screen.findByRole('heading', { level: 3, name })
 const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
 const type = (label: string, value: string) => userEvent.type(screen.getByLabelText(label), value)
 
@@ -376,6 +376,61 @@ describe('账号页开启两步验证 / 离开恢复码页面前要确认', () =
     expect(clicks).toEqual([true])
   })
 
+  it.each([
+    ['我的秘书', /^我的秘书/],
+    ['博客', /^博客/],
+    ['用户协议', '用户协议'],
+    ['隐私政策', '隐私政策'],
+    ['去确认', '去确认'],
+  ])(
+    '账号页的登录和安全 / 恢复码未确认时 / 确认保存后恢复：「%s」链接点击和回车都不跳转，确认后恢复',
+    async (_, name) => {
+      const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
+      // 「去确认」只在要重新确认协议时出现
+      open({
+        'auth/session': [ok({ status: 'terms_required', user, totpEnabled: false })],
+      })
+      const clicks: boolean[] = []
+      const record = (event: Event) => {
+        clicks.push(!event.defaultPrevented)
+        event.preventDefault()
+      }
+      await toCodes()
+      window.addEventListener('click', record)
+      onTestFinished(() => window.removeEventListener('click', record))
+      const link = screen.getByRole('link', { name })
+      const href = link.getAttribute('href')
+      expect(href).toMatch(/^(https:|\/)/)
+      expect(link).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(link)
+      link.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(clicks).toEqual([false, false])
+      await click('我已保存')
+      expect(link).not.toHaveAttribute('aria-disabled')
+      expect(link).toHaveAttribute('href', href)
+      clicks.length = 0
+      await userEvent.click(link)
+      link.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(clicks).toEqual([true, true])
+    },
+  )
+
+  it('账号页的登录和安全 / 恢复码未确认时：账号内容里的链接全部停用，提示说明点「我已保存」之后才能用；恢复码步骤说明关闭时还要用一个 / 看到说明', async () => {
+    const user = { id: '10001', email: 'a@example.com', nickname: '小艾' }
+    open({ 'auth/session': [ok({ status: 'terms_required', user, totpEnabled: false })] })
+    await toCodes()
+    expect(
+      screen.getByText(
+        '手机不在身边时，可以用恢复码登录，每个只能用一次。用它登录会用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+      ),
+    ).toBeInTheDocument()
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(6)
+    for (const link of links) expect(link).toHaveAttribute('aria-disabled', 'true')
+  })
+
   it('正在退出时不能再操作两步验证', async () => {
     open({ 'auth/logout': [later().reply] })
     await heading('两步验证 未开启')
@@ -504,11 +559,13 @@ describe('账号页关闭两步验证与换恢复码', () => {
     expect(screen.queryByText(/请重新生成一组/)).toBeNull()
   })
 
-  it('关闭：输入密码和验证码后才发请求，状态变为「未开启」', async () => {
+  it('关闭：输入密码和验证码后才发请求，状态变为「未开启」；登录时输入验证码 / 账号页关闭步骤不显示', async () => {
     const { sent } = open({ 'auth/totp': [ON] })
     await click('关闭两步验证')
     expect(await heading('关闭两步验证')).toHaveFocus()
     expect(button('改用恢复码')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'support@curryxu.com' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('support@curryxu.com')
     await click('关闭两步验证')
     expect(screen.getByLabelText('密码')).toHaveFocus()
     expect(sent('auth/totp/disable')).toEqual([])

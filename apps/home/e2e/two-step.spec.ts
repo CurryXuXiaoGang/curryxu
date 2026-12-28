@@ -9,6 +9,16 @@ const LOGIN_TO_ACCOUNT = `/login?next=${encodeURIComponent(ACCOUNT)}`
 const MFA_TO_BLOG = `/login?mfa=1&next=${encodeURIComponent(BLOG)}`
 const WRONG_CODE = '000000'
 const RECOVERY_CODE = /^[a-z2-7]{5}-[a-z2-7]{5}$/
+const SUPPORT = 'support@curryxu.com'
+
+/** 从切换按钮按 Tab 走到求助邮箱：是 mailto 链接，手机上够点 */
+async function expectHelpLink(page: Page, toggle: string) {
+  await page.getByRole('button', { name: toggle }).focus()
+  await tabTo(page, SUPPORT)
+  const link = page.getByRole('link', { name: SUPPORT })
+  await expect(link).toHaveAttribute('href', `mailto:${SUPPORT}`)
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+}
 
 /** 登录页填邮箱密码并提交；已开启两步验证的账号停在验证码这一步 */
 async function submitPassword(page: Page) {
@@ -98,8 +108,8 @@ test.describe('中文', () => {
     await expect(status).toHaveText('两步验证 已开启')
     await expect(status).toBeFocused()
 
-    // 退出
-    await tabTo(page, '退出登录')
+    // 退出：按钮在名片里，排在两步验证前面
+    await tabTo(page, '退出登录', 'Shift+Tab')
     await page.keyboard.press('Enter')
     await page.waitForURL('https://curryxu.com/')
 
@@ -223,6 +233,7 @@ test.describe('中文', () => {
         await page.getByRole('button', { name: '改用恢复码' }).click()
         await expect(page.getByRole('button', { name: '改用验证器验证码' })).toBeVisible()
         await expectAccessible(page, '改用恢复码')
+        await expectHelpLink(page, '改用验证器验证码')
       })
 
       test(`两步验证界面的安全与可访问性 / 小屏与无障碍：开启（${colorScheme}）`, async ({
@@ -329,19 +340,22 @@ test.describe('中文', () => {
 test.describe('英文', () => {
   test.use({ locale: 'en-US', viewport: { width: 320, height: 640 } })
 
-  test('登录时输入验证码：英文界面', async ({ page, auth }) => {
-    auth.seedUser({ ...ALICE, totp: true })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/login')
-    await page.getByLabel('Email').fill(ALICE.email)
-    await page.getByLabel('Password', { exact: true }).fill(ALICE.password)
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    const code = page.getByLabel('Verification code')
-    await expect(code).toBeFocused()
-    await expect(page.getByRole('button', { name: 'Use a recovery code' })).toBeVisible()
-    await code.fill(WRONG_CODE)
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('alert')).toHaveText(/That code is wrong or already used/)
-    await expectAccessible(page, '英文验证码错误')
-  })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`登录时输入验证码：英文界面（${colorScheme}）`, async ({ page, auth }) => {
+      auth.seedUser({ ...ALICE, totp: true })
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      await page.goto('/login')
+      await page.getByLabel('Email').fill(ALICE.email)
+      await page.getByLabel('Password', { exact: true }).fill(ALICE.password)
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      const code = page.getByLabel('Verification code')
+      await expect(code).toBeFocused()
+      await expect(page.getByRole('button', { name: 'Use a recovery code' })).toBeVisible()
+      await code.fill(WRONG_CODE)
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await expect(page.getByRole('alert')).toHaveText(/That code is wrong or already used/)
+      await expectAccessible(page, '英文验证码错误')
+      await expectHelpLink(page, 'Use a recovery code')
+    })
+  }
 })

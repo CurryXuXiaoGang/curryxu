@@ -91,6 +91,7 @@ export const zh = {
   totpHint: '填验证器里的 6 位验证码，也可以填一个恢复码',
   totpUseRecovery: '改用恢复码',
   totpUseAuthenticator: '改用验证器验证码',
+  totpLostBoth: '验证器和恢复码都没有了？请发邮件到 {email}。',
   totpCodeRequired: '请输入验证码',
   mfaSetupRequired: '需要先开启两步验证',
   // 两步验证：账号页
@@ -126,11 +127,38 @@ export const zh = {
   totpCopyFailed: '没能复制，请手动选中后复制',
   totpCodesTitle: '保存恢复码',
   totpCodesHint:
-    '手机不在身边时，可以用恢复码登录，每个只能用一次。这些恢复码只显示这一次，确认保存之前不能修改密码、退出登录或注销账号。',
+    '手机不在身边时，可以用恢复码登录，每个只能用一次。用它登录会用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
   totpCopyCodes: '复制',
   totpSaved: '我已保存',
   totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',
   totpRegenerateHint: '会生成 10 个新的恢复码，旧的全部作废。',
+  // 账号页：名片与站点入口
+  noNickname: '还没有昵称',
+  joinedOn: '注册于 {date}',
+  blogTagline: '文章和笔记',
+  // 账号页：改昵称
+  editNickname: '修改昵称',
+  setNickname: '设置昵称',
+  nicknameLength: '1 到 20 个字符',
+  save: '保存',
+  saving: '保存中…',
+  nicknameSaved: '昵称已保存',
+  saveFailed: '保存失败，请稍后重试',
+  nicknameShared: '我的秘书用同一个昵称，那边最多 15 分钟后跟着变。',
+  // 账号页：登录和安全、协议和数据
+  securityTitle: '登录和安全',
+  passwordUpdatedOn: '上次修改：{date}',
+  passwordNeverUpdated: '注册后还没改过',
+  agreementsTitle: '协议和数据',
+  agreedTerms: '已同意 {version} 版',
+  agreedTermsOn: '已同意 {version} 版，{date} 同意',
+  termsNotAgreed: '有新版协议，尚未同意。',
+  termsNotAgreedSince: '有新版协议，尚未同意。上次同意的是 {version} 版。',
+  termsNotice: '协议有更新，确认后才能继续使用三个站。',
+  termsReview: '去确认',
+  deleteNote: '清除账号和个人数据，不能恢复。',
+  loginPassword: '登录密码',
+  agreementsRowTitle: '用户协议和隐私政策',
 }
 
 export type MessageKey = keyof typeof zh

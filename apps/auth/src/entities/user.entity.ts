@@ -30,6 +30,10 @@ export class User {
   @Column({ type: 'varchar', length: 64, nullable: true })
   nickname!: string | null
 
+  // 昵称每写成功一次加 1
+  @Column({ name: 'nickname_rev', type: 'integer', default: 0 })
+  nicknameRev!: number
+
   // 1 = 正常，3 = 已封禁；注销时整行删除
   @Column({ type: 'smallint', default: 1 })
   status!: number

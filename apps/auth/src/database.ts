@@ -16,6 +16,7 @@ import { logFailure } from './logging'
 import { Init1766620800000 } from './migrations/1766620800000-init'
 import { AccountEvents1766707200000 } from './migrations/1766707200000-account-events'
 import { Totp1766793600000 } from './migrations/1766793600000-totp'
+import { NicknameRev1766880000000 } from './migrations/1766880000000-nickname-rev'
 
 const RETRY_MS = 5_000
 const TIMEOUT_MS = 5_000
@@ -32,7 +33,12 @@ export function dataSourceOptions(db: AuthConfig['db']): DataSourceOptions {
     database: db.name,
     ssl: db.ssl ? { ca: readFileSync(RDS_CA_PATH, 'utf8'), rejectUnauthorized: true } : false,
     entities: [User, VerificationCode, Session, EmailQuota, AccountEvent, UserTotp, RecoveryCode],
-    migrations: [Init1766620800000, AccountEvents1766707200000, Totp1766793600000],
+    migrations: [
+      Init1766620800000,
+      AccountEvents1766707200000,
+      Totp1766793600000,
+      NicknameRev1766880000000,
+    ],
     synchronize: false,
     logging: false,
     connectTimeoutMS: TIMEOUT_MS,

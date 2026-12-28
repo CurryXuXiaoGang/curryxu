@@ -16,6 +16,9 @@ type Fault = {
 }
 type RecordedRequest = { op: string; body: unknown; headers: Record<string, string> }
 type Reply = { status: number; body: object; cookies?: string[] }
+/** 声明了 JSON 但解析不了 */
+const BAD_JSON = Symbol('bad json')
+
 type Call = {
   state: State
   body: Record<string, unknown>
@@ -30,7 +33,7 @@ function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw)
   } catch {
-    return null
+    return BAD_JSON
   }
 }
 
@@ -129,6 +132,10 @@ export function createFakeAuth(o: {
         state.agreeTerms(token, body.version)
         return success()
       },
+    },
+    'auth/nickname': {
+      origins: [home],
+      run: ({ state, token, body }) => ({ status: 200, body: state.setNickname(token, body) }),
     },
     'auth/totp/setup': {
       origins: [home],
@@ -240,8 +247,9 @@ export function createFakeAuth(o: {
     }
 
     const received = state
-    const body = await readBody(req)
+    const parsed = await readBody(req)
     if (received !== state) return void res.destroy()
+    const body = parsed === BAD_JSON ? null : parsed
     requests.push({ op, body, headers: req.headers as Record<string, string> })
     const fault = takeFault(op)
     if (fault?.delayMs) {
@@ -268,6 +276,8 @@ export function createFakeAuth(o: {
     let reply: Reply
     try {
       if (write && !allowed) throw new ApiError(403, 'forbiddenOrigin')
+      // 改昵称接口里，不是合法 JSON 先于会话返回 400（约定 §3.2）
+      if (parsed === BAD_JSON && op === 'auth/nickname') throw new ApiError(400, 'badRequest')
       if (write?.limited) state.countRequest(call.ip)
       reply = run(call)
     } catch (error) {

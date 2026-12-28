@@ -4,6 +4,7 @@ import {
   parseLegalDocument,
   parseLegalVersion,
   parseLogin,
+  parseNickname,
   parseRecoveryCodes,
   parseRegistered,
   parseSendCode,
@@ -71,6 +72,7 @@ export function createAuthApi(o: {
     refresh: () => call('POST', 'auth/refresh', parseSuccess),
     logout: () => call('POST', 'auth/logout', parseSuccess),
     deleteAccount: () => call('POST', 'auth/account/delete', parseSuccess),
+    setNickname: (nickname) => call('POST', 'auth/nickname', parseNickname, { nickname }),
     // code 为 undefined 时 JSON 里没有这个字段
     login: ({ email, password, code }) =>
       call('POST', 'auth/login', parseLogin, { email, password, code }),
