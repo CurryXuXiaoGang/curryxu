@@ -40,6 +40,18 @@ class SharedTest(unittest.TestCase):
         self.assertTrue(retained(balancer))
         self.assertIn("BudgetEmail", template["Parameters"])
 
+    def test_default_certificate_and_action_are_neutral(self):
+        """默认证书和默认动作不属于任何站点"""
+        listener = cfn.load("shared.yaml")["Resources"]["HttpsListener"]["Properties"]
+        self.assertEqual(listener["Certificates"], [{"CertificateArn": {"Ref": "NeutralCertificate"}}])
+        [action] = listener["DefaultActions"]
+        self.assertEqual(action["Type"], "fixed-response")
+        self.assertEqual(action["FixedResponseConfig"]["StatusCode"], "404")
+
+    def test_database_ingress_belongs_to_the_sites(self):
+        group = cfn.load("shared.yaml")["Resources"]["DbSecurityGroup"]["Properties"]
+        self.assertNotIn("SecurityGroupIngress", group)
+
     def test_templates_fit_template_body(self):
         for name in sorted(os.listdir(cfn.CFN_DIR)):
             if name.startswith("shared"):
