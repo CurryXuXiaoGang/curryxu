@@ -465,7 +465,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
 
-**协议 V3.2（两步验证数据）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（现为 `2026-12-28`，是预定日期）：发布日期如果不是 2026-12-28，发布前要先改它并合进 `main`。账号页改版这次还要求秘书和静态页先发完，才能 `release-auth`（见「账号页改版这次的上线顺序」）。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
+**协议 V3.2（两步验证数据）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（当时为 `2026-12-28`，是预定日期）：发布日期如果不是 2026-12-28，发布前要先改它并合进 `main`。账号页改版这次还要求秘书和静态页先发完，才能 `release-auth`（见「账号页改版这次的上线顺序」）。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
 **协议 V3.3（账号语言，`add-account-language`）**：`LEGAL_VERSION` 现为 `2026-12-29`，发布日期不同就先改它并合进 `main`；本次用 `release-all`。
 
@@ -553,7 +553,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 - **合并本 change 之前**：先看 `main` 上有没有合了还没发布的网页改动。`release-web` 发的是 `main` 当前提交，这些改动会跟着一起发出去。目前在排队的：每日 AI 新闻（PR #27，发它之前要先运行 `infra/edge.sh`）、首页自媒体。有的话先单独发掉，确认没问题，再按本节顺序做。单独发只能在合并前做（发布版本只能是 `main` 当前提交）；本 change 已经合进去了就分不开，停下来问 owner。
 - 两个 change 都已合进 `main`，owner 看过协议正文。
-- `LEGAL_VERSION`（`apps/auth/src/legal/legal.service.ts`，现为 `2026-12-28`）**必须等于实际发布日期**；不是就先改它并合进 `main`，再开始。
+- `LEGAL_VERSION`（`apps/auth/src/legal/legal.service.ts`，当时为 `2026-12-28`）**必须等于实际发布日期**；不是就先改它并合进 `main`，再开始。
 - 提前通知秘书方哪天上线，请他们当天发版。秘书的改动在 mysecretary 仓库 PR #138，合进它的 `main` 就自动部署，**上线当天之前一直保持草稿，不要合**。
 - **先记下退回用的版本号**（当天发过静态页以后，最近一次成功的发布就是新版了，容易认错）：登录服务用上一次成功的 `release-auth` 或 `release-all` 的版本，静态页用上一次成功的 `release-web` 或 `release-all` 的版本。用 `gh run list --workflow curryxu-com-release.yml` 找发布记录，`gh run view <编号> --log` 看那次的动作和版本。
   - 登录服务退回版本：______
