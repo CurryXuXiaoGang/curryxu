@@ -1,6 +1,5 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { ALICE, expectAccessible, signIn } from './support/pages.ts'
+import { ALICE, expectAccessible, recordOutput, signIn, tabTo } from './support/pages.ts'
 
 const WIDE_TABLE = [
   '<h2>我们收集的信息</h2><table><thead><tr>',
@@ -93,21 +92,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-/** 按 Tab 直到聚焦到这个控件；经过的每个控件都要有焦点环 */
-async function tabTo(page: Page, name: string) {
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press('Tab')
-    const focused = page.locator(':focus')
-    await expect(focused).toHaveCSS('outline-style', 'solid')
-    await expect(focused).toHaveCSS('outline-width', '2px')
-    const label = await focused.evaluate((el) =>
-      el instanceof HTMLInputElement ? el.labels?.[0]?.textContent : el.textContent,
-    )
-    if (label?.trim() === name) return
-  }
-  throw new Error(`按 Tab 到不了「${name}」`)
-}
-
 test('账号页面的外观与可访问性：只用键盘登录和注销', async ({ page, auth }) => {
   auth.seedUser(ALICE)
   await page.goto('/login?next=https%3A%2F%2Fcurryxu.com%2Faccount')
@@ -131,16 +115,7 @@ test('账号页面的外观与可访问性：只用键盘登录和注销', async
 })
 
 test('凭据不外泄：完整流程的地址与控制台', async ({ page, context, auth }) => {
-  const seen: string[] = []
-  page.on('request', (request) => seen.push(request.url()))
-  page.on('framenavigated', (frame) => seen.push(frame.url()))
-  page.on('console', (message) => seen.push(message.text()))
-  page.on('pageerror', (error) => seen.push(`${error.message}\n${error.stack}`))
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', (event) => {
-      console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
-    })
-  })
+  const seen = await recordOutput(page)
   const secrets = ['abc12345', 'newpass123']
   const collectTokens = async () => {
     const cookies = await context.cookies()

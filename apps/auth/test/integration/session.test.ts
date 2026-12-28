@@ -135,9 +135,9 @@ describe('会话续期', () => {
     const later = new Date(now.getTime() + 31 * DAY_MS)
     const sessions = testApp.app.get(SessionRepository)
 
-    expect(await sessions.extend({ id, userId: other }, later, now)).toBe(false)
+    expect(await sessions.extend({ id, userId: other }, later, now)).toBeNull()
     expect(await expiries()).toEqual(before)
-    expect(await sessions.extend({ id, userId: owner }, later, now)).toBe(true)
+    expect(await sessions.extend({ id, userId: owner }, later, now)).toEqual({ mfa: false })
     expect(await expiries()).toEqual([later.getTime()])
   })
 
@@ -191,7 +191,7 @@ describe('会话续期', () => {
   it('失效的会话：查到会话之后被删掉', async () => {
     await insertUser()
     const token = await newToken()
-    const extend = vi.spyOn(testApp.app.get(SessionService), 'extend').mockResolvedValueOnce(false)
+    const extend = vi.spyOn(testApp.app.get(SessionService), 'extend').mockResolvedValueOnce(null)
     try {
       await refreshApp(token).expect(401)
       expect(extend).toHaveBeenCalledOnce()
@@ -313,10 +313,17 @@ describe('查询当前会话状态', () => {
     const active = await query(await newToken()).expect(200)
     const stale = await query(await newToken('bob@example.com')).expect(200)
 
-    expect(active.body).toEqual({ status: 'active', user: { id, email: EMAIL, nickname: '小明' } })
+    expect(active.body).toEqual({
+      status: 'active',
+      user: { id, email: EMAIL, nickname: '小明' },
+      totpEnabled: false,
+      mfa: false,
+    })
     expect(stale.body).toEqual({
       status: 'terms_required',
       user: { id: oldId, email: 'bob@example.com', nickname: '小明' },
+      totpEnabled: false,
+      mfa: false,
     })
     expect(active.headers['set-cookie']).toBeUndefined()
   })

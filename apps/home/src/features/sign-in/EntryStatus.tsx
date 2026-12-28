@@ -31,6 +31,18 @@ export function EntryStatus({
       </div>
     )
   }
+  if (entry?.kind === 'mfa-setup') {
+    return (
+      <div className={styles.page}>
+        <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+          {t.mfaSetupRequired}
+        </h1>
+        <a href="/account" className={form.primaryButton}>
+          {t.account}
+        </a>
+      </div>
+    )
+  }
   return (
     <div className={styles.page}>
       <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
