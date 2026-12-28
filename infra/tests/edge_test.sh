@@ -79,7 +79,7 @@ assert_line_order 'get-distribution-config --id E111' 'aws cloudformation deploy
 _assert_deploy_has AttachDomain=false
 end_case
 
-# 切换已移了别名、栈还没更新时重跑，按 false 部署会把线上域名摘掉
+# 别名已在分发上、栈参数还没跟上时重跑，按 false 部署会把线上域名摘掉
 for _args in "" "--attach-domain false"; do
   begin_case "分发上有别名时拒绝按 false 部署（${_args:-栈里是 false}）"
   edge_live_fixture false curryxu.com
@@ -87,7 +87,7 @@ for _args in "" "--attach-domain false"; do
   run_cmd bash "$EDGE_SH_UNDER_TEST" $_args
   assert_exit "$RC" 1
   assert_contains "$OUT" '--attach-domain true'
-  assert_contains "$OUT" '移回'
+  assert_contains "$OUT" '去掉备用域名'
   assert_not_called 'aws cloudformation deploy'
   end_case
 done
@@ -119,7 +119,7 @@ assert_exit "$RC" 254
 assert_not_called 'aws cloudformation deploy'
 end_case
 
-begin_case "--attach-domain 显式给出时覆盖线上值（回退：别名已移走）"
+begin_case "--attach-domain 显式给出时覆盖线上值（别名已摘掉）"
 edge_live_fixture true
 run_cmd bash "$EDGE_SH_UNDER_TEST" --attach-domain false
 assert_exit "$RC" 0

@@ -43,7 +43,7 @@ class WorkflowTest(unittest.TestCase):
         )
 
     def test_url_has_no_default(self):
-        # 首发忘填时要在触发时就被拦下，而不是发布完才对着旧站检查
+        # 首发忘填时要在触发时就被拦下，而不是发布完才对着解析不到本站的域名检查
         url = self.on["workflow_dispatch"]["inputs"]["url"]
         self.assertIs(url["required"], True)
         self.assertNotIn("default", url)

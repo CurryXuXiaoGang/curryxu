@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 线上检查。不需要 AWS 凭证，在 GitHub Actions 里跑（本机和公司网络可能访问不了域名）。
-# 用法：smoke.sh [https://域名]。默认 https://curryxu.com；其他地址是切换前的预检，
+# 用法：smoke.sh [https://域名]。默认 https://curryxu.com；其他地址按预检处理（域名记录还没指向本站时填分发的默认域名），
 # 跳过只对正式域名有意义的项（http 重定向、直连负载均衡）。
 # 秘书的健康检查不是 200 时只打印「提示」，不算失败；直连经 shared.curryxu.com，不依赖秘书的域名。
 # 每次运行会用掉当前出口地址一分钟内的登录额度，一分钟内重跑会失败。
