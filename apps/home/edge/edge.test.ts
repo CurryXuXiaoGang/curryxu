@@ -67,7 +67,7 @@ describe('地址可直接打开', () => {
     const expected: Record<string, string> = JSON.parse(read('edge/headers.json'))
     expect(expected).toEqual({
       'Content-Security-Policy':
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://blog.curryxu.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
       'Strict-Transport-Security': 'max-age=31536000',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
@@ -84,6 +84,37 @@ describe('地址可直接打开', () => {
 
   it('改写函数与路由表一致', () => {
     expect([...loadPages()].sort()).toEqual(routes.map((r) => r.path).sort())
+  })
+})
+
+describe('向博客取文章：安全策略只多放行博客一个来源', () => {
+  const ALLOWED = "connect-src 'self' https://blog.curryxu.com"
+
+  /** 主页的几份策略：静态页响应头、边缘生成的 404、模板里的两处 */
+  function policies() {
+    const headers: Record<string, string> = JSON.parse(read('edge/headers.json'))
+    const template = read('../../infra/cfn/edge.yaml')
+      // 响应头策略那一处是折行写的
+      .replace(/\n\s+(?=base-uri)/g, ' ')
+    return {
+      headers: [headers['Content-Security-Policy']],
+      notFound: [notFound('/no-such-page').headers['content-security-policy'].value],
+      // 早报数据的策略是 sandbox，没有 connect-src
+      template: template.match(/default-src 'none'; script-src[^"\n]*object-src 'none'/g) ?? [],
+    }
+  }
+
+  it('四处逐字相同，connect-src 只有本站和博客', () => {
+    const { headers, notFound: generated, template } = policies()
+    expect(template).toHaveLength(2)
+    const all = [...headers, ...generated, ...template]
+    expect(new Set(all).size).toBe(1)
+    expect(all[0].split('; ')).toContain(ALLOWED)
+    expect(all[0].match(/https?:[^ ;]*/g)).toEqual(['https://blog.curryxu.com'])
+  })
+
+  it('模板里没有别处写着 connect-src', () => {
+    expect(read('../../infra/cfn/edge.yaml').match(/connect-src/g)).toHaveLength(2)
   })
 })
 
