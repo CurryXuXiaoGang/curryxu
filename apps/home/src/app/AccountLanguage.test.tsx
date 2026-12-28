@@ -534,3 +534,73 @@ describe('打开页面时账号语言的取得：退出或注销成功后立即�
     expect(lang()).toBe('zh-CN')
   })
 })
+
+describe('查不到登录状态时点的语言', () => {
+  /** 页眉和页面的查询都失败后点「English」 */
+  async function clickUnanswered(path: string) {
+    const opened = openPage(path)
+    await opened.answer(0, {}, 500)
+    await opened.answer(1, {}, 500)
+    click('English')
+    return opened
+  }
+
+  it('切换不等待也不报错：重试查到已登录，保持点的语言并记到账号一次', async () => {
+    const { answer, sent } = await clickUnanswered('/account')
+    await press('Try again')
+    await answer(2, account('zh'))
+    await answer(3, account('zh'))
+    expect(lang()).toBe('en')
+    expect(sent('auth/language')).toBe(1)
+    expect(localStorage.getItem('accountLang')).toBe('en')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+  })
+
+  it('切换不等待也不报错：从后退缓存回来查到已登录，记到账号', async () => {
+    const { answer, saves } = open()
+    await answer({}, 500)
+    click('English')
+    restore()
+    await answer(account('zh'), 200, 1)
+    expect(lang()).toBe('en')
+    expect(saves()).toEqual(['{"language":"en"}'])
+  })
+
+  it('切换不等待也不报错：点的选择已被别的页面删掉，回来后不保存', async () => {
+    const { answer, saves } = open()
+    await answer({}, 500)
+    click('English')
+    sessionStorage.removeItem('visitLang')
+    restore()
+    await answer(account('zh'), 200, 1)
+    expect(lang()).toBe('zh-CN')
+    expect(saves()).toEqual([])
+  })
+
+  it('登录后的语言跟着账号走：登录前点的，登录后不记到账号', async () => {
+    const { answer, sent } = openPage('/login', { 'auth/login': [{ status: 'terms_required' }] })
+    await answer(0, {}, 500)
+    await answer(1, guest)
+    click('English')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'passw0rd-long' } })
+    await press('Sign in')
+    await answer(2, account('zh'))
+    expect(sent('auth/language')).toBe(0)
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('登录后的语言跟着账号走：退出前点的，不记到之后登录的账号', async () => {
+    const { answer, sent } = openPage('/account')
+    await answer(0, {}, 500)
+    await answer(1, account('zh'))
+    click('English')
+    await press('Sign out')
+    act(() => {
+      window.dispatchEvent(new Event('cx:session-changed'))
+    })
+    await answer(2, account('zh'))
+    expect(sent('auth/language')).toBe(0)
+    expect(lang()).toBe('zh-CN')
+  })
+})
