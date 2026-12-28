@@ -68,7 +68,7 @@ owner 原话（聊天，2026-12-28，待办 99）：「公众号照片用这个�
 
 没有接口、数据和本站 URL 变化。
 
-1. 草稿 PR 检查全绿后合并到 `main`，手动触发 `curryxu-com-release` 的 `release-web`（`version` 取 `main` 当前提交前 8 位，`url` 填 `https://curryxu.com`）。owner 已同意直接合并发布（D16）。
+1. 草稿 PR 检查全绿后，先 `gh pr ready 32` 把它从草稿改为可评审，再合并到 `main`，手动触发 `curryxu-com-release` 的 `release-web`（`version` 取 `main` 当前提交前 8 位，`url` 填 `https://curryxu.com`）。owner 已同意直接合并发布（D16）。
 2. 退回：`rollback-web`，`version` 填 `785603be`，`url` 填 `https://curryxu.com`。
 3. 线上检查变红时网页可能已经换掉：和首页有关的项失败就按第 2 步退回；只有登录或博客项失败则记下来告诉协调者。
 
