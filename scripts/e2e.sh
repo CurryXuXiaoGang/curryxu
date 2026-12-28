@@ -115,8 +115,11 @@ _run_playwright() {
   echo "==> e2e.sh: building $1 app..."
   _run pnpm --dir "${dir}" build
 
-  echo "==> e2e.sh: installing Chromium..."
-  _run pnpm --dir "${dir}" exec playwright install chromium
+  # apps/home 另有一组用例在 WebKit 上跑
+  local browsers=(chromium)
+  [ "$1" = home ] && browsers+=(webkit)
+  echo "==> e2e.sh: installing ${browsers[*]}..."
+  _run pnpm --dir "${dir}" exec playwright install "${browsers[@]}"
 
   echo "==> e2e.sh: running Playwright for $1 (E2E_ARGS=${E2E_ARGS:-})..."
   # Word-split E2E_ARGS intentionally: callers pass space-separated test-file
