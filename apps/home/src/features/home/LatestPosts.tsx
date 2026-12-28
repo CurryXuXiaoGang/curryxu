@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { loadRecentPosts, PostsError, shanghaiDate, type Post } from '../../lib/blog-posts'
@@ -39,10 +39,19 @@ function useRecentPosts() {
   return items
 }
 
+/**
+ * 手机上露出一角的格子，浏览器认为已经看得见，聚焦时不会滚过去。
+ * 只管键盘：按下指针时滚动会让点击落到别处
+ */
+function reveal({ currentTarget }: FocusEvent<HTMLAnchorElement>) {
+  if (!currentTarget.matches(':focus-visible')) return
+  currentTarget.scrollIntoView({ block: 'nearest', inline: 'start' })
+}
+
 function PostCard({ post }: { post: Post }) {
   return (
     <li className={posts.item}>
-      <a className={posts.cardLink} href={post.url}>
+      <a className={posts.cardLink} href={post.url} onFocus={reveal}>
         <h3 className={posts.title} lang="zh-CN">
           {post.title}
         </h3>
