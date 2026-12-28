@@ -90,6 +90,79 @@ export const zh = {
 
   // 每日 AI 新闻页
   dailyNews: '每日 AI 新闻',
+
+  // 两步验证：登录页
+  totpHint: '填验证器里的 6 位验证码，也可以填一个恢复码',
+  totpUseRecovery: '改用恢复码',
+  totpUseAuthenticator: '改用验证器验证码',
+  totpLostBoth: '验证器和恢复码都没有了？请发邮件到 {email}。',
+  totpCodeRequired: '请输入验证码',
+  mfaSetupRequired: '需要先开启两步验证',
+  // 两步验证：账号页
+  totpTitle: '两步验证',
+  totpOn: '已开启',
+  totpOff: '未开启',
+  totpOffHint: '开启后，登录时还要填手机上的 6 位验证码。',
+  totpOnHint: '登录时还要填手机上的 6 位验证码。恢复码还剩 {count} 个。',
+  totpTurnOn: '开启',
+  totpTurnOff: '关闭两步验证',
+  totpRegenerate: '重新生成恢复码',
+  totpCodesLow: '恢复码只剩 {count} 个，请重新生成一组。',
+  totpCodesMissing: '两步验证已经开启，但这里没有拿到恢复码。如果还没有保存过，请重新生成一组。',
+  totpRegenerateUnclear:
+    '没有收到结果，旧的恢复码可能已经作废。请等验证器换一个验证码，再重新生成一次。',
+  totpChecking: '正在查询两步验证的状态',
+  totpStatusFailed: '暂时查不到两步验证的状态，请稍后重试',
+  totpPasswordTitle: '开启两步验证',
+  totpPasswordHint: '需要一个验证器来显示验证码，iPhone 自带的「密码」就可以。先输入登录密码。',
+  totpOldApp:
+    '旧版「我的秘书」App 没有验证码输入框：登录时在密码后面直接接上 6 位验证码，中间不加空格。',
+  totpNext: '下一步',
+  totpSetupTitle: '添加到验证器',
+  totpSetupHint:
+    '把密钥添加到验证器，再填它显示的 6 位验证码。验证器在另一台设备上时，扫下面的二维码。',
+  totpSecret: '密钥',
+  totpCopySecret: '复制密钥',
+  totpOpenApp: '在验证器里打开',
+  totpAppCodeHint: '填验证器里的 6 位验证码',
+  totpQr: '两步验证二维码',
+  totpQrFailed: '二维码暂时无法显示，请用上面的密钥。',
+  totpCopied: '已复制',
+  totpCopyFailed: '没能复制，请手动选中后复制',
+  totpCodesTitle: '保存恢复码',
+  totpCodesHint:
+    '手机不在身边时，可以用恢复码登录，每个只能用一次。用它登录会用掉一个，关闭两步验证还要再用一个。这些恢复码只显示这一次，点「我已保存」之后才能用这一页的其他功能。',
+  totpCopyCodes: '复制',
+  totpSaved: '我已保存',
+  totpDisableHint: '关闭后，登录只需要密码，现有的恢复码全部作废。',
+  totpRegenerateHint: '会生成 10 个新的恢复码，旧的全部作废。',
+  // 账号页：名片与站点入口
+  noNickname: '还没有昵称',
+  joinedOn: '注册于 {date}',
+  blogTagline: '文章和笔记',
+  // 账号页：改昵称
+  editNickname: '修改昵称',
+  setNickname: '设置昵称',
+  nicknameLength: '1 到 20 个字符',
+  save: '保存',
+  saving: '保存中…',
+  nicknameSaved: '昵称已保存',
+  saveFailed: '保存失败，请稍后重试',
+  nicknameShared: '我的秘书用同一个昵称，那边最多 15 分钟后跟着变。',
+  // 账号页：登录和安全、协议和数据
+  securityTitle: '登录和安全',
+  passwordUpdatedOn: '上次修改：{date}',
+  passwordNeverUpdated: '注册后还没改过',
+  agreementsTitle: '协议和数据',
+  agreedTerms: '已同意 {version} 版',
+  agreedTermsOn: '已同意 {version} 版，{date} 同意',
+  termsNotAgreed: '有新版协议，尚未同意。',
+  termsNotAgreedSince: '有新版协议，尚未同意。上次同意的是 {version} 版。',
+  termsNotice: '协议有更新，确认后才能继续使用三个站。',
+  termsReview: '去确认',
+  deleteNote: '清除账号和个人数据，不能恢复。',
+  loginPassword: '登录密码',
+  agreementsRowTitle: '用户协议和隐私政策',
 }
 
 export type MessageKey = keyof typeof zh

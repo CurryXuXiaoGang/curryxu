@@ -25,6 +25,8 @@ export interface AuthConfig {
   extraPublicKeys: string[]
   codeHmacSecret: string
   originSecrets: string[]
+  /** 加密验证器密钥用，64 位十六进制 */
+  totpKey: string
 }
 
 // 只带变量名：错误会进日志，值里可能有密钥
@@ -37,6 +39,7 @@ export class ConfigError extends Error {
 
 const PRODUCTION_COOKIE_DOMAIN = 'curryxu.com'
 const MIN_SECRET_LENGTH = 32
+const TOTP_KEY = /^[0-9a-f]{64}$/i
 const PEM_BLOCK = /-----BEGIN [^-]+-----[^-]+-----END [^-]+-----/g
 const PUBLIC_KEY_HEADER = '-----BEGIN PUBLIC KEY-----'
 const MIN_RSA_BITS = 2048
@@ -120,6 +123,13 @@ export function loadDbConfig(env: NodeJS.ProcessEnv): AuthConfig['db'] {
   return db
 }
 
+// 只给运维任务 totp-reset.ts 用，由 infra/totp-reset.sh 启动任务时传入
+export function loadTotpResetHash(env: NodeJS.ProcessEnv): string {
+  const value = env.TOTP_RESET_EMAIL_SHA256 ?? ''
+  if (!/^[0-9a-f]{64}$/.test(value)) throw new ConfigError(['TOTP_RESET_EMAIL_SHA256'])
+  return value
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const invalid: string[] = []
   const appEnv = appEnvOf(env)
@@ -142,6 +152,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
   if (hmac !== undefined && hmac.length < MIN_SECRET_LENGTH) {
     invalid.push('AUTH_CODE_HMAC_SECRET')
   }
+
+  const totpKey = required('AUTH_TOTP_KEY', production)
+  if (totpKey !== undefined && !TOTP_KEY.test(totpKey)) invalid.push('AUTH_TOTP_KEY')
 
   const originSecrets = (env.AUTH_ORIGIN_SECRETS ?? '')
     .split(',')
@@ -184,6 +197,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
     extraPublicKeys,
     codeHmacSecret: hmac ?? randomBytes(32).toString('hex'),
     originSecrets,
+    totpKey: totpKey ?? randomBytes(32).toString('hex'),
   }
   if (invalid.length) throw new ConfigError(invalid)
   return config

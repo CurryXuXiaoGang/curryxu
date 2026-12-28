@@ -477,3 +477,350 @@ describe('页面语言跟随访客选择', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).not.toHaveAttribute('aria-disabled')
   })
 })
+
+const MFA_WITH_NEXT = `${WITH_NEXT}&mfa=1`
+const signedInAs = (totpEnabled: boolean, mfa: boolean): Answer => ({
+  status: 200,
+  body: { status: 'active', user, totpEnabled, mfa },
+})
+const NEEDS_CODE: Answer = {
+  status: 401,
+  body: { statusCode: 401, message: '请输入两步验证码', mfaRequired: true },
+}
+const WRONG_CODE: Answer = {
+  status: 401,
+  body: { statusCode: 401, message: '验证码错误或已用过', mfaRequired: true },
+}
+const LOGGED_IN: Answer = { status: 200, body: { status: 'active' } }
+
+/** 填邮箱密码提交，等到验证码框出现 */
+async function reachCodeStep() {
+  await fill('alice@example.com', 'abc12345')
+  await userEvent.click(await signInButton())
+  return screen.findByLabelText('验证码')
+}
+
+describe('登录时输入验证码', () => {
+  it('两步登录：出现验证码框时不跳转、不提示错误，聚焦验证码框', async () => {
+    const { sent } = open(WITH_NEXT, { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    const code = await reachCodeStep()
+
+    expect(code).toHaveFocus()
+    expect(code).toHaveAttribute('autocomplete', 'one-time-code')
+    expect(code).toHaveAttribute('inputmode', 'numeric')
+    expect(code).toHaveAccessibleDescription(/恢复码/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('密码')).toHaveValue('abc12345')
+    expect(replace).not.toHaveBeenCalled()
+    expect(sent('login')).toEqual([{ email: 'alice@example.com', password: 'abc12345' }])
+  })
+
+  it('两步登录：验证码这一步给出求助邮箱，之前没有；登录时输入验证码 / 验证码这一步的求助说明', async () => {
+    open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    await screen.findByLabelText('邮箱')
+    expect(screen.queryByRole('link', { name: 'support@curryxu.com' })).toBeNull()
+
+    await reachCodeStep()
+    const link = screen.getByRole('link', { name: 'support@curryxu.com' })
+    expect(link).toHaveAttribute('href', 'mailto:support@curryxu.com')
+    expect(link.parentElement).toHaveTextContent(
+      '验证器和恢复码都没有了？请发邮件到 support@curryxu.com。',
+    )
+    const toggle = screen.getByRole('button', { name: '改用恢复码' })
+    expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('两步登录：带验证码再提交，按登录后的去向跳转', async () => {
+    const { sent } = open(WITH_NEXT, { session: [ANONYMOUS], login: [NEEDS_CODE, LOGGED_IN] })
+    await userEvent.type(await reachCodeStep(), '246810')
+    await userEvent.click(await signInButton())
+
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('login')[1]).toEqual({
+      email: 'alice@example.com',
+      password: 'abc12345',
+      code: '246810',
+    })
+  })
+
+  it('验证码错误：按钮旁提示原因，邮箱、密码保留，可重试', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE, WRONG_CODE] })
+    await userEvent.type(await reachCodeStep(), '000000')
+    await userEvent.click(await signInButton())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('验证码错误或已用过')
+    expect(alert.nextElementSibling).toBe(await signInButton())
+    expect(screen.getByLabelText('邮箱')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('密码')).toHaveValue('abc12345')
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(sent('login')).toHaveLength(3))
+  })
+
+  it('两步登录：验证码框空着提交给本地提示，不发请求', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    const code = await reachCodeStep()
+    await userEvent.type(code, '   ')
+    await userEvent.click(await signInButton())
+
+    expect(code).toHaveAccessibleDescription(/请输入验证码/)
+    expect(code).toHaveAttribute('aria-invalid', 'true')
+    expect(code).toHaveFocus()
+    expect(sent('login')).toHaveLength(1)
+  })
+
+  it.each(['邮箱', '密码'])('两步登录：改了%s，验证码框收起并清空', async (label) => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    await userEvent.type(await reachCodeStep(), '246810')
+    await userEvent.type(screen.getByLabelText(label), '1')
+    expect(screen.queryByLabelText('验证码')).toBeNull()
+
+    await userEvent.click(await signInButton())
+    expect(await screen.findByLabelText('验证码')).toHaveValue('')
+    expect(sent('login')[1]).not.toHaveProperty('code')
+  })
+
+  it('两步登录：改用恢复码切成文字键盘，可切回', async () => {
+    open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    const code = await reachCodeStep()
+    await userEvent.click(screen.getByRole('button', { name: '改用恢复码' }))
+
+    expect(code).toHaveAttribute('inputmode', 'text')
+    expect(code).toHaveAttribute('autocapitalize', 'none')
+    expect(code).toHaveAttribute('autocorrect', 'off')
+    expect(code).toHaveAttribute('spellcheck', 'false')
+    expect(code).toHaveFocus()
+
+    await userEvent.click(screen.getByRole('button', { name: '改用验证器验证码' }))
+    expect(code).toHaveAttribute('inputmode', 'numeric')
+    expect(code).toHaveAttribute('autocomplete', 'one-time-code')
+  })
+
+  it('英文界面：标签、按钮和错误提示都是英文', async () => {
+    const message = 'That code is wrong or already used'
+    open(
+      '/login',
+      {
+        session: [ANONYMOUS],
+        login: [NEEDS_CODE, { status: 401, body: { message, mfaRequired: true } }],
+      },
+      'en-US',
+    )
+    await userEvent.type(await screen.findByLabelText('Email'), 'alice@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'abc12345')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    const code = await screen.findByLabelText('Verification code')
+    expect(code).toHaveAccessibleDescription(/recovery code/)
+    expect(screen.getByRole('button', { name: 'Use a recovery code' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'support@curryxu.com' }).parentElement,
+    ).toHaveTextContent(
+      'Lost both your authenticator and recovery codes? Email support@curryxu.com.',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(code).toHaveAccessibleDescription(/Enter the verification code/)
+
+    await userEvent.type(code, '000000')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+  })
+
+  it('两步登录：切换语言后已填内容和验证码框保留，服务端提示消失，不重发请求', async () => {
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE, WRONG_CODE] })
+    await userEvent.type(await reachCodeStep(), '000000')
+    await userEvent.click(await signInButton())
+    await screen.findByText('验证码错误或已用过')
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+
+    expect(screen.queryByText('验证码错误或已用过')).toBeNull()
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('Password')).toHaveValue('abc12345')
+    expect(screen.getByLabelText('Verification code')).toHaveValue('000000')
+    expect(sent('login')).toHaveLength(2)
+    expect(sent('session')).toHaveLength(1)
+  })
+
+  it('两步登录：请求途中切换语言仍能出现验证码框', async () => {
+    let reply: (answer: Answer) => void = () => {}
+    const pending = new Promise<Answer>((resolve) => (reply = resolve))
+    open('/login', { session: [ANONYMOUS], login: [pending] })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    await act(async () => reply(NEEDS_CODE))
+
+    expect(await screen.findByLabelText('Verification code')).toHaveFocus()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('两步登录：从后退缓存回来，验证码步骤收起', async () => {
+    open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE] })
+    await reachCodeStep()
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    await signInButton()
+    expect(screen.queryByLabelText('验证码')).toBeNull()
+    expect(screen.getByLabelText('密码')).toHaveValue('')
+  })
+})
+
+describe('按要求重新做两步验证', () => {
+  it('旧会话被要求验证：显示登录表单，带验证码登录后跳回', async () => {
+    const { sent } = open(MFA_WITH_NEXT, {
+      session: [signedInAs(true, false), signedInAs(true, true)],
+      refresh: [REFRESHED],
+      login: [NEEDS_CODE, LOGGED_IN],
+    })
+    await userEvent.type(await reachCodeStep(), '246810')
+    expect(sent('refresh')).toEqual([])
+    await userEvent.click(await signInButton())
+
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('session')).toHaveLength(2)
+  })
+
+  it('旧会话被要求验证：刚自动跳过同一去向，登录后仍直接跳', async () => {
+    sessionStorage.setItem('cx.autojump', JSON.stringify([[SECRETARY, Date.now()]]))
+    open(MFA_WITH_NEXT, {
+      session: [signedInAs(true, false), signedInAs(true, true)],
+      refresh: [REFRESHED],
+      login: [LOGGED_IN],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+
+  it('已通过：续期后直接跳到去向', async () => {
+    const { sent } = open(MFA_WITH_NEXT, {
+      session: [signedInAs(true, true)],
+      refresh: [REFRESHED],
+    })
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+    expect(sent('refresh')).toHaveLength(1)
+    expect(screen.queryByLabelText('密码')).toBeNull()
+  })
+
+  it('账号未开启：停在本页显示提示和「账号」链接，切换语言不重新查', async () => {
+    const { sent } = open(MFA_WITH_NEXT, { session: [signedInAs(false, false)] })
+    expect(await screen.findByRole('heading', { name: '需要先开启两步验证' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '账号' })).toHaveAttribute('href', '/account')
+    expect(screen.queryByLabelText('密码')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
+    expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account')
+    expect(sent('session')).toHaveLength(1)
+    expect(sent('refresh')).toEqual([])
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('账号未开启：未登录时用表单登录成功后也停在提示上', async () => {
+    open(MFA_WITH_NEXT, {
+      session: [ANONYMOUS, signedInAs(false, false)],
+      login: [LOGGED_IN],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    const heading = await screen.findByRole('heading', { name: '需要先开启两步验证' })
+    expect(heading).toHaveFocus()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('账号未开启：确认协议之后不直接跳，停在提示上', async () => {
+    const terms: Answer = { status: 200, body: { status: 'terms_required', user } }
+    const version: Answer = { status: 200, body: { termsVersion: 'v1', privacyVersion: 'v1' } }
+    open(MFA_WITH_NEXT, {
+      session: [terms, signedInAs(false, false)],
+      '/api/legal/version': [version],
+      'terms/agree': [REFRESHED],
+    })
+    await userEvent.click(await screen.findByRole('button', { name: '同意并继续' }))
+    expect(await screen.findByRole('heading', { name: '需要先开启两步验证' })).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('旧会话被要求验证：带 reset=1 时登录后也重新判断', async () => {
+    const { sent } = open(`${MFA_WITH_NEXT}&reset=1`, {
+      session: [signedInAs(false, false)],
+      login: [LOGGED_IN],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    expect(await screen.findByRole('heading', { name: '需要先开启两步验证' })).toBeInTheDocument()
+    expect(sent('session')).toHaveLength(1)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('旧会话被要求验证：登录后状态查不到时给出重试，不退回空表单', async () => {
+    open(MFA_WITH_NEXT, {
+      session: [signedInAs(true, false), { status: 500, body: {} }],
+      login: [LOGGED_IN],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    expect(await screen.findByRole('button', { name: '重试' })).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('登录时输入验证码 / 请求途中改了邮箱或密码', () => {
+  function deferred() {
+    let reply: (answer: Answer) => void = () => {}
+    const pending = new Promise<Answer>((resolve) => (reply = resolve))
+    const answer = (value: Answer) =>
+      act(async () => {
+        reply(value)
+        await new Promise((resolve) => setTimeout(resolve))
+      })
+    return { pending, answer }
+  }
+
+  it('两步登录：第一次提交的回复过期，不出现验证码框、不抢焦点', async () => {
+    const { pending, answer } = deferred()
+    open('/login', { session: [ANONYMOUS], login: [pending] })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+    await userEvent.type(screen.getByLabelText('密码'), '1')
+    await answer(NEEDS_CODE)
+
+    expect(screen.queryByLabelText('验证码')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText('密码')).toHaveFocus()
+    expect(await signInButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('验证码错误：回复到之前改了邮箱，不重新出现验证码框和提示', async () => {
+    const { pending, answer } = deferred()
+    const { sent } = open('/login', { session: [ANONYMOUS], login: [NEEDS_CODE, pending] })
+    await userEvent.type(await reachCodeStep(), '000000')
+    await userEvent.click(await signInButton())
+    await userEvent.type(screen.getByLabelText('邮箱'), 'm')
+    await answer(WRONG_CODE)
+
+    expect(screen.queryByLabelText('验证码')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByLabelText('邮箱')).toHaveFocus()
+    await userEvent.click(await signInButton())
+    await waitFor(() => expect(sent('login')).toHaveLength(3))
+    expect(sent('login')[2]).not.toHaveProperty('code')
+  })
+})
+
+describe('按要求重新做两步验证 / 登录后重试', () => {
+  it('旧会话被要求验证：重试仍算刚登录过，查不到不退回表单，查到后直接跳', async () => {
+    sessionStorage.setItem('cx.autojump', JSON.stringify([[SECRETARY, Date.now()]]))
+    const down: Answer = { status: 500, body: {} }
+    open(MFA_WITH_NEXT, {
+      session: [signedInAs(true, false), down, down, signedInAs(true, true)],
+      refresh: [REFRESHED],
+      login: [LOGGED_IN],
+    })
+    await fill('alice@example.com', 'abc12345')
+    await userEvent.click(await signInButton())
+
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    expect(screen.queryByLabelText('密码')).toBeNull()
+    await waitFor(() => expect(replace.mock.calls).toEqual([[SECRETARY]]))
+  })
+})

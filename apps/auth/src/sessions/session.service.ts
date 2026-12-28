@@ -25,8 +25,8 @@ export class SessionService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  // 返回 null：读到 user 之后账号改了密码、被封禁或已删除
-  async create(user: User): Promise<SessionTokens | null> {
+  // mfa：本次是否核对过验证码；会话算不算通过还要看插入时是否仍开启
+  async create(user: User, mfa: boolean): Promise<SessionTokens | 'code_required' | null> {
     const refreshToken = randomBytes(32).toString('base64url')
     const now = this.clock.now()
     const created = await this.sessions.insertIfUnchanged(
@@ -36,10 +36,11 @@ export class SessionService {
         tokenHash: hashToken(refreshToken),
         expiresAt: this.expiryFrom(now),
       },
+      mfa,
       now,
     )
-    if (!created) return null
-    return { accessToken: await this.signAccessToken(user), refreshToken }
+    if (created === null || created === 'code_required') return created
+    return { accessToken: await this.signAccessToken(user, created.mfa), refreshToken }
   }
 
   // 过期或账号非正常返回 null；只读，不延长会话
@@ -51,7 +52,7 @@ export class SessionService {
     return { session, user }
   }
 
-  extend(session: Session): Promise<boolean> {
+  extend(session: Session): Promise<{ mfa: boolean } | null> {
     const now = this.clock.now()
     return this.sessions.extend(session, this.expiryFrom(now), now)
   }
@@ -64,8 +65,8 @@ export class SessionService {
     return this.sessions.deleteExpiredBefore(this.clock.now())
   }
 
-  signAccessToken(user: User): Promise<string> {
-    return this.accessTokens.sign(user)
+  signAccessToken(user: User, mfa: boolean): Promise<string> {
+    return this.accessTokens.sign(user, mfa)
   }
 
   private expiryFrom(now: Date): Date {

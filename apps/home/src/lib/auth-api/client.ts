@@ -4,10 +4,14 @@ import {
   parseLegalDocument,
   parseLegalVersion,
   parseLogin,
+  parseNickname,
+  parseRecoveryCodes,
   parseRegistered,
   parseSendCode,
   parseSession,
   parseSuccess,
+  parseTotpSetup,
+  parseTotpStatus,
 } from './guards'
 import type { AuthApi, Failure, Result } from './types'
 
@@ -68,7 +72,10 @@ export function createAuthApi(o: {
     refresh: () => call('POST', 'auth/refresh', parseSuccess),
     logout: () => call('POST', 'auth/logout', parseSuccess),
     deleteAccount: () => call('POST', 'auth/account/delete', parseSuccess),
-    login: ({ email, password }) => call('POST', 'auth/login', parseLogin, { email, password }),
+    setNickname: (nickname) => call('POST', 'auth/nickname', parseNickname, { nickname }),
+    // code 为 undefined 时 JSON 里没有这个字段
+    login: ({ email, password, code }) =>
+      call('POST', 'auth/login', parseLogin, { email, password, code }),
     register: ({ email, code, password, nickname, termsVersion }) =>
       call('POST', 'auth/register', parseRegistered, {
         email,
@@ -80,6 +87,13 @@ export function createAuthApi(o: {
     sendCode: ({ email, purpose }) => call('POST', SEND_CODE, parseSendCode, { email, purpose }),
     resetPassword: ({ email, code, newPassword }) =>
       call('POST', 'auth/password/reset', parseSuccess, { email, code, newPassword }),
+    totpStatus: () => call('GET', 'auth/totp', parseTotpStatus),
+    totpSetup: (password) => call('POST', 'auth/totp/setup', parseTotpSetup, { password }),
+    totpEnable: (code) => call('POST', 'auth/totp/enable', parseRecoveryCodes, { code }),
+    totpDisable: (password, code) =>
+      call('POST', 'auth/totp/disable', parseSuccess, { password, code }),
+    totpRegenerate: (password, code) =>
+      call('POST', 'auth/totp/recovery-codes', parseRecoveryCodes, { password, code }),
     agreeTerms: (version) => call('POST', 'auth/terms/agree', parseSuccess, { version }),
     legalVersion: () => call('GET', 'legal/version', parseLegalVersion),
     legalDocument: (kind) => call('GET', `legal/${kind}`, parseLegalDocument),

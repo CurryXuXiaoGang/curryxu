@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { allowedOrigins, isAuthPath } from '../../src/http/origin.middleware'
+import type { Request, Response } from 'express'
+import { allowedOrigins, isAuthPath, originMiddleware } from '../../src/http/origin.middleware'
 import { originSecretMatcher } from '../../src/http/origin-secret.middleware'
 
 // 包一层只为了数调用次数，比较本身仍是真的 timingSafeEqual
@@ -47,6 +48,32 @@ describe('网页写请求的来源校验', () => {
   it('名单随配置变化：路径判定忽略大小写与结尾斜杠', () => {
     expect(isAuthPath('/API/AUTH/REFRESH/', 'refresh')).toBe(true)
     expect(isAuthPath('/api/auth/logout', 'refresh')).toBe(false)
+  })
+})
+
+describe('网页写请求的来源校验：只认访问令牌的接口除外', () => {
+  function passes(path: string): boolean {
+    const next = vi.fn()
+    const res = { status: () => res, json: () => res } as unknown as Response
+    originMiddleware(config)({ method: 'POST', path, headers: {} } as Request, res, next)
+    return next.mock.calls.length > 0
+  }
+
+  it.each(['/api/auth/nickname/sync', '/API/Auth/Nickname/Sync/'])(
+    '%s 不带 Origin 放行',
+    (path) => {
+      expect(passes(path)).toBe(true)
+    },
+  )
+
+  it.each([
+    '/api/auth/nickname',
+    '/api/auth/nickname/sync/more',
+    '/api/auth/nickname/sync//',
+    '/x/api/auth/nickname/sync',
+    '/api/legal/agree',
+  ])('%s 不带 Origin 仍是 403', (path) => {
+    expect(passes(path)).toBe(false)
   })
 })
 

@@ -9,6 +9,7 @@ import { useI18n } from '../../lib/i18n'
 import { navigate } from '../../lib/navigate'
 import { withNext } from '../../lib/next-url'
 import { AccountPanel } from './AccountPanel'
+import { AccountSkeleton } from './AccountSkeleton'
 import styles from './account.module.css'
 
 const LOGIN_HREF = withNext('/login', `${origins.home}/account`)
@@ -58,28 +59,34 @@ export function AccountPage() {
 
   let content = (
     <Delayed>
-      <p role="status" className={styles.checking}>
-        {t.checkingSignIn}
-      </p>
+      <AccountSkeleton />
     </Delayed>
   )
   if (result && !result.ok) {
     content = (
-      <>
+      <div className={styles.failed}>
         <FormAlert tone="danger">{t.serviceUnavailable}</FormAlert>
         <button type="button" className={form.secondaryButton} onClick={retry}>
           {t.retry}
         </button>
-      </>
+      </div>
     )
   } else if (result?.ok && result.value.status !== 'anonymous') {
     // 未登录时保持「正在检查」的样子，直到跳走
-    content = <AccountPanel api={api} user={result.value.user} loginHref={LOGIN_HREF} />
+    content = (
+      <AccountPanel
+        api={api}
+        user={result.value.user}
+        status={result.value.status}
+        totpEnabled={result.value.totpEnabled}
+        loginHref={LOGIN_HREF}
+      />
+    )
   }
 
   return (
     <div className={styles.page}>
-      <h1 ref={heading} tabIndex={-1} className={styles.title}>
+      <h1 ref={heading} tabIndex={-1} className={styles.srOnly}>
         {t.account}
       </h1>
       {content}

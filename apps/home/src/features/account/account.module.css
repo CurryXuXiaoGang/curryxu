@@ -1,6 +1,26 @@
 .page {
-  /* 与登录页同宽，用 rem 才会随字号放大 */
+  /* 查询失败时的提示与登录页同宽，用 rem 才会随字号放大 */
   --form-width: 26rem;
+  position: relative;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-block: var(--space-4);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.failed {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -8,19 +28,28 @@
   margin-inline: auto;
 }
 
-@media (min-width: 640px) {
-  .page {
-    padding-block: var(--space-8);
+/* ─── 分栏：手机单列，≥ 768px 左名片右内容 ─── */
+
+.columns {
+  --profile-width: 18.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+@media (min-width: 768px) {
+  .columns {
+    grid-template-columns: minmax(0, var(--profile-width)) minmax(0, 1fr);
+    gap: var(--space-6);
   }
 }
 
-.title {
-  margin: 0;
-}
-
-.checking {
-  margin: 0;
-  color: var(--fg-2);
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
 }
 
 .card {
@@ -39,38 +68,277 @@
   }
 }
 
+/* ─── 名片 ─── */
+
+.profile {
+  align-items: stretch;
+  text-align: center;
+  /* 邮箱没有断点，不能撑出卡片 */
+  overflow-wrap: anywhere;
+}
+
+/* 名片比别的卡片窄：内边距收到 24px，编辑昵称时两个按钮才并排得下 */
+@media (min-width: 640px) {
+  .profile {
+    padding: var(--space-6);
+  }
+}
+
+.avatar {
+  --avatar-size: calc(var(--space-12) + var(--space-8));
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: center;
+  /* 一个字素也可能很宽（零宽连接符串起的表情），不能撑出圆框 */
+  overflow: hidden;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (min-width: 768px) {
+  .avatar {
+    --avatar-size: calc(var(--space-12) * 2);
+  }
+}
+
 .name {
   margin: 0;
   font-size: var(--text-xl);
   font-weight: 600;
   line-height: var(--leading-snug);
-  /* 邮箱没有断点，不能撑出卡片 */
-  overflow-wrap: anywhere;
 }
 
-/* 整行可点 */
-.row {
+.email {
+  margin: var(--space-1) 0 0;
+  color: var(--fg-2);
+}
+
+.joined {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.signOut {
+  text-align: start;
+}
+
+/* ─── 改昵称 ─── */
+
+.nickname {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-3);
-  min-height: var(--space-12);
-  border-block: 1px solid var(--border);
+  text-align: start;
 }
 
-/* 行尾箭头用边框画：字符在有些手机上会变成表情 */
-.row::after {
-  content: '';
+.nicknameNote {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* ─── 站点方格：和首页的方格同一个样子 ─── */
+
+/* 放得下就并排；字号放大后放不下就换行 */
+.tiles {
+  --tile-min: 8rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile-min)), 1fr));
+  gap: var(--space-3);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  text-decoration: underline;
+}
+
+@media (min-width: 768px) {
+  .tile {
+    padding: var(--space-5);
+  }
+}
+
+.tileIcon {
+  --icon-size: calc(var(--space-12) - var(--space-1));
+  display: grid;
   flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-inline-end: var(--space-1);
-  border-block-start: 2px solid currentcolor;
-  border-inline-end: 2px solid currentcolor;
-  transform: rotate(45deg);
+  place-items: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  font-weight: 600;
+}
+
+.tileTitle,
+.tileText {
+  display: block;
+}
+
+.tileTitle {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.tileText {
+  margin-block-start: var(--space-1);
+  color: var(--fg-2);
+}
+
+.tile[aria-disabled='true'] {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.tile[aria-disabled='true'] .tileText {
+  color: var(--muted);
+}
+
+.tile[aria-disabled='true'] .tileIcon {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+/* ─── 骨架屏 ─── */
+
+.block {
+  background-color: var(--surface-warm);
+}
+
+.line {
+  display: block;
+  height: var(--space-6);
+  border-radius: var(--radius-sm);
+}
+
+.tilePlaceholder {
+  height: calc(var(--space-12) * 3);
+  border-radius: var(--radius-lg);
+}
+
+/* ─── 协议有更新 ─── */
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  grid-column: 1 / -1;
+}
+
+/* 放得下时提示和按钮同一行，按钮随文字宽、靠右 */
+@media (min-width: 768px) {
+  .notice {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .notice > :first-child {
+    flex: 1;
+  }
+
+  .notice > a {
+    flex: none;
+    width: auto;
+  }
+}
+
+/* ─── 卡片里的一行：左边标题和说明，右边按钮 ─── */
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* 和两步验证那一行同样的换行点；用 rem 才会随字号放大 */
+.itemText {
+  --item-text-min: 12rem;
+  flex: 1 1 var(--item-text-min);
+  min-width: 0;
+}
+
+.itemTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* 盖过按钮的通栏 */
+.item .itemAction {
+  width: auto;
+}
+
+/* 下面没有两步验证时不留分隔线 */
+.divided {
+  padding-block-end: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.divided:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+/* ─── 协议 ─── */
+
+/* 两个链接分开放，各自够点 */
+.documents {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+
+.document {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--space-12);
+  min-height: var(--space-12);
+}
+
+.document[aria-disabled='true'] {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
 }
 
 /* ─── 注销 ─── */
+
+.delete {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
+/* 展开的确认说明 */
+section.delete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
 
 .dangerButton:not([aria-disabled='true']) {
   border-color: var(--danger);

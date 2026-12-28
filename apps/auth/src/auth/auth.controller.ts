@@ -47,7 +47,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { tokens, termsCurrent } = await this.auth.login(dto)
+    const { tokens, termsCurrent } = await this.auth.login(dto, isApp(req))
     return this.respondWithSession(req, res, tokens, termsCurrent ? 'active' : 'terms_required')
   }
 
@@ -123,6 +123,24 @@ export class AuthController {
       throw apiError(401, 'auth.refreshExpired')
     }
     return { success: true }
+  }
+
+  // 只给网页用
+  @Post('nickname')
+  @HttpCode(200)
+  async changeNickname(
+    @Body('nickname') nickname: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = app ? undefined : readCookie(req, 'cx_refresh')
+    const updated = await this.auth.changeNicknameBySession(token, nickname)
+    if (!updated) {
+      if (!app) clearSessionCookies(res, this.config)
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    return updated
   }
 
   @Post('password/reset')

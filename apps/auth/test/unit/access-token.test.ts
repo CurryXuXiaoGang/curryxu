@@ -38,7 +38,7 @@ function forge(
 
 describe('App 确认新版协议：令牌校验', () => {
   it('App 确认新版协议：令牌校验，自己签发的令牌返回用户编号', async () => {
-    const token = await service.sign({ id: '7', nickname: '小明' })
+    const token = await service.sign({ id: '7', nickname: '小明', nicknameRev: 0 }, false)
     expect(await service.verify(token)).toEqual({ userId: '7' })
   })
 
@@ -86,5 +86,31 @@ describe('App 确认新版协议：令牌校验', () => {
     ['不是令牌', 'abc'],
   ])('App 确认新版协议：令牌校验，%s 返回 null', async (_name, token) => {
     expect(await service.verify(token)).toBeNull()
+  })
+})
+
+describe('访问令牌带昵称修改次数', () => {
+  it.each([
+    ['从未改过', 0],
+    ['改过之后续期', 2],
+  ])('访问令牌带昵称修改次数：%s 时 nickname_rev 为 %i', async (_name, nicknameRev) => {
+    const token = await service.sign({ id: '7', nickname: null, nicknameRev }, false)
+    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as object
+    expect(claims).toHaveProperty('nickname_rev', nicknameRev)
+  })
+})
+
+describe('访问令牌的格式', () => {
+  const claimsOf = async (mfa: boolean) => {
+    const token = await service.sign({ id: '7', nickname: null, nicknameRev: 0 }, mfa)
+    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as object
+  }
+
+  it('两步验证声明：通过两步验证时 amr 为 pwd、otp、mfa', async () => {
+    expect(await claimsOf(true)).toHaveProperty('amr', ['pwd', 'otp', 'mfa'])
+  })
+
+  it('两步验证声明：没通过时没有 amr', async () => {
+    expect(await claimsOf(false)).not.toHaveProperty('amr')
   })
 })

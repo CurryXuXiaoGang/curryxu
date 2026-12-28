@@ -185,8 +185,8 @@ describe('换协议版本后的续期', () => {
 })
 
 describe('正文版本号一致：上一版账号要重新同意', () => {
-  it('正文版本号一致：2026-12-26 账号网页需重新同意，App 续期不受影响', async () => {
-    await insertUser({ terms: '2026-12-26' })
+  it('正文版本号一致：2026-12-27 账号网页需重新同意，App 续期不受影响', async () => {
+    await insertUser({ terms: '2026-12-27' })
     const appToken = await newToken()
     await testApp.http
       .post('/api/auth/refresh')

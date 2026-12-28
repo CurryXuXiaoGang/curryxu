@@ -42,6 +42,17 @@
   min-height: var(--space-12);
 }
 
+.help {
+  margin: var(--space-2) 0 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+/* 句中的邮箱链接：上下内边距补足触摸高度，不撑开行 */
+.helpLink {
+  padding-block: var(--space-4);
+}
+
 .switch {
   display: flex;
   flex-wrap: wrap;

@@ -255,21 +255,40 @@ describe('purgeOld', () => {
     expect(await testApp.dataSource.query('SELECT id FROM auth_email_quota')).toHaveLength(1)
   })
 
-  // 只看调度器里实际注册的任务：直接调 purgeOld() 发现不了 @Cron 被去掉
-  it('调度器里注册了每天 3 点的清理任务', async () => {
+  // 只看调度器里实际注册的任务：直接调 purgeOld() / purgePending() 发现不了 @Cron 被去掉
+  it('调度器里每天 3 点的任务有两个：清掉旧验证码和发信记录，也清掉 24 小时未确认的密钥', async () => {
     const jobs = [...testApp.app.get(SchedulerRegistry).getCronJobs().values()]
-    expect(jobs.map((job) => job.cronTime.source)).toEqual(['0 03 * * *'])
+    expect(jobs.map((job) => job.cronTime.source)).toEqual(['0 03 * * *', '0 03 * * *'])
 
     await service.issue(EMAIL, 'register')
+    await testApp.dataSource.query('INSERT INTO auth_email_quota (created_at) VALUES ($1)', [
+      testApp.clock.now(),
+    ])
+    const [{ id }] = await testApp.dataSource.query<{ id: string }[]>(
+      "INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id",
+      ['pending-totp@example.com'],
+    )
+    // 和 setup 一样：取得密钥后 10 分钟失效，不确认
+    await testApp.dataSource.query(
+      "INSERT INTO user_totp (user_id, secret_ciphertext, pending_expires_at) VALUES ($1, 'x', $2)",
+      [id, new Date(testApp.clock.now().getTime() + 10 * 60 * 1000)],
+    )
     at(25 * 3600)
     const lastStep = vi.spyOn(testApp.app.get(SessionService), 'purgeExpired')
-    await jobs[0].fireOnTick()
+    // 注册顺序不固定，两个都触发
+    await Promise.all(jobs.map((job) => job.fireOnTick()))
 
     await expect.poll(rows).toHaveLength(0)
+    await expect
+      .poll(() =>
+        testApp.dataSource.query('SELECT user_id FROM user_totp WHERE user_id = $1', [id]),
+      )
+      .toHaveLength(0)
     // fireOnTick 不等任务跑完；剩下的步骤会撞进下一条用例装的替身里
     await expect.poll(() => lastStep.mock.calls.length).toBe(1)
     await lastStep.mock.results[0].value
     lastStep.mockRestore()
+    expect(await testApp.dataSource.query('SELECT id FROM auth_email_quota')).toHaveLength(0)
   })
 
   it.each(['codes', 'quota', 'sessions'])('%s 清理失败不影响另外两项', async (failing) => {

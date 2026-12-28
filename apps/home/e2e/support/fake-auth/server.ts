@@ -16,6 +16,9 @@ type Fault = {
 }
 type RecordedRequest = { op: string; body: unknown; headers: Record<string, string> }
 type Reply = { status: number; body: object; cookies?: string[] }
+/** 声明了 JSON 但解析不了 */
+const BAD_JSON = Symbol('bad json')
+
 type Call = {
   state: State
   body: Record<string, unknown>
@@ -30,7 +33,7 @@ function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw)
   } catch {
-    return null
+    return BAD_JSON
   }
 }
 
@@ -82,6 +85,7 @@ export function createFakeAuth(o: {
       const body = state.session(token)
       return { status: 200, body, cookies: body.status === 'anonymous' ? cleared : undefined }
     },
+    'auth/totp': ({ state, token }) => ({ status: 200, body: state.totpStatus(token) }),
     'legal/version': ({ state }) => ({ status: 200, body: state.legalVersions() }),
     'legal/terms': legal('terms'),
     'legal/privacy': legal('privacy'),
@@ -129,6 +133,33 @@ export function createFakeAuth(o: {
         return success()
       },
     },
+    'auth/nickname': {
+      origins: [home],
+      run: ({ state, token, body }) => ({ status: 200, body: state.setNickname(token, body) }),
+    },
+    'auth/totp/setup': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpSetup(token, body) }),
+    },
+    'auth/totp/enable': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpEnable(token, body) }),
+    },
+    'auth/totp/disable': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => {
+        state.totpDisable(token, body)
+        return success()
+      },
+    },
+    'auth/totp/recovery-codes': {
+      origins: [home],
+      limited: true,
+      run: ({ state, token, body }) => ({ status: 200, body: state.totpRegenerate(token, body) }),
+    },
     'auth/refresh': {
       origins: [home, secretary, blog],
       cors: true,
@@ -175,14 +206,14 @@ export function createFakeAuth(o: {
   }
 
   function errorReply(error: ApiError, call: Call): Reply {
-    const { status, retryAfterSeconds } = error
+    const { status, retryAfterSeconds, mfaRequired } = error
     // 会话失效时两个 Cookie 都清；没同意新协议时会话还在，只清 cx_access；密码错误都不清
     let cookies: string[] | undefined
     if (error.key === 'sessionExpired') cookies = cleared
     else if (error.key === 'refreshNeedsTerms') cookies = [clearedAccess]
     return {
       status,
-      body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds },
+      body: { statusCode: status, message: error.text(call.lang), retryAfterSeconds, mfaRequired },
       cookies,
     }
   }
@@ -216,8 +247,9 @@ export function createFakeAuth(o: {
     }
 
     const received = state
-    const body = await readBody(req)
+    const parsed = await readBody(req)
     if (received !== state) return void res.destroy()
+    const body = parsed === BAD_JSON ? null : parsed
     requests.push({ op, body, headers: req.headers as Record<string, string> })
     const fault = takeFault(op)
     if (fault?.delayMs) {
@@ -244,6 +276,8 @@ export function createFakeAuth(o: {
     let reply: Reply
     try {
       if (write && !allowed) throw new ApiError(403, 'forbiddenOrigin')
+      // 改昵称接口里，不是合法 JSON 先于会话返回 400（约定 §3.2）
+      if (parsed === BAD_JSON && op === 'auth/nickname') throw new ApiError(400, 'badRequest')
       if (write?.limited) state.countRequest(call.ip)
       reply = run(call)
     } catch (error) {

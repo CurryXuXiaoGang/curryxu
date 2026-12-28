@@ -451,17 +451,21 @@ infra/cleanup-old.sh --delete
 
 只能手动触发，推送和合并不会发布。AWS 侧只认 `main` 分支。**Agent 触发前必须问 owner。**
 
+**账号页改版（`update-account-page`，连同两步验证）这次上线不用 `release-all`**，也不照下面的样例发，按「两步验证」一节里的「账号页改版这次的上线顺序」做。
+
 ```bash
 # 【GitHub】action: release-all（先登录服务后静态页）、release-auth、release-web
 # 版本号取下面两条的输出
 git fetch origin
 git rev-parse --short=8 origin/main
-gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f version=<main 当前提交前 8 位> -f url=https://curryxu.com
+gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、release-auth 或 release-web> -f version=<main 当前提交前 8 位> -f url=https://curryxu.com
 ```
+
+**前提：密钥 `curryxu-com/auth` 里要先有 `AUTH_TOTP_KEY`，否则登录服务不能发布**（`release-auth`、`release-all`、`rollback-auth` 都一样）。补法见「两步验证」上线步骤第 1 步。没补就发布：新任务取不到密钥、起不来，部署断路器回到旧版，发布以失败结束；旧版继续服务，但 `release-*` 这次的数据库迁移已经跑过；`release-all` 的静态页也不会发。补上密钥后重跑即可。账号页改版这次先发静态页、后发登录服务，两次分开发，补上密钥后只重跑 `release-auth`。
 
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
 
-**协议 V3.1（客服来信）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（现为 `2026-12-27`）：发布日期如果不是 2026-12-27，发布前要先改它并合进 `main`。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
+**协议 V3.2（两步验证数据）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（现为 `2026-12-28`，是预定日期）：发布日期如果不是 2026-12-28，发布前要先改它并合进 `main`。账号页改版这次还要求秘书和静态页先发完，才能 `release-auth`（见「账号页改版这次的上线顺序」）。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 
@@ -489,6 +493,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 - `rollback-auth`（`infra/rollback-auth.sh`）只换镜像，不跑迁移，表结构不回退。**只回滚到发布运行成功过的版本**：脚本只检查 ECR 里有这个标签，迁移失败过的版本也有标签。ECR 只保留最近 10 个镜像。
 - `rollback-web`（`infra/rollback-web.sh`）把 `releases/<版本>/` 换回线上并清缓存。**同样只回滚到发布运行成功过的版本**：发布中途失败也可能已经存下这个目录。旧的 `assets/` 从不删除，发布前打开的页面仍可用。
 - 版本不存在时什么都不改。
+- 只要有任何账号开启了两步验证，就不要单独回滚静态页：旧登录页没有验证码框，开启的人在网页上登不进去。要回滚先回滚登录服务（`infra/rollback-auth.sh`），否则向前修。
 
 ```text
 [错误] 版本 0a1b2c3d 的镜像不存在，没有做任何改动
@@ -541,6 +546,144 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 ```
 
 怀疑回源密钥泄露时按上面的三步换。
+
+## 两步验证
+
+登录服务的两步验证（验证器验证码）。设计见 change `add-two-step-verification` 的 design.md（归档后在 `openspec/changes/archive/` 下）。验证器密钥加密后存库，加密密钥是 `curryxu-com/auth` 里的 `AUTH_TOTP_KEY`。**这个值没有更换工具，不要改也不要删**：改了以后已开启账号的验证码全部失效（恢复码和下面的清除命令仍可用）。
+
+### 账号页改版这次的上线顺序（update-account-page）
+
+账号页改版（`update-account-page`）和两步验证同一天上线，顺序固定：**秘书 → 网页（`release-web`）→ 登录服务（`release-auth`）**。**不用 `release-all`**（它先发登录服务），期间不做别的发布，`main` 也不再合并别的改动。两步验证的开启和验证见下面「上线步骤」第 3–5 步。**Agent 运行或触发任何一步之前必须先问 owner。**
+
+上线前：
+
+- **合并本 change 之前**：先看 `main` 上有没有合了还没发布的网页改动。`release-web` 发的是 `main` 当前提交，这些改动会跟着一起发出去。目前在排队的：每日 AI 新闻（PR #27，发它之前要先运行 `infra/edge.sh`）、首页自媒体。有的话先单独发掉，确认没问题，再按本节顺序做。单独发只能在合并前做（发布版本只能是 `main` 当前提交）；本 change 已经合进去了就分不开，停下来问 owner。
+- 两个 change 都已合进 `main`，owner 看过协议正文。
+- `LEGAL_VERSION`（`apps/auth/src/legal/legal.service.ts`，现为 `2026-12-28`）**必须等于实际发布日期**；不是就先改它并合进 `main`，再开始。
+- 提前通知秘书方哪天上线，请他们当天发版。秘书的改动在 mysecretary 仓库 PR #138，合进它的 `main` 就自动部署，**上线当天之前一直保持草稿，不要合**。
+- **先记下退回用的版本号**（当天发过静态页以后，最近一次成功的发布就是新版了，容易认错）：登录服务用上一次成功的 `release-auth` 或 `release-all` 的版本，静态页用上一次成功的 `release-web` 或 `release-all` 的版本。用 `gh run list --workflow curryxu-com-release.yml` 找发布记录，`gh run view <编号> --log` 看那次的动作和版本。
+  - 登录服务退回版本：______
+  - 静态页退回版本：______
+
+上线当天按序做，上一步没成功不做下一步：
+
+**1. 秘书。** 请秘书合并 #138，确认部署成功。这时登录服务还是旧的，秘书行为和原来一样。
+
+**2. 网页。**
+
+```bash
+# 【GitHub】版本号取第二条的输出
+git fetch origin
+git rev-parse --short=8 origin/main
+gh workflow run curryxu-com-release.yml --ref main -f action=release-web -f version=<版本> -f url=https://curryxu.com
+gh run watch
+```
+
+这时账号页已是新版式，还看不到日期、改昵称和两步验证，属正常。
+
+**3. 补加密密钥。** 必须在发登录服务之前。输出和注意事项见下面「上线步骤」第 1 步。
+
+```bash
+# 【curryxu】
+infra/secrets.sh totp-key
+```
+
+**发登录服务之前，owner 记下两个昵称**：账号页和秘书里现在各是什么，记在 `acceptance.md` 里。这时登录服务还是旧的，打开秘书不会同步昵称；发了之后再打开就对齐了，原来的值看不到了。
+
+**4. 登录服务。** 先迁移后换服务。协议换了版本，网页上所有账号要重新同意一次。
+
+```bash
+# 【GitHub】版本号同第 2 步
+gh workflow run curryxu-com-release.yml --ref main -f action=release-auth -f version=<版本> -f url=https://curryxu.com
+gh run watch
+```
+
+**`release-auth` 当天没发成、改天再发**：只改 `LEGAL_VERSION` 这一个日期（改成实际发布日期），合进 `main`，再用新的版本号（`git rev-parse --short=8 origin/main`）发 `release-auth`。网页不用重发：只有登录服务用这个日期，网页上的协议版本号是从登录服务的接口取的。这是「`main` 不再合并别的改动」的唯一例外。
+
+如果发布只在最后的线上检查这一步失败，新的登录服务和隐私政策已经在线上：决定退不退；决定保留的话，第 5 步照样通知博客。
+
+**5. 通知博客。** `release-auth` 成功后告诉博客方：新隐私政策已经上线。博客的写作接口在等它。
+
+**6. 验收。** owner 照 change `update-account-page` 的 `acceptance.md`（归档后在 `openspec/changes/archive/` 下）逐条打勾（清单里的「两步验证」一节就是下面「上线步骤」的第 3、4 步，做过不用再做一遍），再做第 5 步。
+
+退回：版本号用「上线前」记下的两个，不要照发布记录里最近一次成功的取。**先退登录服务**（`rollback-auth`，命令见本节末尾），账号页自动收起新功能，隐私政策一起退回。登录服务没退时**不要单独退秘书**。确需再退网页、秘书时，放在退登录服务之后：网页用 `rollback-web`（命令见「发布与回滚」），秘书请秘书方退回。新列留着，不回滚迁移。
+
+- 重新发布时，网页也退过的话先发网页（`release-web`），再发登录服务（`release-auth`），不用 `release-all`。
+- 退登录服务后 15 分钟内，旧令牌还可能让秘书改昵称提示失败。
+- 退回期间在秘书里改的昵称只存在秘书，重新发布后两边不一定自动对齐，要等用户再改一次。
+- 单独退网页时，隐私政策里「可在账号页面修改昵称」暂时不成立，要尽快修好重发。开启过两步验证后不能单独退网页，见本节末尾。
+
+### 上线步骤
+
+账号页改版这次，第 1、2 步已经包含在上面的上线顺序里，不要单独再跑。
+
+按顺序做。**Agent 运行或触发任何一步之前必须先问 owner。**
+
+前提：本 change 已合进 `main`（排在首页改版之后）；owner 看过协议正文；`apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION` 已改成实际发布日期（晚于 2026-12-27）并合进 `main`。
+
+**1. 补加密密钥。** 必须在发布新登录服务之前，缺了它新任务起不来。在含有本 change 的检出里运行。已有时不改动；不重启服务，发布时任务才读它。首次部署用 `infra/secrets.sh init` 生成的密钥已经带它。
+
+```bash
+# 【curryxu】
+infra/secrets.sh totp-key
+```
+
+```text
+[10:00:00] 密钥已更新
+```
+
+已经有时打印 `AUTH_TOTP_KEY 已经存在，保持原值`。现有的值是空的或不是 64 位十六进制时报错退出、不覆盖，先手工查清。
+
+**2. 发布。** 按上面「账号页改版这次的上线顺序」第 1–5 步做：秘书、静态页（`release-web`）、登录服务（`release-auth`），**不用 `release-all`**。没开启两步验证的账号，旧网页和旧 App 行为不变；协议换了版本，网页上所有账号要重新同意一次。
+
+**3. owner 开启**（手机和浏览器，不用 AWS 身份）：先在手机上确认 App 是拆分登录之后的版本；保持网页和 App 都登录着；在网页账号页开启，**把恢复码存好**。
+
+**4. 验证**（不用 AWS 身份）：用无痕窗口走一次网页两步登录；App 退出登录后，把验证器里的 6 位验证码直接接在密码后面登录一次。任何一步不行，就在仍登录着的网页上关闭两步验证。
+
+**5. 接口约定**（不用 AWS 身份）：把 `docs/contracts/login.md`（已含两步验证）转给博客和秘书应用。
+
+回滚：
+
+```bash
+# 【GitHub】旧版本取本次发布之前最后一次成功的 release-auth 或 release-all；账号页改版这次用「上线前」记下的版本
+gh run list --workflow curryxu-com-release.yml
+gh workflow run curryxu-com-release.yml --ref main -f action=rollback-auth -f version=<旧版本> -f url=https://curryxu.com
+```
+
+新表和新列留着，不用回滚迁移。**回滚期间两步验证不生效，只凭密码就能登录**，要告诉 owner。
+
+只要有任何账号开启了两步验证，就不要单独回滚静态页：旧登录页没有验证码框，开启的人在网页上登不进去。要回滚先回滚登录服务（`infra/rollback-auth.sh`），否则向前修。
+
+### 清除一个账号的两步验证
+
+验证器和恢复码都丢了时用。删掉该账号的密钥、恢复码和全部会话，解除账号锁定；之后只凭密码登录，需要的话重新开启。没有任何网络接口能做这件事。要求含本功能的版本已经发布过（脚本用迁移栈里最后一次发布的任务定义）。
+
+运行前先确认来信的人就是账号本人：
+
+1. 只处理从该账号注册邮箱发来的来信。不以发件人显示名称为准，也不接受信里另给的地址。
+2. 回信发到注册邮箱，等对方从该邮箱回复确认后，才运行下面的脚本。
+3. 清除后回信提醒：先重置密码，再重新开启两步验证。
+
+```bash
+# 【curryxu】邮箱只在本机算成 SHA-256，AWS 记录和日志里没有邮箱
+infra/totp-reset.sh <邮箱>
+```
+
+```text
+[10:00:00] 运行清除两步验证的任务
+[10:00:00] 已清除（任务 task0001）。现在只凭密码即可登录
+```
+
+只有任务确定没有启动时，脚本才说「什么都没改」。其余失败（启动结果不明、等待超时、读不到结果、退出码不是 0）都说「不确定有没有清除」，并打印查日志的命令，例如邮箱没有账号时：
+
+```text
+[错误] 不确定有没有清除：任务 task0001 没有成功结束，退出码 1。日志里 totp_reset_failed 的原因是 account_not_found 时，是邮箱没有账号，什么都没清
+确认方法（任务和日志可能有延迟，没查到就过几分钟再查）：
+  aws logs filter-log-events --region ap-southeast-1 --log-group-name /ecs/curryxu-com/auth --log-stream-name-prefix migrate/migrate/task0001 --start-time 1798362000000 --filter-pattern '?totp_cleared ?totp_reset_failed' --query 'events[].message' --output text
+有 totp_cleared 就是已清除。直接重跑是安全的（清除可以重复做）。
+```
+
+日志里成功是 `totp_cleared`（只带账号编号），失败是 `totp_reset_failed`。查日志用【curryxu】。邮箱会留在本机的命令历史里。
 
 ## 共用栈
 

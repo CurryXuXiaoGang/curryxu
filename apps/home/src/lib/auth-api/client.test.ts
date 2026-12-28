@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { createAuthApi } from '.'
+import { createAuthApi, type AuthApi } from '.'
 
 type Sent = { url: string; init: RequestInit }
 
@@ -154,11 +154,11 @@ describe('账号页与退出：各接口的地址与返回值', () => {
     [{ status: 'anonymous' }, { status: 'anonymous' }],
     [
       { status: 'active', user },
-      { status: 'active', user },
+      { status: 'active', user, totpEnabled: undefined, mfa: false },
     ],
     [
       { status: 'terms_required', user: { id: '10001', email: 'alice@example.com' } },
-      { status: 'terms_required', user },
+      { status: 'terms_required', user, totpEnabled: undefined, mfa: false },
     ],
   ])('账号页与退出：登录状态 %o', async (body, value) => {
     const { api, sent } = setup(() => json(200, body))
@@ -204,4 +204,183 @@ describe('账号页与退出：各接口的地址与返回值', () => {
     expect(await legal.api.legalDocument('privacy')).toEqual({ ok: true, value: doc })
     expect(legal.sent[0].url).toBe('/api/legal/privacy')
   })
+})
+
+const bodyOf = (sent: Sent) => (sent.init.body ? JSON.parse(String(sent.init.body)) : null)
+const CODES = ['aaaaa-aaaaa', 'bbbbb-bbbbb']
+
+describe('登录时输入验证码：接口客户端', () => {
+  it('两步登录：带 code 时放进请求体，不带时没有这个字段', async () => {
+    const { api, sent } = setup(() => json(200, { status: 'active' }))
+    await api.login(LOGIN)
+    await api.login({ ...LOGIN, code: '246810' })
+    expect(sent.map(bodyOf)).toEqual([LOGIN, { ...LOGIN, code: '246810' }])
+  })
+
+  it('两步登录：失败结果带 mfaRequired', async () => {
+    const body = { statusCode: 401, message: '请输入两步验证码', mfaRequired: true }
+    const { api } = setup(() => json(401, body))
+    expect(await api.login(LOGIN)).toEqual({
+      ok: false,
+      status: 401,
+      message: '请输入两步验证码',
+      mfaRequired: true,
+    })
+  })
+
+  it('按要求重新做两步验证：session 带 totpEnabled 和 mfa，mfa 缺省 false', async () => {
+    const user = { id: '10001', email: 'alice@example.com', nickname: null }
+    const full = setup(() => json(200, { status: 'active', user, totpEnabled: true, mfa: true }))
+    expect(await full.api.session()).toEqual({
+      ok: true,
+      value: { status: 'active', user, totpEnabled: true, mfa: true },
+    })
+  })
+
+  it.each([
+    [{}, undefined],
+    [{ totpEnabled: 'true' }, undefined],
+    [{ totpEnabled: false }, false],
+    [{ totpEnabled: true }, true],
+  ])('账号页缺少数据时的显示：%o 解析出的 totpEnabled 是 %s', async (extra, expected) => {
+    const user = { id: '10001', email: 'alice@example.com', nickname: null }
+    const { api } = setup(() => json(200, { status: 'active', user, ...extra }))
+    const result = await api.session()
+    if (!result.ok || result.value.status === 'anonymous') throw new Error('应该已登录')
+    expect(result.value.totpEnabled).toBe(expected)
+    expect(result.value.mfa).toBe(false)
+  })
+})
+
+describe('账号页缺少数据时的显示：账号资料解析', () => {
+  const base = { id: '10001', email: 'alice@example.com', nickname: null }
+  async function userFrom(extra: object) {
+    const { api } = setup(() => json(200, { status: 'active', user: { ...base, ...extra } }))
+    const result = await api.session()
+    if (!result.ok || result.value.status === 'anonymous') throw new Error('应该已登录')
+    return result.value.user
+  }
+  const FIELDS = [
+    'createdAt',
+    'passwordUpdatedAt',
+    'termsVersion',
+    'termsAgreedAt',
+    'nicknameRev',
+  ] as const
+
+  it('账号页缺少数据时的显示：没返回的字段是 undefined，不补 null 或 0', async () => {
+    const user = await userFrom({})
+    for (const field of FIELDS) expect(user[field]).toBeUndefined()
+  })
+
+  it('账号页缺少数据时的显示：返回的字段原样带上，null 与 0 保留', async () => {
+    const full = {
+      createdAt: '2026-12-25T17:00:00.000Z',
+      passwordUpdatedAt: '2026-12-26T00:00:00.000Z',
+      termsVersion: '2026-12-27',
+      termsAgreedAt: '2026-12-27T00:00:00.000Z',
+      nicknameRev: 3,
+    }
+    expect(await userFrom(full)).toEqual({ ...base, ...full })
+    const empty = {
+      passwordUpdatedAt: null,
+      termsVersion: null,
+      termsAgreedAt: null,
+      nicknameRev: 0,
+    }
+    expect(await userFrom(empty)).toEqual({ ...base, ...empty })
+  })
+
+  it('账号页缺少数据时的显示：类型不对的字段按缺失处理', async () => {
+    const user = await userFrom({
+      createdAt: 'yesterday',
+      passwordUpdatedAt: 5,
+      termsVersion: 1,
+      termsAgreedAt: '',
+      nicknameRev: '1',
+    })
+    for (const field of FIELDS) expect(user[field]).toBeUndefined()
+  })
+})
+
+describe('账号页开启两步验证：接口客户端', () => {
+  it.each([
+    [
+      'totpStatus',
+      (api: AuthApi) => api.totpStatus(),
+      'GET',
+      '/api/auth/totp',
+      null,
+      { enabled: true, recoveryCodesLeft: 2 },
+    ],
+    [
+      'totpSetup',
+      (api: AuthApi) => api.totpSetup('abc12345'),
+      'POST',
+      '/api/auth/totp/setup',
+      { password: 'abc12345' },
+      { secret: 'AAAA', otpauthUri: 'otpauth://totp/x?secret=AAAA' },
+    ],
+    [
+      'totpEnable',
+      (api: AuthApi) => api.totpEnable('246810'),
+      'POST',
+      '/api/auth/totp/enable',
+      { code: '246810' },
+      { recoveryCodes: CODES },
+    ],
+    [
+      'totpRegenerate',
+      (api: AuthApi) => api.totpRegenerate('abc12345', '246810'),
+      'POST',
+      '/api/auth/totp/recovery-codes',
+      { password: 'abc12345', code: '246810' },
+      { recoveryCodes: CODES },
+    ],
+  ])('%s：请求与返回形状照约定', async (_, run, method, url, input, output) => {
+    const { api, sent } = setup(() => json(200, output))
+    expect(await run(api)).toEqual({ ok: true, value: output })
+    expect([sent[0].init.method, sent[0].url, bodyOf(sent[0])]).toEqual([method, url, input])
+  })
+
+  it('totpDisable：请求与返回形状照约定', async () => {
+    const { api, sent } = setup(() => json(200, { success: true }))
+    expect(await api.totpDisable('abc12345', '246810')).toEqual({ ok: true, value: true })
+    expect([sent[0].url, bodyOf(sent[0])]).toEqual([
+      '/api/auth/totp/disable',
+      { password: 'abc12345', code: '246810' },
+    ])
+  })
+
+  it('形状不对的 2xx 按失败处理', async () => {
+    const { api } = setup(() => json(200, { enabled: 'yes', recoveryCodes: [1] }))
+    const failure = { ok: false, status: 200, message: null }
+    expect(await api.totpStatus()).toEqual(failure)
+    expect(await api.totpSetup('abc12345')).toEqual(failure)
+    expect(await api.totpEnable('246810')).toEqual(failure)
+    expect(await api.totpRegenerate('abc12345', '246810')).toEqual(failure)
+  })
+})
+
+describe('账号页修改昵称：接口客户端', () => {
+  it('账号页修改昵称 / 保存成功：POST auth/nickname，返回昵称和次数', async () => {
+    const { api, sent } = setup(() => json(200, { nickname: '阿明', nicknameRev: 1 }))
+    expect(await api.setNickname('阿明')).toEqual({
+      ok: true,
+      value: { nickname: '阿明', nicknameRev: 1 },
+    })
+    expect([sent[0].init.method, sent[0].url, sent[0].init.body]).toEqual([
+      'POST',
+      '/api/auth/nickname',
+      JSON.stringify({ nickname: '阿明' }),
+    ])
+  })
+
+  it.each([{}, { nickname: null, nicknameRev: 1 }, { nickname: '阿明', nicknameRev: '1' }])(
+    '账号页修改昵称 / 保存失败：响应形状不对 %o',
+    async (body) => {
+      const { api } = setup(() => json(200, body))
+      expect(await api.setNickname('阿明')).toEqual({ ok: false, status: 200, message: null })
+    },
+  )
 })
