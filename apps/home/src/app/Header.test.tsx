@@ -29,6 +29,7 @@ const header = () => within(screen.getByRole('banner'))
 
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"status":"anonymous"}')))
 })
 
 afterEach(() => {
@@ -37,7 +38,7 @@ afterEach(() => {
 })
 
 describe('顶部导航', () => {
-  it('顶部导航 / 桌面导航', () => {
+  it('顶部导航 / 桌面导航', async () => {
     open()
     expect(header().getByRole('link', { name: 'curryxu' })).toHaveAttribute('href', '/')
     expect(header().getByRole('link', { name: '博客' })).toHaveAttribute('href', origins.blog)
@@ -46,7 +47,7 @@ describe('顶部导航', () => {
       origins.secretary,
     )
     expect(header().getByRole('button', { name: '下载' })).toHaveAttribute('aria-expanded', 'false')
-    expect(header().getByRole('link', { name: '账号' })).toHaveAttribute('href', '/account')
+    expect(await header().findByRole('link', { name: '登录' })).toHaveAttribute('href', '/login')
     expect(header().getByRole('button', { name: 'English' })).toHaveAttribute('lang', 'en')
     expect(header().queryByRole('button', { name: '菜单' })).toBeNull()
   })
@@ -55,9 +56,10 @@ describe('顶部导航', () => {
     open()
     await userEvent.click(header().getByRole('button', { name: 'English' }))
 
-    for (const name of ['Blog', 'mysecretary', 'Account']) {
+    for (const name of ['Blog', 'mysecretary']) {
       expect(header().getByRole('link', { name })).toBeInTheDocument()
     }
+    expect(await header().findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
     expect(header().getByRole('button', { name: 'Download' })).toBeInTheDocument()
     expect(header().getByRole('button', { name: '中文' })).toHaveAttribute('lang', 'zh-CN')
   })
@@ -75,11 +77,12 @@ describe('顶部导航', () => {
 
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const menu = document.getElementById(button.getAttribute('aria-controls')!)!
+    await within(menu).findByRole('link', { name: '登录' })
     expect(
       within(menu)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual([origins.blog, origins.secretary, '/account', '/download'])
+    ).toEqual([origins.blog, origins.secretary, '/login', '/download'])
     expect(
       within(within(menu).getByRole('list', { name: '下载' })).getByRole('link', {
         name: '我的秘书',

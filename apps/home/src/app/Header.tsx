@@ -3,6 +3,7 @@ import { useDisclosure } from '../components/useDisclosure'
 import { useI18n } from '../lib/i18n'
 import styles from './Header.module.css'
 import { NAV, type NavItem } from './nav'
+import { useAccountEntry, type AccountEntry } from './useAccountEntry'
 
 /** 断点 768px（设计基线 §8）。只渲染当前宽度用的那一套导航，Tab 顺序才与看到的一致 */
 const NARROW = '(max-width: 767.98px)'
@@ -56,7 +57,17 @@ function DropdownGroup({ label, items }: Group) {
   )
 }
 
-function DesktopNav() {
+function AccountLink({ entry, className }: { entry: AccountEntry; className: string }) {
+  const { t } = useI18n()
+  const signedIn = entry === 'signed-in'
+  return (
+    <a href={signedIn ? '/account' : '/login'} className={className}>
+      {signedIn ? t.account : t.signIn}
+    </a>
+  )
+}
+
+function DesktopNav({ entry }: { entry: AccountEntry }) {
   const { t } = useI18n()
   return (
     <nav aria-label={t.mainNav}>
@@ -66,9 +77,13 @@ function DesktopNav() {
             <DropdownGroup key={item.label} {...item} />
           ) : (
             <li key={item.label}>
-              <a href={item.href} className={styles.navLink}>
-                {t[item.label]}
-              </a>
+              {item.label === 'account' ? (
+                <AccountLink entry={entry} className={styles.navLink} />
+              ) : (
+                <a href={item.href} className={styles.navLink}>
+                  {t[item.label]}
+                </a>
+              )}
             </li>
           ),
         )}
@@ -78,7 +93,7 @@ function DesktopNav() {
 }
 
 /** 菜单里先列链接，再按分组列出 */
-function MobileMenu() {
+function MobileMenu({ entry }: { entry: AccountEntry }) {
   const { t } = useI18n()
   const { open, toggle, buttonRef, panelRef } = useDisclosure()
   const id = useId()
@@ -109,9 +124,13 @@ function MobileMenu() {
         <ul>
           {links.map(({ label, href }) => (
             <li key={label}>
-              <a href={href} className={styles.sheetLink}>
-                {t[label]}
-              </a>
+              {label === 'account' ? (
+                <AccountLink entry={entry} className={styles.sheetLink} />
+              ) : (
+                <a href={href} className={styles.sheetLink}>
+                  {t[label]}
+                </a>
+              )}
             </li>
           ))}
         </ul>
@@ -140,13 +159,14 @@ export function Header() {
   const { lang, t, setLang } = useI18n()
   const narrow = useSyncExternalStore(subscribeViewport, isNarrow)
   const other = lang === 'zh' ? 'en' : 'zh'
+  const entry = useAccountEntry()
   return (
     <header className={styles.header}>
       <div className={`container ${styles.inner}`}>
         <a href="/" className={styles.siteName}>
           curryxu
         </a>
-        {!narrow && <DesktopNav />}
+        {!narrow && <DesktopNav entry={entry} />}
         <button
           type="button"
           className={styles.language}
@@ -155,7 +175,7 @@ export function Header() {
         >
           {t.otherLanguage}
         </button>
-        {narrow && <MobileMenu />}
+        {narrow && <MobileMenu entry={entry} />}
       </div>
     </header>
   )
