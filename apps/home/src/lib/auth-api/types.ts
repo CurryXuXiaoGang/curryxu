@@ -43,6 +43,7 @@ export type AuthApi = {
   logout(): Promise<Result<true>>
   setNickname(nickname: string): Promise<Result<{ nickname: string; nicknameRev: number }>>
   deleteAccount(): Promise<Result<true>>
+  setLanguage(language: Lang): Promise<Result<true>>
   login(i: {
     email: string
     password: string
