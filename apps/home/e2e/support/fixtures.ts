@@ -17,7 +17,6 @@ export const test = base.extend<{ auth: Auth; blog: FakeBlog }, Worker>({
   // 假站点读哪份构建产物；缺省是 dist/
   siteDist: [undefined, { option: true, scope: 'worker' }],
   fakeBlog: [
-    // eslint-disable-next-line no-empty-pattern
     async ({}, provide) => provide(createFakeBlog()),
     { scope: 'worker' },
   ],
