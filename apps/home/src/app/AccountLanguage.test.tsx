@@ -556,21 +556,11 @@ describe('查不到登录状态时点的语言', () => {
     expect(sessionStorage.getItem('visitLang')).toBeNull()
   })
 
-  it('切换不等待也不报错：从后退缓存回来查到已登录，记到账号', async () => {
+  // 离开期间可能在别的页面登录、退出过：这时点的不知道算谁的
+  it('登录后的语言跟着账号走：从后退缓存回来，之前点的不记到账号', async () => {
     const { answer, saves } = open()
     await answer({}, 500)
     click('English')
-    restore()
-    await answer(account('zh'), 200, 1)
-    expect(lang()).toBe('en')
-    expect(saves()).toEqual(['{"language":"en"}'])
-  })
-
-  it('切换不等待也不报错：点的选择已被别的页面删掉，回来后不保存', async () => {
-    const { answer, saves } = open()
-    await answer({}, 500)
-    click('English')
-    sessionStorage.removeItem('visitLang')
     restore()
     await answer(account('zh'), 200, 1)
     expect(lang()).toBe('zh-CN')
