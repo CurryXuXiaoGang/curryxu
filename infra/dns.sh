@@ -23,7 +23,7 @@ die_not_alias() {
 }
 
 point_new() {
-  local a aaaa type target changed=0 attach status
+  local a aaaa type target attach status missing=()
   require_alias_on_new
   attach="$(edge_param AttachDomain)" || die "读不到栈 ${EDGE_STACK} 的参数"
   [ "$attach" = true ] || die "栈的 AttachDomain 是 ${attach}，先运行 infra/edge.sh --attach-domain true"
@@ -35,17 +35,17 @@ point_new() {
   for type in A AAAA; do
     if [ "$type" = A ]; then target="$a"; else target="$aaaa"; fi
     case "$target" in
-      "") changed=1 ;;
+      "") missing+=("$type") ;;
       "$NEW_DOMAIN") ;;
       -) die_not_alias "$type" ;;
       *) die "${DOMAIN} 的 ${type} 记录指向 ${target}，不是本站分发 ${NEW_DOMAIN}，什么都没改" ;;
     esac
   done
-  if [ "$changed" = 0 ]; then
+  if [ "${#missing[@]}" -eq 0 ]; then
     log "两条记录已经指向本站分发"
     return 0
   fi
-  point_roots "$NEW_DOMAIN"
+  create_roots "$NEW_DOMAIN" "${missing[@]}"
 }
 
 main() {
