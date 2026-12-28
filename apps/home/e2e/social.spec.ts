@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { expectAccessible } from './support/pages.ts'
+import { SOCIAL_FIXTURE } from './support/social-fixture.ts'
 
 // 动画中的方格永远不"稳定"：不对它们用 click / hover / scrollIntoViewIfNeeded
 
@@ -62,7 +63,7 @@ const NAMES = [
   'X',
   'Reddit',
   'YouTube @example',
-  '微信公众号',
+  '微信公众号 小刚AI搭子',
 ]
 
 test.describe('自媒体滚动可停', () => {
@@ -214,7 +215,8 @@ test.describe('公众号二维码', () => {
 
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeVisible()
-    await expect(dialog(page)).toHaveAccessibleDescription('用微信扫一扫')
+    // 可访问描述在 inline-block 两侧会多出空格，核对段落文字
+    await expect(dialog(page).locator('p')).toHaveText('用微信扫一扫，或在微信里搜「小刚AI搭子」')
     const qr = dialog(page).getByRole('img', { name: '公众号二维码' })
     await expect(qr).toBeVisible()
     await expect
@@ -224,7 +226,7 @@ test.describe('公众号二维码', () => {
 
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toBeHidden()
-    await expectFocusedFullyVisible(page, '微信公众号')
+    await expectFocusedFullyVisible(page, '微信公众号 小刚AI搭子')
     await expect(wechat(page)).toBeFocused()
 
     // close 事件比弹窗消失晚一帧；组件收到后撤掉图片，这时再按回车
@@ -235,7 +237,7 @@ test.describe('公众号二维码', () => {
     await close(page).focus()
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeHidden()
-    await expectFocusedFullyVisible(page, '微信公众号')
+    await expectFocusedFullyVisible(page, '微信公众号 小刚AI搭子')
   })
 
   test('公众号二维码 / 打开与关闭：320px、根字号 200% 时放得下，关闭按钮够得着', async ({
@@ -594,5 +596,208 @@ test.describe('减少动态效果时不滚动', () => {
     await expect(row(page).locator('li')).toHaveCount(9)
     expect(await row(page).evaluate((el) => el.getAnimations().length)).toBe(0)
     await expectStill(page)
+  })
+})
+
+test.describe('公众号二维码：名字不断行', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/fixture-qr.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
+      }),
+    )
+    // 方格停住不动才能聚焦后按回车
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+  })
+
+  /** 打开弹窗，返回说明段落 */
+  async function openDialog(page: Page, tile: RegExp) {
+    await page.getByRole('button', { name: tile }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    return page.getByRole('dialog').locator('p')
+  }
+
+  const overflow = (page: Page) =>
+    page.getByRole('dialog').evaluate((el) => el.scrollWidth - el.clientWidth)
+
+  /** 按文字位置选中左引号到右引号量尺寸，不依赖里面怎么分元素 */
+  const measureName = (hint: Locator) =>
+    hint.evaluate((el) => {
+      const text = el.textContent!
+      const range = document.createRange()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const start = text.search(/[「“]/)
+      const end = text.search(/[」”]/) + 1
+      let seen = 0
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const next = seen + node.textContent!.length
+        if (start >= seen && start < next) range.setStart(node, start - seen)
+        if (end > seen && end <= next) range.setEnd(node, end - seen)
+        seen = next
+      }
+      const box = range.getBoundingClientRect()
+      const dialog = el.closest('dialog')!.getBoundingClientRect()
+      return {
+        height: box.height,
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+        inside: box.left >= dialog.left && box.right <= dialog.right,
+      }
+    })
+
+  for (const width of [320, 375]) {
+    for (const lang of ['中文', '英文']) {
+      test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${width}px ${lang}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 640 })
+        await page.goto('/')
+        if (lang === '英文') await page.getByRole('button', { name: 'English' }).click()
+        const hint = await openDialog(page, lang === '英文' ? /^WeChat/ : /^微信公众号/)
+        await expect(hint).toContainText('小刚AI搭子')
+
+        const { height, fontSize } = await measureName(hint)
+        // 没找到引号时选区是空的，高度为 0
+        expect(height).toBeGreaterThan(0)
+        expect(height).toBeLessThanOrEqual(2 * fontSize)
+        expect(await overflow(page)).toBeLessThanOrEqual(0)
+      })
+    }
+  }
+
+  test('弹窗里的公众号名字不断行 / 字号放大到放不下', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto('/')
+    const hint = await openDialog(page, /^微信公众号/)
+    await expect(hint).toContainText('小刚AI搭子')
+
+    // 32px 时整块还放得进一行，48px 才真的放不下
+    for (const rootSize of [32, 48]) {
+      // 经 CSSOM 设置，不受 style-src 'self' 限制
+      await page.evaluate(
+        (size) => (document.documentElement.style.fontSize = `${size}px`),
+        rootSize,
+      )
+      const { height, fontSize, inside } = await measureName(hint)
+      if (rootSize === 48) expect(height).toBeGreaterThan(2 * fontSize)
+      // 文字内容在 DOM 里不等于看得见，量位置
+      expect(inside, `${rootSize}px`).toBe(true)
+      expect(await overflow(page), `${rootSize}px`).toBeLessThanOrEqual(0)
+    }
+  })
+})
+
+test.describe('自媒体图标按需加载', () => {
+  test.use({ locale: 'zh-CN' })
+
+  // 只认平台图标，别处的 svg 不算
+  const ICON =
+    /\/assets\/(douyin|xiaohongshu|facebook|instagram|telegram|x|reddit|youtube|wechat)(-dark)?-[\w-]{8}\.svg$/
+
+  function iconRequests(page: Page) {
+    const urls = new Set<string>()
+    page.on('request', (request) => {
+      if (ICON.test(request.url())) urls.add(request.url())
+    })
+    return urls
+  }
+
+  const scrollToRow = (page: Page) =>
+    row(page).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+
+  /** 没画出来的图标个数，连重复的方格一起数 */
+  const blankIcons = (page: Page) =>
+    row(page).evaluate(
+      (el) => [...el.querySelectorAll('img')].filter((image) => image.naturalWidth === 0).length,
+    )
+
+  /** 全部图标的可见性与占位尺寸，去重 */
+  const iconBoxes = (page: Page) =>
+    row(page).evaluate((el) => [
+      ...new Set(
+        [...el.querySelectorAll('img')].map((image) => {
+          const { width, height } = image.getBoundingClientRect()
+          return `${getComputedStyle(image).visibility} ${Math.round(width)}x${Math.round(height)}`
+        }),
+      ),
+    ])
+
+  async function openFarAbove(page: Page) {
+    await page.setViewportSize({ width: 375, height: 400 })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    expect(await region(page).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(600)
+  }
+
+  test('自媒体图标按需加载 / 离得远时不请求', async ({ page }) => {
+    const requests = iconRequests(page)
+    await openFarAbove(page)
+    expect([...requests]).toEqual([])
+    // 还没给 src 的图标看不见（不露出破图框），位置照占
+    expect(await iconBoxes(page)).toEqual(['hidden 36x36'])
+
+    // 同一个过滤条件滚近后认得出全部 9 个，上面的 0 才算数
+    await scrollToRow(page)
+    await expect.poll(() => requests.size).toBe(9)
+    await expect.poll(() => iconBoxes(page)).toEqual(['visible 36x36'])
+  })
+
+  test('自媒体图标按需加载 / 滚近后移动中的方格都有图标', async ({ page }) => {
+    await openFarAbove(page)
+    await scrollToRow(page)
+    await row(page).evaluate((el) => {
+      const animation = el.getAnimations()[0]
+      animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+    })
+    await expect(row(page).locator('img')).toHaveCount(36)
+    await expect.poll(() => blankIcons(page)).toBe(0)
+  })
+
+  test('自媒体图标按需加载 / 图标取不到', async ({ page }) => {
+    let failed = 0
+    await page.route(ICON, (route) => {
+      failed++
+      return route.abort()
+    })
+    // 方格指向站外，打开的新页面由测试应答
+    await page
+      .context()
+      .route('https://example.com/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '' }),
+      )
+    await openFarAbove(page)
+    await scrollToRow(page)
+    await expect.poll(() => failed).toBe(NAMES.length)
+
+    const { wechat, ...links } = SOCIAL_FIXTURE
+    const urls = Object.values(links).map((link) => link.url)
+    for (const [index, name] of NAMES.entries()) {
+      // 公众号排在最后，是按钮；其余是链接
+      const isLink = index < urls.length
+      const tile = region(page).getByRole(isLink ? 'link' : 'button', { name, exact: true })
+      await expect(tile.getByText(name.split(' ')[0], { exact: true })).toBeVisible()
+      // 聚焦后这一排停住，回车就是访客的打开动作
+      await tile.focus()
+      if (isLink) {
+        const opened = page.waitForEvent('popup')
+        await page.keyboard.press('Enter')
+        const popup = await opened
+        await expect(popup).toHaveURL(urls[index])
+        await popup.close()
+      } else {
+        await page.keyboard.press('Enter')
+        await expect(page.getByRole('dialog')).toContainText(wechat!.handle!)
+      }
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('自媒体图标按需加载：打开就在屏幕里时不用滚动', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1600 })
+    await page.goto('/')
+    await expect(row(page)).toBeInViewport()
+    await expect.poll(() => blankIcons(page)).toBe(0)
   })
 })

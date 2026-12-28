@@ -11,5 +11,5 @@ export const SOCIAL_FIXTURE: SocialConfig = {
   reddit: { url: 'https://example.com/reddit' },
   youtube: { url: 'https://example.com/youtube', handle: '@example' },
   // 图片不在构建产物里，打开二维码的用例用 page.route 应答
-  wechat: { qr: '/fixture-qr.png' },
+  wechat: { qr: '/fixture-qr.png', handle: '小刚AI搭子' },
 }

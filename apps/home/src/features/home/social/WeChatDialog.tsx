@@ -10,6 +10,18 @@ type Props = {
   onClose: () => void
 }
 
+/** 引号和名字单独成一块：放得下就整体换到下一行，整行都放不下才在里面换行 */
+function withName(sentence: string, name: string) {
+  const [before, quoted, after] = sentence.split(/([「“]\{name\}[」”])/)
+  return (
+    <>
+      {before}
+      <span className={styles.hintName}>{quoted.replace('{name}', () => name)}</span>
+      {after}
+    </>
+  )
+}
+
 /** 公众号二维码弹窗。Esc 和焦点限制由原生 dialog 提供 */
 export function WeChatDialog({ qr, handle, open, onClose }: Props) {
   const { t } = useI18n()
@@ -35,7 +47,7 @@ export function WeChatDialog({ qr, handle, open, onClose }: Props) {
       {/* 打开时才请求图片 */}
       {open && <img className={styles.qr} src={qr} alt={t.wechatQrAlt} />}
       <p id={hintId} className={styles.hint}>
-        {handle ? t.wechatScanOrSearch.replace('{name}', () => handle) : t.wechatScan}
+        {handle ? withName(t.wechatScanOrSearch, handle) : t.wechatScan}
       </p>
       <button type="button" className={styles.close} onClick={() => ref.current!.close()}>
         {t.close}
