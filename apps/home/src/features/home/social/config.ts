@@ -19,7 +19,7 @@ export const defaults: SocialConfig = {
   douyin: {
     url: 'https://www.douyin.com/user/MS4wLjABAAAAtZkLGJqBIAvTzsKUoFxxIDqleDRl93eauRTDgx61ihJnneVJM3TVSZ1qENP-dxQQ',
   },
-  xiaohongshu: { url: 'https://www.rednote.com/user/profile/69168574000000003202bcc3' },
+  xiaohongshu: { url: 'https://www.xiaohongshu.com/user/profile/69168574000000003202bcc3' },
   facebook: { url: 'https://www.facebook.com/profile.php?id=61597215337189' },
   instagram: { url: 'https://www.instagram.com/curry.xuxiaogang/' },
   telegram: { url: 'https://t.me/curryxu' },

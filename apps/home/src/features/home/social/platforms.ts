@@ -20,7 +20,7 @@ const same = (name: string) => ({ zh: name, en: name })
 // 键的顺序就是页面上的顺序
 const PLATFORMS = {
   douyin: { name: { zh: '抖音', en: 'Douyin' }, icon: douyin, darkIcon: douyinDark },
-  xiaohongshu: { name: { zh: '小红书', en: 'Xiaohongshu' }, icon: xiaohongshu },
+  xiaohongshu: { name: { zh: '小红书', en: 'rednote' }, icon: xiaohongshu },
   facebook: { name: same('Facebook'), icon: facebook },
   instagram: { name: same('Instagram'), icon: instagram, darkIcon: instagramDark },
   telegram: { name: same('Telegram'), icon: telegram },
