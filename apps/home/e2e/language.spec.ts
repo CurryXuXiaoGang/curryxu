@@ -53,7 +53,12 @@ test('切换不等待也不报错：保存在离开页面时不丢', async ({ pa
   await page.getByRole('button', { name: 'English' }).click()
   await page.goto('/download')
   await expect.poll(() => saves(auth)).toEqual([{ language: 'en' }])
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  // 下载页这次查询可能赶在保存落地之前，那时页面会换回中文：重新打开直到账号里有。
+  // 请求带 keepalive 这一点由 client.test.ts 保证
+  await expect(async () => {
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en', { timeout: 1000 })
+  }).toPass()
 })
 
 test('打开页面时账号语言的取得 / 退出后跟系统走', async ({ page, auth }) => {
@@ -75,7 +80,8 @@ test('打开页面时账号语言的取得 / 填到一半语言变了', async ({
   await expect(accountLink(page, 'Account')).toBeVisible()
   await page.evaluate(() => localStorage.setItem('accountLang', 'zh'))
 
-  // 已登录的人在注册页会被带走：让页面自己那次查询失败，表单才留得住，页眉那次照常晚到
+  // 已登录的人在注册页会被带走：让页面自己那次查询失败，表单才留得住，页眉那次照常晚到。
+  // 前提是页眉的查询先于页面发出（Shell 里 Header 排在正文前面）
   let queries = 0
   await page.route('**/api/auth/session', (route) =>
     ++queries === 1 ? route.continue() : route.fulfill({ status: 500 }),
@@ -87,6 +93,8 @@ test('打开页面时账号语言的取得 / 填到一半语言变了', async ({
 
   await expect(page.locator('h1')).toHaveText('Sign up')
   await expect(page.getByLabel('Email')).toHaveValue('bob@example.com')
+  // 页眉、页面各一次；多出来的话上面按次序分流就不成立了
+  expect(queries).toBe(2)
 })
 
 test('打开页面时账号语言的取得 / 老用户打开不闪', async ({ page, auth }) => {
