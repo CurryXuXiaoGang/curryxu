@@ -92,7 +92,7 @@ function start({ strict = false } = {}) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
   const answers: ((body: unknown) => void)[] = []
-  const fetch = vi.fn(
+  const fetch = vi.fn<typeof globalThis.fetch>(
     () =>
       new Promise<Response>((resolve) => {
         answers.push((body) => resolve(new Response(JSON.stringify(body))))
@@ -177,7 +177,8 @@ describe('查询登录状态期间的账号入口', () => {
     resize(true)
     click('Menu')
     expect(link('Account')).toHaveAttribute('href', '/account')
-    expect(fetch).toHaveBeenCalledTimes(1)
+    // 另一个请求是切换语言时的保存
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/auth/session')).toHaveLength(1)
   })
 
   it('查询登录状态期间的账号入口 / 菜单先展开后答复', async () => {

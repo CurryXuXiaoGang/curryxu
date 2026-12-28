@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
+import { createAuthApi } from '../auth-api/client'
 import type { Result, Session } from '../auth-api/types'
 import {
   detectLang,
@@ -49,6 +50,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const unsaved = useRef(false)
   const clicks = useRef(0)
   const status = useRef<'unknown' | Session['status']>('unknown')
+  // 账号优先于访问选择，所以记到账号时要删掉它。保存不等结果：下次打开以账号里的为准
+  const saveToAccount = useCallback((next: Lang) => {
+    storeVisitLang((visit.current = null))
+    storeAccountLang(next)
+    void createAuthApi({ lang: next }).setLanguage(next)
+  }, [])
   const beginSessionQuery = useCallback(() => {
     status.current = 'unknown'
     const clicksBefore = clicks.current
@@ -60,7 +67,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       status.current = session.status
       const account = session.status === 'anonymous' ? undefined : session.user.language
       if (session.status === 'active') {
-        if (clicked) return
+        // 答复前点过的，这时才知道要记到账号；点过就一定有访问选择
+        if (clicked) return saveToAccount(visit.current!)
         if (account) storeVisitLang((visit.current = null))
       } else if (clicked) {
         storeVisitLang(visit.current)
@@ -68,7 +76,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       storeAccountLang(account ?? null)
       if (!clicked) setState(visit.current ?? account ?? detectLang(navigator))
     }
-  }, [])
+  }, [saveToAccount])
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
     if (!unsaved.current) visit.current = readVisitLang()
@@ -86,13 +94,17 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       beginSessionQuery,
       setLang(next) {
         clicks.current += 1
-        visit.current = next
-        storeVisitLang(next)
-        unsaved.current = readVisitLang() !== next
+        if (status.current === 'active') {
+          saveToAccount(next)
+        } else {
+          visit.current = next
+          storeVisitLang(next)
+          unsaved.current = readVisitLang() !== next
+        }
         setState(next)
       },
     }),
-    [lang, beginSessionQuery],
+    [lang, beginSessionQuery, saveToAccount],
   )
   return <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
 }

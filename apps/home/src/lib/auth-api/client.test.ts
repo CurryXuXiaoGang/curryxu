@@ -206,6 +206,17 @@ describe('账号页与退出：各接口的地址与返回值', () => {
   })
 })
 
+describe('切换不等待也不报错：接口客户端', () => {
+  it('切换不等待也不报错：保存账号语言，换页面也发得出去', async () => {
+    const { api, sent } = setup(() => json(200, { language: 'en' }))
+    expect(await api.setLanguage('en')).toEqual({ ok: true, value: true })
+    expect(sent[0].url).toBe('/api/auth/language')
+    expect(sent[0].init.method).toBe('POST')
+    expect(sent[0].init.body).toBe('{"language":"en"}')
+    expect(sent[0].init.keepalive).toBe(true)
+  })
+})
+
 const bodyOf = (sent: Sent) => (sent.init.body ? JSON.parse(String(sent.init.body)) : null)
 const CODES = ['aaaaa-aaaaa', 'bbbbb-bbbbb']
 

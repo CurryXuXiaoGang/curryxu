@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../lib/i18n'
 import { Shell } from './Shell'
@@ -13,23 +14,29 @@ const guest = { status: 'anonymous' }
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 /** 浏览器首选中文；每次查询挂起，由用例决定何时答复 */
-function open() {
+function open({ strict = false } = {}) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
   const answers: ((response: Response) => void)[] = []
-  const fetch = vi.fn(() => new Promise<Response>((resolve) => answers.push(resolve)))
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    () => new Promise<Response>((resolve) => answers.push(resolve)),
+  )
   vi.stubGlobal('fetch', fetch)
-  render(
+  const app = (
     <I18nProvider>
       <Shell>
         <input aria-label="邮箱" />
       </Shell>
-    </I18nProvider>,
+    </I18nProvider>
   )
+  render(strict ? <StrictMode>{app}</StrictMode> : app)
   const answer = async (body: unknown, status = 200, index = 0) => {
     answers[index]!(new Response(JSON.stringify(body), { status }))
     await flush()
   }
-  return { fetch, answer }
+  /** 发出过的保存请求的体 */
+  const saves = () =>
+    fetch.mock.calls.filter(([url]) => url === '/api/auth/language').map(([, init]) => init?.body)
+  return { fetch, answer, saves }
 }
 
 const lang = () => document.documentElement.lang
@@ -94,6 +101,13 @@ describe('打开页面时账号语言的取得', () => {
     expect(screen.getByRole('textbox')).toHaveValue('a@b.c')
     expect(localStorage.getItem('accountLang')).toBe('en')
   })
+
+  it('打开页面时账号语言的取得：StrictMode 下只查一次，答复照用', async () => {
+    const { fetch, answer } = open({ strict: true })
+    await answer(account('en'))
+    expect(lang()).toBe('en')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('登录后的语言跟着账号走', () => {
@@ -143,6 +157,80 @@ describe('答复前点过语言', () => {
     click('English')
     await answer(body)
     expect(lang()).toBe('en')
+  })
+})
+
+describe('点语言切换时记到账号', () => {
+  it('切换不等待也不报错 / 答复前就点了', async () => {
+    const { answer, saves } = open()
+    click('English')
+    expect(lang()).toBe('en')
+    expect(saves()).toEqual([])
+    await answer(account('zh'))
+    expect(lang()).toBe('en')
+    expect(saves()).toEqual(['{"language":"en"}'])
+    expect(localStorage.getItem('accountLang')).toBe('en')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+  })
+
+  it('切换不等待也不报错 / 答复前点两次：只记最后一次', async () => {
+    const { answer, saves } = open()
+    click('English')
+    click('中文')
+    await answer(account('en'))
+    expect(lang()).toBe('zh-CN')
+    expect(saves()).toEqual(['{"language":"zh"}'])
+    expect(localStorage.getItem('accountLang')).toBe('zh')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+  })
+
+  it('切换不等待也不报错 / 保存失败', async () => {
+    const first = open()
+    await first.answer(account('zh'))
+    click('English')
+    await first.answer({}, 500, 1)
+    expect(lang()).toBe('en')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    cleanup()
+    const reloaded = open()
+    await reloaded.answer(account('zh'))
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('登录后的语言跟着账号走 / 换设备：点了马上保存', async () => {
+    // 上次访问留下的选择，登录状态下的点击要把它删掉
+    sessionStorage.setItem('visitLang', 'zh')
+    const { answer, saves } = open()
+    await answer(account())
+    click('English')
+    expect(saves()).toEqual(['{"language":"en"}'])
+    expect(localStorage.getItem('accountLang')).toBe('en')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+  })
+
+  it.each([
+    ['未登录', guest, 200, null],
+    ['没同意新协议', account('zh', 'terms_required'), 200, 'zh'],
+    ['查询失败', {}, 500, null],
+  ])('登录后的语言跟着账号走：%s时点的不记到账号', async (_, body, status, stored) => {
+    const { answer, saves } = open()
+    await answer(body, status)
+    click('English')
+    expect(lang()).toBe('en')
+    expect(saves()).toEqual([])
+    expect(sessionStorage.getItem('visitLang')).toBe('en')
+    expect(localStorage.getItem('accountLang')).toBe(stored)
+  })
+
+  it('登录后的语言跟着账号走 / 没同意新协议时点的：答复前点的也只管这次访问', async () => {
+    const { answer, saves } = open()
+    click('English')
+    await answer(account('zh', 'terms_required'))
+    expect(lang()).toBe('en')
+    expect(saves()).toEqual([])
+    expect(sessionStorage.getItem('visitLang')).toBe('en')
+    expect(localStorage.getItem('accountLang')).toBe('zh')
   })
 })
 
