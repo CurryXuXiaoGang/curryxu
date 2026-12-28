@@ -15,6 +15,6 @@ export default function globalSetup() {
       stdio: 'inherit',
     })
   build(['build'], JSON.stringify(SOCIAL_FIXTURE))
-  // 空串让构建回到仓库缺省配置，和 infra/release-web.sh 一样
-  build(['exec', 'vite', 'build', '--outDir', NO_LINKS_DIST], '')
+  // 一个都没配置的构建：仓库缺省值已经有账号，空串会回到缺省值
+  build(['exec', 'vite', 'build', '--outDir', NO_LINKS_DIST], '{}')
 }
