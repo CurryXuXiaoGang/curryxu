@@ -20,8 +20,14 @@ const later = (ms: number, body: unknown) =>
 function open(path = '/news', language = 'zh-CN', respond?: Respond) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language])
   const requests: string[] = []
+  apiRequests = []
   signals = {}
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    // 页眉的账号入口自己查一次登录状态，单独记；requests 只数早报数据
+    if (url.startsWith('/api')) {
+      apiRequests.push(url)
+      return json({ status: 'anonymous' })
+    }
     requests.push(url)
     signals[url] = init.signal!
     const name = url.match(/^\/daily\/(.+)\.json$/)?.[1] ?? ''
@@ -37,6 +43,7 @@ function open(path = '/news', language = 'zh-CN', respond?: Respond) {
 
 let router: ReturnType<typeof createMemoryRouter>
 let signals: Record<string, AbortSignal>
+let apiRequests: string[]
 const go = (path: string) => act(() => router.navigate(path))
 /** 只假掉超时用的计时器：读响应正文要靠真实的事件循环 */
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -68,11 +75,12 @@ afterEach(() => {
 })
 
 describe('早报公开阅读', () => {
-  it('访客阅读：显示最新一期正文，不发出任何 /api 请求', async () => {
+  it('访客阅读：显示最新一期正文，/api 请求只有页眉查询登录状态', async () => {
     const requests = open()
     await loaded()
     expect(screen.getByText('某开源数据库发布新版本')).toBeInTheDocument()
     expect(requests).toEqual(['/daily/index.json', '/daily/2026-12-27.json'])
+    expect(apiRequests).toEqual(['/api/auth/session'])
   })
 })
 

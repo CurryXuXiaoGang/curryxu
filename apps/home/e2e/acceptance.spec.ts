@@ -50,7 +50,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('账号页面的外观与可访问性 / 两种外观与小屏：账号页与确认说明', async ({ page, auth }) => {
       await signIn(page)
-      auth.fault('auth/session', { status: 500 })
+      // 主页页眉的查询先发完；账号页的页眉和正文各查一次
+      await page.waitForLoadState('networkidle')
+      auth.fault('auth/session', { status: 500 }, 2)
       await page.goto('/account')
       await expect(page.getByRole('alert')).toBeVisible()
       await expectAccessible(page, '账号页查询失败')
