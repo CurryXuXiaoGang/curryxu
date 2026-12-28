@@ -398,7 +398,7 @@ class ReadmeTest(unittest.TestCase):
     def test_referenced_scripts_are_executable(self):
         scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))
         for name in (
-            "base edge ci secrets cutover dns cleanup-old release-auth release-web "
+            "base edge ci secrets dns release-auth release-web "
             "rollback-auth rollback-web smoke mail totp-reset"
         ).split():
             self.assertIn(f"infra/{name}.sh", scripts)

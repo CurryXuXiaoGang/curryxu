@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # 常量由 source 它的脚本使用
-# 别名、根域名记录与旧站资源。edge.sh、cutover.sh、dns.sh、cleanup-old.sh 共用，须在 common.sh 之后 source。
+# 别名与根域名记录。edge.sh、dns.sh 共用，须在 common.sh 之后 source。
 
 DOMAIN=curryxu.com
 ZONE_ID=Z08695444PTHE3MWTCGD
 EDGE_STACK=curryxu-com-edge
-# 切换前就有、不在任何栈里的旧站资源
-OLD_DIST_ID=EDBL6ZL4AAU2D
-OLD_OAC_ID=E2QFRK1Y1B6801
-OLD_DOMAIN=d1swogufpdr3am.cloudfront.net
 # Route 53 别名记录指向 CloudFront 时固定用它
 CLOUDFRONT_ZONE_ID=Z2FDTNDATAQYW2
-
-# 含切换前的旧分发配置（带账号号码），不能放进仓库
-backup_dir() {
-  printf '%s\n' "${CURRYXU_BACKUP_DIR:-$HOME/.curryxu-com-backup}"
-}
 
 # 打印分发上的别名，空格分隔；没有时打印 None
 dist_aliases() {
@@ -35,7 +26,6 @@ has_domain() {
 read_new_distribution() {
   NEW_ID="$(stack_output "$EDGE_STACK" DistributionId)"
   NEW_DOMAIN="$(stack_output "$EDGE_STACK" DistributionDomainName)"
-  [ "$NEW_ID" != "$OLD_DIST_ID" ] || die "栈 ${EDGE_STACK} 的分发 ID 和旧分发相同"
 }
 
 # 打印 edge 栈现在的参数值；没有这个参数时打印 None
@@ -44,14 +34,16 @@ edge_param() {
     --query "Stacks[0].Parameters[?ParameterKey=='$1'].ParameterValue | [0]" --output text
 }
 
-# 打印根域名别名记录指向的域名（不带末尾的点）。$1 是 A 或 AAAA
+# 打印根域名记录的指向。$1 是 A 或 AAAA。
+# 没有记录打印空；别名记录打印目标域名（不带末尾的点）；非别名记录打印 -
 root_target() {
   local out
+  # 外面套一层列表：直接取 .AliasTarget.DNSName 会丢掉非别名记录，看起来像没有记录
   out="$(aws_cli route53 list-resource-record-sets --hosted-zone-id "$ZONE_ID" \
-    --query "ResourceRecordSets[?Name=='${DOMAIN}.' && Type=='$1'].AliasTarget.DNSName" --output text)" ||
+    --query "ResourceRecordSets[?Name=='${DOMAIN}.' && Type=='$1'].[AliasTarget.DNSName || '-']" --output text)" ||
     die "读不到 ${DOMAIN} 的 $1 记录"
   case "$out" in
-    "" | None | *[[:space:]]*) die "${DOMAIN} 的 $1 记录不是唯一一条别名记录：${out:-没有}" ;;
+    None | *[[:space:]]*) die "${DOMAIN} 的 $1 记录不是唯一一条：${out}" ;;
   esac
   printf '%s\n' "${out%.}"
 }
