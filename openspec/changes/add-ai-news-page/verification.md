@@ -324,11 +324,11 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 **退回**
 
 ```bash
-gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml        # 确认 785603be 之后没有别的成功发布；有就改用那一个
-gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=785603be -f url=https://curryxu.com
+gh run list -R CurryXuXiaoGang/curryxu --workflow curryxu-com-release.yml        # 确认 7119adfb 之后没有别的成功发布；有就改用那一个
+gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f action=rollback-web -f version=7119adfb -f url=https://curryxu.com
 ```
 
-退回版本是 `785603be`（PR 30 页眉账号入口，本次发布前线上的网页版本）。**任何情况下旧版本都必须是账号页改版上线之后成功发布过的网页版本**：两步验证已经在用，更早的登录页没有验证码框，开启的账号在网页上登不进去（`infra/README.md`「发布与回滚」）。回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
+退回版本是 `7119adfb`（PR 32，2026-12-28 15:35 发布，本次发布前线上的网页版本）。**任何情况下旧版本都必须是账号页改版上线之后成功发布过的网页版本**：两步验证已经在用，更早的登录页没有验证码框，开启的账号在网页上登不进去（`infra/README.md`「发布与回滚」）。回退后导航里没有新项，直接输入 `/news` 见 SUGGESTION 5；边缘栈不用退。要停止公开早报内容，关 aidaily 开关并删公开目录，或撤掉桶策略——只回退网页时 `/daily/*` 仍然读得到。
 
 ## iPhone 验收清单（owner）
 
@@ -415,3 +415,65 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 - 对照（同一构建里藏掉早报一项）：中文各宽度都是一行，英文 768–860px 两行、900px 起一行。所以中文的折行全部、英文的一部分来自本 change 多出的导航项。D17 记过英文 768–800px 四行；这次没有改版式。
 
 **没做**：没推送、没跑 GitHub 全量检查、没运行 AWS 命令；Safari、Firefox、真机未验证；这次没有另派评审。
+
+### 第三次合并 main：跟上视频号等改动（2026-12-28）
+
+合入 `origin/main` `7119adfb`（PR 32：视频号、公众号新图、小红书链接、认证，已上线），合并提交 `0dbed12`，原分支头 `d6ce03f`。没有冲突。
+
+两份 delta 与现在的主规格对照过：`home-page` 的「顶部导航」「地址可直接打开」相对 `openspec/specs/home-page/spec.md` 只多「每日 AI 新闻」、`/news` 和两个场景（「英文导航」「直接打开某一期早报」），仍然对得上；`daily-news` 是新能力，主规格里还没有。
+
+上线步骤的网页退回版本改为 `7119adfb`。
+
+### 早报限时用例在 GitHub 上超时（2026-12-28）
+
+`0dbed12` 的 GitHub `check` 两次都没过（run 52248537262）。第 1 次两条超过 2000 ms（本会话看过日志）；第 2 次一条失败，下表数字由协调者从日志里取。
+
+| 提交 | 单层写法嵌套 | 层层嵌套 | `Markdown.test.tsx` 整个文件 | 同次其他测试文件（和 `d6ce03f` 比的中位数） |
+|---|---|---|---|---|
+| `2da5794` | 1289 ms | 1100 ms | 5393 ms | 没比 |
+| `568b6fb` | 1462 ms | 1221 ms | 6112 ms | 0.93 倍 |
+| `29371aa` | 1025 ms | 850 ms | 4371 ms | 0.80 倍 |
+| `d6ce03f` | 1400 ms | 1117 ms | 5524 ms | 1 |
+| `0dbed12` 第 1 次 | 2480 ms | 2057 ms | 9163 ms | 1.22 倍 |
+| `0dbed12` 第 2 次 | 2524 ms | 没超 | 8987 ms | 1.34 倍 |
+
+`d6ce03f` 与 `0dbed12` 之间，`features/daily-news`、锁文件和 vitest 配置一个字没变。本机（8 核）两版交替各跑 5 次（`/tmp` 下的干净 worktree，跑前删 vitest 缓存），30 次全部通过。中位数（ms）：
+
+| 跑法 | 单层写法 `d6ce03f` → `0dbed12` | 层层嵌套 | 整个文件 |
+|---|---|---|---|
+| 只跑这个文件 | 778 → 810 | 666 → 663 | 2986 → 3072 |
+| 整套 | 891 → 957 | 761 → 766 | 3594 → 3780 |
+| 整套，`--maxWorkers=3` | 865 → 841 | 732 → 696 | 3229 → 3216 |
+
+结论：本机上 `0dbed12` 没有变慢。跑的时候机器上还有别的任务（1 分钟负载 7 到 87），所以两版交替着跑。GitHub 上这个文件比别的文件慢得多，原因没有查明；没有在 Linux 4 核环境里复现过，按机器快慢不一处理。
+
+**改法**（`4d93230`，只改测试）：
+
+- 两组限时（原 2000 ms、3000 ms）都改为 10000 ms，约为见过最慢的 2524 ms 的四倍；单条超时 30000 ms。
+- 扫描量上限另加不看时间的用例：很密的加粗、删除线超过上限时整段按原文显示。
+- 长度取到上限的各种写法另外断言单元格不超过 `MAX_CELLS`。
+
+**去掉限制后**（临时改 `Markdown.tsx`，跑完已恢复）：
+
+| 去掉的限制 | 结果 |
+|---|---|
+| `MAX_SCAN` | 3 条失败：两条新用例（仍出 `<strong>`、`<del>`），层层嵌套的强调 11683 ms > 10000。单层写法 4597 ms、删除线 3362 ms，这两条**仍然通过**，靠新用例拦 |
+| `MAX_CELLS`（`table` 里的判断） | 「很多张小表格」2430 ms，单元格 259284 > 2000；「超大表格」测试进程内存耗尽 |
+| `MAX_LENGTH` | 「正文超过长度上限时整段按原文显示」失败（9 ms 量级，不靠时间） |
+
+只放宽时间是不够的：单层写法、删除线、小表格退化后都远低于 10 秒。给三条嵌套用例直接断言「按原文显示」也试过，不管用：没有扫描量上限时其中两条仍按原文显示（推测是 `marked` 递归过深抛 `RangeError`）。
+
+**决定（Agent 自定）**：10000 / 30000 ms 两个数；加上面两类不看时间的断言。只涉及测试，没有写进 design.md。
+
+**本机检查**（`apps/home`，代码为 `4d93230`，重命令排队锁内）
+
+| 命令 | 结果 |
+|---|---|
+| `vitest run` | 47 个文件通过、1 个跳过；1107 条通过、1 条跳过 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm format:check` | 通过 |
+| `pnpm build` | 通过；主页首屏 JS 122208 B，`/news` 148615 B（上限 153600 B） |
+| `.sdd/scripts/check.sh` | 29 项通过、0 失败 |
+
+**评审**（未参与的子 Agent，看 `4d93230`）：没有 Critical、Important。一条说明：「恶意输入」几条限时用例拦不住 `MAX_SCAN` 失效，由新用例覆盖。评审按模拟推算单层写法没有 `MAX_SCAN` 时会超过 10 秒，与实测 4597 ms 不符，以实测为准。
+
+**没做**：没推送，GitHub 上还没跑过 `4d93230`；端到端的限时用例没有改；没运行 AWS 命令。
