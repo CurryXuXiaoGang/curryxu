@@ -14,7 +14,7 @@
 
 ## 3. 网页：系统语言与这次访问的选择
 
-- [ ] 3.1 改语言状态：访问内选择、删旧键 `lang`，更新现有用例（Req: 语言选择、页面语言跟随访客选择、地址可直接打开；Verify: `apps/home` 单元测试与 `home.spec.ts`、`routing.spec.ts`）
+- [x] 3.1 改语言状态：访问内选择、删旧键 `lang`，更新现有用例（Req: 语言选择、页面语言跟随访客选择、地址可直接打开；Verify: `apps/home` 单元测试与 `home.spec.ts`、`routing.spec.ts`）
 
 ## 4. 网页：账号语言
 
