@@ -61,8 +61,8 @@ const NAMES = [
   'Instagram',
   'Telegram',
   'X',
-  'Reddit',
   'YouTube @example',
+  '微信视频号 小刚AI搭子',
   '微信公众号 小刚AI搭子',
 ]
 
@@ -194,7 +194,7 @@ test.describe('公众号二维码', () => {
   test.use({ locale: 'zh-CN' })
 
   test.beforeEach(async ({ page }) => {
-    await page.route('**/fixture-qr.png', (route) =>
+    await page.route('**/fixture-*.png', (route) =>
       route.fulfill({
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h4v4H0z"/></svg>',
@@ -238,6 +238,27 @@ test.describe('公众号二维码', () => {
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeHidden()
     await expectFocusedFullyVisible(page, '微信公众号 小刚AI搭子')
+  })
+
+  test('公众号二维码 / 视频号的弹窗', async ({ page }) => {
+    await page.goto('/')
+    await expectMoving(page)
+    await pause(page).focus()
+    for (let i = 0; i < NAMES.length - 1; i++) await page.keyboard.press('Tab')
+    await expect(region(page).getByRole('button', { name: '微信视频号' })).toBeFocused()
+    await page.keyboard.press('Enter')
+
+    const popup = page.getByRole('dialog', { name: '微信视频号' })
+    await expect(popup.locator('p')).toHaveText('用微信扫一扫，或在微信里搜「小刚AI搭子」')
+    const qr = popup.getByRole('img', { name: '视频号二维码' })
+    await expect
+      .poll(() => qr.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeGreaterThan(0)
+    await expectAccessible(page, '视频号弹窗')
+
+    await page.keyboard.press('Escape')
+    await expect(popup).toBeHidden()
+    await expectFocusedFullyVisible(page, '微信视频号 小刚AI搭子')
   })
 
   test('公众号二维码 / 打开与关闭：320px、根字号 200% 时放得下，关闭按钮够得着', async ({
@@ -586,7 +607,7 @@ test.describe('公众号二维码：名字不断行', () => {
   test.use({ locale: 'zh-CN' })
 
   test.beforeEach(async ({ page }) => {
-    await page.route('**/fixture-qr.png', (route) =>
+    await page.route('**/fixture-*.png', (route) =>
       route.fulfill({
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>',
@@ -631,15 +652,25 @@ test.describe('公众号二维码：名字不断行', () => {
       }
     })
 
-  for (const width of [320, 375]) {
-    for (const lang of ['中文', '英文']) {
-      test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${width}px ${lang}`, async ({
+  const TILES = {
+    公众号: { 中文: /^微信公众号/, 英文: /^WeChat(?! Channels)/ },
+    视频号: { 中文: /^微信视频号/, 英文: /^WeChat Channels/ },
+  }
+
+  for (const [platform, width] of [
+    ['公众号', 320],
+    ['公众号', 375],
+    ['视频号', 320],
+    ['视频号', 375],
+  ] as const) {
+    for (const lang of ['中文', '英文'] as const) {
+      test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${platform} ${width}px ${lang}`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 640 })
         await page.goto('/')
         if (lang === '英文') await page.getByRole('button', { name: 'English' }).click()
-        const hint = await openDialog(page, lang === '英文' ? /^WeChat/ : /^微信公众号/)
+        const hint = await openDialog(page, TILES[platform][lang])
         await expect(hint).toContainText('小刚AI搭子')
 
         const { height, fontSize } = await measureName(hint)
@@ -651,26 +682,28 @@ test.describe('公众号二维码：名字不断行', () => {
     }
   }
 
-  test('弹窗里的公众号名字不断行 / 字号放大到放不下', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto('/')
-    const hint = await openDialog(page, /^微信公众号/)
-    await expect(hint).toContainText('小刚AI搭子')
+  for (const platform of ['公众号', '视频号'] as const) {
+    test(`弹窗里的公众号名字不断行 / 字号放大到放不下：${platform}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 })
+      await page.goto('/')
+      const hint = await openDialog(page, TILES[platform].中文)
+      await expect(hint).toContainText('小刚AI搭子')
 
-    // 32px 时整块还放得进一行，48px 才真的放不下
-    for (const rootSize of [32, 48]) {
-      // 经 CSSOM 设置，不受 style-src 'self' 限制
-      await page.evaluate(
-        (size) => (document.documentElement.style.fontSize = `${size}px`),
-        rootSize,
-      )
-      const { height, fontSize, inside } = await measureName(hint)
-      if (rootSize === 48) expect(height).toBeGreaterThan(2 * fontSize)
-      // 文字内容在 DOM 里不等于看得见，量位置
-      expect(inside, `${rootSize}px`).toBe(true)
-      expect(await overflow(page), `${rootSize}px`).toBeLessThanOrEqual(0)
-    }
-  })
+      // 32px 时整块还放得进一行，48px 才真的放不下
+      for (const rootSize of [32, 48]) {
+        // 经 CSSOM 设置，不受 style-src 'self' 限制
+        await page.evaluate(
+          (size) => (document.documentElement.style.fontSize = `${size}px`),
+          rootSize,
+        )
+        const { height, fontSize, inside } = await measureName(hint)
+        if (rootSize === 48) expect(height).toBeGreaterThan(2 * fontSize)
+        // 文字内容在 DOM 里不等于看得见，量位置
+        expect(inside, `${rootSize}px`).toBe(true)
+        expect(await overflow(page), `${rootSize}px`).toBeLessThanOrEqual(0)
+      }
+    })
+  }
 })
 
 test.describe('自媒体图标按需加载', () => {
@@ -678,7 +711,7 @@ test.describe('自媒体图标按需加载', () => {
 
   // 只认平台图标，别处的 svg 不算
   const ICON =
-    /\/assets\/(douyin|xiaohongshu|facebook|instagram|telegram|x|reddit|youtube|wechat)(-dark)?-[\w-]{8}\.svg$/
+    /\/assets\/(douyin|xiaohongshu|facebook|instagram|telegram|x|youtube|wechat-channels|wechat)(-dark)?-[\w-]{8}\.svg$/
 
   function iconRequests(page: Page) {
     const urls = new Set<string>()
@@ -754,10 +787,10 @@ test.describe('自媒体图标按需加载', () => {
     await scrollToRow(page)
     await expect.poll(() => failed).toBe(NAMES.length)
 
-    const { wechat, ...links } = SOCIAL_FIXTURE
+    const { 'wechat-channels': channels, wechat, ...links } = SOCIAL_FIXTURE
     const urls = Object.values(links).map((link) => link.url)
     for (const [index, name] of NAMES.entries()) {
-      // 公众号排在最后，是按钮；其余是链接
+      // 视频号和公众号排在最后，是按钮；其余是链接
       const isLink = index < urls.length
       const tile = region(page).getByRole(isLink ? 'link' : 'button', { name, exact: true })
       await expect(tile.getByText(name.split(' ')[0], { exact: true })).toBeVisible()
@@ -771,7 +804,11 @@ test.describe('自媒体图标按需加载', () => {
         await popup.close()
       } else {
         await page.keyboard.press('Enter')
-        await expect(page.getByRole('dialog')).toContainText(wechat!.handle!)
+        const { handle } = name.startsWith('微信视频号') ? channels! : wechat!
+        await expect(page.getByRole('dialog')).toContainText(handle!)
+        // 模态弹窗开着时下一个方格聚焦不了
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toBeHidden()
       }
     }
     await expect(page.getByRole('alert')).toHaveCount(0)

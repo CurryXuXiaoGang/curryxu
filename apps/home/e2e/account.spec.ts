@@ -133,11 +133,14 @@ test.describe('账号页的版式与入口', () => {
 
     await page.setViewportSize({ width: 390, height: 844 })
     const order = [name, signOut, tile, security, agreements]
-    const boxes = await Promise.all(order.map(box))
-    for (let i = 1; i < boxes.length; i++) {
-      expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom)
-      expect(boxes[i].left).toBeLessThan(195)
-    }
+    // 换视口后版式不是立刻换完的：整组量、整组核对，直到同一版式下全部成立
+    await expect(async () => {
+      const boxes = await Promise.all(order.map(box))
+      for (let i = 1; i < boxes.length; i++) {
+        expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom)
+        expect(boxes[i].left).toBeLessThan(195)
+      }
+    }).toPass()
   })
 
   test('账号页修改昵称：电脑上「取消」「保存」在同一行', async ({ page }) => {
@@ -299,19 +302,23 @@ test.describe('账号页的版式与入口', () => {
     for (const width of [768, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(review).toBeVisible()
-      const [text, button, content] = await Promise.all([notice, review, agreements].map(box))
-      expect(button.top).toBeLessThan(text.bottom)
-      expect(button.bottom).toBeGreaterThan(text.top)
-      expect(button.left).toBeGreaterThanOrEqual(text.right)
-      // 右对齐到内容右缘，宽度随文字
-      expect(Math.abs(button.right - content.right)).toBeLessThanOrEqual(1)
-      expect(button.width).toBeLessThan(160)
+      await expect(async () => {
+        const [text, button, content] = await Promise.all([notice, review, agreements].map(box))
+        expect(button.top).toBeLessThan(text.bottom)
+        expect(button.bottom).toBeGreaterThan(text.top)
+        expect(button.left).toBeGreaterThanOrEqual(text.right)
+        // 右对齐到内容右缘，宽度随文字
+        expect(Math.abs(button.right - content.right)).toBeLessThanOrEqual(1)
+        expect(button.width).toBeLessThan(160)
+      }).toPass()
     }
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const [text, button] = await Promise.all([notice, review].map(box))
-    expect(button.top).toBeGreaterThanOrEqual(text.bottom)
-    expect(button.width).toBeGreaterThan(300)
+    await expect(async () => {
+      const [text, button] = await Promise.all([notice, review].map(box))
+      expect(button.top).toBeGreaterThanOrEqual(text.bottom)
+      expect(button.width).toBeGreaterThan(300)
+    }).toPass()
   })
 })
 
