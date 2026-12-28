@@ -1,6 +1,6 @@
 # Implementation Plan: update-account-page
 
-Spec: openspec/changes/update-account-page/（proposal、specs、design、tasks）
+Spec: openspec/changes/archive/2026-12-28-update-account-page/（proposal、specs、design、tasks）
 Execution: superpowers:subagent-driven-development
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
@@ -181,7 +181,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - Proves: sign-in-pages / 账号页缺少数据时的显示（三步发布中间状态可用）
 - Files:
   - Modify: `infra/README.md`
-  - Create: `openspec/changes/update-account-page/acceptance.md`
+  - Create: `openspec/changes/archive/2026-12-28-update-account-page/acceptance.md`
 - Interfaces: 顺序与退回照 design.md「Migration Plan」。
 - RED: `grep -c 'update-account-page' infra/README.md` 预期 `0`。
 - GREEN:
