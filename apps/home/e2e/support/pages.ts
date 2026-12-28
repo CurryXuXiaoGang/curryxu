@@ -27,6 +27,53 @@ export async function expectAccessible(page: Page, name: string) {
   expect.soft(overflow, `${name} 横向溢出`).toBeLessThanOrEqual(0)
 }
 
+/** 按 Tab（或 Shift+Tab）直到聚焦到这个控件；经过的每个控件都要有焦点环 */
+export async function tabTo(page: Page, name: string | RegExp, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  // 账号页从页眉到「注销账号」有十几个可聚焦项
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press(key)
+    const focused = page.locator(':focus')
+    await expect(focused).toHaveCSS('outline-style', 'solid')
+    await expect(focused).toHaveCSS('outline-width', '2px')
+    const label = await focused.evaluate((el) =>
+      el instanceof HTMLInputElement ? el.labels?.[0]?.textContent : el.textContent,
+    )
+    const text = label?.trim() ?? ''
+    if (typeof name === 'string' ? text === name : name.test(text)) return
+  }
+  throw new Error(`按 Tab 到不了「${name}」`)
+}
+
+/** 从现在起记下请求地址、页面地址和控制台内容（含脚本错误和 CSP 违规） */
+export async function recordOutput(page: Page) {
+  const seen: string[] = []
+  page.on('request', (request) => seen.push(request.url()))
+  page.on('framenavigated', (frame) => seen.push(frame.url()))
+  page.on('console', (message) => seen.push(message.text()))
+  page.on('pageerror', (error) => seen.push(`${error.message}\n${error.stack}`))
+  await page.addInitScript(() => {
+    // message.text() 里的对象只是截短的预览：另外把完整内容打出来，藏在深处的也查得到
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      const original = console[method].bind(console)
+      console[method] = (...args: unknown[]) =>
+        original(
+          ...args.flatMap((arg) => {
+            if (typeof arg !== 'object' || arg === null || arg instanceof Error) return [arg]
+            try {
+              return [JSON.stringify(arg), arg]
+            } catch {
+              return [arg]
+            }
+          }),
+        )
+    }
+    document.addEventListener('securitypolicyviolation', (event) => {
+      console.log(`securitypolicyviolation ${event.violatedDirective} ${event.blockedURI}`)
+    })
+  })
+  return seen
+}
+
 /**
  * 页面上看得见的文字、图片和控件两两不重叠，文字和图不超出自己所在的控件。
  * 返回出问题的几处，没有问题是空数组。
@@ -37,6 +84,8 @@ export function overlaps(page: Page) {
     const atoms: { el: Element; label: string; box: DOMRect }[] = []
     const visible = (el: Element) =>
       el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      // 只给读屏的内容裁得看不见，文字的排版框却还在
+      getComputedStyle(el).clipPath !== 'inset(50%)' &&
       !el.closest('.skip-link')
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {

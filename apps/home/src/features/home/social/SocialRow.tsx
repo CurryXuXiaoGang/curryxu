@@ -8,15 +8,15 @@ import { visiblePlatforms, type VisiblePlatform } from './platforms'
 import styles from './social.module.css'
 import { WeChatDialog } from './WeChatDialog'
 
-function TileContent({ platform }: { platform: VisiblePlatform }) {
+function TileContent({ platform, load }: { platform: VisiblePlatform; load: boolean }) {
   const { lang } = useI18n()
   return (
     <>
       <picture>
-        {platform.darkIcon && (
+        {load && platform.darkIcon && (
           <source srcSet={platform.darkIcon} media="(prefers-color-scheme: dark)" />
         )}
-        <img className={styles.icon} src={platform.icon} alt="" />
+        <img className={styles.icon} src={load ? platform.icon : undefined} alt="" />
       </picture>
       <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
         <path d="M5 11l6-6M6 5h5v5" />
@@ -42,6 +42,19 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const [paused, setPaused] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const wechatTile = useRef<HTMLButtonElement>(null)
+  const [load, setLoad] = useState(() => typeof IntersectionObserver === 'undefined')
+  // 看整个区块而不是逐个图标：横向移动、被裁掉的方格要等移进来才会被浏览器判定为可见，那时再取就晚了
+  const watchNear = useCallback((section: HTMLElement) => {
+    if (typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setLoad(true)
+      },
+      { rootMargin: '200px 0px' },
+    )
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [])
   /** 正在按着的手指：x 是上次处理到的位置 */
   const finger = useRef<{ x: number; y: number; swiping: boolean }>(null)
   // Chromium 在 touch-action 不许滚动时，快速划动后仍算有惯性滑动，紧接着的一次点按会被拿去停住它。
@@ -107,7 +120,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   }
 
   return (
-    <section className={sections.section} aria-labelledby="social-title">
+    <section ref={watchNear} className={sections.section} aria-labelledby="social-title">
       <div className={`container ${styles.head}`}>
         <h2 id="social-title" className={sections.sectionTitle}>
           {content[lang].findMeOn}
@@ -161,7 +174,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                       rel="noopener"
                       tabIndex={tabIndex}
                     >
-                      <TileContent platform={platform} />
+                      <TileContent platform={platform} load={load} />
                     </a>
                   ) : (
                     <button
@@ -171,7 +184,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                       ref={copy === 0 ? wechatTile : undefined}
                       onClick={() => setQrOpen(true)}
                     >
-                      <TileContent platform={platform} />
+                      <TileContent platform={platform} load={load} />
                     </button>
                   )}
                 </li>

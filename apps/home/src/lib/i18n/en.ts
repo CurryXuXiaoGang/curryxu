@@ -94,4 +94,81 @@ export const en: Messages = {
 
   // 每日 AI 新闻页
   dailyNews: 'Daily AI News',
+
+  // two-step verification: sign-in page
+  totpHint: 'Enter the 6-digit code from your authenticator app, or a recovery code',
+  totpUseRecovery: 'Use a recovery code',
+  totpUseAuthenticator: 'Use an authenticator code',
+  totpLostBoth: 'Lost both your authenticator and recovery codes? Email {email}.',
+  totpCodeRequired: 'Enter the verification code.',
+  mfaSetupRequired: 'Turn on two-step verification first',
+  // two-step verification: account page
+  totpTitle: 'Two-step verification',
+  totpOn: 'On',
+  totpOff: 'Off',
+  totpOffHint: 'When on, signing in also needs a 6-digit code from your phone.',
+  totpOnHint: 'Signing in also needs a 6-digit code from your phone. Recovery codes left: {count}.',
+  totpTurnOn: 'Turn on',
+  totpTurnOff: 'Turn off two-step verification',
+  totpRegenerate: 'Get new recovery codes',
+  totpCodesLow: 'Recovery codes left: {count}. Please get a new set.',
+  totpCodesMissing:
+    'Two-step verification is on, but the recovery codes did not reach this page. If you have not saved them, get a new set.',
+  totpRegenerateUnclear:
+    'No reply was received, and your old recovery codes may no longer work. Wait for the next code in your authenticator app, then try again.',
+  totpChecking: 'Checking two-step verification',
+  totpStatusFailed: 'Could not check two-step verification. Please try again later.',
+  totpPasswordTitle: 'Turn on two-step verification',
+  totpPasswordHint:
+    'You need an authenticator app to show the codes. Passwords on iPhone works. Enter your sign-in password first.',
+  totpOldApp:
+    'Older versions of the mysecretary app have no field for the code. When you sign in there, type the 6-digit code right after your password, with no space.',
+  totpNext: 'Next',
+  totpSetupTitle: 'Add it to your authenticator',
+  totpSetupHint:
+    'Add the key to your authenticator app, then enter the 6-digit code it shows. If the app is on another device, scan the QR code below.',
+  totpSecret: 'Key',
+  totpCopySecret: 'Copy key',
+  totpOpenApp: 'Open in authenticator',
+  totpAppCodeHint: 'Enter the 6-digit code from your authenticator app',
+  totpQr: 'Two-step verification QR code',
+  totpQrFailed: 'The QR code cannot be shown right now. Please use the key above.',
+  totpCopied: 'Copied',
+  totpCopyFailed: 'Could not copy. Please select it and copy it yourself.',
+  totpCodesTitle: 'Save your recovery codes',
+  totpCodesHint:
+    'Use a recovery code to sign in when you do not have your phone. Each one works once. Signing in with one uses it up, and turning off two-step verification takes another. They are shown only this time, and you can use the rest of this page only after you choose “I have saved them”.',
+  totpCopyCodes: 'Copy',
+  totpSaved: 'I have saved them',
+  totpDisableHint:
+    'After this, signing in only needs your password, and your recovery codes stop working.',
+  totpRegenerateHint: 'You get 10 new recovery codes, and the old ones stop working.',
+  // account page: profile card and site entries
+  noNickname: 'No nickname yet',
+  joinedOn: 'Joined {date}',
+  blogTagline: 'Posts and notes',
+  // account page: nickname editing
+  editNickname: 'Edit nickname',
+  setNickname: 'Set nickname',
+  nicknameLength: '1 to 20 characters',
+  save: 'Save',
+  saving: 'Saving…',
+  nicknameSaved: 'Nickname saved',
+  saveFailed: 'Could not save. Please try again later.',
+  nicknameShared: 'mysecretary uses the same nickname and updates within 15 minutes.',
+  // account page: sign-in and security, agreements and data
+  securityTitle: 'Sign-in and security',
+  passwordUpdatedOn: 'Last changed: {date}',
+  passwordNeverUpdated: 'Not changed since you registered',
+  agreementsTitle: 'Agreements and data',
+  agreedTerms: 'You agreed to version {version}',
+  agreedTermsOn: 'You agreed to version {version} on {date}',
+  termsNotAgreed: 'There are new terms you have not agreed to.',
+  termsNotAgreedSince:
+    'There are new terms you have not agreed to. You last agreed to version {version}.',
+  termsNotice: 'The terms have changed. Confirm them to keep using all three sites.',
+  termsReview: 'Review and confirm',
+  deleteNote: 'Erases your account and personal data. This cannot be undone.',
+  loginPassword: 'Sign-in password',
+  agreementsRowTitle: 'Terms of Service and Privacy Policy',
 }

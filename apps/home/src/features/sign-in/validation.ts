@@ -4,13 +4,20 @@ export function isValidEmail(raw: string): boolean {
   return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(raw.trim())
 }
 
-export function validateLogin(input: { email: string; password: string }): {
+export function validateLogin(input: {
+  email: string
+  password: string
+  /** 只在验证码框出现后传 */
+  code?: string
+}): {
   email?: MessageKey
   password?: MessageKey
+  code?: MessageKey
 } {
   return {
     ...(!isValidEmail(input.email) && { email: 'emailInvalid' }),
     ...(input.password === '' && { password: 'passwordRequired' }),
+    ...(input.code?.trim() === '' && { code: 'totpCodeRequired' }),
   }
 }
 

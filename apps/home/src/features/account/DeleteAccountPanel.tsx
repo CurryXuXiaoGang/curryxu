@@ -11,7 +11,7 @@ import styles from './account.module.css'
 type Props = {
   api: AuthApi
   loginHref: string
-  /** 退出或注销正在进行 */
+  /** 退出或注销正在进行，或者恢复码还没保存 */
   disabled: boolean
   deleting: boolean
   /** 挡连点；request 返回 true 表示页面马上离开 */
@@ -22,6 +22,7 @@ export function DeleteAccountPanel(props: Props) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const entry = useRef<HTMLButtonElement>(null)
+  const noteId = useId()
 
   function cancel() {
     // 按钮要先回到页面上才能拿到焦点
@@ -32,17 +33,26 @@ export function DeleteAccountPanel(props: Props) {
   // 打开后收起入口：英文里入口和确认按钮同名
   if (open) return <DeleteConfirm {...props} onCancel={cancel} />
   return (
-    <button
-      ref={entry}
-      type="button"
-      className={`${form.secondaryButton} ${styles.dangerButton}`}
-      aria-disabled={props.disabled || undefined}
-      onClick={() => {
-        if (!props.disabled) setOpen(true)
-      }}
-    >
-      {t.deleteAccount}
-    </button>
+    <div className={`${styles.delete} ${styles.item}`}>
+      <div className={styles.itemText}>
+        <p className={styles.itemTitle}>{t.deleteAccount}</p>
+        <p id={noteId} className={styles.explanation}>
+          {t.deleteNote}
+        </p>
+      </div>
+      <button
+        ref={entry}
+        type="button"
+        className={`${form.secondaryButton} ${styles.itemAction} ${styles.dangerButton}`}
+        aria-disabled={props.disabled || undefined}
+        aria-describedby={noteId}
+        onClick={() => {
+          if (!props.disabled) setOpen(true)
+        }}
+      >
+        {t.deleteAccount}
+      </button>
+    </div>
   )
 }
 
@@ -85,10 +95,10 @@ function DeleteConfirm({
     })
 
   return (
-    <section aria-labelledby={headingId} className={styles.card}>
-      <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
+    <section aria-labelledby={headingId} className={styles.delete}>
+      <h3 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
         {t.deleteConfirmTitle}
-      </h2>
+      </h3>
       <p className={styles.explanation}>{t.deleteConfirmBody}</p>
       <div ref={actions} className={form.actions}>
         {failed && <FormAlert tone="danger">{t.deleteFailed}</FormAlert>}
@@ -107,7 +117,9 @@ function DeleteConfirm({
             type="button"
             className={`${form.secondaryButton} ${styles.dangerButton}`}
             aria-disabled={disabled || undefined}
-            onClick={() => void confirm()}
+            onClick={() => {
+              if (!disabled) void confirm()
+            }}
           >
             {deleting ? t.deleting : t.deleteConfirm}
           </button>

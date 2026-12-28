@@ -369,6 +369,25 @@ class ReadmeTest(unittest.TestCase):
         ):
             self.assertIn(needle, text)
 
+    def test_two_step_section(self):
+        """验证器密钥加密存放 / 部署、运维清除两步验证：上线每一步都有命令和身份"""
+        section = re.search(r"^## 两步验证$(.*?)(?=^## )", read(README), re.M | re.S)
+        self.assertIsNotNone(section)
+        text = section[1]
+        blocks = re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S)
+        # 每个代码块第一行标身份
+        for block in blocks:
+            self.assertRegex(block, r"\A# 【(curryxu|GitHub)】")
+        commands = "".join(blocks)
+        # 与账号页改版同一天上线：网页 → 补密钥 → 登录服务；release-all 会先发登录服务
+        order = ("action=release-web", "infra/secrets.sh totp-key", "action=release-auth")
+        self.assertEqual(sorted(order, key=commands.index), list(order))
+        self.assertNotIn("action=release-all", commands)
+        for needle in ("infra/totp-reset.sh <邮箱>", "action=rollback-auth"):
+            self.assertIn(needle, commands)
+        for needle in ("LEGAL_VERSION", "恢复码", "无痕窗口", "docs/contracts/login.md"):
+            self.assertIn(needle, text)
+
     def test_teardown_removes_mail_before_shared_stack(self):
         """收信栈用着秘书的发信身份与告警主题"""
         section = re.search(r"^## 拆除顺序$(.*)", read(README), re.M | re.S)[1]
@@ -380,7 +399,7 @@ class ReadmeTest(unittest.TestCase):
         scripts = set(re.findall(r"infra/[A-Za-z0-9_./-]*?\.sh", read(README)))
         for name in (
             "base edge ci secrets cutover dns cleanup-old release-auth release-web "
-            "rollback-auth rollback-web smoke mail"
+            "rollback-auth rollback-web smoke mail totp-reset"
         ).split():
             self.assertIn(f"infra/{name}.sh", scripts)
         for script in sorted(scripts):

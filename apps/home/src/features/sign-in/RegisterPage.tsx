@@ -18,12 +18,12 @@ export function RegisterPage() {
   const next = parseNext(search, origins)
   const destination = next ?? '/'
   const loginHref = withNext('/login', next)
-  const { entry, attempt, restart } = useEntry({ api, destination })
+  const { entry, attempt, retry: retryEntry } = useEntry({ api, destination })
   const [heading, expectChange] = useViewFocus(entry?.kind ?? null)
 
   function retry() {
     expectChange()
-    restart()
+    retryEntry()
   }
 
   // 协议确认只在登录页做

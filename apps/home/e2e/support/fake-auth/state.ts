@@ -17,6 +17,13 @@ const LOGIN_LOCK = 15 * MINUTE
 const IP_WINDOW = MINUTE
 const IP_LIMIT = 10
 const DEFAULT_TERMS_VERSION = '2026-12-25'
+/** 假服务不算 TOTP，固定认这一个验证码 */
+export const TOTP_CODE = '246810'
+const TOTP_PENDING = 10 * MINUTE
+const TOTP_FAILURES = 10
+const TOTP_WINDOW = DAY
+const RECOVERY_CODES = 10
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
 // 文案与登录服务（沿用「我的秘书」）一样
 const MESSAGES = {
@@ -71,6 +78,16 @@ const MESSAGES = {
     zh: '密码需要同时包含字母和数字',
     en: 'Password needs both letters and numbers',
   },
+  passwordWrong: { zh: '密码错误', en: 'Wrong password' },
+  totpRejected: { zh: '验证码错误或已用过', en: 'That code is wrong or already used' },
+  totpSetupExpired: { zh: '设置已过期，请重新开始', en: 'Setup expired. Please start again.' },
+  totpAlreadyEnabled: { zh: '两步验证已经开启', en: 'Two-step verification is already on' },
+  totpNotEnabled: { zh: '两步验证没有开启', en: 'Two-step verification is not on' },
+  totpRequired: { zh: '请输入两步验证码', en: 'Enter your two-step verification code' },
+  totpTooMany: {
+    zh: '验证码错误次数过多，请 24 小时后再试，或重置密码',
+    en: 'Too many wrong codes. Try again in 24 hours, or reset your password.',
+  },
   nameInvalid: {
     zh: '名字需要 1 到 20 个字符，不能包含换行',
     en: "Names must be 1 to 20 characters and can't contain line breaks",
@@ -87,9 +104,20 @@ type User = {
   password: string
   nickname: string | null
   termsVersion: string | null
+  /** 会话里的账号资料（约定 §3.2），时间是 ISO 8601 */
+  createdAt: string
+  passwordUpdatedAt: string | null
+  termsAgreedAt: string | null
+  nicknameRev: number
   failures: number
   lockedUntil: number
+  /** 开启后才有；恢复码存归一化后的写法，用掉就删 */
+  recoveryCodes: Set<string> | null
+  /** 取了密钥还没确认时的失效时间 */
+  pendingUntil: number
+  codeFailures: { count: number; endsAt: number }
 }
+type Session = { user: User; expiresAt: number; mfa: boolean }
 type Code = {
   email: string
   purpose: Purpose
@@ -104,17 +132,19 @@ export class ApiError extends Error {
   readonly status: number
   readonly retryAfterSeconds: number | undefined
   readonly key: keyof typeof MESSAGES
+  readonly mfaRequired: true | undefined
   readonly #n: number | undefined
 
   constructor(
     status: number,
     key: keyof typeof MESSAGES,
-    o: { retryAfterSeconds?: number; n?: number } = {},
+    o: { retryAfterSeconds?: number; n?: number; mfaRequired?: true } = {},
   ) {
     super(key)
     this.status = status
     this.retryAfterSeconds = o.retryAfterSeconds
     this.key = key
+    this.mfaRequired = o.mfaRequired
     this.#n = o.n
   }
 
@@ -156,6 +186,25 @@ function validNickname(value: unknown): string {
   return name
 }
 
+const randomBase32 = (length: number) =>
+  Array.from({ length }, () => BASE32[randomInt(BASE32.length)]).join('')
+
+const normalizeRecovery = (code: string) => code.replace(/[\s-]/g, '').toLowerCase()
+
+function newRecoveryCodes(): string[] {
+  return Array.from({ length: RECOVERY_CODES }, () => {
+    const chars = randomBase32(10).toLowerCase()
+    return `${chars.slice(0, 5)}-${chars.slice(5)}`
+  })
+}
+
+/** 登录和管理接口里的 code：和真实服务一样最长 32 个字符 */
+function codeText(value: unknown): string {
+  const code = text(value)
+  if (code.length > 32) throw new ApiError(400, 'badRequest')
+  return code
+}
+
 function defaultHtml(kind: LegalKind, lang: Lang) {
   const title = { terms: ['用户协议', 'Terms of Service'], privacy: ['隐私政策', 'Privacy Policy'] }
   return lang === 'zh'
@@ -166,7 +215,7 @@ function defaultHtml(kind: LegalKind, lang: Lang) {
 /** 一份全新的状态；reset 就是换一份新的。 */
 export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   const users = new Map<string, User>()
-  const sessions = new Map<string, { user: User; expiresAt: number }>()
+  const sessions = new Map<string, Session>()
   const legalHtml = new Map<LegalKind, string>()
   const ipWindows = new Map<string, { count: number; endsAt: number }>()
   let codes: Code[] = []
@@ -174,15 +223,29 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   let termsVersion = DEFAULT_TERMS_VERSION
   let nextId = 10001
 
+  const timestamp = () => new Date(now()).toISOString()
+
   function addUser(u: Pick<User, 'email' | 'password' | 'nickname' | 'termsVersion'>) {
-    const user: User = { ...u, id: String(nextId++), failures: 0, lockedUntil: 0 }
+    const user: User = {
+      createdAt: timestamp(),
+      passwordUpdatedAt: null,
+      termsAgreedAt: u.termsVersion === null ? null : timestamp(),
+      nicknameRev: 0,
+      ...u,
+      id: String(nextId++),
+      failures: 0,
+      lockedUntil: 0,
+      recoveryCodes: null,
+      pendingUntil: 0,
+      codeFailures: { count: 0, endsAt: 0 },
+    }
     users.set(user.email, user)
     return user
   }
 
-  function openSession(user: User) {
+  function openSession(user: User, mfa = false) {
     const token = randomBytes(32).toString('base64url')
-    sessions.set(token, { user, expiresAt: now() + SESSION_TTL })
+    sessions.set(token, { user, expiresAt: now() + SESSION_TTL, mfa })
     return { token, status: statusOf(user) }
   }
 
@@ -205,6 +268,64 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     return session
   }
 
+  function assertNotLocked(user: User) {
+    const time = now()
+    if (user.lockedUntil <= time) return
+    const retryAfterSeconds = Math.ceil((user.lockedUntil - time) / SECOND)
+    const n = Math.ceil(retryAfterSeconds / 60)
+    throw new ApiError(429, 'locked', { n, retryAfterSeconds })
+  }
+
+  function recordFailure(user: User) {
+    if (++user.failures < LOGIN_FAILURES) return
+    user.failures = 0
+    user.lockedUntil = now() + LOGIN_LOCK
+  }
+
+  /** 验证码（含恢复码）错误另计：24 小时固定窗口内最多 10 次。通过返回 true，恢复码随即作废 */
+  function acceptSecondFactor(user: User, input: string, { totpOnly = false } = {}) {
+    const time = now()
+    const failed = user.codeFailures.endsAt > time ? user.codeFailures : null
+    if (failed && failed.count >= TOTP_FAILURES) {
+      const retryAfterSeconds = Math.ceil((failed.endsAt - time) / SECOND)
+      throw new ApiError(429, 'totpTooMany', { retryAfterSeconds })
+    }
+    const code = input.replace(/\s/g, '')
+    if (code === TOTP_CODE) return true
+    if (!totpOnly && user.recoveryCodes?.delete(normalizeRecovery(code))) return true
+    if (failed) failed.count++
+    else user.codeFailures = { count: 1, endsAt: time + TOTP_WINDOW }
+    return false
+  }
+
+  /** 管理接口里输错：计入连续失败次数，用 400（401 只表示会话失效） */
+  function reject(user: User, key: 'passwordWrong' | 'totpRejected'): never {
+    recordFailure(user)
+    throw new ApiError(400, key)
+  }
+
+  /** disable 和换恢复码共用的检查，顺序与真实服务一样 */
+  function checkManage(
+    token: string | undefined,
+    body: Record<string, unknown>,
+    options?: { totpOnly: boolean },
+  ) {
+    const { user } = requireSession(token)
+    const password = text(body.password)
+    const code = codeText(body.code)
+    assertNotLocked(user)
+    if (user.password !== password) reject(user, 'passwordWrong')
+    if (!user.recoveryCodes) throw new ApiError(409, 'totpNotEnabled')
+    if (!acceptSecondFactor(user, code, options)) reject(user, 'totpRejected')
+    return user
+  }
+
+  function issueRecoveryCodes(user: User) {
+    const recoveryCodes = newRecoveryCodes()
+    user.recoveryCodes = new Set(recoveryCodes.map(normalizeRecovery))
+    return { recoveryCodes }
+  }
+
   function consumeCode(email: string, purpose: Purpose, value: unknown) {
     const code = codes.findLast((c) => c.email === email && c.purpose === purpose)
     const usable =
@@ -221,9 +342,16 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       password: string
       nickname?: string | null
       termsVersion?: string | null
+      /** 已开启两步验证 */
+      totp?: boolean
+      createdAt?: string
+      passwordUpdatedAt?: string
     }) {
       const { email, password, nickname = null, termsVersion: agreed = termsVersion } = u
-      addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
+      const user = addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
+      user.createdAt = u.createdAt ?? user.createdAt
+      user.passwordUpdatedAt = u.passwordUpdatedAt ?? null
+      if (u.totp) issueRecoveryCodes(user)
     },
 
     codeFor(email: string, purpose: Purpose): string {
@@ -306,24 +434,25 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     },
 
     login(body: Record<string, unknown>) {
+      // 和真实服务的请求体校验一样，排在一切核对之前
+      const code = body.code == null ? '' : codeText(body.code).trim()
       const user = typeof body.email === 'string' ? users.get(normalize(body.email)) : undefined
-      const time = now()
-      if (user && user.lockedUntil > time) {
-        const retryAfterSeconds = Math.ceil((user.lockedUntil - time) / SECOND)
-        throw new ApiError(429, 'locked', {
-          n: Math.ceil(retryAfterSeconds / 60),
-          retryAfterSeconds,
-        })
-      }
+      if (user) assertNotLocked(user)
       if (!user || user.password !== body.password) {
-        if (user && ++user.failures >= LOGIN_FAILURES) {
-          user.failures = 0
-          user.lockedUntil = time + LOGIN_LOCK
-        }
+        if (user) recordFailure(user)
         throw new ApiError(401, 'loginFailed')
       }
+      const enabled = user.recoveryCodes !== null
+      if (enabled) {
+        // 没给验证码不算一次失败，也不清零
+        if (!code) throw new ApiError(401, 'totpRequired', { mfaRequired: true })
+        if (!acceptSecondFactor(user, code)) {
+          recordFailure(user)
+          throw new ApiError(401, 'totpRejected', { mfaRequired: true })
+        }
+      }
       user.failures = 0
-      return openSession(user)
+      return openSession(user, enabled)
     },
 
     resetPassword(body: Record<string, unknown>) {
@@ -333,14 +462,31 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const user = users.get(email)
       if (!user) throw new ApiError(400, 'codeInvalid')
       Object.assign(user, { password, failures: 0, lockedUntil: 0 })
+      user.passwordUpdatedAt = timestamp()
+      user.codeFailures = { count: 0, endsAt: 0 }
       closeSessions(user)
     },
 
     session(token: string | undefined) {
       const session = findSession(token)
       if (!session) return { status: 'anonymous' as const }
-      const { id, email, nickname } = session.user
-      return { status: statusOf(session.user), user: { id, email, nickname } }
+      const { id, email, nickname, createdAt, passwordUpdatedAt } = session.user
+      const { termsVersion: agreed, termsAgreedAt, nicknameRev } = session.user
+      return {
+        status: statusOf(session.user),
+        user: {
+          id,
+          email,
+          nickname,
+          createdAt,
+          passwordUpdatedAt,
+          termsVersion: agreed,
+          termsAgreedAt,
+          nicknameRev,
+        },
+        totpEnabled: session.user.recoveryCodes !== null,
+        mfa: session.mfa,
+      }
     },
 
     refresh(token: string | undefined) {
@@ -357,6 +503,14 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const { user } = requireSession(token)
       if (version !== termsVersion) throw new ApiError(400, 'termsOutdated')
       user.termsVersion = termsVersion
+      user.termsAgreedAt = timestamp()
+    },
+
+    setNickname(token: string | undefined, body: Record<string, unknown>) {
+      const { user } = requireSession(token)
+      if (statusOf(user) === 'terms_required') throw new ApiError(403, 'termsOutdated')
+      user.nickname = validNickname(body.nickname)
+      return { nickname: user.nickname, nicknameRev: ++user.nicknameRev }
     },
 
     deleteAccount(token: string | undefined) {
@@ -364,6 +518,54 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       closeSessions(user)
       users.delete(user.email)
       codes = codes.filter((c) => c.email !== user.email)
+    },
+
+    totpStatus(token: string | undefined) {
+      const { user } = requireSession(token)
+      return {
+        enabled: user.recoveryCodes !== null,
+        recoveryCodesLeft: user.recoveryCodes?.size ?? 0,
+      }
+    },
+
+    totpSetup(token: string | undefined, body: Record<string, unknown>) {
+      const { user } = requireSession(token)
+      const password = text(body.password)
+      assertNotLocked(user)
+      if (user.password !== password) reject(user, 'passwordWrong')
+      if (user.recoveryCodes) throw new ApiError(409, 'totpAlreadyEnabled')
+      user.pendingUntil = now() + TOTP_PENDING
+      const secret = randomBase32(32)
+      const label = `curryxu.com:${encodeURIComponent(user.email)}`
+      const query = `secret=${secret}&issuer=curryxu.com&algorithm=SHA1&digits=6&period=30`
+      return { secret, otpauthUri: `otpauth://totp/${label}?${query}` }
+    },
+
+    totpEnable(token: string | undefined, body: Record<string, unknown>) {
+      const session = requireSession(token)
+      const { user } = session
+      const code = codeText(body.code)
+      assertNotLocked(user)
+      if (user.recoveryCodes) throw new ApiError(409, 'totpAlreadyEnabled')
+      if (user.pendingUntil <= now()) throw new ApiError(400, 'totpSetupExpired')
+      // 这时还没有恢复码，只认验证码
+      if (!acceptSecondFactor(user, code)) reject(user, 'totpRejected')
+      user.pendingUntil = 0
+      session.mfa = true
+      return issueRecoveryCodes(user)
+    },
+
+    totpDisable(token: string | undefined, body: Record<string, unknown>) {
+      const user = checkManage(token, body)
+      user.recoveryCodes = null
+      // 真实服务删掉整行，错误次数跟着没了
+      user.codeFailures = { count: 0, endsAt: 0 }
+      // 重新开启后，这些会话也不恢复通过状态
+      for (const session of sessions.values()) if (session.user === user) session.mfa = false
+    },
+
+    totpRegenerate(token: string | undefined, body: Record<string, unknown>) {
+      return issueRecoveryCodes(checkManage(token, body, { totpOnly: true }))
     },
 
     legalVersions: () => ({ termsVersion, privacyVersion: termsVersion }),
