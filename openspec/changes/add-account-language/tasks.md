@@ -10,7 +10,7 @@
 
 ## 2. 协议正文
 
-- [ ] 2.1 按 design.md 改四份正文为 V3.3，更新 `infra/README.md` 的版本说明（Req: 载明账号里的界面语言；Verify: `legal-content.test.ts`）
+- [x] 2.1 按 design.md 改四份正文为 V3.3，更新 `infra/README.md` 的版本说明（Req: 载明账号里的界面语言；Verify: `legal-content.test.ts`）
 
 ## 3. 网页：系统语言与这次访问的选择
 
