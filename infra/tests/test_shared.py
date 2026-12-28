@@ -1,6 +1,5 @@
-"""共用栈 mysecretary-base 阶段模板的断言：每一步只差该差的东西。"""
+"""共用栈 mysecretary-base 的模板与 shared.sh 查询的断言。"""
 
-import copy
 import json
 import os
 import re
@@ -10,79 +9,24 @@ import jmespath
 
 import cfn
 
-LEAVING = ["Repository", "TaskSecurityGroup", "TargetGroup", "Certificate", "AppDbSecret", "DnsRecord"]
-NEUTRAL_NAME = {"Fn::Sub": "shared.${HostedZoneName}"}
 POLICIES = ("DeletionPolicy", "UpdateReplacePolicy")
+# 删掉重建也没关系的资源：中性证书、它的解析记录、预算告警
+NOT_RETAINED = {"NeutralCertificate", "NeutralDnsRecord", "Budget"}
 
 
 def retained(resource):
     return all(resource.get(key) == "Retain" for key in POLICIES)
 
 
-IMPORTED = ["Repository", "TaskSecurityGroup", "TargetGroup", "AppDbSecret"]
-IMPORTED_OUTPUTS = ["RepositoryUri", "TargetGroupArn", "TaskSecurityGroupId", "AppDbSecretArn"]
-
-
 class SharedTest(unittest.TestCase):
     maxDiff = None
 
-    def test_u0_shape(self):
-        resources = cfn.load("shared-u0.yaml")["Resources"]
-        self.assertEqual(len(resources), 26)
-        self.assertNotIn("JwtSecret", resources)
-        self.assertEqual(sum(retained(r) for r in resources.values()), 19)
+    def test_resources_are_retained(self):
+        resources = cfn.load("shared.yaml")["Resources"]
+        self.assertLessEqual(NOT_RETAINED, set(resources))
+        self.assertEqual({name for name, resource in resources.items() if not retained(resource)}, NOT_RETAINED)
 
-    def test_u1_only_adds(self):
-        expected = copy.deepcopy(cfn.load("shared-u0.yaml"))
-        resources = expected["Resources"]
-        for name in LEAVING:
-            resources[name].update({key: "Retain" for key in POLICIES})
-        resources["NeutralCertificate"] = {
-            "Type": "AWS::CertificateManager::Certificate",
-            "Properties": {
-                "DomainName": NEUTRAL_NAME,
-                "ValidationMethod": "DNS",
-                "DomainValidationOptions": [{"DomainName": NEUTRAL_NAME, "HostedZoneId": {"Ref": "HostedZoneId"}}],
-            },
-        }
-        resources["NeutralDnsRecord"] = {
-            "Type": "AWS::Route53::RecordSet",
-            "Properties": {**resources["DnsRecord"]["Properties"], "Name": NEUTRAL_NAME},
-        }
-        expected["Outputs"]["LoadBalancerDnsName"] = {"Value": {"Fn::GetAtt": ["LoadBalancer", "DNSName"]}}
-        expected["Outputs"]["LoadBalancerZoneId"] = {
-            "Value": {"Fn::GetAtt": ["LoadBalancer", "CanonicalHostedZoneID"]}
-        }
-        self.assertEqual(expected, cfn.load("shared-u1.yaml"))
-
-    def test_u2_only_listener(self):
-        expected = copy.deepcopy(cfn.load("shared-u1.yaml"))
-        listener = expected["Resources"]["HttpsListener"]["Properties"]
-        listener["Certificates"] = [{"CertificateArn": {"Ref": "NeutralCertificate"}}]
-        listener["DefaultActions"] = [
-            {
-                "Type": "fixed-response",
-                "FixedResponseConfig": {"StatusCode": "404", "ContentType": "text/plain", "MessageBody": "Not Found"},
-            }
-        ]
-        self.assertEqual(expected, cfn.load("shared-u2.yaml"))
-
-    def test_u3_only_db_ingress(self):
-        expected = copy.deepcopy(cfn.load("shared-u2.yaml"))
-        del expected["Resources"]["DbSecurityGroup"]["Properties"]["SecurityGroupIngress"]
-        self.assertEqual(expected, cfn.load("shared-u3.yaml"))
-
-    def test_final_only_removes_secretary(self):
-        expected = copy.deepcopy(cfn.load("shared-u3.yaml"))
-        for name in LEAVING:
-            del expected["Resources"][name]
-        for name in ("RepositoryUri", "TargetGroupArn", "TaskSecurityGroupId", "AppDbSecretArn", "Url"):
-            del expected["Outputs"][name]
-        for name in ("DomainName", "ContainerPort"):
-            del expected["Parameters"][name]
-        self.assertEqual(expected, cfn.load("shared.yaml"))
-
-    def test_final_shape(self):
+    def test_shape(self):
         template = cfn.load("shared.yaml")
         resources = template["Resources"]
         self.assertEqual(len(resources), 22)
@@ -95,23 +39,6 @@ class SharedTest(unittest.TestCase):
         self.assertEqual(attributes["deletion_protection.enabled"], "true")
         self.assertTrue(retained(balancer))
         self.assertIn("BudgetEmail", template["Parameters"])
-
-    def test_import_template_only_adds_the_four(self):
-        expected = copy.deepcopy(cfn.load("shared.yaml"))
-        before = cfn.load("shared-u3.yaml")
-        for name in IMPORTED:
-            self.assertTrue(retained(before["Resources"][name]), name)
-            expected["Resources"][name] = before["Resources"][name]
-        expected["Parameters"]["ContainerPort"] = before["Parameters"]["ContainerPort"]
-        # 导入时不能改输出和描述：除了加回的资源和参数，整个模板与 shared.yaml 一样
-        self.assertEqual(expected, cfn.load("shared-u4i.yaml"))
-
-    def test_u3r_adds_the_four_outputs(self):
-        expected = copy.deepcopy(cfn.load("shared-u4i.yaml"))
-        before = cfn.load("shared-u3.yaml")["Outputs"]
-        for name in IMPORTED_OUTPUTS:
-            expected["Outputs"][name] = before[name]
-        self.assertEqual(expected, cfn.load("shared-u3r.yaml"))
 
     def test_templates_fit_template_body(self):
         for name in sorted(os.listdir(cfn.CFN_DIR)):
@@ -153,72 +80,6 @@ class QueryTest(unittest.TestCase):
         for expression in found:
             with self.subTest(expression=expression):
                 jmespath.compile(expression)
-
-    def test_listener_certificates_skip_the_default(self):
-        def cert(arn, default):
-            return {"CertificateArn": arn, "IsDefault": default}
-
-        self.assertEqual(self.search("IsDefault", {"Certificates": [cert("old", True)]}), [])
-        self.assertEqual(
-            self.search("IsDefault", {"Certificates": [cert("old", True), cert("new", False)]}), ["new"]
-        )
-
-    def test_certificate(self):
-        sample = {"Certificate": {"Status": "ISSUED", "DomainName": "a.example.com"}}
-        self.assertEqual(self.search("DomainName", sample), ["ISSUED", "a.example.com"])
-
-    def test_rules_yield_only_target_groups(self):
-        def condition(field, *values):
-            return {"Field": field, "Values": list(values)}
-
-        def rule(group, *conditions, action="forward"):
-            return {"Conditions": list(conditions), "Actions": [{"Type": action, "TargetGroupArn": group}]}
-
-        secret = {
-            "Field": "http-header",
-            "HttpHeaderConfig": {"HttpHeaderName": "X-Origin-Verify", "Values": ["fake-origin-secret"]},
-        }
-        domain = "mysecretary.curryxu.com"
-        host = condition("host-header", domain)
-        others = [
-            rule("with-secret", secret),
-            rule("host-and-secret", host, secret),
-            rule("other-host", condition("host-header", "blog.curryxu.com")),
-            rule("path", condition("path-pattern", domain)),
-            rule("redirect", host, action="redirect"),
-            {"Conditions": [{"Field": "host-header"}], "Actions": []},
-            rule("default"),
-        ]
-        self.assertEqual(self.search("Conditions", {"Rules": others}), [])
-        found = self.search("Conditions", {"Rules": others + [rule("secretary", host)]})
-        self.assertEqual(found, ["secretary"])
-
-    def test_target_health(self):
-        sample = {"TargetHealthDescriptions": [{"TargetHealth": {"State": "healthy"}}]}
-        self.assertEqual(self.search("TargetHealth", sample), ["healthy"])
-
-    def test_temporary_db_rule(self):
-        def rule(source, low, high, protocol="tcp", egress=False):
-            found = {"IsEgress": egress, "IpProtocol": protocol, "FromPort": low, "ToPort": high}
-            if source:
-                found["ReferencedGroupInfo"] = {"GroupId": source}
-            return found
-
-        others = [
-            rule("inline", 5432, 5432),
-            rule("egress", 5432, 5433, egress=True),
-            rule("udp", 5432, 5433, protocol="udp"),
-            rule("all", -1, -1, protocol="-1"),
-            rule("above", 5433, 5434),
-            rule("below", 5430, 5431),
-            rule(None, 5432, 5433),
-        ]
-        self.assertEqual(self.search("SecurityGroupRules", {"SecurityGroupRules": others}), [])
-        found = self.search("SecurityGroupRules", {"SecurityGroupRules": others + [rule("task", 5432, 5433)]})
-        self.assertEqual(found, ["task"])
-
-    def test_imports(self):
-        self.assertEqual(self.search("Imports", {"Imports": ["mysecretary-app"]}), ["mysecretary-app"])
 
     def test_stack_state(self):
         sample = {"Stacks": [{"StackStatus": "UPDATE_COMPLETE", "LastUpdatedTime": "t"}]}
@@ -266,24 +127,17 @@ class QueryTest(unittest.TestCase):
         ]}
         self.assertEqual([row[0] for row in self.search("StackResources", sample)], statuses[:4])
 
-    def test_parameters(self):
-        sample = {"Parameters": [{"ParameterKey": "A"}, {"ParameterKey": "B", "NoEcho": True}]}
-        self.assertIn("Parameters[].ParameterKey", shared_queries())
-        self.assertEqual(jmespath.search("Parameters[].ParameterKey", sample), ["A", "B"])
+    def test_template_parameters_say_whether_they_have_a_default(self):
+        sample = {"Parameters": [
+            {"ParameterKey": "A", "NoEcho": False},
+            {"ParameterKey": "B", "DefaultValue": "x", "NoEcho": False},
+            {"ParameterKey": "C", "DefaultValue": "", "NoEcho": False},
+        ]}
+        self.assertEqual(self.search("DefaultValue", sample), [["A", False], ["B", True], ["C", True]])
 
-    def test_import_lookups(self):
-        for expression, sample, expected in (
-            ("repositories[].repositoryName", {"repositories": [{"repositoryName": "r"}]}, ["r"]),
-            ("TargetGroups[].TargetGroupArn", {"TargetGroups": [{"TargetGroupArn": "t"}]}, ["t"]),
-            ("SecurityGroups[].GroupId", {"SecurityGroups": [{"GroupId": "sg"}]}, ["sg"]),
-            ("Stacks[0].Parameters[].ParameterKey", {"Stacks": [{"Parameters": [{"ParameterKey": "A"}]}]}, ["A"]),
-        ):
-            self.assertIn(expression, shared_queries())
-            self.assertEqual(jmespath.search(expression, sample), expected)
-        parameters = [{"ParameterKey": "B"}, {"ParameterKey": "VpcId", "ParameterValue": "vpc-1"}]
-        self.assertEqual(self.search("'VpcId'", {"Stacks": [{"Parameters": parameters}]}), "vpc-1")
-        self.assertEqual(self.search("DeletedDate", {"ARN": "a"}), ["a", "-"])
-        self.assertEqual(self.search("DeletedDate", {"ARN": "a", "DeletedDate": "t"}), ["a", "t"])
+    def test_live_parameter_names(self):
+        sample = {"Stacks": [{"Parameters": [{"ParameterKey": "A"}, {"ParameterKey": "B", "ParameterValue": "v"}]}]}
+        self.assertEqual(self.search("Stacks[0].Parameters", sample), ["A", "B"])
 
     def test_change_set_status(self):
         sample = {"Status": "FAILED", "StatusReason": "No updates are to be performed."}
