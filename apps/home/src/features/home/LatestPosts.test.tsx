@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
 import { SwitchLang } from '../../lib/i18n/testing'
@@ -98,5 +99,99 @@ describe('还没有文章', () => {
     expect(region(name).queryByRole('link')).toBeNull()
     expect(region(name).queryByRole('button')).toBeNull()
     expect(region(name).queryByRole('alert')).toBeNull()
+  })
+})
+
+const skeletons = () => document.querySelectorAll('[data-skeleton]')
+const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+/** 一直不答复，直到请求被中止 */
+const silent = () =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_: string, init: RequestInit) =>
+        new Promise((_, reject) =>
+          init.signal!.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+        ),
+    ),
+  )
+const spyWarn = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+const placeholder = () => region().queryByText('文章即将上线')
+
+describe('等待博客时', () => {
+  it('慢于一秒：第 1 秒前只有标题和空位，之后出现 3 个骨架格子', async () => {
+    vi.useFakeTimers()
+    silent()
+    open()
+    await tick(999)
+    expect(skeletons()).toHaveLength(0)
+    expect(placeholder()).toBeNull()
+    await tick(1)
+    expect(skeletons()).toHaveLength(3)
+    expect(region().queryByRole('listitem')).toBeNull()
+  })
+
+  it('一直不答复：8 秒后换成占位两句，警告一次', async () => {
+    vi.useFakeTimers()
+    const warn = spyWarn()
+    silent()
+    open()
+    await tick(7999)
+    expect(placeholder()).toBeNull()
+    await tick(1)
+    expect(placeholder()).toBeInTheDocument()
+    expect(region().getByText('第一篇写好后，会出现在这里')).toBeInTheDocument()
+    expect(skeletons()).toHaveLength(0)
+    expect(warn.mock.calls).toEqual([['最近的文章没取到：超时']])
+  })
+})
+
+describe('取不到文章时', () => {
+  it.each([
+    ['状态码 500', async () => new Response(null, { status: 500 })],
+    ['格式不对', async () => new Response('<!doctype html>')],
+    ['网络或被拦', async () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['格式不对', async () => Response.json({ items: [post(1, { url: 'https://evil.test/a' })] })],
+  ])('占位两句、没有按钮和链接，警告一次：%s', async (reason, fetchImpl) => {
+    const warn = spyWarn()
+    vi.stubGlobal('fetch', vi.fn(fetchImpl))
+    open()
+    expect(await region().findByText('文章即将上线')).toBeInTheDocument()
+    expect(region().queryByRole('link')).toBeNull()
+    expect(region().queryByRole('button')).toBeNull()
+    expect(region().queryByRole('alert')).toBeNull()
+    expect(warn.mock.calls).toEqual([[`最近的文章没取到：${reason}`]])
+  })
+
+  it('空列表不警告', async () => {
+    const warn = spyWarn()
+    blog()
+    open()
+    await region().findByText('文章即将上线')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('离开页面时请求被取消，不警告', async () => {
+    const warn = spyWarn()
+    silent()
+    const view = open()
+    view.unmount()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('StrictMode 下重跑 effect 也只警告一次', async () => {
+    const warn = spyWarn()
+    vi.useFakeTimers()
+    silent()
+    render(
+      <StrictMode>
+        <I18nProvider>
+          <LatestPosts />
+        </I18nProvider>
+      </StrictMode>,
+    )
+    await tick(8000)
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })
