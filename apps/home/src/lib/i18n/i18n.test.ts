@@ -1,7 +1,13 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider, useI18n } from '.'
-import { detectLang, readStoredLang, STORAGE_KEY } from './detect'
+import {
+  detectLang,
+  readAccountLang,
+  readVisitLang,
+  storeAccountLang,
+  storeVisitLang,
+} from './detect'
 import { useLangBound } from './useLangBound'
 
 describe('页面语言跟随访客选择：语言选择', () => {
@@ -49,26 +55,68 @@ describe('语言选择', () => {
 
   it('页面语言跟随访客选择 / 选择优先于浏览器', () => {
     browser('en-US')
-    localStorage.setItem(STORAGE_KEY, 'zh')
+    sessionStorage.setItem('visitLang', 'zh')
     expect(open().result.current.lang).toBe('zh')
     expect(document.documentElement.lang).toBe('zh-CN')
   })
 
-  it('语言选择：存下的不是 zh 或 en 时当作没选过', () => {
-    browser('en-US')
-    localStorage.setItem(STORAGE_KEY, 'fr')
-    expect(readStoredLang()).toBeNull()
+  it('语言选择 / 切换并记住', () => {
+    browser('zh-CN')
+    const first = open()
+    act(() => first.result.current.setLang('en'))
+    expect(first.result.current.lang).toBe('en')
+    expect(first.result.current.t.retry).toBe('Try again')
+    expect(document.documentElement.lang).toBe('en')
+    expect(sessionStorage.getItem('visitLang')).toBe('en')
+    expect(localStorage.getItem('lang')).toBeNull()
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    first.unmount()
     expect(open().result.current.lang).toBe('en')
   })
 
-  it('语言选择 / 切换并记住', () => {
+  it('语言选择 / 下次打开回到系统语言', () => {
     browser('zh-CN')
-    const { result } = open()
-    act(() => result.current.setLang('en'))
-    expect(result.current.lang).toBe('en')
-    expect(result.current.t.retry).toBe('Try again')
-    expect(localStorage.getItem('lang')).toBe('en')
-    expect(document.documentElement.lang).toBe('en')
+    const first = open()
+    act(() => first.result.current.setLang('en'))
+    first.unmount()
+    sessionStorage.clear()
+    expect(open().result.current.lang).toBe('zh')
+  })
+
+  it('语言选择 / 以前记住的选择作废', () => {
+    browser('zh-CN')
+    localStorage.setItem('lang', 'en')
+    expect(open().result.current.lang).toBe('zh')
+    expect(localStorage.getItem('lang')).toBeNull()
+  })
+
+  it('语言选择：本机记着的账号语言优先于浏览器，这次访问的选择又优先于它', () => {
+    browser('zh-CN')
+    storeAccountLang('en')
+    expect(localStorage.getItem('accountLang')).toBe('en')
+    const first = open()
+    expect(first.result.current.lang).toBe('en')
+    first.unmount()
+    storeVisitLang('zh')
+    expect(open().result.current.lang).toBe('zh')
+  })
+
+  it('语言选择：存下的不是 zh 或 en 时当作没选过', () => {
+    browser('en-US')
+    sessionStorage.setItem('visitLang', 'fr')
+    localStorage.setItem('accountLang', 'fr')
+    expect(readVisitLang()).toBeNull()
+    expect(readAccountLang()).toBeNull()
+    expect(open().result.current.lang).toBe('en')
+  })
+
+  it('语言选择：传 null 删掉记录', () => {
+    storeVisitLang('en')
+    storeAccountLang('en')
+    storeVisitLang(null)
+    storeAccountLang(null)
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+    expect(localStorage.getItem('accountLang')).toBeNull()
   })
 
   const pageshow = (persisted: boolean) =>
@@ -79,7 +127,7 @@ describe('语言选择', () => {
   it('语言选择 / 从后退缓存回来时跟上别的页面里的选择', () => {
     browser('en-US')
     const { result } = open()
-    localStorage.setItem(STORAGE_KEY, 'zh')
+    sessionStorage.setItem('visitLang', 'zh')
     pageshow(false)
     expect(result.current.lang).toBe('en')
     pageshow(true)
@@ -91,7 +139,7 @@ describe('语言选择', () => {
     browser('zh-CN')
     const { result } = open()
     act(() => result.current.setLang('en'))
-    localStorage.clear()
+    sessionStorage.clear()
     pageshow(true)
     expect(result.current.lang).toBe('en')
   })
@@ -103,12 +151,17 @@ describe('语言选择', () => {
     }
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(blocked)
     const { result } = open()
     expect(result.current.lang).toBe('en')
     act(() => result.current.setLang('zh'))
     expect(result.current.lang).toBe('zh')
+    expect(() => storeAccountLang('en')).not.toThrow()
+    expect(() => storeAccountLang(null)).not.toThrow()
+    expect(() => storeVisitLang(null)).not.toThrow()
     expect(getItem).toHaveBeenCalled()
     expect(setItem).toHaveBeenCalled()
+    expect(removeItem).toHaveBeenCalled()
   })
 })
 

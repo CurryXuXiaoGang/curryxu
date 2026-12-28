@@ -8,7 +8,14 @@ import {
   type ReactNode,
 } from 'react'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
-import { detectLang, readStoredLang, storeLang, type Lang } from './detect'
+import {
+  detectLang,
+  dropLegacyLang,
+  readAccountLang,
+  readVisitLang,
+  storeVisitLang,
+  type Lang,
+} from './detect'
 import { en } from './en'
 import { zh, type Messages } from './zh'
 
@@ -22,12 +29,17 @@ const I18nContext = createContext<I18n | null>(null)
 
 const htmlLang = (lang: Lang) => (lang === 'zh' ? 'zh-CN' : 'en')
 
-/** 访客选过的语言，没选过按浏览器语言；同时设置 <html lang> */
+const readChosenLang = () => readVisitLang() ?? readAccountLang()
+
+/** 这次访问点的优先，其次本机记着的账号语言，再次浏览器语言；同时设置 <html lang> */
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setState] = useState<Lang>(() => readStoredLang() ?? detectLang(navigator))
+  const [lang, setState] = useState<Lang>(() => {
+    dropLegacyLang()
+    return readChosenLang() ?? detectLang(navigator)
+  })
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
-    const stored = readStoredLang()
+    const stored = readChosenLang()
     if (stored) setState(stored)
   }, [])
   useBackCacheRestore(restoreLang, true)
@@ -39,7 +51,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       lang,
       t: DICTIONARIES[lang],
       setLang(next) {
-        storeLang(next)
+        storeVisitLang(next)
         setState(next)
       },
     }),

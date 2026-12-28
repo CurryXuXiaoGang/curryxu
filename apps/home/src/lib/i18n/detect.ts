@@ -6,23 +6,34 @@ export function detectLang(nav: { languages?: readonly string[]; language?: stri
   return preferred === '' || preferred.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 }
 
-/** 浏览器本地存储里记访客选的语言 */
-export const STORAGE_KEY = 'lang'
+type Area = 'localStorage' | 'sessionStorage'
 
-/** 没选过、值不认识、浏览器禁止本地存储，都返回 null */
-export function readStoredLang(): Lang | null {
+/** 没记过、值不认识、浏览器禁止存储，都返回 null */
+function read(area: Area, key: string): Lang | null {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
+    const stored = window[area].getItem(key)
     return stored === 'zh' || stored === 'en' ? stored : null
   } catch {
     return null
   }
 }
 
-export function storeLang(lang: Lang): void {
+function write(area: Area, key: string, lang: Lang | null): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, lang)
+    if (lang) window[area].setItem(key, lang)
+    else window[area].removeItem(key)
   } catch {
     // 记不住也要能切换
   }
 }
+
+/** 这次访问里点的：关掉标签页就该忘掉 */
+export const readVisitLang = () => read('sessionStorage', 'visitLang')
+export const storeVisitLang = (lang: Lang | null) => write('sessionStorage', 'visitLang', lang)
+
+/** 账号里的语言在本机的副本：打开页面时不用等会话答复 */
+export const readAccountLang = () => read('localStorage', 'accountLang')
+export const storeAccountLang = (lang: Lang | null) => write('localStorage', 'accountLang', lang)
+
+/** 旧版把访客的选择长期记在 lang 里，这些选择已作废 */
+export const dropLegacyLang = () => write('localStorage', 'lang', null)
