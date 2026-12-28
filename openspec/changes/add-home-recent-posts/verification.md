@@ -8,7 +8,8 @@
 |---|---|
 | `pnpm exec vitest run`（apps/home） | 49 个文件通过、1 个跳过；1171 条通过、1 条跳过 |
 | `pnpm lint`、`typecheck`、`format:check` | 通过 |
-| 构建里的首屏检查（`node scripts/check-size.mjs`） | 首屏 123140 B；`/news` 149548 B；上限 153600 B |
+| 端到端构建里的首屏检查（带自媒体假数据） | 首屏 123140 B；`/news` 149548 B；上限 153600 B |
+| 缺省 `pnpm build`（与发布脚本一致），78a2982 的代码 | 首屏 123321 B；`/news` 149728 B |
 | `make infra-check`（策略改完时） | 通过；脚本用例 400 通过 0 失败；actionlint 未安装，跳过 |
 | `playwright test posts.spec home.spec` | 86 通过、1 失败（失败的是不提交的排查探针） |
 | `playwright test no-links` | 首轮通过，之后未再改到它覆盖的布局 |
@@ -92,6 +93,33 @@ design.md 的 Baseline Compliance 表仍成立：只用现有令牌（`no-hardco
 线上博客的跨域头、CloudFront 上的安全策略、Safari 与 Firefox。
 
 结论：无 CRITICAL，可以归档；建议先改 W1，归档时按 W2 处理。
+
+### 核对之后的修改（2026-12-29）
+
+下面几处由**做上面核对的同一个会话**修改，所以它对这几处不再是「没参与」的。改完另派一个只读子代理评审（新上下文）。修改所在的提交就是写入本段的提交（父提交 d71b2ea）。处理决定由协调者给出。
+
+| 条目 | 处理结论 |
+|---|---|
+| W1 | 已改：`blogUrl` 另要求 `https:` |
+| W2 | 现在不改规格；合好的一段写在 design.md 的 Migration Plan，后归档的一方使用 |
+| S1 | 已改：去掉首尾空白后为空按「格式不对」，显示仍用原文 |
+| S2 | 不改：博客是自己的，日期由它的数据库给，不值得加规则 |
+| S3 | 已改：`redirect: 'error'`，归到「网络或被拦」 |
+| S4 | 已改：Implementation Evidence 注明两个数的来源，补缺省构建的数 |
+
+先失败：单元测试 3 条（请求参数、空白标题、`blob:`），端到端 2 条（`blob:`、`filesystem:`）。Node 对 `filesystem:` 地址给出的来源是 `null`，它的单元测试改代码前就通过，守不住协议检查，由端到端那条守。
+
+| 命令（改后） | 结果 |
+|---|---|
+| `vitest run src/lib/blog-posts src/features/home edge src/lib/config` | 168 通过 |
+| `tsc --noEmit`、`pnpm lint`、`pnpm format:check` | 通过（评审后改过一处测试注释，对该目录重跑 37 条单元测试、eslint、prettier 通过） |
+| `playwright test posts.spec posts-restore` | 41 通过，含「请求的样子」（无预检、无 Cookie、策略不拦） |
+| 一次性探针：博客回 302（未提交） | 没有发出第二个请求，一条「网络或被拦」 |
+| 缺省 `pnpm build` | 首屏 123340 B；`/news` 149748 B；上限 153600 B |
+
+合并 `add-account-language` 后的大小没有重量；按改前的 150684 B 加本次增加的 20 B，`/news` 约 150704 B。
+
+子代理评审：无 CRITICAL。WARNING 1 条，即上述 `filesystem:` 单元测试守不住（测试注释原来写错，已改）。SUGGESTION 2 条不改：「首尾空白原样保留」那条测试守的是显示用原文，不是空白检查；重定向归类与现有「网络错误」用例走同一分支。
 
 ## Baseline Compliance
 

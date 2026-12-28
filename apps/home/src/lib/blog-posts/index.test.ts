@@ -31,14 +31,20 @@ afterEach(() => {
 })
 
 describe('向博客取文章', () => {
-  it('请求的样子：不带 Cookie、不加请求头、每次向博客确认', async () => {
+  it('请求的样子：不带 Cookie、不加请求头、每次向博客确认、不跟随重定向', async () => {
     const fetchSpy = json({ items: [] })
     await loadRecentPosts(BLOG)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     const [url, init] = fetchSpy.mock.calls[0]
     expect(url).toBe('https://blog.curryxu.com/api/v1/posts?page_size=3')
-    expect(Object.keys(init).sort()).toEqual(['cache', 'credentials', 'signal'])
-    expect(init).toMatchObject({ credentials: 'omit', cache: 'no-cache' })
+    expect(Object.keys(init).sort()).toEqual(['cache', 'credentials', 'redirect', 'signal'])
+    expect(init).toMatchObject({ credentials: 'omit', cache: 'no-cache', redirect: 'error' })
+  })
+
+  it('标题首尾的空白原样保留', async () => {
+    json({ items: [post(1, { title: '  标题 ' })] })
+    const [first] = await loadRecentPosts(BLOG)
+    expect(first.title).toBe('  标题 ')
   })
 
   it('空列表', async () => {
@@ -90,6 +96,7 @@ describe('取不到文章时', () => {
     ['条目不是对象', { items: [null] }],
     ['缺标题', { items: [post(1, { title: undefined })] }],
     ['空标题', { items: [post(1, { title: '' })] }],
+    ['标题只有空白', { items: [post(1, { title: ' \n\t\u3000' })] }],
     ['缺摘要', { items: [post(1, { summary: null })] }],
     ['缺地址', { items: [post(1, { url: undefined })] }],
     ['缺日期', { items: [post(1, { publishedAt: undefined })] }],
@@ -109,6 +116,10 @@ describe('取不到文章时', () => {
     'https://blog.curryxu.com:8443/posts/a/',
     'javascript:alert(1)',
     '/posts/a/',
+    // 浏览器里这两种的 origin 也是博客。Node 里只有 blob: 如此，
+    // filesystem: 靠 e2e/posts.spec.ts 守住
+    'blob:https://blog.curryxu.com/abc',
+    'filesystem:https://blog.curryxu.com/temporary/a',
   ])('指向别处的地址：%s', async (url) => {
     json({ items: [post(1, { url })] })
     await expect(reason()).resolves.toBe('格式不对')

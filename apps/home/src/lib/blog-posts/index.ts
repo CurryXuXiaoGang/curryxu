@@ -20,7 +20,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** 只认博客自己域名下的地址 */
+/** 只认博客自己域名下的 https 地址。blob:、filesystem: 的 origin 也会是博客，要另看协议 */
 function blogUrl(value: string, blogOrigin: string): string {
   let url: URL
   try {
@@ -28,7 +28,12 @@ function blogUrl(value: string, blogOrigin: string): string {
   } catch {
     throw unrecognized()
   }
-  if (url.origin !== new URL(blogOrigin).origin || url.username || url.password) {
+  if (
+    url.protocol !== 'https:' ||
+    url.origin !== new URL(blogOrigin).origin ||
+    url.username ||
+    url.password
+  ) {
     throw unrecognized()
   }
   return url.href
@@ -39,7 +44,7 @@ function toPost(item: unknown, blogOrigin: string): Post {
   const { title, summary, url, publishedAt } = item
   if (
     typeof title !== 'string' ||
-    title === '' ||
+    title.trim() === '' ||
     typeof summary !== 'string' ||
     typeof url !== 'string' ||
     typeof publishedAt !== 'string' ||
@@ -68,6 +73,8 @@ export async function loadRecentPosts(blogOrigin: string, signal?: AbortSignal):
     const response = await fetch(`${blogOrigin}/api/v1/posts?page_size=${COUNT}`, {
       credentials: 'omit',
       cache: 'no-cache',
+      // 接口不该重定向：跟过去等于让博客指使页面请求别的地址
+      redirect: 'error',
       signal: controller.signal,
     })
     if (response.status !== 200) throw new PostsError(`状态码 ${response.status}`)

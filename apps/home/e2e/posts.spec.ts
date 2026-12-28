@@ -246,6 +246,20 @@ test.describe('向博客取文章', () => {
 })
 
 test.describe('还没有文章与取不到', () => {
+  // 这两种地址的来源在浏览器里也算博客；Node 对 filesystem: 的算法不同，只有这里测得到
+  for (const url of [
+    'blob:https://blog.curryxu.com/abc',
+    'filesystem:https://blog.curryxu.com/temporary/a',
+  ]) {
+    test(`不是 https 的地址按取不到处理：${url.split(':')[0]}`, async ({ page, blog }) => {
+      const seen = warnings(page)
+      blog.respond({ items: [post(1, { url })] })
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await expectPlaceholder(page)
+      expect(seen).toEqual([`${WARNING}：格式不对`])
+    })
+  }
+
   test('空列表：两句占位，不警告', async ({ page }) => {
     const seen = warnings(page)
     await page.goto('/', { waitUntil: 'networkidle' })
