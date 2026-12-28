@@ -319,9 +319,8 @@ test.describe('公众号二维码', () => {
 
       await close(page).click()
       await expect(dialog(page)).toBeHidden()
-      await expect(wechat(page)).toBeFocused()
-      // 只用鼠标：不显示焦点样式，这一排不切到静止布局
-      expect(await wechat(page).evaluate((el) => el.matches(':focus-visible'))).toBe(false)
+      // 只用鼠标：焦点不交给方格，这一排不切到静止布局
+      await expect(wechat(page)).not.toBeFocused()
       await page.mouse.move(0, 0)
       await expectMoving(page)
     })
