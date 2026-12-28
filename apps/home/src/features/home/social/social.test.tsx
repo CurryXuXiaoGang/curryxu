@@ -401,16 +401,21 @@ describe('公众号二维码', () => {
   const tile = () => screen.getByRole('button', { name: /^微信公众号/ })
   const dialog = () => screen.queryByRole('dialog', { name: '微信公众号' })
 
-  it('公众号二维码 / 打开与关闭：点方格打开，关闭按钮关闭，焦点回方格', async () => {
+  const closeButton = () => screen.getByRole('button', { name: '关闭' })
+  // Esc 走浏览器自己的关闭流程，组件只收到 close 事件
+  const pressEscape = () => act(() => screen.getByRole<HTMLDialogElement>('dialog').close())
+
+  it('公众号二维码 / 打开与关闭：键盘打开，关闭后焦点回方格', async () => {
     open(WECHAT)
     expect(dialog()).toBeNull()
     expect(screen.queryByRole('img', { name: '公众号二维码' })).toBeNull()
 
-    await userEvent.click(tile())
+    tile().focus()
+    await userEvent.keyboard('{Enter}')
     expect(dialog()).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '公众号二维码' })).toHaveAttribute('src', '/qr.png')
 
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await userEvent.click(closeButton())
     expect(dialog()).toBeNull()
     expect(tile()).toHaveFocus()
 
@@ -419,15 +424,36 @@ describe('公众号二维码', () => {
     expect(dialog()).toBeInTheDocument()
   })
 
-  it('公众号二维码 / 打开与关闭：从重复的方格打开，焦点回第一份', async () => {
+  it.each([
+    ['第一份', 0],
+    ['重复份', -1],
+  ])('公众号二维码 / 用指针打开后关闭：点%s，焦点不落在这一排', async (_, index) => {
     const { container } = open(ALL)
     const tiles = [...container.querySelectorAll<HTMLElement>('li button')]
-    expect(tiles.length).toBeGreaterThan(1)
-    await userEvent.click(tiles.at(-1)!)
-    // Esc 走浏览器自己的关闭流程，组件只收到 close 事件
-    act(() => screen.getByRole<HTMLDialogElement>('dialog').close())
-    expect(dialog()).toBeNull()
-    expect(tiles[0]).toHaveFocus()
+    await userEvent.click(tiles.at(index)!)
+    // 打开时这一排就不能留着焦点：浏览器关弹窗时会把它还回来
+    expect(screen.getByRole('list')).not.toContainElement(document.activeElement as HTMLElement)
+    pressEscape()
+    expect(screen.getByRole('list')).not.toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('公众号二维码 / 用指针打开后关闭：之前点过的链接方格也不留焦点', async () => {
+    const { container } = open(ALL)
+    screen.getByRole('link', { name: 'YouTube' }).focus()
+    await userEvent.click([...container.querySelectorAll<HTMLElement>('li button')].at(-1)!)
+    expect(document.body).toHaveFocus()
+  })
+
+  it('公众号二维码 / 打开与关闭：先用指针开过，再用键盘打开仍还焦点', async () => {
+    open(WECHAT)
+    await userEvent.click(tile())
+    await userEvent.click(closeButton())
+    expect(tile()).not.toHaveFocus()
+
+    tile().focus()
+    await userEvent.keyboard('{Enter}')
+    pressEscape()
+    expect(tile()).toHaveFocus()
   })
 
   it('公众号二维码 / 说明里带公众号名字：中英文', async () => {
@@ -486,20 +512,22 @@ describe('公众号二维码', () => {
 
   it('公众号二维码 / 视频号的弹窗：标题、图片和焦点都是自己的', async () => {
     open(BOTH)
-    await userEvent.click(channelsTile())
+    channelsTile().focus()
+    await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('dialog', { name: '微信视频号' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '视频号二维码' })).toHaveAttribute('src', '/c.png')
     await userEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(channelsTile()).toHaveFocus()
 
-    await userEvent.click(tile())
+    tile().focus()
+    await userEvent.keyboard('{Enter}')
     expect(dialog()).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(tile()).toHaveFocus()
   })
 
-  it('公众号二维码 / 视频号的弹窗：从重复的方格打开，焦点回第一份', async () => {
+  it('公众号二维码 / 视频号的弹窗：从重复的方格打开，焦点不落在这一排', async () => {
     const { container } = open({ ...ALL, 'wechat-channels': { qr: '/c.png' } })
     const tiles = [...container.querySelectorAll<HTMLElement>('li button')].filter((button) =>
       button.textContent!.includes('视频号'),
@@ -507,7 +535,7 @@ describe('公众号二维码', () => {
     expect(tiles.length).toBeGreaterThan(1)
     await userEvent.click(tiles.at(-1)!)
     act(() => screen.getByRole<HTMLDialogElement>('dialog', { name: '微信视频号' }).close())
-    expect(tiles[0]).toHaveFocus()
+    expect(document.body).toHaveFocus()
   })
 
   it('公众号二维码 / 视频号的弹窗：只配置视频号时一个按钮、一个弹窗', () => {
