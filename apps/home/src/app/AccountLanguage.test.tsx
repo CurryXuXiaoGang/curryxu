@@ -417,6 +417,17 @@ describe('页面内登录状态变化时页眉跟上', () => {
     expect(headerLink(row.link)).toBeInTheDocument()
   })
 
+  it('页面内登录状态变化时页眉跟上：打开登录页时发现会话已失效', async () => {
+    const { answer, queries } = openPage('/login', { 'auth/refresh': [{}, 401] })
+    await answer(0, account('en'))
+    await answer(1, account('en'))
+    await answer(2, guest)
+    expect(queries()).toBe(4)
+    await answer(3, guest)
+    expect(headerLink('登录')).toBeInTheDocument()
+    expect(localStorage.getItem('accountLang')).toBeNull()
+  })
+
   it('页面内登录状态变化时页眉跟上：旧查询后到，按后一次', async () => {
     const { answer, queries } = open()
     await answer(guest)
