@@ -6,7 +6,7 @@
 
 - [x] 1.1 在 `legal-clauses.test.ts` 加两条需求的中英文断言（Req: 载明客户端错误信息、载明使用记录；Verify: 改正文前运行，新用例失败、旧用例通过）
 - [x] 1.2 用协调者给的改后全文更新四份正文（Req: 载明客户端错误信息、载明使用记录；Verify: `legal-clauses.test.ts`、`legal-content.test.ts` 全过，四份与改后全文逐字相同）
-- [ ] 1.3 更新 `infra/README.md` 的 V3.3 说明（Req: 载明使用记录；Verify: 用 grep 确认「协议 V3.3」那一段里有 `add-account-language`、`add-secretary-data-clauses`、`2026-12-29`、`V3.4` 和 `Migration Plan`，命令见 plan.md Task 2）
+- [x] 1.3 更新 `infra/README.md` 的 V3.3 说明（Req: 载明使用记录；Verify: 用 grep 确认「协议 V3.3」那一段里有 `add-account-language`、`add-secretary-data-clauses`、`2026-12-29`、`V3.4` 和 `Migration Plan`，命令见 plan.md Task 2）
 
 ## 2. 整体检查
 
