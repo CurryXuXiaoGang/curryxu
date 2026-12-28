@@ -68,7 +68,7 @@ rollback_hint() {
   if [ -z "$1" ]; then
     log "首次部署，回退请删整个栈（不要手工删规则）：$(recreate_hint)"
   else
-    # 站点可能在用：删掉 111 会让 curryxu.com 落到默认动作（步 7 之后是固定 404）
+    # 站点可能在用：删掉 111 会让 curryxu.com 落到默认动作（固定 404）
     log "不要删本站的规则或栈。请先查清差异：aws elbv2 describe-rules --listener-arn $2"
     log "以及 aws cloudformation describe-stack-events --stack-name ${STACK}"
   fi
