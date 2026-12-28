@@ -1,5 +1,6 @@
 import type { AuthApi } from '../../lib/auth-api'
 import { navigate } from '../../lib/navigate'
+import { notifySessionChanged } from '../../lib/session-changed'
 import type { createJumpGuard } from './jumpGuard'
 
 export type Entry =
@@ -47,6 +48,10 @@ export async function resolveEntry({
   // 续期被拒绝：会话可能刚失效，再查一次，但不再续期
   const again = await api.session()
   if (!again.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
-  if (again.value.status === 'anonymous') return { kind: 'form' }
+  if (again.value.status === 'anonymous') {
+    // 页眉打开时查到的可能还是已登录
+    notifySessionChanged()
+    return { kind: 'form' }
+  }
   return { kind: again.value.status === 'terms_required' ? 'terms' : 'unavailable' }
 }
