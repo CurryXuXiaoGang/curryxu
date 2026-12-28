@@ -15,10 +15,12 @@ import { useLoginStarting } from '../session-changed'
 import {
   detectLang,
   dropLegacyLang,
+  isVisitLangTied,
   readAccountLang,
   readVisitLang,
   storeAccountLang,
   storeVisitLang,
+  tieVisitLang,
   type Lang,
 } from './detect'
 import { en } from './en'
@@ -33,7 +35,7 @@ type I18n = {
   setLang(lang: Lang): void
   /** 发会话查询时调用，拿到的函数在答复到达时调用 */
   beginSessionQuery(): (result: Result<Session>) => void
-  /** 退出或注销成功、会话失效时调用：马上忘掉账号语言 */
+  /** 退出或注销成功、会话失效时调用：马上忘掉账号语言和这次访问点的 */
   forgetAccount(): void
 }
 
@@ -50,18 +52,33 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   })
   // 禁止存储时访问选择只剩内存里这一份
   const visit = useRef(readVisitLang())
+  // 同上：禁止存储时「登录着的时候用过」只记在内存里
+  const tied = useRef(false)
   const unsaved = useRef(false)
   // 还不知道登录状态时点过、没等到答复处理：查询失败不清，之后重查到了照样算数
   const unresolved = useRef(false)
   const status = useRef<'unknown' | Session['status']>('unknown')
   // 退出过几次：之前发出的查询，答复里还是退出前的账号
   const signOuts = useRef(0)
-  // 账号优先于访问选择，所以记到账号时要删掉它。保存不等结果：下次打开以账号里的为准
-  const saveToAccount = useCallback((next: Lang) => {
-    storeVisitLang((visit.current = null))
-    storeAccountLang(next)
-    void createAuthApi({ lang: next }).setLanguage(next)
+  const setVisit = useCallback((next: Lang | null) => {
+    visit.current = next
+    tied.current = false
+    storeVisitLang(next)
+    unsaved.current = readVisitLang() !== next
   }, [])
+  const tieVisit = useCallback(() => {
+    tied.current = visit.current !== null
+    tieVisitLang()
+  }, [])
+  // 账号优先于访问选择，所以记到账号时要删掉它。保存不等结果：下次打开以账号里的为准
+  const saveToAccount = useCallback(
+    (next: Lang) => {
+      setVisit(null)
+      storeAccountLang(next)
+      void createAuthApi({ lang: next }).setLanguage(next)
+    },
+    [setVisit],
+  )
   const beginSessionQuery = useCallback(() => {
     status.current = 'unknown'
     const signOutsBefore = signOuts.current
@@ -73,17 +90,17 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       unresolved.current = false
       status.current = session.status
       const account = session.status === 'anonymous' ? undefined : session.user.language
-      if (session.status === 'active') {
-        // 答复前点过的，这时才知道要记到账号；点过就一定有访问选择
-        if (clicked) return saveToAccount(visit.current!)
-        if (account) storeVisitLang((visit.current = null))
-      } else if (clicked) {
-        storeVisitLang(visit.current)
-      }
+      // 答复前点过的，这时才知道要记到账号；点过就一定有访问选择
+      if (session.status === 'active' && clicked) return saveToAccount(visit.current!)
+      if (session.status === 'active' && account) setVisit(null)
+      else if (clicked) setVisit(visit.current)
+      // 会话没了：登录着的时候用过的选择一起忘掉；刚点的是未登录的选择，留着
+      else if (session.status === 'anonymous' && (tied.current || isVisitLangTied())) setVisit(null)
+      if (session.status !== 'anonymous') tieVisit()
       storeAccountLang(account ?? null)
       if (!clicked) setState(visit.current ?? account ?? detectLang(navigator))
     }
-  }, [saveToAccount])
+  }, [saveToAccount, setVisit, tieVisit])
   // 登录前点的不记到账号
   const dropUnresolved = useCallback(() => {
     unresolved.current = false
@@ -93,11 +110,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     dropUnresolved()
     signOuts.current += 1
     status.current = 'anonymous'
+    setVisit(null)
     storeAccountLang(null)
-  }, [dropUnresolved])
+  }, [dropUnresolved, setVisit])
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
-    if (!unsaved.current) visit.current = readVisitLang()
+    if (!unsaved.current) {
+      visit.current = readVisitLang()
+      // 别的页面可能已经换过选择，是不是登录时用过的看存储里的记号
+      tied.current = false
+    }
     // 离开期间可能在别的页面登录、退出过：之前点的不能记到现在这个账号
     dropUnresolved()
     const stored = visit.current ?? readAccountLang()
@@ -118,14 +140,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         if (status.current === 'active') {
           saveToAccount(next)
         } else {
-          visit.current = next
-          storeVisitLang(next)
-          unsaved.current = readVisitLang() !== next
+          setVisit(next)
+          if (status.current === 'terms_required') tieVisit()
         }
         setState(next)
       },
     }),
-    [lang, beginSessionQuery, forgetAccount, saveToAccount],
+    [lang, beginSessionQuery, forgetAccount, saveToAccount, setVisit, tieVisit],
   )
   return <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
 }

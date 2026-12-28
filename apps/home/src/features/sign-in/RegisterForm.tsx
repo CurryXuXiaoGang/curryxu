@@ -7,6 +7,7 @@ import form from '../../components/form/form.module.css'
 import { useRevealOnChange } from '../../components/useRevealOnChange'
 import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
+import { tieVisitLang } from '../../lib/i18n/detect'
 import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
 import styles from './sign-in.module.css'
@@ -130,7 +131,10 @@ export function RegisterForm({
       termsVersion: version,
     })
     // 成功后按钮保持进行中：页面马上离开
-    if (result.ok) return navigate.replace(destination)
+    if (result.ok) {
+      tieVisitLang()
+      return navigate.replace(destination)
+    }
 
     // 400 可能是协议更新了：重新取一次，变了就请用户重新阅读
     const latest = result.status === 400 ? await reload() : null
