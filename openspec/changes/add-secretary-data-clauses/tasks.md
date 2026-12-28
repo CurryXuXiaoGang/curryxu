@@ -1,6 +1,6 @@
 # Tasks
 
-开工条件：owner 已确认条款文字（待办 107）。
+开工条件：已满足。待办 107 事件 e2424，owner 于 2026-12-29 答「可以，检查通过就直接上线」。
 
 ## 1. 协议载明客户端错误信息与使用记录
 
@@ -15,5 +15,5 @@
 ## Workflow follow-up
 
 - PR 31 合并后本分支合一次 `main`，再归档（排在 `add-account-language` 之后）、合并。
-- 合并上线前按 owner 对待办 107 的答复办；没答不合并、不发布。
+- 合并上线按 owner 对待办 107 的答复办：检查通过就直接上线（事件 e2424）。
 - 与 PR 31 一起 `release-all` 一次；发布日不是 `LEGAL_VERSION` 就按 design.md 的 Migration Plan 处理。
