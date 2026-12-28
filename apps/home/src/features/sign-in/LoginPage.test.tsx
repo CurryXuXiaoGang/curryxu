@@ -352,7 +352,7 @@ describe('登录不来回跳', () => {
   it('从后退缓存回来且语言已在别处改过：用新语言的接口重新判断', async () => {
     const { fetch } = open('/login', { session: [ANONYMOUS] })
     await signInButton()
-    localStorage.setItem('lang', 'en')
+    sessionStorage.setItem('visitLang', 'en')
     fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
     await screen.findByRole('button', { name: 'Sign in' })
     const languages = fetch.mock.calls.map(([, init]) =>
@@ -419,7 +419,7 @@ describe('页面语言跟随访客选择', () => {
       .map(([, init]) => new Headers(init?.headers).get('Accept-Language'))
 
   it('选择优先于浏览器：页面与登录请求头用所选语言', async () => {
-    localStorage.setItem('lang', 'zh')
+    sessionStorage.setItem('visitLang', 'zh')
     const { fetch } = open('/login', { session: [ANONYMOUS], login: [WRONG] }, 'en-US')
     await fill('alice@example.com', 'abc12345')
     await userEvent.click(await signInButton())

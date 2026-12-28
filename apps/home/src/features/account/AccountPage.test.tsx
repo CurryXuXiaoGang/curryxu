@@ -157,7 +157,7 @@ describe('账号页与退出', () => {
   it('从后退缓存回来且语言已在别处改过：用新语言的接口重新查状态', async () => {
     const { fetch } = open()
     await screen.findByText('小艾')
-    localStorage.setItem('lang', 'en')
+    sessionStorage.setItem('visitLang', 'en')
     act(() => {
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     })
