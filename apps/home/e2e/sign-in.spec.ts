@@ -86,7 +86,8 @@ test.describe('中文', () => {
   })
 
   test('已登录时不再要求输密码：状态查询失败显示表单', async ({ page, auth }) => {
-    auth.fault('auth/session', { status: 500 })
+    // 页眉和登录页各查一次
+    auth.fault('auth/session', { status: 500 }, 2)
     await page.goto(loginUrl(SECRETARY))
     await expect(page.getByLabel('密码', { exact: true })).toBeVisible()
     expect(page.url()).toContain('https://curryxu.com/login')
@@ -120,6 +121,8 @@ test.describe('中文', () => {
     await page.goto('/login')
     await submit(page)
     await page.waitForURL('https://curryxu.com/')
+    // 主页页眉的查询先发完，不占下面的名额
+    await page.waitForLoadState('networkidle')
     await page.route('**/api/auth/session', async (route) => {
       await route.fulfill({ json: { status: 'anonymous' } })
     })
@@ -129,7 +132,7 @@ test.describe('中文', () => {
         route.fulfill({
           json: { status: 'active', user: { id: '10001', email: ALICE.email, nickname: null } },
         }),
-      { times: 1 },
+      { times: 2 },
     )
     auth.fault('auth/refresh', { status: 401 })
 

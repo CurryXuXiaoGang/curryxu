@@ -71,6 +71,22 @@
   text-decoration: underline;
 }
 
+/* 账号入口两个词叠在同一格、按宽的那个占位，换字时页眉其他项不移动 */
+.accountLabel {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.accountLabel > span,
+.accountLabel::after {
+  grid-area: 1 / 1;
+}
+
+.accountLabel::after {
+  content: attr(data-other);
+  visibility: hidden;
+}
+
 /* 箭头用边框画：生成内容里放字符会被读进按钮名称 */
 .chevron {
   width: var(--space-2);
