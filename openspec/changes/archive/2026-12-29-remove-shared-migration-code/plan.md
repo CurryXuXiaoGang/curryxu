@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development.
 
-Spec: openspec/changes/remove-shared-migration-code/
+Spec: openspec/changes/archive/2026-12-29-remove-shared-migration-code/
 Execution: superpowers:subagent-driven-development（禁止 Native / executing-plans）
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
