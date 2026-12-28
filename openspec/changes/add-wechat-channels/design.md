@@ -34,6 +34,8 @@ owner 原话（聊天，2026-12-28，待办 99）：「公众号照片用这个�
 - **D16 只改网页；检查通过后直接合并并只发网页（`release-web`）** —— 来源：人确认（只改网页见预览图说明；直接上线见 e2175）。赶在 PR 27、31 之前发 —— 来源：协调者定 —— 依据：arch.md §8。
 - **D17 上线后的真机清单放 `owner-checklist.md`** —— 来源：协调者定 —— 依据：sdd-standard §3.6。
 - **D18 全量检查与全部端到端由 GitHub 在草稿 PR 上跑，本机只跑定向用例和主页单元检查，端到端用 `lockf` 排队** —— 备选：本机 `make check` —— 理由：沿用上次做法，这台电脑上还有别的会话 —— 来源：Agent 自定 —— 依据：arch.md §2。
+- **D19 认证清单加 Azure AI Engineer Associate，放在 Azure 数据基础的上一行** —— 来源：人确认（owner 聊天原话：「证书帮我再加一个Azure AI Engineer Associate, 放在那个azure data的上面」）。并入本 change，规格不改（主规格不列具体证书）。微软已在 2026 年 6 月停掉该认证；年份待 owner 回复，未回复前不写 —— 依据：prod.md §1。
+- **D20 中文名「Azure AI 工程师（助理级）」，英文 `Azure AI Engineer Associate`** —— 备选：微软中文页的「工程师助理」 —— 理由：照现有「AWS …（专业级）」的写法，「工程师助理」读起来像助理岗位 —— 来源：协调者定 —— 依据：prod.md §5。
 
 ## Baseline Compliance
 

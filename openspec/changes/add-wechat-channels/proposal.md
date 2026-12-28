@@ -9,6 +9,7 @@ owner 要在首页加微信视频号、换公众号二维码图，并改用小�
 - 新增「微信视频号」方格，点开看码，排在公众号前
 - 公众号换新图
 - 小红书换国内版链接，英文名改为 `rednote`
+- 认证清单加 Azure AI Engineer Associate（实施中途 owner 追加）
 
 ## Capabilities
 

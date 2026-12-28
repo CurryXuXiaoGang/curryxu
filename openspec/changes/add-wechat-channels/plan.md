@@ -144,6 +144,18 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [ ] Verify：`UNIT`、`pnpm --dir apps/home test`、`pnpm --dir apps/home typecheck`、`pnpm --dir apps/home lint`、`pnpm --dir apps/home format:check` 全过；`E2E social.spec.ts`、`E2E home.spec.ts` 通过。
 - [ ] Commit：`feat(home): 自媒体入口加微信视频号`
 
+### Task 3b: 认证清单加 Azure AI 工程师（实施中途并入）
+
+- OpenSpec tasks: 5.1
+- Proves: home-page / 关于我 / 中文内容、英文内容与中文对应
+- Files: Modify `src/features/home/content.ts`；Test `src/features/home/About.test.tsx`
+- Interfaces: 无变化。
+
+- [ ] RED：认证条数 8 改 9，中英文各断言新条目紧挨在 Azure 数据基础之前。
+- [ ] GREEN：中文「Azure AI 工程师（助理级）」，英文 `Azure AI Engineer Associate`，不写年份。
+- [ ] Verify：`pnpm --dir apps/home exec vitest run src/features/home/About.test.tsx` 全过。
+- [ ] Commit：`feat(home): 认证清单加 Azure AI 工程师`
+
 ### Task 4: 整体检查
 
 - OpenSpec tasks: 4.1
@@ -165,3 +177,4 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 | 3.2 | Task 3 |
 | 3.3 | Task 3 |
 | 4.1 | Task 4 |
+| 5.1 | Task 3b |
