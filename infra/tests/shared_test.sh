@@ -708,14 +708,6 @@ text = re.sub(r"[^\x00-\x7f]", "?", text)
 print("# other comment\n" + "\n".join(l + "  " for l in text.splitlines() if not l.lstrip().startswith("#")))' "$1"
 }
 
-# 线上模板：注释丢掉、非 ASCII 变 ?，和 CloudFormation 存下来的样子一样
-_live_template() {
-  python3 -c 'import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-text = re.sub(r"[^\x00-\x7f]", "?", text)
-print("# other comment\n" + "\n".join(l + "  " for l in text.splitlines() if not l.lstrip().startswith("#")))' "$1"
-}
-
 begin_case "compare 只有注释和中文不同算一致"
 set_resp 'aws cloudformation get-template' "$(_live_template "$INFRA_DIR/cfn/shared.yaml")"
 run_cmd env LC_ALL=C bash "$SHARED_SH" compare
