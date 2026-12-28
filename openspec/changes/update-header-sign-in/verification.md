@@ -20,9 +20,9 @@
 
 | 提交 | 结果 |
 |---|---|
-| `79fccb2` | 待协调者回报 |
+| `79fccb2` | `check`、`e2e`、`security` 全部通过，没有重跑（[run 52210958445](https://github.com/CurryXuXiaoGang/curryxu/actions/runs/52210958445)）。日志：`apps/home` 单元 823 条、端到端 home 172 条、web 204 条通过；首屏 JS 127456 B |
 
-tasks.md 的 3.2 与 4.1 等这一行填好再勾。
+tasks.md 的 3.2 与 4.1 据此勾选。
 
 ### 首屏 JS（gzip）
 
@@ -84,12 +84,69 @@ tasks.md 的 3.2 与 4.1 等这一行填好再勾。
 
 ## OpenSpec Verify
 
-尚未运行。
+2026-12-28；代码头 `79fccb2`（HEAD `5fbd690`，之后只有文档）；**新上下文，没有参与实现**。
+
+### Summary
+
+| Dimension | Status |
+|---|---|
+| Completeness | 6/6 tasks（3.2、4.1 依 GitHub 结果勾选）；6 条 ADDED / MODIFIED 需求都找到实现 |
+| Correctness | 6/6 需求、13/13 Scenario 有测试；其中「超过一秒先显示登录」的一句没有测试证明（W2） |
+| Coherence | 实现与 D1–D19 一致；`openspec validate --strict` 通过 |
+
+CRITICAL 0、WARNING 2、SUGGESTION 4。没有发现可利用的安全问题。以下各条只记录，没有改代码或测试。
+
+### WARNING
+
+- **W1 `/account` 上页眉与正文可以说法不一。** 页眉和账号页各查一次（D10），页眉那次失败后不再查。重现（本机浏览器，假登录服务）：已登录打开 `/account`，让两次 `session` 都返回 500，再点正文的「重试」→ 账号面板出来了，页眉仍是「登录」；只让第一次请求失败时结果相同。影响：登录服务短暂出错时停在账号页的已登录用户，到下一次整页打开为止；点页眉「登录」会经 `/login` 续期跳回首页，不丢会话。符合 spec「查询失败按未登录显示」，但 design.md 没有记这个情形。处理结论：待协调者定。建议不挡合并，和 D18 一起在改账号、登录页的 change 里处理。
+- **W2 「超过一秒先显示登录」里「页眉其他各项没有移动」没有测试证明。** 单元用例（`AccountEntry.test.tsx`）只查文字，jsdom 量不了位置；端到端（`home.spec.ts`「答复前空着且不跳动」）冻住了时钟，1 秒兜底不会触发。本次临时探查在 40 种组合下量过「占位 → 兜底 → 答复」三个时刻，位置都没变，所以行为是对的，缺的是回归保护。处理结论：待协调者定。建议不挡合并。
+
+### SUGGESTION
+
+- **S1** 页面渲染出错换成错误页时页眉会再查一次（D19，读代码得出，没有实跑），与 spec「每次打开页面只查询一次」有出入。D19 标「Agent 自定」，是 G1 之后加的，没有人批准的记录。
+- **S2** Migration Plan：第 3 步没写工作流必填的 `url`（`https://curryxu.com`）；第 1 步只提防 PR 27，发布前宜确认 `d09e67e1..origin/main` 只有本 PR（别的分支先合进去会一起发布，因为 `version` 只能是 `main` 当前提交）。
+- **S3** 两处断言偏松：「已登录时内容相同」只比 `main` 和页脚，没比页眉其他项；「答复前空着且不跳动」没断言「其他项」非空（本次探查页眉里量到 7 或 9 个元素）。
+- **S4** 假登录服务对不带 `cx_refresh` 的匿名查询也清 Cookie，线上服务只在带了 `cx_refresh` 时清（`auth.controller.ts` 的 `session`）。实现记录里说的 `fake-auth.spec.ts` 可能偶发失败源于这个差别，线上没有这个情形。
+
+### 没有证实
+
+- 带着失效 `cx_refresh` 打开 `/login`（含 `reset=1`）时，页眉这次查询的答复若晚于用户登录成功的答复到达，会清掉刚发的 Cookie。需要这一个请求比「填表加登录」还慢，没有重现，不计入上面的数目。
+
+### 实际试过什么
+
+临时 Playwright 脚本（假登录服务、线上 CSP 头、正式域名指向本机，经 `lockf` 排队），跑完已删，不进提交。
+
+- **会不会显示错**：未登录、刚登录、登录后按返回、会话过期（假时钟过 31 天）、协议更新后打开首页、刚注销、另一标签页退出后刷新，文字都对。另一标签页退出后本标签不刷新仍是「账号」（Non-goals：不做跨标签页同步）。打开浏览器后退缓存后真实触发了 `persisted=true`：退出后按返回变「登录」；恢复后查询慢 3 秒时，200 ms 为「账号」、1.4 秒为「登录」、3.6 秒回到「账号」，与 spec 一致。已登录用户遇到 500、429、502 HTML、200 HTML、空体、`null`、`{}`、缺 `user`、未知状态、断网、一直不返回，都在 1.3 秒内（挂起的查到 16.5 秒）显示「登录」，没有错误提示。确认页点退出页眉仍是「账号」（D18，已知）。
+- **跳不跳、挤不挤**：320、375、768、1024、1280 × 中英文 × 根字号 100%、200% × 登录与否，共 40 组（窄屏展开菜单）：占位、兜底、答复三个时刻页眉元素的位置和大小相同，页面无横向溢出；占位宽度等于两个词里较宽的。电脑和手机菜单悬停时下划线正常。`style-src 'self'` 下占位照常隐藏。
+- **首页在登录服务不通时**：上面每种故障下（含一直挂着）`load` 在 40 ms 内完成，标题和三个区块照常，没有 `alert`。
+- **登录页、账号页**：源文件没有改动；页眉只发 `GET /api/auth/session`，不续期；该接口没有限流守卫，也不延长会话；跳转保护只在登录页的查询里。GitHub 端到端整套通过。
+- **上线和退回**（只读代码和 GitHub 日志，没有运行，没有用 AWS）：`main` 仍是 `d09e67e1`；最近一次发网页的运行（52194755438）记着「版本 d09e67e1 已发布」（更晚的 52197178286 跳过了静态页）；`release-web.sh` 会留 `releases/<版本>/`，`rollback-web.sh` 从那里换回；`check-version.sh` 的要求与第 2 步一致。桶里那份副本是否还在没有查。PR 27 仍是开着的草稿。
+- **本机命令**：`pnpm --dir apps/home exec vitest run src/app` 4 个文件 51 条通过；`openspec validate update-header-sign-in --strict` 通过。全量检查按安排没有在本机重跑。
 
 ## Baseline Compliance
 
-verify 阶段填写。
+对照 design.md 的表逐条核对（代码头 `79fccb2`，新上下文）。
+
+| 条款 | 证据 | 结论 |
+|---|---|---|
+| arch.md §2 绿灯与端到端 | GitHub `79fccb2` 的 `check`、`e2e` 通过 | 符合 |
+| arch.md §3 分层 | `useAccountEntry.ts` 经 `createAuthApi().session()`，组件里没有 `fetch` | 符合 |
+| arch.md §4 TypeScript / React、不加依赖 | 差异里没有 `any`；`package.json`、锁文件无改动；`check`（含 lint、类型检查）通过 | 符合 |
+| arch.md §5 测试分层与可追溯 | 13 个 Scenario 都有同名或对应用例 | 符合；缺口见 W2、S3 |
+| arch.md §6 首屏 JS ≤ 150 KB | GitHub 与本机构建都是 127456 B（上限 153600 B）；改动前 127214 B 沿用实现记录 | 符合 |
+| arch.md §7 账号与隐私 | 新代码不读写浏览器存储，只取 `status`，不渲染昵称邮箱（单元、端到端有断言）；CSP 与登录服务无改动 | 符合 |
+| arch.md §8 发布与回滚 | D16 与工作流、脚本一致 | 符合；文字见 S2 |
+| arch.md §3 带登录态的响应不可共享缓存 | 登录服务 `no-store.middleware.ts` 设 `Cache-Control: no-store`，本次没改 | 符合 |
+| design 基线 §2 令牌 | `Header.module.css` 新增只有排版属性 | 符合 |
+| design 基线 §5 顶部导航 | 已登录「账号」，未登录「登录」（D1，人确认） | 符合 |
+| design 基线 §6 超过 1 秒才显示状态 | 1 秒内占位，之后显示「登录」 | 符合 |
+| design 基线 §7、§8 可访问性与 320px | 占位时 Tab 与无障碍树里都没有该项（端到端）；320px 与 200% 无横向溢出；GitHub 端到端里的 axe 通过 | 符合 |
+| design 基线 §9 文案 | 用现有 `t.signIn`、`t.account` | 符合 |
+| prod.md §8 AC-3、AC-6 | 故障时显示「登录」，其他内容照常，刷新即重试（D3，人确认） | 符合 |
+| prod.md §8 AC-1、AC-2、AC-4、AC-5 | 页眉不显示内容或个人数据 | 不适用 |
+
+没有发现需要批准而未批准的基线偏离。与本 change 自己 spec 的出入见 S1。
 
 ## Human Acceptance
 
-待 owner 按 `owner-checklist.md` 验收。
+待 owner 按 `owner-checklist.md` 验收。iPhone 和安卓真机：待上线后验收。
