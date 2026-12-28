@@ -14,7 +14,7 @@ beforeAll(async () => {
 afterAll(() => site.close())
 
 // 不用 fetch：它会把 //login 这样的路径改掉，也不能改 Host
-function get(path: string) {
+function get(path: string, host = 'curryxu.com', extra: Record<string, string> = {}) {
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>(
     (resolve, reject) => {
       request(
@@ -22,7 +22,7 @@ function get(path: string) {
           host: '127.0.0.1',
           port: site.port,
           path,
-          headers: { host: 'curryxu.com' },
+          headers: { host, ...extra },
           rejectUnauthorized: false,
         },
         (res) => {
@@ -101,4 +101,30 @@ describe('早报数据不可当网页打开：假站点按线上分发模拟 /da
       expect(response.status).toBe(path.includes('constructor') ? 404 : 403)
     },
   )
+})
+
+describe('向博客取文章：假站点缺省代博客作答，请求不出本机', () => {
+  const list = (origin: string) =>
+    get('/api/v1/posts?page_size=3', 'blog.curryxu.com', { origin })
+
+  it('主页来的请求得到空列表和跨域头', async () => {
+    const response = await list('https://curryxu.com')
+    expect(response.status).toBe(200)
+    expect(JSON.parse(response.body)).toEqual({ items: [], page: 1, pageSize: 3, total: 0 })
+    expect(response.headers).toMatchObject({
+      'access-control-allow-origin': 'https://curryxu.com',
+      'cache-control': 'no-cache',
+      vary: 'Origin',
+    })
+  })
+
+  it('别的来源没有跨域头', async () => {
+    const response = await list('https://evil.test')
+    expect(response.headers).not.toHaveProperty('access-control-allow-origin')
+  })
+
+  it('博客的其他页面仍是占位页', async () => {
+    const response = await get('/posts/a/', 'blog.curryxu.com')
+    expect(response.body).toContain('<h1>blog.curryxu.com</h1>')
+  })
 })
