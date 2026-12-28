@@ -631,8 +631,8 @@ test.describe('外观与小屏可访问', () => {
       'Instagram',
       'Telegram',
       'X',
-      'Reddit',
       'YouTube@example',
+      '微信视频号小刚AI搭子',
       '微信公众号小刚AI搭子',
       '用户协议',
       '隐私政策',
@@ -805,7 +805,9 @@ test('外观与小屏可访问：深色下每个平台图标与方格底色的�
   for (const name of readdirSync(dir).filter((file) => file.endsWith('.svg'))) {
     const svg = readFileSync(join(dir, name), 'utf8')
     for (const [shape] of svg.matchAll(/<(path|circle|rect|polygon|ellipse)\b[^>]*>/g)) {
-      expect(shape, name).toMatch(/ fill="(#[0-9A-Fa-f]{6}|url\(#ig\))"/)
+      expect(shape, name).toMatch(
+        / fill="(#[0-9A-Fa-f]{6}|url\(#ig\))"| fill="none" stroke="#[0-9A-Fa-f]{6}"/,
+      )
     }
   }
 })

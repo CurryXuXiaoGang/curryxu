@@ -4,7 +4,7 @@ import { useI18n } from '../../../lib/i18n'
 import { content } from '../content'
 import sections from '../sections.module.css'
 import { socialConfig, type SocialConfig } from './config'
-import { visiblePlatforms, type VisiblePlatform } from './platforms'
+import { visiblePlatforms, type PlatformId, type VisiblePlatform } from './platforms'
 import styles from './social.module.css'
 import { WeChatDialog } from './WeChatDialog'
 
@@ -40,8 +40,9 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const { lang, t } = useI18n()
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [paused, setPaused] = useState(false)
-  const [qrOpen, setQrOpen] = useState(false)
-  const wechatTile = useRef<HTMLButtonElement>(null)
+  const [openQr, setOpenQr] = useState<PlatformId>()
+  /** 二维码平台第一份的方格 */
+  const qrTiles = useRef<Partial<Record<PlatformId, HTMLButtonElement | null>>>({})
   const [load, setLoad] = useState(() => typeof IntersectionObserver === 'undefined')
   // 看整个区块而不是逐个图标：横向移动、被裁掉的方格要等移进来才会被浏览器判定为可见，那时再取就晚了
   const watchNear = useCallback((section: HTMLElement) => {
@@ -71,13 +72,12 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   }, [])
   const platforms = visiblePlatforms(config)
   if (platforms.length === 0) return null
-  const wechat = platforms.find((platform) => platform.qr)
 
   // 焦点交给第一份的方格：点开弹窗的可能是重复份，它不能取得焦点。
   // preventScroll：鼠标用户的页面不跟着跳；键盘用户由下面的 onFocus 滚到可见
-  const closeQr = () => {
-    setQrOpen(false)
-    wechatTile.current?.focus({ preventScroll: true })
+  const closeQr = (id: PlatformId) => {
+    setOpenQr(undefined)
+    qrTiles.current[id]?.focus({ preventScroll: true })
   }
 
   const looping = platforms.length >= MIN_LOOPING && !reduced
@@ -181,8 +181,14 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                       type="button"
                       className={styles.tileLink}
                       tabIndex={tabIndex}
-                      ref={copy === 0 ? wechatTile : undefined}
-                      onClick={() => setQrOpen(true)}
+                      ref={
+                        copy === 0
+                          ? (tile) => {
+                              qrTiles.current[platform.id] = tile
+                            }
+                          : undefined
+                      }
+                      onClick={() => setOpenQr(platform.id)}
                     >
                       <TileContent platform={platform} load={load} />
                     </button>
@@ -193,8 +199,19 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
           )}
         </ul>
       </div>
-      {wechat && (
-        <WeChatDialog qr={wechat.qr!} handle={wechat.handle} open={qrOpen} onClose={closeQr} />
+      {platforms.map(
+        (platform) =>
+          platform.qr && (
+            <WeChatDialog
+              key={platform.id}
+              title={platform.name[lang]}
+              qr={platform.qr}
+              alt={platform.id === 'wechat' ? t.wechatQrAlt : t.wechatChannelsQrAlt}
+              handle={platform.handle}
+              open={openQr === platform.id}
+              onClose={() => closeQr(platform.id)}
+            />
+          ),
       )}
     </section>
   )
