@@ -126,7 +126,7 @@
 1. 实施开始时合 `feature/update-header-sign-in`；它合进 `main` 后再合一次 `main`。
 2. 排在 PR 27 后面：它上线后、本 change 合并前再合一次 `main`，核对「地址可直接打开」「顶部导航」和首屏体积。
 3. 合并前确认 `LEGAL_VERSION` 等于当天；推迟就改日期。检查通过后合并并 `release-all`（作业先迁移后换服务），按 owner 的答复不再问。
-4. 退回：先记下两个旧版本号；`rollback-web`、`rollback-auth`。新列留着。
+4. 退回：先记下两个旧版本号；`rollback-web`、`rollback-auth`。新列留着。网页的退回版本是 `785603be`（PR 30，2026-12-28 11:43 发布的线上版本）；上线前若又发过网页，以最近一次成功发布的为准。
 
 ## Test Strategy
 
