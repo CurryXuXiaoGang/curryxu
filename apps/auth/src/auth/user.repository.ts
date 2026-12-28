@@ -75,6 +75,23 @@ export class UserRepository {
     return affected > 0
   }
 
+  // 同值写入也加一；加一和判断在一条语句里，并发改名不会互相覆盖。
+  // 返回 null：账号不存在或非正常，或给了 ifRev 但修改次数对不上
+  async updateNickname(
+    id: string,
+    nickname: string,
+    now: Date,
+    ifRev?: number,
+  ): Promise<Pick<User, 'nickname' | 'nicknameRev'> | null> {
+    const [rows] = await this.dataSource.query<[Pick<User, 'nickname' | 'nicknameRev'>[], number]>(
+      `UPDATE users SET nickname = $2, nickname_rev = nickname_rev + 1, updated_at = $3
+       WHERE id = $1 AND status = 1 AND ($4::bigint IS NULL OR nickname_rev = $4::bigint)
+       RETURNING nickname, nickname_rev AS "nicknameRev"`,
+      [id, nickname, now, ifRev ?? null],
+    )
+    return rows[0] ?? null
+  }
+
   // 返回 null 表示邮箱已被占用
   async insert(user: NewUser, now: Date): Promise<User | null> {
     const repo = this.dataSource.getRepository(User)

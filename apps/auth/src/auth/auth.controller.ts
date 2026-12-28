@@ -125,6 +125,24 @@ export class AuthController {
     return { success: true }
   }
 
+  // 只给网页用
+  @Post('nickname')
+  @HttpCode(200)
+  async changeNickname(
+    @Body('nickname') nickname: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = app ? undefined : readCookie(req, 'cx_refresh')
+    const updated = await this.auth.changeNicknameBySession(token, nickname)
+    if (!updated) {
+      if (!app) clearSessionCookies(res, this.config)
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    return updated
+  }
+
   @Post('password/reset')
   @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)

@@ -95,8 +95,8 @@ export const MESSAGES = {
     en: 'Add the 6-digit code from your authenticator right after your password',
   },
   'totp.tooMany': {
-    zh: '验证码错误次数过多，请 24 小时后再试',
-    en: 'Too many wrong codes. Try again in 24 hours.',
+    zh: '验证码错误次数过多，请 24 小时后再试，或重置密码',
+    en: 'Too many wrong codes. Try again in 24 hours, or reset your password.',
   },
 } as const satisfies Record<string, Entry>
 

@@ -243,7 +243,7 @@ export function TwoStepPanel({
           <div className={styles.row}>
             <div className={styles.summary}>
               {/* 焦点移到标题时，读屏连同下面的提示一起念 */}
-              <h2
+              <h3
                 ref={heading}
                 tabIndex={-1}
                 className={styles.name}
@@ -253,7 +253,7 @@ export function TwoStepPanel({
                 <span className={`${styles.tag} ${enabled ? styles.on : styles.off}`}>
                   {enabled ? t.totpOn : t.totpOff}
                 </span>
-              </h2>
+              </h3>
               <p className={styles.text}>
                 {enabled ? t.totpOnHint.replace('{count}', left) : t.totpOffHint}
               </p>
@@ -357,9 +357,9 @@ export function TwoStepPanel({
   return (
     // key：每一步都是新节点，上一步填的内容和焦点不会留下来
     <div key={step.name} className={styles.panel}>
-      <h2 ref={heading} tabIndex={-1} className={styles.name}>
+      <h3 ref={heading} tabIndex={-1} className={styles.name}>
         {title}
-      </h2>
+      </h3>
       {content}
     </div>
   )

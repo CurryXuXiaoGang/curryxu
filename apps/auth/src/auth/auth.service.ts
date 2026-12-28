@@ -9,7 +9,7 @@ import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
 import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
-import { logFailure } from '../logging'
+import { logFailure, logger } from '../logging'
 import { SessionService, type SessionTokens } from '../sessions/session.service'
 import { TotpService } from '../totp/totp.service'
 import { AccessTokenService } from '../tokens/access-token.service'
@@ -37,10 +37,24 @@ type SessionStatus =
   | { status: 'anonymous' }
   | {
       status: 'active' | 'terms_required'
-      user: Pick<User, 'id' | 'email' | 'nickname'>
+      user: Pick<
+        User,
+        | 'id'
+        | 'email'
+        | 'nickname'
+        | 'createdAt'
+        | 'passwordUpdatedAt'
+        | 'termsVersion'
+        | 'termsAgreedAt'
+        | 'nicknameRev'
+      >
       totpEnabled: boolean
       mfa: boolean
     }
+
+function isRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
 
 @Injectable()
 export class AuthService {
@@ -143,11 +157,21 @@ export class AuthService {
   async sessionStatus(token: string | undefined): Promise<SessionStatus> {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return { status: 'anonymous' }
-    const { id, email, nickname, termsVersion } = found.user
+    const { id, email, nickname, createdAt, passwordUpdatedAt } = found.user
+    const { termsVersion, termsAgreedAt, nicknameRev } = found.user
     const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
     return {
       status,
-      user: { id, email, nickname },
+      user: {
+        id,
+        email,
+        nickname,
+        createdAt,
+        passwordUpdatedAt,
+        termsVersion,
+        termsAgreedAt,
+        nicknameRev,
+      },
       totpEnabled: await this.totp.isEnabled(id),
       mfa: found.session.mfaAt !== null,
     }
@@ -170,6 +194,45 @@ export class AuthService {
     if (!(await this.users.agreeTerms(user.id, LEGAL_VERSION, this.clock.now()))) {
       throw apiError(401, 'auth.tokenInvalid')
     }
+  }
+
+  // 返回 null 表示没有有效会话。先查会话再校验协议和昵称；不延长会话
+  async changeNicknameBySession(
+    token: string | undefined,
+    raw: unknown,
+  ): Promise<Pick<User, 'nickname' | 'nicknameRev'> | null> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return null
+    if (found.user.termsVersion !== LEGAL_VERSION) throw apiError(403, 'terms.required')
+    const nickname = parseProfileName(raw)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    const updated = await this.users.updateNickname(found.user.id, nickname, this.clock.now())
+    if (updated) logger.log({ event: 'nickname_changed', userId: found.user.id }, 'Account')
+    return updated
+  }
+
+  // 给秘书服务器和 App：同样先认证后校验。给了 ifRev 时只在修改次数相等时写入
+  async changeNicknameByAccessToken(
+    accessToken: string | undefined,
+    raw: unknown,
+    ifRev: unknown,
+  ): Promise<{ applied: boolean; nickname: string | null; nicknameRev: number }> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    const nickname = parseProfileName(raw)
+    if (nickname === null) throw apiError(400, 'user.nameInvalid')
+    if (ifRev !== undefined && !isRevision(ifRev)) throw apiError(400, 'request.invalid')
+
+    const updated = await this.users.updateNickname(user.id, nickname, this.clock.now(), ifRev)
+    if (updated) {
+      logger.log({ event: 'nickname_changed', userId: user.id }, 'Account')
+      return { applied: true, ...updated }
+    }
+    // 没写成：要么 ifRev 对不上，要么认证之后账号被注销或封禁。重读才拿得到并发写入后的值
+    const current = await this.users.findById(user.id)
+    if (current?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    return { applied: false, nickname: current.nickname || null, nicknameRev: current.nicknameRev }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {

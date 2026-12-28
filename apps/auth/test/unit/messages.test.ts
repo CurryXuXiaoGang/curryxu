@@ -53,8 +53,8 @@ describe('消息目录', () => {
     ],
     [
       'totp.tooMany',
-      '验证码错误次数过多，请 24 小时后再试',
-      'Too many wrong codes. Try again in 24 hours.',
+      '验证码错误次数过多，请 24 小时后再试，或重置密码',
+      'Too many wrong codes. Try again in 24 hours, or reset your password.',
     ],
   ] as const)('%s 的文案', (key, zh, en) => {
     expect(MESSAGES[key]).toEqual({ zh, en })
