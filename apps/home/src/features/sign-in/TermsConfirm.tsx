@@ -14,12 +14,15 @@ export function TermsConfirm({
   destination,
   headingRef,
   onSignedOut,
+  onAgreed,
 }: {
   api: AuthApi
   destination: string
   headingRef: RefObject<HTMLHeadingElement | null>
   /** 退出成功，或会话已经失效：回到登录表单 */
   onSignedOut(): void
+  /** 给了就在同意之后交给它决定去向，不在这里续期和跳转 */
+  onAgreed?(): void
 }) {
   const { t } = useI18n()
   const { version, reload } = useTermsVersion(api)
@@ -82,6 +85,7 @@ export function TermsConfirm({
       }
       return failAgree(agreed.message)
     }
+    if (onAgreed) return onAgreed()
     const refreshed = await api.refresh()
     if (!refreshed.ok) {
       return refreshed.status === 401 ? onSignedOut() : failAgree(refreshed.message)

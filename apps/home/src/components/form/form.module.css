@@ -47,6 +47,26 @@
   font-size: var(--text-sm);
 }
 
+.hint {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+/* 框下的文字按钮：手机上按 44px 以上的高度设计 */
+.textButton {
+  align-self: flex-start;
+  min-height: var(--space-12);
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .passwordWrapper {
   position: relative;
 }

@@ -11,7 +11,7 @@ import styles from './account.module.css'
 type Props = {
   api: AuthApi
   loginHref: string
-  /** 退出或注销正在进行 */
+  /** 退出或注销正在进行，或者恢复码还没保存 */
   disabled: boolean
   deleting: boolean
   /** 挡连点；request 返回 true 表示页面马上离开 */
@@ -107,7 +107,9 @@ function DeleteConfirm({
             type="button"
             className={`${form.secondaryButton} ${styles.dangerButton}`}
             aria-disabled={disabled || undefined}
-            onClick={() => void confirm()}
+            onClick={() => {
+              if (!disabled) void confirm()
+            }}
           >
             {deleting ? t.deleting : t.deleteConfirm}
           </button>

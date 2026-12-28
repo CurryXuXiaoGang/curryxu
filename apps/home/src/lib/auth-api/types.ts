@@ -4,11 +4,25 @@ export type Failure = {
   status: number | null
   message: string | null
   retryAfterSeconds?: number
+  /** 登录缺验证码或验证码错：要显示验证码框（约定 §3.1），不比对提示文字 */
+  mfaRequired?: true
 }
 export type Result<T> = { ok: true; value: T } | Failure
 
 export type User = { id: string; email: string; nickname: string | null }
-export type Session = { status: 'anonymous' } | { status: 'active' | 'terms_required'; user: User }
+export type Session =
+  | { status: 'anonymous' }
+  | {
+      status: 'active' | 'terms_required'
+      user: User
+      /** 账号是否开启两步验证 */
+      totpEnabled: boolean
+      /** 本会话是否通过两步验证 */
+      mfa: boolean
+    }
+export type TotpStatus = { enabled: boolean; recoveryCodesLeft: number }
+export type TotpSetup = { secret: string; otpauthUri: string }
+export type RecoveryCodes = { recoveryCodes: string[] }
 
 export type AuthApi = {
   session(): Promise<Result<Session>>
@@ -18,6 +32,8 @@ export type AuthApi = {
   login(i: {
     email: string
     password: string
+    /** 两步验证码或恢复码 */
+    code?: string
   }): Promise<Result<{ status: 'active' | 'terms_required' }>>
   register(i: {
     email: string
@@ -31,6 +47,11 @@ export type AuthApi = {
     purpose: 'register' | 'reset_password'
   }): Promise<Result<{ resendAfterSeconds: number }>>
   resetPassword(i: { email: string; code: string; newPassword: string }): Promise<Result<true>>
+  totpStatus(): Promise<Result<TotpStatus>>
+  totpSetup(password: string): Promise<Result<TotpSetup>>
+  totpEnable(code: string): Promise<Result<RecoveryCodes>>
+  totpDisable(password: string, code: string): Promise<Result<true>>
+  totpRegenerate(password: string, code: string): Promise<Result<RecoveryCodes>>
   agreeTerms(version: string): Promise<Result<true>>
   legalVersion(): Promise<Result<{ termsVersion: string; privacyVersion: string }>>
   legalDocument(
