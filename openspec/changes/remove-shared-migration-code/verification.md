@@ -150,3 +150,19 @@ D2 删的两处都删得对：秘书 TargetGroup 检查只防迁移没做完，�
 | arch.md §4 外部调用必须设超时 | 通过 | 新增调用都经 `aws_cli`；状态轮询单独设了超时 |
 | arch.md §4 注释只写为什么、依赖锁版本 | 通过 | 阅读改动；没有新依赖 |
 | design.md（界面基线） | 不适用 | 没有界面改动 |
+
+### 处理结论（2026-12-29，归档前）
+
+以下改动由上面做核对的会话自己改，所以对这几处它不再是「没参与」的一方。另派一个没看过核对过程的子代理只读看了这次改动（手册、`smoke.sh`、测试标题、design D8、Purpose 对照脚本与工作流），没有发现问题。上面的结论针对 `1f21172`，未因此重做。
+
+| 项 | 处理 |
+|---|---|
+| S1 | `curryxu-com-deployment` 主规格 Purpose 去掉「切换」，按 D8 直接改，已写进 design D8。`docs/baseline/prod.md:49` 没改：基线要 owner 批准，记为遗留 |
+| S2 | 改了 `infra/README.md` 三处、`infra/smoke.sh` 头部用法、`smoke_test.sh` 一个标题。改前对照 `origin/feature/add-ai-news-page`（`0b436d4`）、`add-account-language`（`154ec3b`）、`add-home-recent-posts`（`c780c58`）：这几段三个分支都没动过。`infra/cfn/edge.yaml`、`infra/tests/test_edge.py` 这三个分支在改，没碰，记为遗留 |
+| S3 | 手册「第二次授权」开头加了一句：重建时旧根记录先由管理员删掉再挂域名；CloudFront 会不会拒绝，没有核实 |
+| S4 | 不做：改动前就没有这些用例，行为已用假 `aws` 试过 |
+| S5 | 没改，记为遗留 |
+
+遗留，由协调会话问 owner：`prod.md:49` 的「切换与回退」；是否在 CLAUDE.md 写明已有能力的 Purpose 可直接改主规格（S5）。另有 `infra/cfn/edge.yaml:17` 和 `infra/tests/test_edge.py:183` 的旧说法，等那三个分支合并后再改。
+
+改完后：`bash infra/tests/run.sh` 退出 0（通过 304，失败 0，断言 2164）；Python 测试 166 个 OK（跳过 1）；`openspec validate --all --strict` 13 通过、0 失败；改过的两个脚本 `shellcheck` 退出 0。

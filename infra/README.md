@@ -117,7 +117,7 @@ aws iam create-role --region ap-southeast-1 --role-name curryxu-com-task --assum
 - 主页的构建产物对真实登录服务的联调（重新同意新版协议、注销账号）**已于 2026-12-25 做完并通过**：提交 `2b473f7`，记录在归档的 `add-login-consent-and-deletion/verification.md`。
 - 「权限」一节做完。
 - us-east-1 里有域名为 `curryxu.com`、DNS 验证、状态 `ISSUED` 的 ACM 证书，且只有一张（`edge.sh` 按此查找，没有或多于一张就停）。没有哪个栈会创建它，拆除时又可能删掉：没有就由【管理员】在 ACM（us-east-1）申请、按它给的值建 DNS 验证记录，等签发后再运行 `edge.sh`。
-- 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；建库第一步（`db-split.sh step1`）**已于 2026-12-25 22:48 完成**。
+- 共用栈 `mysecretary-base` 已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；建库第一步（`db-split.sh step1`）**已于 2026-12-25 22:48 完成**。
 
 所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
 
@@ -294,7 +294,7 @@ aws cloudfront get-distribution-config --region ap-southeast-1 --id <分发 ID> 
 
 ### 第二次授权：挂域名
 
-根域名记录这一步不改。
+重建时根域名还留着旧记录的，先由【管理员】在 Route 53 控制台确认后删掉，再挂域名（CloudFront 会不会因为旧记录拒绝挂域名，没有核实过）。下面的命令本身不改根域名记录。
 
 ```bash
 # 【curryxu】
@@ -383,7 +383,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **前提：密钥 `curryxu-com/auth` 里要先有 `AUTH_TOTP_KEY`，否则登录服务不能发布**（`release-auth`、`release-all`、`rollback-auth` 都一样）。补法见「两步验证」上线步骤第 1 步。没补就发布：新任务取不到密钥、起不来，部署断路器回到旧版，发布以失败结束；旧版继续服务，但 `release-*` 这次的数据库迁移已经跑过；`release-all` 的静态页也不会发。补上密钥后重跑即可。账号页改版这次先发静态页、后发登录服务，两次分开发，补上密钥后只重跑 `release-auth`。
 
-版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：切换后填 `https://curryxu.com`，切换前填默认域名）。
+版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：域名记录已指向本站时填 `https://curryxu.com`，还没指向时（首次部署或重建）填默认域名）。
 
 **协议 V3.2（两步验证数据）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（现为 `2026-12-28`，是预定日期）：发布日期如果不是 2026-12-28，发布前要先改它并合进 `main`。账号页改版这次还要求秘书和静态页先发完，才能 `release-auth`（见「账号页改版这次的上线顺序」）。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
@@ -878,7 +878,7 @@ aws cloudformation delete-stack --region ap-southeast-1 --stack-name curryxu-com
 aws cloudformation wait stack-delete-complete --region ap-southeast-1 --stack-name curryxu-com-base
 ```
 
-5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略，并撤掉内联策略 `support-mail-log-read`（命令见「收信转发」的「让 curryxu 能读处理日志」）。`curryxu` 库在秘书的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
+5. 【管理员】删密钥 `curryxu-com/auth`、用户上的 `curryxu-com-deploy` 和两个策略，并撤掉内联策略 `support-mail-log-read`（命令见「收信转发」的「让 curryxu 能读处理日志」）。`curryxu` 库在共用的 RDS 上，另行决定。us-east-1 证书若别处不用可删。
 
 ### 监听器出问题时紧急止损
 
