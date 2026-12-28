@@ -56,13 +56,20 @@ change_records() {
     die "DNS 改动已提交，但没等到生效（${id}），确认后重跑"
 }
 
-_alias_change() {
-  printf '{"Action":"UPSERT","ResourceRecordSet":{"Name":"%s.","Type":"%s","AliasTarget":{"HostedZoneId":"%s","DNSName":"%s.","EvaluateTargetHealth":false}}}' \
+_alias_create() {
+  printf '{"Action":"CREATE","ResourceRecordSet":{"Name":"%s.","Type":"%s","AliasTarget":{"HostedZoneId":"%s","DNSName":"%s.","EvaluateTargetHealth":false}}}' \
     "$DOMAIN" "$1" "$CLOUDFRONT_ZONE_ID" "$2"
 }
 
-# A、AAAA 放在同一批，不会只改一半
-point_roots() {
-  log "把 ${DOMAIN} 的 A、AAAA 记录指向 $1"
-  change_records "$(_alias_change A "$1"),$(_alias_change AAAA "$1")"
+# 参数：目标域名、要新建的记录类型（A、AAAA）。放在同一批，不会只写一半。
+# 用 CREATE：查过之后被别处建出来的记录不会被盖掉，整批失败
+create_roots() {
+  local target="$1" type changes="" types=""
+  shift
+  for type in "$@"; do
+    changes="${changes:+$changes,}$(_alias_create "$type" "$target")"
+    types="${types:+${types}、}$type"
+  done
+  log "把 ${DOMAIN} 的 ${types} 记录指向 $target"
+  change_records "$changes"
 }

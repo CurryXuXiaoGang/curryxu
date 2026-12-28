@@ -36,16 +36,18 @@ _dns_fixture() {
   fixture dns _dns_responses
 }
 
-# 一批里同时 UPSERT A 与 AAAA
-_assert_both_written() {
-  local change
+# 只改一批，用 CREATE 写且只写给出的类型：已有的记录不动，写的同时被别处建出来的也不会被盖掉
+_assert_created() { # 类型...
+  local change type
   assert_exit "$RC" 0
   assert_line_order "change-resource-record-sets --hosted-zone-id $_ZONE" 'wait resource-record-sets-changed --id /change/C1'
   change="$(grep -F 'change-resource-record-sets' "$FAKE_LOG")"
   [ "$(grep -c -F 'change-resource-record-sets' "$FAKE_LOG")" -eq 1 ] || _fail "应当只改一批"
-  assert_contains "$change" '"Action":"UPSERT"'
-  assert_contains "$change" '"Type":"A"'
-  assert_contains "$change" '"Type":"AAAA"'
+  [ "$(printf '%s' "$change" | grep -o '"Action":"CREATE"' | wc -l)" -eq $# ] || _fail "应当有 $# 条 CREATE"
+  [ "$(printf '%s' "$change" | grep -o '"Action"' | wc -l)" -eq $# ] || _fail "不应有别的动作"
+  for type in "$@"; do
+    assert_contains "$change" "\"Type\":\"$type\""
+  done
   assert_contains "$change" "\"DNSName\":\"$_NEW_DOMAIN.\""
   assert_contains "$change" 'Z2FDTNDATAQYW2'
 }
@@ -53,21 +55,31 @@ _assert_both_written() {
 begin_case "根域名记录只在安全时写入 / 重建时没有记录：point-new 一批写 A 与 AAAA"
 _dns_fixture
 run_cmd bash "$DNS_SH" point-new
-_assert_both_written
+_assert_created A AAAA
+assert_contains "$OUT" '把 curryxu.com 的 A、AAAA 记录指向 d111.cloudfront.net'
 end_case
 
-begin_case "point-new：只缺 A、AAAA 已指本站时两条一起写"
+begin_case "point-new：只缺 A、AAAA 已指本站时只新建 A"
 _dns_fixture
 _dns_record AAAA "$_NEW_DOMAIN."
 run_cmd bash "$DNS_SH" point-new
-_assert_both_written
+_assert_created A
 end_case
 
-begin_case "point-new：只缺 AAAA、A 已指本站时两条一起写"
+begin_case "point-new：只缺 AAAA、A 已指本站时只新建 AAAA"
 _dns_fixture
 _dns_record A "$_NEW_DOMAIN."
 run_cmd bash "$DNS_SH" point-new
-_assert_both_written
+_assert_created AAAA
+end_case
+
+begin_case "point-new：查过之后记录被别处建出来，CREATE 被拒时失败退出"
+_dns_fixture
+set_resp 'aws route53 change-resource-record-sets' 'An error occurred (InvalidChangeBatch) already exists' 254
+run_cmd bash "$DNS_SH" point-new
+assert_exit "$RC" 1
+assert_contains "$OUT" '改 DNS 记录失败'
+assert_not_called 'resource-record-sets-changed'
 end_case
 
 begin_case "point-new：两条都已指本站时不写"
