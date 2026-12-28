@@ -29,7 +29,22 @@ function write(area: Area, key: string, lang: Lang | null): void {
 
 /** 这次访问里点的：关掉标签页就该忘掉 */
 export const readVisitLang = () => read('sessionStorage', 'visitLang')
-export const storeVisitLang = (lang: Lang | null) => write('sessionStorage', 'visitLang', lang)
+
+// 记在选择本身上：这个选择是在登录着的时候用过的，会话一没就跟着忘掉。没点过选择就什么都不记
+const TIED = 'visitLangSignedIn'
+
+export function storeVisitLang(lang: Lang | null): void {
+  write('sessionStorage', 'visitLang', lang)
+  // 新的选择重新算，删掉的选择不留记号
+  write('sessionStorage', TIED, null)
+}
+
+export const isVisitLangTied = () => read('sessionStorage', TIED) !== null
+
+export function tieVisitLang(): void {
+  const lang = readVisitLang()
+  if (lang) write('sessionStorage', TIED, lang)
+}
 
 /** 账号里的语言在本机的副本：打开页面时不用等会话答复 */
 export const readAccountLang = () => read('localStorage', 'accountLang')

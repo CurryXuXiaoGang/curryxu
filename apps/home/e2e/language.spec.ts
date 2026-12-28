@@ -74,6 +74,25 @@ test('打开页面时账号语言的取得 / 退出后跟系统走', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
 })
 
+test('打开页面时账号语言的取得 / 退出后这次访问点的也忘掉', async ({ page, auth }) => {
+  auth.seedUser(ALICE)
+  await page.goto('/login')
+  await page.getByRole('button', { name: 'English' }).click()
+  await page.getByLabel('Email').fill(ALICE.email)
+  await page.getByLabel('Password', { exact: true }).fill(ALICE.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL('https://curryxu.com/')
+  // 账号没记过语言：登录后仍是登录前点的
+  await expect(accountLink(page, 'Account')).toBeVisible()
+  await expect(page.locator('h1')).toHaveText(HOME_EN)
+
+  await page.goto('/account')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.waitForURL('https://curryxu.com/')
+  await expect(page.locator('h1')).toHaveText(HOME_ZH)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+})
+
 test('打开页面时账号语言的取得 / 填到一半语言变了', async ({ page, auth }) => {
   auth.seedUser({ ...ALICE, language: 'en' })
   await signIn(page)

@@ -1,4 +1,5 @@
 import type { AuthApi } from '../../lib/auth-api'
+import { tieVisitLang } from '../../lib/i18n/detect'
 import { navigate } from '../../lib/navigate'
 import { notifySessionChanged } from '../../lib/session-changed'
 import type { createJumpGuard } from './jumpGuard'
@@ -31,6 +32,8 @@ export async function resolveEntry({
   // 刚登录完却查不到状态：给出重试，不能不声不响地退回空表单
   if (!session.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
   if (session.value.status === 'anonymous') return { kind: 'form' }
+  // 下面可能直接跳走，页眉来不及记
+  tieVisitLang()
   if (session.value.status === 'terms_required') return { kind: 'terms' }
   if (requireMfa && !session.value.mfa) {
     return { kind: session.value.totpEnabled ? 'form' : 'mfa-setup' }

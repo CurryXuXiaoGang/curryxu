@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountPage } from '../features/account'
-import { LoginPage } from '../features/sign-in'
+import { LoginPage, RegisterPage } from '../features/sign-in'
 import { I18nProvider } from '../lib/i18n'
 import { navigate } from '../lib/navigate'
 import { Shell } from './Shell'
@@ -115,7 +115,7 @@ describe('打开页面时账号语言的取得', () => {
 })
 
 describe('登录后的语言跟着账号走', () => {
-  it('登录后的语言跟着账号走 / 登录了但没改过', async () => {
+  it('登录后的语言跟着账号走：登录前点过、账号没记过，登录后仍用点的', async () => {
     sessionStorage.setItem('visitLang', 'en')
     const { answer } = open()
     await answer(account())
@@ -296,8 +296,8 @@ describe('从后退缓存回来', () => {
 type Replies = Record<string, [body: unknown, status?: number]>
 
 /** 连页眉渲染一个页面。会话查询挂起、按发出顺序答复（页眉先于正文）；其他接口直接回 */
-function openPage(path: string, replies: Replies = {}) {
-  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+function openPage(path: string, replies: Replies = {}, system = 'zh-CN') {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue([system])
   vi.spyOn(navigate, 'replace').mockImplementation(() => {})
   const sessions: ((response: Response) => void)[] = []
   const all: Replies = {
@@ -321,7 +321,15 @@ function openPage(path: string, replies: Replies = {}) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <I18nProvider>
-        <Shell>{path.startsWith('/account') ? <AccountPage /> : <LoginPage />}</Shell>
+        <Shell>
+          {path === '/account' ? (
+            <AccountPage />
+          ) : path === '/register' ? (
+            <RegisterPage />
+          ) : (
+            <LoginPage />
+          )}
+        </Shell>
       </I18nProvider>
     </MemoryRouter>,
   )
@@ -591,6 +599,179 @@ describe('查不到登录状态时点的语言', () => {
     })
     await answer(2, account('zh'))
     expect(sent('auth/language')).toBe(0)
+    expect(lang()).toBe('zh-CN')
+  })
+})
+
+describe('登录后的语言跟着账号走 / 按 Scenario', () => {
+  it('登录后的语言跟着账号走 / 登录了但没改过', async () => {
+    const { answer, sent } = openPage('/account', {}, 'en-US')
+    await answer(0, account())
+    await answer(1, account())
+    expect(lang()).toBe('en')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(sent('auth/language')).toBe(0)
+    expect(localStorage.getItem('accountLang')).toBeNull()
+  })
+
+  it('登录后的语言跟着账号走 / 账号里的选择盖过登录前点的：之后退出', async () => {
+    sessionStorage.setItem('visitLang', 'en')
+    const { answer } = openPage('/account')
+    await answer(0, account('zh'))
+    await answer(1, account('zh'))
+    expect(lang()).toBe('zh-CN')
+    await press('退出登录')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    cleanup()
+    const next = open()
+    await next.answer(guest)
+    expect(lang()).toBe('zh-CN')
+  })
+})
+
+describe('退出、注销、会话失效后回到系统语言', () => {
+  /** 换页：新页面先按本机记录显示，再收到会话答复 */
+  async function nextPage(body: unknown) {
+    cleanup()
+    const next = open()
+    await next.answer(body)
+    return next
+  }
+  async function signedInWithVisitChoice(body: unknown = account()) {
+    sessionStorage.setItem('visitLang', 'en')
+    const first = open()
+    await first.answer(body)
+    expect(lang()).toBe('en')
+  }
+
+  it.each(['退出', '注销'] as const)(
+    '打开页面时账号语言的取得 / %s后这次访问点的也忘掉',
+    async (action) => {
+      sessionStorage.setItem('visitLang', 'en')
+      const { answer } = openPage('/account')
+      await answer(0, account())
+      await answer(1, account())
+      if (action === '退出') await press('Sign out')
+      else {
+        await press('Delete account')
+        await press('Delete account')
+      }
+      expect(navigate.replace).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('visitLang')).toBeNull()
+      await nextPage(guest)
+      expect(lang()).toBe('zh-CN')
+    },
+  )
+
+  it.each([
+    ['账号没记过', account()],
+    ['没同意新协议', account('zh', 'terms_required')],
+  ])('打开页面时账号语言的取得 / 会话在别处失效：%s', async (_, body) => {
+    await signedInWithVisitChoice(body)
+    await nextPage(guest)
+    expect(lang()).toBe('zh-CN')
+    expect(sessionStorage.getItem('visitLang')).toBeNull()
+  })
+
+  it('打开页面时账号语言的取得：没同意新协议时才点的，会话失效后也忘掉', async () => {
+    const first = open()
+    await first.answer(account(undefined, 'terms_required'))
+    click('English')
+    await nextPage(guest)
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('打开页面时账号语言的取得：会话失效、答复前又点了，按刚点的', async () => {
+    await signedInWithVisitChoice()
+    cleanup()
+    const next = open()
+    click('中文')
+    click('English')
+    await next.answer(guest)
+    expect(lang()).toBe('en')
+    // 这次点的是未登录时的选择，再换页仍在
+    await nextPage(guest)
+    expect(lang()).toBe('en')
+  })
+
+  it('语言选择：没登录过的访客，点的选择换页后仍在', async () => {
+    const first = open()
+    await first.answer(guest)
+    click('English')
+    await nextPage(guest)
+    await nextPage(guest)
+    expect(lang()).toBe('en')
+  })
+
+  it('语言选择：退出后在别的页面点的，从后退缓存回到登录时的页面仍保留', async () => {
+    sessionStorage.setItem('visitLang', 'en')
+    const first = open()
+    await first.answer(account())
+    // 别的页面里退出（记录清掉），再以访客身份点了 English；本页随后从后退缓存恢复
+    sessionStorage.clear()
+    sessionStorage.setItem('visitLang', 'en')
+    restore()
+    await first.answer(guest, 200, 1)
+    expect(lang()).toBe('en')
+    expect(sessionStorage.getItem('visitLang')).toBe('en')
+  })
+
+  it('打开页面时账号语言的取得：登录后直接去了别的站又退出，回来是系统语言', async () => {
+    const { answer } = openPage('/login', { 'auth/login': [{ status: 'active' }] })
+    await answer(0, guest)
+    await answer(1, guest)
+    click('English')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'passw0rd-long' } })
+    await press('Sign in')
+    expect(navigate.replace).toHaveBeenCalledTimes(1)
+    await nextPage(guest)
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('打开页面时账号语言的取得：登录页发现早已登录、直接跳走后又退出，回来是系统语言', async () => {
+    sessionStorage.setItem('visitLang', 'en')
+    const { answer } = openPage('/login?next=https://mysecretary.curryxu.com/x')
+    // 页眉那次一直没答复，只有登录页自己的查询知道已经登录
+    await answer(1, account())
+    expect(navigate.replace).toHaveBeenCalledTimes(1)
+    await nextPage(guest)
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('打开页面时账号语言的取得：注册后直接去了别的站又退出，回来是系统语言', async () => {
+    const { answer } = openPage('/register', {
+      'auth/register': [{ status: 'active' }, 201],
+    })
+    await answer(0, guest)
+    await answer(1, guest)
+    click('English')
+    const fill = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    fill(/^Email/, 'alice@example.com')
+    fill(/code/i, '123456')
+    fill(/^Nickname/, 'a')
+    fill(/^Password/, 'passw0rd-long')
+    fireEvent.click(screen.getByRole('checkbox'))
+    await press('Create account')
+    expect(navigate.replace).toHaveBeenCalledTimes(1)
+    await nextPage(guest)
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it('打开页面时账号语言的取得：存储禁用时在确认页退出，也回到系统语言', async () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError')
+      })
+    }
+    const { answer } = openPage('/login')
+    click('English')
+    await answer(0, termsRequired)
+    await answer(1, termsRequired)
+    await press('Sign out')
+    await answer(2, guest)
     expect(lang()).toBe('zh-CN')
   })
 })
