@@ -20,7 +20,7 @@ aws sts get-caller-identity --region ap-southeast-1 --query Arn --output text
 
 首次部署也用 `curryxu`：用管理员部署会把缺的权限藏起来，到第一次更新或删除时才暴露。唯一的例外是「收信转发」的栈，它一直用【管理员】（那一节只有查日志能用【curryxu】）。
 
-**Agent 运行任何会改 AWS 或 GitHub 的命令、或触发任何工作流之前，必须先问 owner，并逐条列出要做的动作。** 只读命令（`describe`、`get`、`list`）不用问。上线时合并成四次授权（见「上线」）。
+**Agent 运行任何会改 AWS 或 GitHub 的命令、或触发任何工作流之前，必须先问 owner，并逐条列出要做的动作。** 只读命令（`describe`、`get`、`list`）不用问。上线时合并成三次授权（见「上线」）。
 
 下面的输出样例取自脚本在假命令下的实际运行；时间、ID、域名是示例值。脚本的日志和报错写到 stderr。
 
@@ -116,7 +116,6 @@ aws iam create-role --region ap-southeast-1 --role-name curryxu-com-task --assum
 - 三个代码 change 已合并（含 `add-login-consent-and-deletion`），发布工作流在 `main` 上。
 - 主页的构建产物对真实登录服务的联调（重新同意新版协议、注销账号）**已于 2026-12-25 做完并通过**：提交 `2b473f7`，记录在归档的 `add-login-consent-and-deletion/verification.md`。
 - 「权限」一节做完。
-- AWS CLI 升级到认识 `cloudfront update-domain-association` 的版本（`cutover.sh` 第一步会检查）。
 - 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；建库第一步（`db-split.sh step1`）**已于 2026-12-25 22:48 完成**。
 
 所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
@@ -220,7 +219,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=release-all -f vers
 gh run watch
 ```
 
-首次发布 `url` 必填，没有默认值，这次**必须**填默认域名：此时 `curryxu.com` 还是旧站，对它做线上检查必然失败。
+首次发布 `url` 必填，没有默认值，这次**必须**填默认域名：此时 `curryxu.com` 还没有指向本站，对它做线上检查必然失败。
 
 首次发布成功后查一次仓库里的镜像条目数，应为 1：
 
@@ -292,29 +291,36 @@ aws cloudfront get-distribution-config --region ap-southeast-1 --id <分发 ID> 
 
 `curl` 应打印 `403`。最后一条应显示 `viewer` 为 `TLSv1.2_2021`，`origin` 的 `policy` 为 `https-only`、`protocols` 只有 `TLSv1.2`。
 
-### 第二次授权：切换域名
+### 第二次授权：挂域名
 
-根域名记录这一步不改。两个分发都不停用。
+根域名记录这一步不改。
 
 ```bash
 # 【curryxu】
-infra/cutover.sh new
+infra/edge.sh --attach-domain true
 ```
 
 ```text
-[10:00:00] 旧分发配置已存到 ~/.curryxu-com-backup/old-distribution-20261225-232808.json
-[10:00:00] 移别名之前先按原值部署一次
-[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
-[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
-[10:00:00] update-domain-association：把 curryxu.com 移到分发 E111
 [10:00:00] 部署栈 curryxu-com-edge（AttachDomain=true）
 [10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
-[10:00:00] 切换完成：curryxu.com 在分发 E111 上。根域名记录没有改
 ```
 
-它先把旧分发配置存到 `~/.curryxu-com-backup`（含账号号码，不要进仓库），按原值部署一次 `edge`，移别名，再以 `AttachDomain=true` 部署。`update-domain-association` 因旧分发没停用被拒时，它自动改用备用办法（写 TXT 记录 `_.curryxu.com` 后 `associate-alias`）。生效要几分钟，期间不同地区可能看到旧站或新站。
+这时根域名还没有记录，`curryxu.com` 打不开；线上检查和手机验收在下一步写完记录之后做。
 
-然后 owner 做：
+### 第三次授权：改 DNS，测告警邮件
+
+```bash
+# 【curryxu】预检过了、域名挂上之后做
+infra/dns.sh point-new
+```
+
+```text
+[10:00:00] 把 curryxu.com 的 A、AAAA 记录指向 d111.cloudfront.net
+```
+
+脚本只在根域名没有 A、AAAA 记录时新建（缺一条时两条一起写）；两条都已指向本站分发时什么都不改。记录指向别处或不是别名记录时（例如重建时残留的旧记录），脚本拒绝执行：【管理员】在 Route 53 控制台确认后删掉那条记录，再重跑。
+
+记录生效后 owner 做：
 
 ```bash
 # 【GitHub】
@@ -324,63 +330,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 手机验收（用手机流量，不要连公司网络）：主页；用**不在秘书里的**邮箱注册（收得到验证码信，昵称正确）；不勾协议直接点按钮，看得到提示；登录、退出、协议页、`next` 跳转。
 
 - 误用了秘书里的邮箱：在账号页注销那个账号。账号这时还没搬，不用做别的；以后搬账号时如果因为这个邮箱停下（它遇到冲突一行都不写），注销后由【管理员】在秘书仓库重跑 `deploy/db-split.sh move-users`。
-- 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期；下面「第三次授权」用它确认告警真的能送到，所以验收时**一定要注销一次测试账号**。
-
-#### 回退
-
-线上检查或手机验收不过：
-
-```bash
-# 【curryxu】
-infra/cutover.sh old
-```
-
-```text
-[10:00:00] update-domain-association：把 curryxu.com 移到分发 EDBL6ZL4AAU2D
-[10:00:00] 部署栈 curryxu-com-edge（AttachDomain=false）
-[10:00:00] 栈 curryxu-com-edge 部署完成：https://d111.cloudfront.net
-[10:00:00] 回退完成：curryxu.com 在旧分发上
-```
-
-它会先把根域名记录改回旧分发（如果改过），再移回别名。
-
-#### 切换脚本报错时
-
-下表的命令身份都是【curryxu】。
-
-| 现象 | 做法 |
-|---|---|
-| `记录指向 …，既不是旧分发也不是新分发`、`记录不是唯一一条别名记录` | `new`、`old` 都在改任何东西之前停下。到 Route 53 查清 `curryxu.com` 的 A、AAAA 是谁改的，改回指向两个分发之一后重跑 |
-| `读不到 curryxu.com 的 A 记录`（或 AAAA） | 什么都没改。确认身份和网络后重跑 |
-| `移别名之前的部署失败，别名没有动` | 修掉原因，重跑 `infra/cutover.sh new` |
-| `现在读不到别名在哪里` | 用手机流量打开 `https://curryxu.com`，或在 Actions 里运行 `smoke`：打不开就马上 `infra/cutover.sh old`；正常就等栈不再是 `*_IN_PROGRESS` 后重跑 `infra/cutover.sh new` |
-| `两个分发现在都没有别名` | **现在**运行 `infra/cutover.sh old` |
-| `别名不在新分发上了（回滚摘掉了它）` | **马上** `infra/cutover.sh old`，查清原因之前不要再切 |
-| `别名仍在新分发上` | 站点正常。修掉原因后重跑 `infra/cutover.sh new`，或 `old` 回退 |
-| CloudFront 报「DNS 记录指向另一个分发」一类的错 | 先 `infra/cutover.sh old`，再 `infra/cutover.sh new` |
-| `new` 报 `移别名失败`，原因是源分发没有停用 | 两个分发都不要停用；运行 `infra/cutover.sh new --associate-alias` |
-| `old` 报没有权限移别名（`AccessDenied`） | 可试 `infra/cutover.sh old --associate-alias` |
-| `associate-alias 失败` | TXT 刚写入可能还查不到，过几分钟同样参数重跑；一直失败且站点打不开，控制台给目标分发加备用域名 `curryxu.com` |
-
-第二步部署失败后没有任何分发挂着域名时，直接 `infra/cutover.sh old`：
-
-```text
-[10:00:00] 两个分发都没有别名 curryxu.com，用 update-distribution 加回旧分发
-[10:00:00] 回退完成：curryxu.com 在旧分发上
-```
-
-### 第三次授权：改 DNS，测告警邮件
-
-```bash
-# 【curryxu】线上检查与手机验收都过了才做
-infra/dns.sh point-new
-```
-
-```text
-[10:00:00] 把 curryxu.com 的 A、AAAA 记录指向 d111.cloudfront.net
-```
-
-回退仍是 `infra/cutover.sh old`。
+- 注销测试账号后，秘书的通知接口在切换窗口（约定 §13 第 3 步）之前不存在，通知会一直重试，1 小时后 `curryxu-com-account-event-stuck` 报警，属预期；下面用它确认告警真的能送到，所以验收时**一定要注销一次测试账号**。
 
 告警发到秘书现有的告警主题。手动触发一次，owner 确认收到邮件后复原：
 
@@ -412,38 +362,7 @@ aws logs describe-metric-filters --region ap-southeast-1 --log-group-name /ecs/c
 
 有日志、过滤器也一致却没有邮件：看上面表里这个告警的状态。没有日志：确认注销成功，且已过 2 小时。
 
-### 第四次授权：切换 7 天后删旧资源
-
-先让 owner 看检查结果，并确认秘书和 App 里没有 `curryxu.com/download` 链接、APK 能从 GitHub Releases 拿到。
-
-```bash
-# 【curryxu】只检查，什么都不删
-infra/cleanup-old.sh
-```
-
-```text
-旧分发近 7 天请求数：42.0
-将删除：
-  CloudFront 分发 EDBL6ZL4AAU2D（d1swogufpdr3am.cloudfront.net）
-  源访问控制 E2QFRK1Y1B6801
-  S3 桶 curryxu-com-site-123456789012（连同全部对象）
-[10:00:00] 检查通过。确认要删再运行 infra/cleanup-old.sh --delete
-```
-
-同意后（要在终端里运行，按提示输入 `curryxu.com`；**删完就不能再 `cutover.sh old`**）：
-
-```bash
-# 【curryxu】
-infra/cleanup-old.sh --delete
-```
-
-删旧分发、旧 OAC、旧桶。证书、它的验证记录和所有 DNS 记录保留。中途失败可重跑。
-
-旧桶开过版本控制时，脚本在删任何东西之前就拒绝，重跑也不会继续。这时三样都要【管理员】在控制台手工删：停用并删除旧分发 `EDBL6ZL4AAU2D`，删除源访问控制 `E2QFRK1Y1B6801`，清空（含全部对象版本）并删除旧桶。删之前照样要过上面的检查和确认。
-
-用过备用办法的话，【管理员】在 Route 53 控制台删掉 TXT 记录 `_.curryxu.com`。
-
-根域名的 A、AAAA 记录一直留在 CloudFormation 之外，只由 `infra/dns.sh point-new` 和 `infra/cutover.sh old` 改。
+根域名的 A、AAAA 记录一直留在 CloudFormation 之外，只由 `infra/dns.sh point-new` 写。
 
 到这里本站上线结束。之后博客和秘书按约定 §13 另外切换，顺序是博客切换上线、`db-split.sh step2`、`move-users`、三站共用协议、秘书 PR 122（管理员跑它的 `release.sh`）、新 App，步骤在各自的手册里，由协调者安排。秘书上线后，核对 `move-users` 搬账号之后有没有新增、注销或改密码的账户。
 
@@ -1965,7 +1884,7 @@ gh secret delete EXPECTED_ACCOUNT_ID
 ```
 
 3. `edge`：
-   1. 移走别名。旧分发还在时用【curryxu】`infra/cutover.sh old`；已删时【管理员】在控制台从分发上去掉备用域名（`edge.sh` 不会替你摘）。
+   1. 摘掉别名：【管理员】在控制台从分发上去掉备用域名（`edge.sh` 不会替你摘）。
    2. 【curryxu】清空静态桶（桶名是栈输出 `WebBucketName`），再删栈：
 
 ```bash
