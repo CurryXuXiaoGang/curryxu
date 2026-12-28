@@ -345,3 +345,37 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 9. 系统切到深色外观，看一眼文字和链接是否清楚。
 10. 用地址栏的大小菜单放大到 200%：页眉和正文不重叠、不缺字。
 11. 再打开首页、下载页、登录页，和以前一样。
+
+## 合并 main 后的复核（2026-12-28）
+
+合入 `origin/main` `d09e67e1`（PR 29 首页自媒体、PR 26 两步验证、PR 28 账号页改版，均已上线），合并提交 `7701d3a`，原分支头 `2da5794`。之后是 `c92e461`（账号页懒加载）和 `b55eeb4`（上线步骤与决定）。上文各节里的体积数字和用例数是合并前的。
+
+**冲突**
+
+| 文件 | 解法 |
+|---|---|
+| `apps/home/e2e/social.spec.ts` | 导入两边合并；`swipe` 只留 `support/pages.ts` 一份（PR 29 新增的用例不用它） |
+| `apps/home/package.json` | `marked` 与 `qrcode-generator` 都留 |
+| `apps/home/pnpm-lock.yaml` | 取 `main` 的锁文件再 `pnpm install --lockfile-only`；相对 `main` 只多 `marked@18.4.4` |
+| `apps/home/src/lib/i18n/{en,zh}.ts` | 两边词条都留 |
+| `docs/baseline/arch.md` | 只冲突版本行，记 v1.6（2026-12-28）；正文两边的改动自动合并，都在 |
+
+自动合并的 `home.spec.ts`、`support/pages.ts`、`design.md`、`infra/README.md` 看过，没有互相否定的内容。上线步骤 8 的理由和退回版本的下限已按现状改写。
+
+**发现并修掉的问题**：合并后 `pnpm build` 失败，`/news` 首屏 154067 B，超过 153600 B。账号页改懒加载（design.md D21）后通过：主页 121786 B，`/news` 148193 B。
+
+**命令与结果**（`apps/home`，代码为 `c92e461`）
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm test` | 46 个文件通过、1 个跳过；1082 条通过、1 条跳过 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm format:check` | 通过 |
+| `pnpm build` | 通过，数字见上 |
+| `.sdd/scripts/check.sh` | 27 项通过、0 失败 |
+| `lockf … playwright test` news、social、home、account、acceptance、sign-in、two-step，加页眉临时用例 | 149 通过 |
+
+页眉临时用例（跑完已删）：`/` 与 `/news`，中英文，宽 768、800、860、900、960、1024、1060、1100px，根字号 16、20、24、32px，没有元素重叠、页面横向溢出或超出视口。32px、英文、768px 时页眉高 228px（D17 已记）。英文页「没有汉字」的断言（放过公众号名字）在 `home.spec.ts` 通过。
+
+**评审**（未参与的子 Agent，看 `7701d3a`、`c92e461`、`b55eeb4`）：Critical、Important 均无。Minor 两条，都不改：合并提交单独构建超限（下一个提交修掉）；账号页的 `Suspense` 没有 fallback（与协议页、下载页一致）。
+
+**没做**：没推送、没跑 GitHub 全量检查、没运行 AWS 命令；Safari、Firefox、真机仍未验证。
