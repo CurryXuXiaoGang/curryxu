@@ -91,6 +91,10 @@ export const en: Messages = {
   close: 'Close',
   otherLanguage: '中文',
   backToTop: 'Back to top',
+
+  // 每日 AI 新闻页
+  dailyNews: 'Daily AI News',
+
   // two-step verification: sign-in page
   totpHint: 'Enter the 6-digit code from your authenticator app, or a recovery code',
   totpUseRecovery: 'Use a recovery code',

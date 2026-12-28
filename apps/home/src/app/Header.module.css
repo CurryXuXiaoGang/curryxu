@@ -15,6 +15,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  /* 放大字号时，换行后不含站名的行（导航、语言按钮、菜单按钮）整行靠右 */
+  justify-content: flex-end;
   column-gap: var(--space-3);
   padding-block: var(--space-2);
 }
