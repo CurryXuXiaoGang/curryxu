@@ -83,6 +83,7 @@ describe('关于我', () => {
       }),
     ).toEqual(EXPECTED)
     expect(screen.getByText('AWS Big Data – Specialty (2019)')).toBeInTheDocument()
-    expect(container.textContent).not.toMatch(/\p{Script=Han}/u)
+    // 公众号名字是账号本身的名称，任何语言下都照原样显示
+    expect(container.textContent.replaceAll('小刚AI搭子', '')).not.toMatch(/\p{Script=Han}/u)
   })
 })

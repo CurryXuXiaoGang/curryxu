@@ -140,6 +140,11 @@
   height: var(--icon-size);
 }
 
+/* 还没给 src 时 Chromium 会画破图框 */
+.icon:not([src]) {
+  visibility: hidden;
+}
+
 .arrow {
   position: absolute;
   top: var(--tile-padding);
@@ -196,6 +201,10 @@
   margin: var(--space-4) 0;
   color: var(--fg-2);
   overflow-wrap: anywhere;
+}
+
+.hintName {
+  display: inline-block;
 }
 
 .close {
