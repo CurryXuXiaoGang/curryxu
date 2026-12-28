@@ -6,6 +6,7 @@ import type { AuthApi } from '../../lib/auth-api'
 import { useI18n } from '../../lib/i18n'
 import { useLangBound } from '../../lib/i18n/useLangBound'
 import { navigate } from '../../lib/navigate'
+import { notifySessionChanged } from '../../lib/session-changed'
 import styles from './sign-in.module.css'
 import { useTermsVersion } from './useTermsVersion'
 
@@ -24,7 +25,7 @@ export function TermsConfirm({
   /** 给了就在同意之后交给它决定去向，不在这里续期和跳转 */
   onAgreed?(): void
 }) {
-  const { t } = useI18n()
+  const { t, forgetAccount } = useI18n()
   const { version, reload } = useTermsVersion(api)
   const [pending, setPending] = useState<'agree' | 'signOut' | null>(null)
   const [agreeFailure, setAgreeFailure] = useLangBound<string>()
@@ -67,6 +68,13 @@ export function TermsConfirm({
     setAgreeFailure(text ?? t.serviceUnavailable)
   }
 
+  /** 退出成功，或发现会话已经失效 */
+  function signedOut() {
+    forgetAccount()
+    notifySessionChanged()
+    onSignedOut()
+  }
+
   async function agree() {
     if (!start('agree')) return
     if (version === null) {
@@ -76,7 +84,7 @@ export function TermsConfirm({
     const agreed = await api.agreeTerms(version)
     if (!agreed.ok) {
       // 会话已失效，再试也不会成功
-      if (agreed.status === 401) return onSignedOut()
+      if (agreed.status === 401) return signedOut()
       // 400 可能是版本又更新了：重新取一次，变了就请用户重新阅读
       const latest = agreed.status === 400 ? await reload() : null
       if (latest !== null && latest !== version) {
@@ -85,10 +93,13 @@ export function TermsConfirm({
       }
       return failAgree(agreed.message)
     }
-    if (onAgreed) return onAgreed()
+    if (onAgreed) {
+      notifySessionChanged()
+      return onAgreed()
+    }
     const refreshed = await api.refresh()
     if (!refreshed.ok) {
-      return refreshed.status === 401 ? onSignedOut() : failAgree(refreshed.message)
+      return refreshed.status === 401 ? signedOut() : failAgree(refreshed.message)
     }
     // 按钮保持进行中：页面马上离开
     navigate.replace(destination)
@@ -97,7 +108,7 @@ export function TermsConfirm({
   async function signOut() {
     if (!start('signOut')) return
     const result = await api.logout()
-    if (result.ok) return onSignedOut()
+    if (result.ok) return signedOut()
     stop()
     setSignOutFailed(true)
     setSignOutFailures((n) => n + 1)

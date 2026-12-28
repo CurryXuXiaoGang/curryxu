@@ -32,6 +32,8 @@ type I18n = {
   setLang(lang: Lang): void
   /** 发会话查询时调用，拿到的函数在答复到达时调用 */
   beginSessionQuery(): (result: Result<Session>) => void
+  /** 退出或注销成功、会话失效时调用：马上忘掉账号语言 */
+  forgetAccount(): void
 }
 
 const DICTIONARIES: Record<Lang, Messages> = { zh, en }
@@ -50,6 +52,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const unsaved = useRef(false)
   const clicks = useRef(0)
   const status = useRef<'unknown' | Session['status']>('unknown')
+  // 退出过几次：之前发出的查询，答复里还是退出前的账号
+  const signOuts = useRef(0)
   // 账号优先于访问选择，所以记到账号时要删掉它。保存不等结果：下次打开以账号里的为准
   const saveToAccount = useCallback((next: Lang) => {
     storeVisitLang((visit.current = null))
@@ -59,8 +63,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const beginSessionQuery = useCallback(() => {
     status.current = 'unknown'
     const clicksBefore = clicks.current
+    const signOutsBefore = signOuts.current
     return (result: Result<Session>) => {
-      if (!result.ok) return
+      if (!result.ok || signOuts.current !== signOutsBefore) return
       const session = result.value
       // 查询发出后点过的，这次答复不能盖掉它
       const clicked = clicks.current !== clicksBefore
@@ -77,6 +82,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (!clicked) setState(visit.current ?? account ?? detectLang(navigator))
     }
   }, [saveToAccount])
+  const forgetAccount = useCallback(() => {
+    signOuts.current += 1
+    status.current = 'anonymous'
+    storeAccountLang(null)
+  }, [])
   // 别的页面里可能改过语言。用捕获阶段：要赶在页面自己重新查登录状态之前换好语言和接口
   const restoreLang = useCallback(() => {
     if (!unsaved.current) visit.current = readVisitLang()
@@ -92,6 +102,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       lang,
       t: DICTIONARIES[lang],
       beginSessionQuery,
+      forgetAccount,
       setLang(next) {
         clicks.current += 1
         if (status.current === 'active') {
@@ -104,7 +115,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         setState(next)
       },
     }),
-    [lang, beginSessionQuery, saveToAccount],
+    [lang, beginSessionQuery, forgetAccount, saveToAccount],
   )
   return <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
 }

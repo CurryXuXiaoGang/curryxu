@@ -1,7 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AccountPage } from '../features/account'
+import { LoginPage } from '../features/sign-in'
 import { I18nProvider } from '../lib/i18n'
+import { navigate } from '../lib/navigate'
 import { Shell } from './Shell'
 
 const account = (language?: unknown, status = 'active') => ({
@@ -36,7 +40,7 @@ function open({ strict = false } = {}) {
   /** 发出过的保存请求的体 */
   const saves = () =>
     fetch.mock.calls.filter(([url]) => url === '/api/auth/language').map(([, init]) => init?.body)
-  return { fetch, answer, saves }
+  return { fetch, answer, saves, queries: () => answers.length }
 }
 
 const lang = () => document.documentElement.lang
@@ -286,5 +290,236 @@ describe('从后退缓存回来', () => {
     restore()
     await answer(guest, 200, 1)
     expect(lang()).toBe('en')
+  })
+})
+
+type Replies = Record<string, [body: unknown, status?: number]>
+
+/** 连页眉渲染一个页面。会话查询挂起、按发出顺序答复（页眉先于正文）；其他接口直接回 */
+function openPage(path: string, replies: Replies = {}) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
+  vi.spyOn(navigate, 'replace').mockImplementation(() => {})
+  const sessions: ((response: Response) => void)[] = []
+  const all: Replies = {
+    'legal/version': [{ termsVersion: '2026-12-25', privacyVersion: '2026-12-25' }],
+    'auth/terms/agree': [{ success: true }],
+    'auth/refresh': [{ success: true }],
+    'auth/logout': [{ success: true }],
+    'auth/account/delete': [{ success: true }],
+    'auth/language': [{ language: 'en' }],
+    'auth/totp': [{ enabled: false, recoveryCodesLeft: 0 }],
+    ...replies,
+  }
+  const fetch = vi.fn<typeof globalThis.fetch>((url) => {
+    const op = String(url).replace('/api/', '')
+    if (op === 'auth/session') return new Promise<Response>((resolve) => sessions.push(resolve))
+    const reply = all[op]
+    if (!reply) return Promise.reject(new Error(`没有准备 ${op} 的回复`))
+    return Promise.resolve(new Response(JSON.stringify(reply[0]), { status: reply[1] ?? 200 }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <I18nProvider>
+        <Shell>{path.startsWith('/account') ? <AccountPage /> : <LoginPage />}</Shell>
+      </I18nProvider>
+    </MemoryRouter>,
+  )
+  const answer = async (index: number, body: unknown, status = 200) => {
+    sessions[index]!(new Response(JSON.stringify(body), { status }))
+    await flush()
+  }
+  return {
+    answer,
+    queries: () => sessions.length,
+    sent: (op: string) => fetch.mock.calls.filter(([url]) => url === `/api/${op}`).length,
+  }
+}
+
+const headerLink = (name: string) =>
+  within(screen.getByRole('banner')).queryByRole('link', { name })
+const press = async (name: string) => {
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name }))
+  await flush()
+}
+async function submitLogin() {
+  fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'alice@example.com' } })
+  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'passw0rd-long' } })
+  await press('登录')
+}
+const termsRequired = account('en', 'terms_required')
+/** 页眉和登录页打开时的两次查询都按同一个答复 */
+async function openLogin(body: unknown, path = '/login', replies?: Replies) {
+  const opened = openPage(path, replies)
+  await opened.answer(0, body)
+  await opened.answer(1, body)
+  return opened
+}
+
+describe('页面内登录状态变化时页眉跟上', () => {
+  it('页面内登录状态变化时页眉跟上 / 登录后要确认协议', async () => {
+    const { answer, queries } = await openLogin(guest, '/login', {
+      'auth/login': [{ status: 'terms_required' }],
+    })
+    await submitLogin()
+    expect(queries()).toBe(3)
+    await answer(2, termsRequired)
+    expect(headerLink('Account')).toBeInTheDocument()
+    expect(lang()).toBe('en')
+  })
+
+  it('页面内登录状态变化时页眉跟上 / 在确认页退出', async () => {
+    const { answer, queries } = await openLogin(termsRequired)
+    expect(lang()).toBe('en')
+    await press('Sign out')
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    expect(queries()).toBe(3)
+    await answer(2, guest)
+    expect(headerLink('登录')).toBeInTheDocument()
+    expect(lang()).toBe('zh-CN')
+    expect(localStorage.getItem('accountLang')).toBeNull()
+  })
+
+  it.each([
+    {
+      name: '确认页同意时发现 401',
+      path: '/login',
+      before: termsRequired,
+      replies: { 'auth/terms/agree': [{}, 401] } as Replies,
+      act: () => press('Agree and continue'),
+      after: guest,
+      link: '登录',
+    },
+    {
+      name: 'mfa=1 登录成功',
+      path: '/login?mfa=1',
+      before: guest,
+      replies: { 'auth/login': [{ status: 'active' }] } as Replies,
+      act: submitLogin,
+      after: { ...account('en'), mfa: true },
+      link: 'Account',
+    },
+    {
+      name: 'mfa=1 同意协议成功',
+      path: '/login?mfa=1',
+      before: termsRequired,
+      replies: {} as Replies,
+      act: () => press('Agree and continue'),
+      after: { ...account('zh'), mfa: true },
+      link: '账号',
+    },
+  ])('页面内登录状态变化时页眉跟上：$name', async (row) => {
+    const { answer, queries } = await openLogin(row.before, row.path, row.replies)
+    await row.act()
+    // 页眉一次；mfa=1 时登录页自己还要再查一次
+    expect(queries()).toBe(row.path === '/login' ? 3 : 4)
+    await answer(2, row.after)
+    expect(headerLink(row.link)).toBeInTheDocument()
+  })
+
+  it('页面内登录状态变化时页眉跟上：旧查询后到，按后一次', async () => {
+    const { answer, queries } = open()
+    await answer(guest)
+    const notify = () =>
+      act(() => {
+        window.dispatchEvent(new Event('cx:session-changed'))
+      })
+    notify()
+    notify()
+    expect(queries()).toBe(3)
+    await answer(account('en'), 200, 2)
+    await answer(account('zh'), 200, 1)
+    expect(lang()).toBe('en')
+    expect(headerLink('Account')).toBeInTheDocument()
+    expect(localStorage.getItem('accountLang')).toBe('en')
+  })
+})
+
+describe('登录请求发出后才返回的旧查询', () => {
+  it.each([
+    ['未登录', guest],
+    ['别的账号语言', account('zh')],
+  ])('页面内登录状态变化时页眉跟上：旧答复（%s）不算数', async (_, stale) => {
+    localStorage.setItem('accountLang', 'en')
+    const { answer } = openPage('/login', { 'auth/login': [{ status: 'terms_required' }] })
+    await answer(1, guest)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'passw0rd-long' } })
+    // 提交后旧答复先到，登录回复后到
+    fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign in' }))
+    await answer(0, stale)
+    expect(lang()).toBe('en')
+    expect(localStorage.getItem('accountLang')).toBe('en')
+    expect(headerLink('Account')).toBeNull()
+    await answer(2, termsRequired)
+    expect(headerLink('Account')).toBeInTheDocument()
+    expect(lang()).toBe('en')
+  })
+
+  it('页面内登录状态变化时页眉跟上：登录失败不重查，旧答复不算数，1 秒后仍显示「登录」', async () => {
+    const { answer, queries, sent } = openPage('/login', { 'auth/login': [{}, 401] })
+    await answer(1, guest)
+    await submitLogin()
+    await answer(0, account('en'))
+    expect(queries()).toBe(2)
+    expect(sent('auth/login')).toBe(1)
+    expect(lang()).toBe('zh-CN')
+    await waitFor(() => expect(headerLink('登录')).toBeVisible(), { timeout: 2000 })
+    expect(headerLink('账号')).toBeNull()
+  })
+})
+
+describe('账号页重试', () => {
+  it('页面内登录状态变化时页眉跟上：账号页重试成功后页眉按新答复', async () => {
+    const { answer, queries } = openPage('/account')
+    await answer(0, {}, 500)
+    await answer(1, {}, 500)
+    await press('重试')
+    expect(queries()).toBe(3)
+    await answer(2, account('en'))
+    expect(queries()).toBe(4)
+    await answer(3, account('en'))
+    expect(headerLink('Account')).toBeInTheDocument()
+    expect(lang()).toBe('en')
+  })
+})
+
+describe('打开页面时账号语言的取得：退出或注销成功后立即忘掉', () => {
+  const leave = {
+    退出: () => press('退出登录'),
+    注销: async () => {
+      await press('注销账号')
+      await press('确认注销')
+    },
+  }
+
+  it.each(['退出', '注销'] as const)('%s后页眉旧答复才到，不写回', async (action) => {
+    localStorage.setItem('accountLang', 'zh')
+    const { answer } = openPage('/account')
+    await answer(1, account('zh'))
+    await leave[action]()
+    expect(navigate.replace).toHaveBeenCalledTimes(1)
+    await answer(0, account('en'))
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    expect(lang()).toBe('zh-CN')
+  })
+
+  it.each(['退出', '注销'] as const)('%s后点语言切换，不写回也不保存', async (action) => {
+    const { answer, sent } = openPage('/account')
+    await answer(0, account('zh'))
+    await answer(1, account('zh'))
+    await leave[action]()
+    click('English')
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    expect(sent('auth/language')).toBe(0)
+  })
+
+  it('确认页退出后页眉旧答复才到，不写回', async () => {
+    const { answer } = openPage('/login')
+    await answer(1, termsRequired)
+    await press('退出登录')
+    await answer(0, termsRequired)
+    expect(localStorage.getItem('accountLang')).toBeNull()
+    expect(lang()).toBe('zh-CN')
   })
 })
