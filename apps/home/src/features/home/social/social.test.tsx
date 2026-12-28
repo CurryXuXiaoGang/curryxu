@@ -444,10 +444,10 @@ describe('公众号二维码', () => {
     expect(dialog()).toHaveAccessibleDescription('用微信扫一扫，或在微信里搜「小刚AI搭子」')
   })
 
-  it('线上的自媒体账号 / 公众号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
+  it('线上的自媒体平台 / 公众号二维码可扫：图片与 owner 给的原图一致，720×720', () => {
     const png = readFileSync(join(import.meta.dirname, 'wechat-qr.png'))
     expect(createHash('sha256').update(png).digest('hex')).toBe(
-      '795657b53cb4f041597b1344a2fd0b4f272cdd3075956a66e87d7d76af1e83c6',
+      'dad47e6e96cdf3501a75b47a0329504664ebe3882037621e43e6e37b181df216',
     )
     // IHDR 紧跟在 8 字节签名和 8 字节块头之后
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([720, 720])
