@@ -212,6 +212,7 @@ describe('登录后的去向：来源校验与跨域（约定 §7）', () => {
     'auth/password/reset',
     'auth/terms/agree',
     'auth/nickname',
+    'auth/language',
     'auth/refresh',
     'auth/logout',
     'auth/account/delete',
@@ -264,7 +265,10 @@ describe('登录后的去向：来源校验与跨域（约定 §7）', () => {
 
 describe('已登录时不再要求输密码：会话（约定 §5）', () => {
   it('已登录时不再要求输密码：没有会话是 anonymous', async () => {
-    expect((await get('auth/session')).body).toEqual({ status: 'anonymous' })
+    const none = await get('auth/session')
+    expect(none.body).toEqual({ status: 'anonymous' })
+    // 登录前发出的查询晚到时，不能把刚下发的 Cookie 清掉
+    expect(none.cookies).toEqual([])
     const stale = await get('auth/session', { cookie: 'cx_refresh=nope' })
     expect(stale.body).toEqual({ status: 'anonymous' })
     expect(stale.cookies).toEqual(CLEARED)
@@ -283,6 +287,7 @@ describe('已登录时不再要求输密码：会话（约定 §5）', () => {
         termsVersion: TERMS,
         termsAgreedAt: '2026-12-25T00:00:00.000Z',
         nicknameRev: 0,
+        language: null,
       },
       totpEnabled: false,
       mfa: false,
@@ -969,5 +974,62 @@ describe('账号页修改昵称：假服务（约定 §3.2）', () => {
     })
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ message: '请求格式不正确' })
+  })
+})
+
+describe('登录后的语言跟着账号走：假服务（约定 §3.2）', () => {
+  const save = (language: unknown, options?: Options) =>
+    call('auth/language', { language }, options)
+  const languageOf = async (cookie: string) =>
+    (await get('auth/session', { cookie })).body.user.language
+
+  it('换设备：保存后另一个会话查到，不发 Cookie', async () => {
+    const cookie = await signedIn()
+    const saved = await save('en', { cookie })
+    expect([saved.status, saved.body, saved.cookies]).toEqual([200, { language: 'en' }, []])
+    expect(await languageOf(sessionOf(await login()))).toBe('en')
+    await save('zh', { cookie })
+    expect(await languageOf(cookie)).toBe('zh')
+  })
+
+  it('换设备：测试可以给定账号语言', async () => {
+    fake.seedUser({ email: EMAIL, password: PASSWORD, language: 'en' })
+    expect(await languageOf(sessionOf(await login()))).toBe('en')
+  })
+
+  it('切换不等待也不报错：不认识的语言 400，原来的不变', async () => {
+    const cookie = await signedIn()
+    for (const language of ['fr', '', 7, undefined]) {
+      const response = await save(language, { cookie })
+      expect([response.status, response.body.message]).toEqual([400, '请求格式不正确'])
+    }
+    expect(await languageOf(cookie)).toBeNull()
+  })
+
+  it('切换不等待也不报错：没有会话 401 并清掉两个 Cookie', async () => {
+    const response = await save('en', { cookie: 'cx_refresh=nope' })
+    expect([response.status, response.cookies]).toEqual([401, CLEARED])
+  })
+
+  it('没同意新协议时点的：来源不对 403，没同意当前协议 403（先于语言校验）', async () => {
+    const cookie = await signedIn()
+    expect((await save('en', { cookie, origin: BLOG })).status).toBe(403)
+    fake.setTermsVersion('2026-12-26')
+    const refused = await save('fr', { cookie })
+    expect([refused.status, refused.body.message, refused.cookies]).toEqual([
+      403,
+      '请先阅读并同意最新版用户协议',
+      [],
+    ])
+  })
+
+  it('切换不等待也不报错：请求体不是合法 JSON 时先于会话返回 400', async () => {
+    const { port } = server.address() as AddressInfo
+    const response = await fetch(`http://127.0.0.1:${port}/api/auth/language`, {
+      method: 'POST',
+      headers: { origin: HOME, 'content-type': 'application/json' },
+      body: '{',
+    })
+    expect(response.status).toBe(400)
   })
 })

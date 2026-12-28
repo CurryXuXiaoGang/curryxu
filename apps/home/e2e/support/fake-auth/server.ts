@@ -83,7 +83,9 @@ export function createFakeAuth(o: {
   const reads: Record<string, (call: Call) => Reply> = {
     'auth/session': ({ state, token }) => {
       const body = state.session(token)
-      return { status: 200, body, cookies: body.status === 'anonymous' ? cleared : undefined }
+      // 和真服务一样：没带 Cookie 时不清，免得晚到的答复清掉刚登录下发的
+      const stale = token && body.status === 'anonymous'
+      return { status: 200, body, cookies: stale ? cleared : undefined }
     },
     'auth/totp': ({ state, token }) => ({ status: 200, body: state.totpStatus(token) }),
     'legal/version': ({ state }) => ({ status: 200, body: state.legalVersions() }),
@@ -136,6 +138,10 @@ export function createFakeAuth(o: {
     'auth/nickname': {
       origins: [home],
       run: ({ state, token, body }) => ({ status: 200, body: state.setNickname(token, body) }),
+    },
+    'auth/language': {
+      origins: [home],
+      run: ({ state, token, body }) => ({ status: 200, body: state.setLanguage(token, body) }),
     },
     'auth/totp/setup': {
       origins: [home],
@@ -276,8 +282,10 @@ export function createFakeAuth(o: {
     let reply: Reply
     try {
       if (write && !allowed) throw new ApiError(403, 'forbiddenOrigin')
-      // 改昵称接口里，不是合法 JSON 先于会话返回 400（约定 §3.2）
-      if (parsed === BAD_JSON && op === 'auth/nickname') throw new ApiError(400, 'badRequest')
+      // 改昵称、记语言接口里，不是合法 JSON 先于会话返回 400（约定 §3.2）
+      if (parsed === BAD_JSON && (op === 'auth/nickname' || op === 'auth/language')) {
+        throw new ApiError(400, 'badRequest')
+      }
       if (write?.limited) state.countRequest(call.ip)
       reply = run(call)
     } catch (error) {
