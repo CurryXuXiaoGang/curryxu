@@ -116,7 +116,7 @@ aws iam create-role --region ap-southeast-1 --role-name curryxu-com-task --assum
 - 三个代码 change 已合并（含 `add-login-consent-and-deletion`），发布工作流在 `main` 上。
 - 主页的构建产物对真实登录服务的联调（重新同意新版协议、注销账号）**已于 2026-12-25 做完并通过**：提交 `2b473f7`，记录在归档的 `add-login-consent-and-deletion/verification.md`。
 - 「权限」一节做完。
-- us-east-1 里有域名为 `curryxu.com`、DNS 验证、状态 `ISSUED` 的 ACM 证书，且只有一张（`edge.sh` 按此查找，没有或多于一张就停）。没有哪个栈会创建它，拆除时又可能删掉：没有就先在 ACM（us-east-1）申请，等签发后再运行 `edge.sh`。
+- us-east-1 里有域名为 `curryxu.com`、DNS 验证、状态 `ISSUED` 的 ACM 证书，且只有一张（`edge.sh` 按此查找，没有或多于一张就停）。没有哪个栈会创建它，拆除时又可能删掉：没有就由【管理员】在 ACM（us-east-1）申请、按它给的值建 DNS 验证记录，等签发后再运行 `edge.sh`。
 - 秘书的 `mysecretary-base` 栈已经更新过（2026-12-25 只读确认 `UPDATE_COMPLETE`，三个库的密钥和本站要读的输出都在）；建库第一步（`db-split.sh step1`）**已于 2026-12-25 22:48 完成**。
 
 所有脚本在仓库根目录运行。`base.sh`、`edge.sh`、`ci.sh` 可重复运行。
@@ -613,9 +613,11 @@ ALB、集群、数据库、发信身份、告警主题所在的栈 `mysecretary-
 
 变更清单只放行新增、`Replacement=False` 的修改、保留实物（`PolicyAction=Retain`）的删除，其他一律拒绝、不执行。
 
-参数：线上栈已有的沿用原值（脚本不读值）。模板里新增的参数，有默认值的用默认值；没有默认值的，脚本在建变更集之前报出参数名并停下，给它在模板里写上默认值再跑。
+参数：线上栈已有的沿用原值（脚本不读值）。模板里新增的参数，有默认值的用默认值；没有默认值的，脚本在建变更集之前报出参数名并停下，给它在模板里写上默认值再跑。改已有参数的默认值不会生效（仍沿用线上值）。
 
 脚本超过 20 分钟就不再等。**超时不等于失败**：不取消、不退回，更新可能仍在进行，更新结束前建不了变更集；按它打印的提示做。中途被打断或失败时它会说明怎样查栈状态；提示栈策略没有收回时马上 `bash infra/shared.sh lock`。
+
+撤销一次改动：把 `shared.yaml` 改回去再 `apply`。新加的资源如果没带 `DeletionPolicy: Retain`，改回去时会被脚本拒绝（真删）。
 
 ## 收信转发
 
