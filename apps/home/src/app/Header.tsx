@@ -60,9 +60,16 @@ function DropdownGroup({ label, items }: Group) {
 function AccountLink({ entry, className }: { entry: AccountEntry; className: string }) {
   const { t } = useI18n()
   const signedIn = entry === 'signed-in'
+  const [word, otherWord] = signedIn ? [t.account, t.signIn] : [t.signIn, t.account]
   return (
-    <a href={signedIn ? '/account' : '/login'} className={className}>
-      {signedIn ? t.account : t.signIn}
+    <a
+      href={signedIn ? '/account' : '/login'}
+      className={className}
+      style={entry === 'pending' ? { visibility: 'hidden' } : undefined}
+    >
+      <span className={styles.accountLabel} data-other={otherWord}>
+        <span>{word}</span>
+      </span>
     </a>
   )
 }
