@@ -678,6 +678,7 @@ test.describe('公众号二维码：名字不断行', () => {
     ['公众号', 320],
     ['公众号', 375],
     ['视频号', 320],
+    ['视频号', 375],
   ] as const) {
     for (const lang of ['中文', '英文'] as const) {
       test(`弹窗里的公众号名字不断行 / 窄屏中英文都不断开：${platform} ${width}px ${lang}`, async ({
