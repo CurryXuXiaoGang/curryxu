@@ -76,6 +76,7 @@ function freshProfile(termsVersion: string) {
     termsVersion,
     termsAgreedAt: null,
     nicknameRev: 0,
+    language: null,
   }
 }
 
