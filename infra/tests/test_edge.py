@@ -36,10 +36,17 @@ class EdgeTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         return found[0]
 
-    def api_behavior(self):
+    def behavior(self, pattern):
         behaviors = self.config()["CacheBehaviors"]
-        self.assertEqual([b["PathPattern"] for b in behaviors], ["/api/*"])
-        return behaviors[0]
+        # 多出来的行为会绕过默认行为的限制，整个列表一起比
+        self.assertEqual([b["PathPattern"] for b in behaviors], ["/api/*", "/daily/*"])
+        return next(b for b in behaviors if b["PathPattern"] == pattern)
+
+    def api_behavior(self):
+        return self.behavior("/api/*")
+
+    def daily_behavior(self):
+        return self.behavior("/daily/*")
 
     def function_of(self, behavior):
         """行为上唯一挂着的函数：(逻辑名, 属性)。"""
@@ -288,6 +295,79 @@ class PageFunctionTest(EdgeTest):
         name, _ = self.function_of(self.config()["DefaultCacheBehavior"])
         api, _ = self.function_of(self.api_behavior())
         self.assertNotEqual(name, api)
+
+
+class DailyTest(EdgeTest):
+    """每日早报：另一个项目的桶经 /daily/* 只读公开。"""
+
+    def test_behavior_is_read_only_and_uncached(self):
+        """更新与撤下的生效时间"""
+        behavior = self.daily_behavior()
+        self.assertEqual(behavior["AllowedMethods"], ["GET", "HEAD"])
+        self.assertEqual(behavior["ViewerProtocolPolicy"], "redirect-to-https")
+        self.assertEqual(behavior["CachePolicyId"], CACHING_DISABLED)
+        # 查询串、Cookie、请求头都不转发给源
+        self.assertNotIn("OriginRequestPolicyId", behavior)
+        self.assertNotIn("ForwardedValues", behavior)
+        # 自建缓存策略要扩大部署权限
+        self.assertNotIn("AWS::CloudFront::CachePolicy", [r["Type"] for r in self.resources.values()])
+
+    def test_origin_is_public_prefix_of_the_aidaily_bucket(self):
+        """公开范围限于公开副本 / 读不到原始早报、直接访问存储"""
+        oac, _ = self.one("AWS::CloudFront::OriginAccessControl")
+        origin = self.origin(self.daily_behavior())
+        self.assertEqual(
+            origin,
+            {
+                "Id": "daily",
+                "DomainName": {
+                    "Fn::Sub": "ai-daily-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"
+                },
+                "OriginPath": "/public",
+                "OriginAccessControlId": {"Fn::GetAtt": [oac, "Id"]},
+                "S3OriginConfig": {"OriginAccessIdentity": ""},
+            },
+        )
+
+    def test_response_headers_match_daily_headers_json(self):
+        """早报数据不可当网页打开"""
+        config = self.headers_policy(self.daily_behavior())
+        self.assertEqual(set(config), {"Name", "SecurityHeadersConfig", "CustomHeadersConfig"})
+        self.assertEqual(config["Name"], "curryxu-com-daily")
+        with open(os.path.join(HOME_EDGE, "daily-headers.json"), encoding="utf-8") as f:
+            headers = json.load(f)
+        security = dict(config["SecurityHeadersConfig"])
+        actual = {}
+        csp = security.pop("ContentSecurityPolicy")
+        actual["Content-Security-Policy"] = csp["ContentSecurityPolicy"]
+        hsts = security.pop("StrictTransportSecurity")
+        self.assertEqual(hsts, HSTS)
+        actual["Strict-Transport-Security"] = f"max-age={hsts['AccessControlMaxAgeSec']}"
+        nosniff = security.pop("ContentTypeOptions")
+        actual["X-Content-Type-Options"] = "nosniff"
+        frame = security.pop("FrameOptions")
+        actual["X-Frame-Options"] = frame["FrameOption"]
+        referrer = security.pop("ReferrerPolicy")
+        actual["Referrer-Policy"] = referrer["ReferrerPolicy"]
+        self.assertEqual(security, {})
+        custom = config["CustomHeadersConfig"]["Items"]
+        for item in custom:
+            actual[item["Header"]] = item["Value"]
+        # 源站（aidaily 上传时写的对象元数据）不能盖掉任何一项
+        for item in (csp, hsts, nosniff, frame, referrer, *custom):
+            self.assertIs(item["Override"], True)
+        self.assertEqual(actual, headers)
+
+    def test_function_is_inlined_byte_identical_and_deployable(self):
+        """早报数据不可当网页打开 / 其他文件名"""
+        _, function = self.function_of(self.daily_behavior())
+        with open(os.path.join(HOME_EDGE, "daily-request.js"), "rb") as f:
+            source = f.read()
+        self.assertEqual(function["FunctionCode"].encode("utf-8"), source)
+        self.assertEqual(function["Name"], "curryxu-com-daily-paths")
+        self.assertEqual(function["FunctionConfig"]["Runtime"], "cloudfront-js-2.0")
+        self.assertTrue(function["AutoPublish"])
+        self.assertLessEqual(len(source), 10 * 1024)
 
 
 class DnsRecordTest(EdgeTest):
