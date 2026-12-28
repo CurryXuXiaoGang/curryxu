@@ -143,6 +143,24 @@ export class AuthController {
     return updated
   }
 
+  // 只给网页用
+  @Post('language')
+  @HttpCode(200)
+  async changeLanguage(
+    @Body('language') language: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const app = isApp(req)
+    const token = app ? undefined : readCookie(req, 'cx_refresh')
+    const updated = await this.auth.changeLanguageBySession(token, language)
+    if (!updated) {
+      if (!app) clearSessionCookies(res, this.config)
+      throw apiError(401, 'auth.refreshExpired')
+    }
+    return updated
+  }
+
   @Post('password/reset')
   @UseGuards(AuthThrottlerGuard)
   @HttpCode(200)
