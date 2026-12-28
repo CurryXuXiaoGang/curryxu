@@ -75,7 +75,7 @@ main() {
     fi
   fi
 
-  # 切换时别名先移、栈后更新，栈参数会落后于分发；按 false 部署会把线上域名摘掉
+  # 栈参数可能落后于分发（别名在栈外加上时）；按 false 部署会把线上域名摘掉
   if [ "$attach" = false ] && [ "$status" != NONE ]; then
     local id aliases
     id="$(stack_output "$STACK" DistributionId)"
@@ -84,7 +84,7 @@ main() {
       die "读不到分发 ${id} 的别名，不能确认按 AttachDomain=false 部署是安全的"
     case " ${aliases//$'\t'/ } " in
       *" curryxu.com "*)
-        die "分发 ${id} 上现在有别名 curryxu.com，没有部署。切换之后请运行 infra/edge.sh --attach-domain true；要回退请先把别名移回旧分发，再按 false 部署"
+        die "分发 ${id} 上现在有别名 curryxu.com，没有部署。要保留域名请运行 infra/edge.sh --attach-domain true；要摘掉域名请先在控制台从分发上去掉备用域名，再按 false 部署"
         ;;
     esac
   fi
