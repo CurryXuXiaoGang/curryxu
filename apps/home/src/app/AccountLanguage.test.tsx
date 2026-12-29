@@ -202,6 +202,16 @@ describe('点语言切换时记到账号', () => {
     expect(lang()).toBe('zh-CN')
   })
 
+  it('保存语言后换新访问令牌：保存成功后续期', async () => {
+    const { fetch, answer } = open()
+    await answer(account('zh'))
+    click('English')
+    const urls = () => fetch.mock.calls.map(([url]) => url)
+    expect(urls()).not.toContain('/api/auth/refresh')
+    await answer({ language: 'en' }, 200, 1)
+    expect(urls().filter((url) => url === '/api/auth/refresh')).toHaveLength(1)
+  })
+
   it('登录后的语言跟着账号走 / 换设备：点了马上保存', async () => {
     // 上次访问留下的选择，登录状态下的点击要把它删掉
     sessionStorage.setItem('visitLang', 'zh')
@@ -218,11 +228,13 @@ describe('点语言切换时记到账号', () => {
     ['没同意新协议', account('zh', 'terms_required'), 200, 'zh'],
     ['查询失败', {}, 500, null],
   ])('登录后的语言跟着账号走：%s时点的不记到账号', async (_, body, status, stored) => {
-    const { answer, saves } = open()
+    const { fetch, answer, saves } = open()
     await answer(body, status)
     click('English')
+    await flush()
     expect(lang()).toBe('en')
     expect(saves()).toEqual([])
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContain('/api/auth/refresh')
     expect(sessionStorage.getItem('visitLang')).toBe('en')
     expect(localStorage.getItem('accountLang')).toBe(stored)
   })

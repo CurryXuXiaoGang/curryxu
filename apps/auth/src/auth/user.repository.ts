@@ -93,12 +93,22 @@ export class UserRepository {
     return rows[0] ?? null
   }
 
-  // 返回 false：账号不存在或非正常
-  async updateLanguage(id: string, language: Language, now: Date): Promise<boolean> {
-    const { affected } = await this.dataSource
-      .getRepository(User)
-      .update({ id, status: 1 }, { language, updatedAt: now })
-    return affected === 1
+  // 写法和 updateNickname 相同。返回 null：账号不存在或非正常，或给了 ifRev 但更新次数对不上
+  async updateLanguage(
+    id: string,
+    language: Language,
+    now: Date,
+    ifRev?: number,
+  ): Promise<{ language: Language; languageRev: number } | null> {
+    const [rows] = await this.dataSource.query<
+      [{ language: Language; languageRev: number }[], number]
+    >(
+      `UPDATE users SET language = $2, language_rev = language_rev + 1, updated_at = $3
+       WHERE id = $1 AND status = 1 AND ($4::bigint IS NULL OR language_rev = $4::bigint)
+       RETURNING language, language_rev AS "languageRev"`,
+      [id, language, now, ifRev ?? null],
+    )
+    return rows[0] ?? null
   }
 
   // 返回 null 表示邮箱已被占用

@@ -129,7 +129,10 @@ describe('访问令牌的格式', () => {
 
   it('用公钥可校验', async () => {
     const { header, payload, valid } = decode(
-      await service.sign({ id: '7', nickname: '小明', nicknameRev: 0 }, false),
+      await service.sign(
+        { id: '7', nickname: '小明', nicknameRev: 0, language: null, languageRev: 0 },
+        false,
+      ),
     )
     expect(valid).toBe(true)
     expect(header).toEqual({ alg: 'RS256', typ: 'JWT', kid: thumbprint(current.publicKey) })
@@ -141,11 +144,17 @@ describe('访问令牌的格式', () => {
       exp: issuedAt + 900,
       nickname: '小明',
       nickname_rev: 0,
+      language_rev: 0,
     })
   })
 
   it.each([null, ''])('没有昵称的账号（nickname=%j）', async (nickname) => {
-    const { payload } = decode(await service.sign({ id: '7', nickname, nicknameRev: 0 }, false))
+    const { payload } = decode(
+      await service.sign(
+        { id: '7', nickname, nicknameRev: 0, language: null, languageRev: 0 },
+        false,
+      ),
+    )
     expect(payload).not.toHaveProperty('nickname')
   })
 })

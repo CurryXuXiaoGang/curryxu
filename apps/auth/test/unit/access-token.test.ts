@@ -38,7 +38,10 @@ function forge(
 
 describe('App 确认新版协议：令牌校验', () => {
   it('App 确认新版协议：令牌校验，自己签发的令牌返回用户编号', async () => {
-    const token = await service.sign({ id: '7', nickname: '小明', nicknameRev: 0 }, false)
+    const token = await service.sign(
+      { id: '7', nickname: '小明', nicknameRev: 0, language: null, languageRev: 0 },
+      false,
+    )
     expect(await service.verify(token)).toEqual({ userId: '7' })
   })
 
@@ -94,15 +97,42 @@ describe('访问令牌带昵称修改次数', () => {
     ['从未改过', 0],
     ['改过之后续期', 2],
   ])('访问令牌带昵称修改次数：%s 时 nickname_rev 为 %i', async (_name, nicknameRev) => {
-    const token = await service.sign({ id: '7', nickname: null, nicknameRev }, false)
+    const token = await service.sign(
+      { id: '7', nickname: null, nicknameRev, language: null, languageRev: 0 },
+      false,
+    )
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as object
     expect(claims).toHaveProperty('nickname_rev', nicknameRev)
   })
 })
 
+describe('访问令牌带账号语言', () => {
+  const claimsOf = async (language: 'zh' | 'en' | null | undefined, languageRev: number) => {
+    const token = await service.sign(
+      // 刚插入的账号行上 language 是 undefined
+      { id: '7', nickname: null, nicknameRev: 0, language: language as 'en' | null, languageRev },
+      false,
+    )
+    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as object
+  }
+
+  it('访问令牌带账号语言：记过语言', async () => {
+    expect(await claimsOf('en', 2)).toMatchObject({ language: 'en', language_rev: 2 })
+  })
+
+  it.each([null, undefined])('访问令牌带账号语言：没记过语言（%s）', async (language) => {
+    const claims = await claimsOf(language, 0)
+    expect(claims).toHaveProperty('language_rev', 0)
+    expect(claims).not.toHaveProperty('language')
+  })
+})
+
 describe('访问令牌的格式', () => {
   const claimsOf = async (mfa: boolean) => {
-    const token = await service.sign({ id: '7', nickname: null, nicknameRev: 0 }, mfa)
+    const token = await service.sign(
+      { id: '7', nickname: null, nicknameRev: 0, language: null, languageRev: 0 },
+      mfa,
+    )
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as object
   }
 

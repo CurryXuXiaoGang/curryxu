@@ -7,7 +7,9 @@ import { startTestApp, type TestApp } from './harness'
 const EMAIL = 'alice@example.com'
 const BOB = 'bob@example.com'
 const PASSWORD = 'Passw0rd1'
+const SECRETARY = 'http://localhost:5173'
 const BLOG = 'http://localhost:3001'
+const EVIL = 'https://evil.example'
 const OLD_TERMS = '2026-01-01'
 const REFRESH_EXPIRED = { statusCode: 401, message: 'refresh token 已过期，请重新登录' }
 const REQUEST_INVALID = { statusCode: 400, message: '请求格式不正确' }
@@ -134,7 +136,7 @@ describe('网页保存账号语言', () => {
     const forged = await change('forged', { language: 'zh' }).expect(401)
     const app = await change(token, { language: 'zh' }).set('X-Client', 'app').expect(401)
     const stale = await change(await newToken(BOB), { language: 'zh' }).expect(403)
-    await change(token, { language: 'zh' }).set('Origin', BLOG).expect(403)
+    await change(token, { language: 'zh' }).set('Origin', SECRETARY).expect(403)
 
     expect(anonymous.body).toEqual(REFRESH_EXPIRED)
     const cleared = [...(forged.get('Set-Cookie') ?? [])].sort()
@@ -144,6 +146,72 @@ describe('网页保存账号语言', () => {
     expect(app.headers['set-cookie']).toBeUndefined()
     expect(stale.body).toEqual({ statusCode: 403, message: '请先阅读并同意最新版用户协议' })
     expect(await accounts()).toEqual(before)
+  })
+
+  it('网页保存账号语言：从博客保存', async () => {
+    await insertUser()
+    await insertUser({ email: BOB, terms: OLD_TERMS })
+    const fromBlog = (token?: string) => change(token, { language: 'en' }).set('Origin', BLOG)
+
+    const saved = await fromBlog(await newToken()).expect(200)
+    const anonymous = await fromBlog().expect(401)
+    const stale = await fromBlog(await newToken(BOB)).expect(403)
+
+    for (const res of [saved, anonymous, stale]) {
+      expect(res.headers['access-control-allow-origin']).toBe(BLOG)
+    }
+    // 博客要带凭证才读得到失败应答
+    for (const res of [anonymous, stale]) {
+      expect(res.headers['access-control-allow-credentials']).toBe('true')
+    }
+    expect(await accounts()).toEqual([
+      { email: EMAIL, language: 'en' },
+      { email: BOB, language: null },
+    ])
+  })
+
+  it.each([SECRETARY, EVIL])(
+    '网页写请求的来源校验：秘书地址和其他网站不能保存语言（%s）',
+    async (origin) => {
+      await insertUser()
+
+      await change(await newToken(), { language: 'en' })
+        .set('Origin', origin)
+        .expect(403)
+
+      expect(await accounts()).toEqual([{ email: EMAIL, language: null }])
+    },
+  )
+})
+
+describe('账号语言的更新计数', () => {
+  function revisions() {
+    return testApp.dataSource.query<{ email: string; language_rev: number }[]>(
+      'SELECT email, language_rev FROM users ORDER BY email',
+    )
+  }
+
+  it('账号语言的更新计数：同样的值', async () => {
+    await insertUser()
+    await insertUser({ email: BOB, terms: OLD_TERMS })
+    const token = await newToken()
+
+    await change(token, { language: 'en' }).expect(200)
+    expect(await revisions()).toEqual([
+      { email: EMAIL, language_rev: 1 },
+      { email: BOB, language_rev: 0 },
+    ])
+    await change(token, { language: 'en' }).expect(200)
+    const after = [
+      { email: EMAIL, language_rev: 2 },
+      { email: BOB, language_rev: 0 },
+    ]
+    expect(await revisions()).toEqual(after)
+
+    await change(token, { language: 'fr' }).expect(400)
+    await change(undefined, { language: 'en' }).expect(401)
+    await change(await newToken(BOB), { language: 'en' }).expect(403)
+    expect(await revisions()).toEqual(after)
   })
 })
 
@@ -193,5 +261,59 @@ describe('会话状态带账号语言', () => {
     const res = await session((registered.body as { refreshToken: string }).refreshToken)
 
     expect(res.body).toHaveProperty('user.language', null)
+  })
+})
+
+describe('访问令牌带账号语言', () => {
+  const claimsOf = (accessToken: string) =>
+    JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()) as object
+
+  async function refreshedClaims(refreshToken: string) {
+    const res = await testApp.http
+      .post('/api/auth/refresh')
+      .set('X-Client', 'app')
+      .send({ refreshToken })
+      .expect(200)
+    return claimsOf((res.body as { accessToken: string }).accessToken)
+  }
+
+  it('访问令牌带账号语言：没记过语言（刚注册的账号）', async () => {
+    await testApp.http
+      .post('/api/auth/email/send-code')
+      .send({ email: EMAIL, purpose: 'register' })
+      .expect(200)
+    const res = await testApp.http
+      .post('/api/auth/register')
+      .set('X-Client', 'app')
+      .send({
+        email: EMAIL,
+        password: PASSWORD,
+        nickname: '小艾',
+        code: testApp.email.lastCode(),
+        termsVersion: LEGAL_VERSION,
+      })
+      .expect(201)
+
+    const claims = claimsOf((res.body as { accessToken: string }).accessToken)
+
+    expect(claims).toHaveProperty('language_rev', 0)
+    expect(claims).not.toHaveProperty('language')
+  })
+
+  it('访问令牌带账号语言：记过语言（保存后续期和登录）', async () => {
+    await insertUser()
+    const token = await newToken()
+    await change(token, { language: 'zh' }).expect(200)
+    await change(token, { language: 'en' }).expect(200)
+    const expected = { language: 'en', language_rev: 2 }
+
+    expect(await refreshedClaims(token)).toMatchObject(expected)
+
+    const login = await testApp.http
+      .post('/api/auth/login')
+      .set('X-Client', 'app')
+      .send({ email: EMAIL, password: PASSWORD })
+      .expect(200)
+    expect(claimsOf((login.body as { accessToken: string }).accessToken)).toMatchObject(expected)
   })
 })

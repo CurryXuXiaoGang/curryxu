@@ -1,6 +1,6 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.7（2026-12-29）｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.8（2026-12-29，owner 已同意 §7 CORS 的改动：待办 116，e2713）｜ 作用于：design、tasks、plan、apply、verify
 >
 > 技术栈：React + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
@@ -198,7 +198,7 @@ scripts/       工具链检查、本地联调与 e2e
 - **密钥与权限**：密钥放 Secrets Manager，不进仓库与镜像；IAM 按最小权限；GitHub Actions 用 OIDC，不放长期密钥；S3 桶全部私有。
 - **依赖**：新增依赖要说明用途、许可证与体积；每个 PR 跑依赖漏洞与密钥泄漏扫描。
 - **隐私**：只收集必要的个人信息（BR-9）；不引入第三方统计或追踪脚本，确需时先写明用途与隐私影响。合规要求见遗留事项。
-- **CORS**：只允许本站域名。登录服务另对 `refresh`、`logout`（及以后的 `account/delete`）向约定 §7 列出的站点开放，返回具体来源，不用 `*`。
+- **CORS**：只允许本站域名。登录服务另对约定 §7 列出的接口和站点开放，返回具体来源，不用 `*`。
 
 ## 8. 可观测性与运维
 - **环境**：本地（docker compose）和生产两套；暂不建 staging，控制成本。

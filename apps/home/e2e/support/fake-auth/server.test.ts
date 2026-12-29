@@ -658,6 +658,24 @@ describe('失败提示在操作处可见：测试用的故障与记录', () => {
     expect(performance.now() - started).toBeGreaterThanOrEqual(45)
   })
 
+  it('晚到的续期不盖过退出：扣住答复时照常先处理完，后面的退出先答复', async () => {
+    const cookie = await signedIn()
+    fake.fault('auth/refresh', { status: 200, holdMs: 500 })
+    const answered: string[] = []
+    const renewal = call('auth/refresh', undefined, { cookie }).finally(() => {
+      answered.push('refresh')
+    })
+    await expect.poll(() => fake.requests.map(({ op }) => op)).toContain('auth/refresh')
+    await call('auth/logout', undefined, { cookie })
+    answered.push('logout')
+
+    // 200 说明续期在退出之前处理完：退出之后才处理会是 401
+    const renewed = await renewal
+    expect(renewed.status).toBe(200)
+    expect(renewed.cookies).toEqual([expect.stringMatching(/^cx_access=[\w-]+;/)])
+    expect(answered).toEqual(['logout', 'refresh'])
+  })
+
   it('失败提示在操作处可见：记录请求，被拒绝的也记', async () => {
     await call('auth/login', { email: EMAIL, password: 'x' }, { origin: BLOG, lang: 'en' })
     await get('auth/session')

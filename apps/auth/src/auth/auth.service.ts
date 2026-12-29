@@ -180,6 +180,14 @@ export class AuthService {
     }
   }
 
+  // 不看协议版本：要重新同意协议的也算已登录
+  async signedIn(
+    token: string | undefined,
+  ): Promise<{ signedIn: boolean; language: Language | null }> {
+    const found = token ? await this.sessions.find(token) : null
+    return { signedIn: found !== null, language: found?.user.language ?? null }
+  }
+
   // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
   async agreeTermsBySession(token: string | undefined, version: unknown): Promise<boolean> {
     const found = token ? await this.sessions.find(token) : null
@@ -250,6 +258,29 @@ export class AuthService {
     const current = await this.users.findById(user.id)
     if (current?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
     return { applied: false, nickname: current.nickname || null, nicknameRev: current.nicknameRev }
+  }
+
+  // 和改昵称的同名方法同一套顺序
+  async changeLanguageByAccessToken(
+    accessToken: string | undefined,
+    raw: unknown,
+    ifRev: unknown,
+  ): Promise<{ applied: boolean; language: Language | null; languageRev: number }> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    if (raw !== 'zh' && raw !== 'en') throw apiError(400, 'request.invalid')
+    if (ifRev !== undefined && !isRevision(ifRev)) throw apiError(400, 'request.invalid')
+
+    const updated = await this.users.updateLanguage(user.id, raw, this.clock.now(), ifRev)
+    if (updated) {
+      logger.log({ event: 'language_changed', userId: user.id }, 'Account')
+      return { applied: true, ...updated }
+    }
+    // 没写成：要么 ifRev 对不上，要么认证之后账号被注销或封禁。重读才拿得到并发写入后的值
+    const current = await this.users.findById(user.id)
+    if (current?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    return { applied: false, language: current.language, languageRev: current.languageRev }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {

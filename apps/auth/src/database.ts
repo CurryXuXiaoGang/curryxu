@@ -18,6 +18,7 @@ import { AccountEvents1766707200000 } from './migrations/1766707200000-account-e
 import { Totp1766793600000 } from './migrations/1766793600000-totp'
 import { NicknameRev1766880000000 } from './migrations/1766880000000-nickname-rev'
 import { UserLanguage1766966400000 } from './migrations/1766966400000-user-language'
+import { LanguageRev1767052800000 } from './migrations/1767052800000-language-rev'
 
 const RETRY_MS = 5_000
 const TIMEOUT_MS = 5_000
@@ -40,6 +41,7 @@ export function dataSourceOptions(db: AuthConfig['db']): DataSourceOptions {
       Totp1766793600000,
       NicknameRev1766880000000,
       UserLanguage1766966400000,
+      LanguageRev1767052800000,
     ],
     synchronize: false,
     logging: false,

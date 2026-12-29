@@ -147,8 +147,6 @@ export function NicknameEditor({
       if (!unsavedCodes.current && !leavingNow.current) setFailures((n) => n + 1)
       return
     }
-    // 拿带新昵称的访问令牌；失败也算保存成功，下次续期自然带上
-    void api.refresh()
     // 等待时用户可能已经移到别处，不抢焦点
     const stayed =
       document.activeElement === document.body ||
