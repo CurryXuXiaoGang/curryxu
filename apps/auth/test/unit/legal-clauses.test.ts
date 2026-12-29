@@ -175,6 +175,16 @@ describe('载明接收方与所在地：Tavily 的说明完整', () => {
   })
 })
 
+describe('载明接收方与所在地：发送内容里的界面语言和构建信息', () => {
+  it.each([
+    ['zh', '界面语言', '程序文件的名称和构建编号'],
+    ['en', 'interface language', 'names and build identifiers of the program files'],
+  ] as const)('%s', (language, sent, published) => {
+    expect(row(recipients(language), 'DeepSeek')).toContain(sent)
+    expect(row(recipients(language), 'GitHub')).toContain(published)
+  })
+})
+
 describe('保留日历语音和反馈的披露', () => {
   it.each([
     ['zh', ['不会把日历内容上传到服务器', 'Amazon Transcribe', '不保存录音', '匿名公开到 GitHub']],
@@ -379,6 +389,51 @@ describe('载明公开 Issue 里的标识：不含旧的例外说法', () => {
   })
 })
 
+describe('载明本次更新的主要变化', () => {
+  const update = (type: LegalDocumentType, language: Language) =>
+    paragraph(
+      html(type, language),
+      language === 'zh' ? '本次更新（' : 'Main changes in this update',
+    )
+
+  it.each([
+    [
+      'zh',
+      [
+        '本次更新（V3.4）的主要变化',
+        '博客将支持切换中英文',
+        '由 curryxu.com、博客和我的秘书共用',
+        '注销后哪些记录还带您的用户编号',
+      ],
+    ],
+    [
+      'en',
+      [
+        'Main changes in this update (V3.4)',
+        'the blog will be available in Chinese and English',
+        'shared by curryxu.com, the blog, and mysecretary',
+        'which records still carry your user ID',
+      ],
+    ],
+  ] as const)('隐私政策 V3.4：%s', (language, expected) => {
+    contains(update('privacy', language), [...expected])
+  })
+
+  it.each([
+    ['zh', ['本次更新（V3.4）的主要变化', '哪些记录还带用户编号', '博客的语言 Cookie']],
+    [
+      'en',
+      [
+        'Main changes in this update (V3.4)',
+        'which records still carry your user ID',
+        "the blog's language cookie",
+      ],
+    ],
+  ] as const)('用户协议 V3.4：%s', (language, expected) => {
+    contains(update('terms', language), [...expected])
+  })
+})
+
 describe('载明账号通用和登录数据：账号说明', () => {
   it.each([
     ['zh', ['三个站通用', '登录数据由 curryxu.com 保存']],
@@ -472,6 +527,29 @@ describe('载明两个登录 Cookie：Cookie 表完整', () => {
   })
 })
 
+describe('载明两个登录 Cookie：Cookie 里的内容和接收时机', () => {
+  it.each([
+    [
+      'zh',
+      '您选过的界面语言和它的更新计数',
+      ['查询是否已登录', '保存界面语言'],
+      '（二）登录用的 Cookie',
+      '让三个站认出您的账号和您选的语言',
+    ],
+    [
+      'en',
+      'the interface language you chose and its update counter',
+      ['check whether you are logged in', 'save your interface language'],
+      '(2) Login cookies',
+      'recognize your account and the language you chose',
+    ],
+  ] as const)('%s', (language, access, refresh, marker, intro) => {
+    expect(row(cookies(language), 'cx_access')).toContain(access)
+    contains(row(cookies(language), 'cx_refresh'), [...refresh])
+    expect(paragraph(html('privacy', language), marker)).toContain(intro)
+  })
+})
+
 describe('载明注销与保存期限：注销说明', () => {
   it.each([
     [
@@ -482,7 +560,7 @@ describe('载明注销与保存期限：注销说明', () => {
         '我的秘书的数据',
         '在收到通知后清除',
         '重试到成功',
-        '匿名保留',
+        '带有您的用户编号',
       ],
     ],
     [
@@ -493,11 +571,18 @@ describe('载明注销与保存期限：注销说明', () => {
         'mysecretary data',
         'is cleared when it receives the notice',
         'retried until it succeeds',
-        'kept anonymously',
+        'with your user ID',
       ],
     ],
   ] as const)('%s', (language, expected) => {
     for (const clause of deletionClauses(language)) contains(clause, [...expected])
+  })
+
+  it.each([
+    ['zh', '匿名保留'],
+    ['en', 'kept anonymously'],
+  ] as const)('不含匿名保留的说法：%s', (language, forbidden) => {
+    for (const doc of all(language)) lacks(doc, [forbidden])
   })
 
   // 两份中文文件措辞不同：隐私政策写“再留”，协议写“再保留”
@@ -533,10 +618,31 @@ describe('载明注销与保存期限：注销通知里的用户编号', () => {
 
 describe('载明注销与保存期限：注销后保留的设置', () => {
   it.each([
-    ['zh', '随不含身份信息的记录保留'],
-    ['en', 'record that contains no identity information'],
-  ] as const)('%s', (language, expected) => {
+    ['zh', '和您的用户编号一起保留', '不含身份信息的记录'],
+    ['en', 'together with your user ID', 'record that contains no identity information'],
+  ] as const)('%s', (language, expected, forbidden) => {
     for (const clause of deletionClauses(language)) expect(clause).toContain(expected)
+    for (const doc of all(language)) lacks(doc, [forbidden])
+  })
+})
+
+describe('载明注销与保存期限：日志和操作记录里的用户编号', () => {
+  it.each([
+    [
+      'zh',
+      ['服务日志里的用户编号随日志保留14天', '操作记录里可能留有的用户编号'],
+      '服务日志',
+      '部分记录带您的用户编号',
+    ],
+    [
+      'en',
+      ['user ID in service logs is kept with the logs for 14 days', 'activity records'],
+      'Service logs',
+      'some entries carry your user ID',
+    ],
+  ] as const)('%s', (language, expected, logRow, marked) => {
+    contains(deletionClauses(language)[0], [...expected])
+    expect(row(retention(language), logRow)).toContain(marked)
   })
 })
 
@@ -683,33 +789,51 @@ describe('载明插件记录与健康信息：卸载后保留的部分', () => {
   })
 })
 
-describe('载明博客不收集个人数据：博客说明', () => {
-  it.each([
-    ['zh', ['博客目前不收集个人数据', '先更新本政策']],
-    ['en', ['blog currently collects no personal data', 'update this Policy first']],
-  ] as const)('%s', (language, expected) => {
-    contains(html('privacy', language), [...expected])
-  })
-})
+// 博客部分是相邻的两段：以（十一）开头的那段和它后面讲访问日志的那段
+const blogPart = (language: Language) => {
+  const list = paragraphs(html('privacy', language))
+  const heading = language === 'zh' ? '（十一）博客' : '(11) Blog'
+  const first = only(
+    list.filter((p) => p.startsWith(heading)),
+    heading,
+  )
+  const at = list.indexOf(first)
+  return `${first}\n${list[at + 1]}`
+}
 
-describe('载明博客不收集个人数据：不隐瞒访问日志和 Cookie', () => {
+const blogCookie = (language: Language) =>
+  paragraph(
+    html('privacy', language),
+    language === 'zh' ? '博客支持切换中英文后' : 'Once the blog can be switched',
+  )
+
+describe('载明博客的数据处理：博客说明', () => {
   it.each([
-    ['zh', '（十一）博客', ['访问日志仍会记录', '浏览器会把 cx_access 一并发给博客']],
+    ['zh', ['阅读博客不需要登录', '先更新本政策'], '博客目前不收集个人数据'],
     [
       'en',
-      '(11) Blog',
-      ['access logs described in item (8) are still recorded', 'sends cx_access to the blog'],
+      ['you do not need to log in to read the blog', 'update this Policy first'],
+      'blog currently collects no personal data',
     ],
-  ] as const)('%s', (language, marker, expected) => {
-    contains(paragraph(html('privacy', language), marker), [...expected])
+  ] as const)('%s', (language, expected, forbidden) => {
+    contains(blogPart(language), [...expected])
+    lacks(html('privacy', language), [forbidden])
   })
 })
 
-describe('载明博客不收集个人数据：写作后台读取登录标记', () => {
+describe('载明博客的数据处理：不隐瞒访问日志和 Cookie', () => {
+  it.each([
+    ['zh', ['访问日志仍会记录', '浏览器会把 cx_access 一并发给博客']],
+    ['en', ['access logs described in item (8) are still recorded', 'sends cx_access to the blog']],
+  ] as const)('%s', (language, expected) => {
+    contains(blogPart(language), [...expected])
+  })
+})
+
+describe('载明博客的数据处理：写作后台读取登录标记', () => {
   it.each([
     [
       'zh',
-      '（十一）博客',
       [
         '看文章时，博客不读取它',
         '打开写作后台或在那里操作时，博客会读取它',
@@ -719,7 +843,6 @@ describe('载明博客不收集个人数据：写作后台读取登录标记', (
     ],
     [
       'en',
-      '(11) Blog',
       [
         'When you read posts, the blog does not read it',
         'writing dashboard',
@@ -727,8 +850,64 @@ describe('载明博客不收集个人数据：写作后台读取登录标记', (
         'The blog does not store it',
       ],
     ],
-  ] as const)('%s', (language, marker, expected) => {
-    contains(paragraph(html('privacy', language), marker), [...expected])
+  ] as const)('%s', (language, expected) => {
+    contains(blogPart(language), [...expected])
+  })
+})
+
+describe('载明博客的数据处理：询问登录状态和语言', () => {
+  it.each([
+    ['zh', ['您是否已登录、账号里选的是哪种语言', '您是否已登录，博客不保存']],
+    [
+      'en',
+      [
+        'whether you are logged in and which language your account has chosen',
+        'The blog does not store whether you are logged in',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(blogPart(language), [...expected])
+  })
+})
+
+describe('载明博客的数据处理：Cookie 里的标记', () => {
+  it.each([
+    ['zh', '没有标记的，是您在博客点选的语言', '从标记能看出您登录过账号'],
+    [
+      'en',
+      'without a marker, it is the language you picked on the blog',
+      'a marker shows that you have logged in to an account',
+    ],
+  ] as const)('%s', (language, unmarked, revealed) => {
+    expect(blogCookie(language)).toContain(unmarked)
+    expect(blogPart(language)).toContain(revealed)
+  })
+})
+
+describe('载明博客的数据处理：语言 Cookie', () => {
+  it.each([
+    [
+      'zh',
+      [
+        'blog_lang',
+        '不用于登录',
+        '只发给 blog.curryxu.com',
+        '网页脚本可以读写',
+        '关掉浏览器时它会被删除',
+      ],
+    ],
+    [
+      'en',
+      [
+        'blog_lang',
+        'not for logging in',
+        'sent only to blog.curryxu.com',
+        'read and written by page scripts',
+        'deleted when you close your browser',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(blogCookie(language), [...expected])
   })
 })
 
@@ -1028,9 +1207,9 @@ describe('载明设置两步验证时的输错次数：设置或使用两步验�
 type Locate = (language: Language) => string
 
 const privacyItem =
-  (zh: string, en: string, type: LegalDocumentType = 'privacy'): Locate =>
+  (zh: string, en: string): Locate =>
   (language) =>
-    paragraph(html(type, language), language === 'zh' ? zh : en)
+    paragraph(html('privacy', language), language === 'zh' ? zh : en)
 const recipientRow =
   (zh: string, en: string): Locate =>
   (language) =>
@@ -1061,8 +1240,6 @@ const publication = privacyItem(
   '(2) Feedback and error logs are made public',
 )
 const selfService = privacyItem('（八）自助途径', '(8) Self-service')
-const privacyChanges = privacyItem('本次更新（', 'Main changes in this update')
-const termsChanges = privacyItem('本次更新（', 'Main changes in this update', 'terms')
 const githubRow = recipientRow('GitHub', 'GitHub')
 const awsRow = recipientRow('亚马逊云科技', 'Amazon Web Services')
 const serviceLogRow = retentionRow('服务日志', 'Service logs')
@@ -1146,22 +1323,6 @@ describe('载明客户端错误信息：保存期限和主要变化', () => {
       ['including client error information', '14 days'],
     )
   })
-
-  it('隐私政策主要变化', () => {
-    bilingual(
-      privacyChanges,
-      ['出错时，会把错误信息发给我们'],
-      ['it will send us error information'],
-    )
-  })
-
-  it('用户协议主要变化', () => {
-    bilingual(
-      termsChanges,
-      ['使用记录和客户端错误信息'],
-      ['usage records, and client error information'],
-    )
-  })
 })
 
 describe('载明使用记录：记什么和怎么关', () => {
@@ -1240,13 +1401,17 @@ describe('载明使用记录：暂存和保存期限', () => {
         '使用记录（见第（十四）项）',
         '为使用统计保存您的用户编号',
         '各项系统权限上一次的结果',
-        '您关闭「使用数据统计」，或者在我的秘书里退出登录、注销账号时，没发出的使用记录，以及为使用统计保存的用户编号和权限结果，都会从设备上删除',
+        '会立即从您当时使用的设备上删除',
+        '发现统计已关闭或那台设备上的登录已失效时才删除',
+        '手机系统自带的备份里可能还有一份',
       ],
       [
         'usage records (see item (14))',
         'your user ID is also kept on your device for usage statistics',
         'the last result of each system permission request',
-        'When you turn off "Usage statistics", or log out or delete your account in mysecretary, the unsent usage records, and the user ID and permission results kept for usage statistics, are deleted from your device',
+        'deleted immediately from the device you are using',
+        'finds that the statistics are off or that your login on that device is no longer valid',
+        'own backup may also hold a copy',
       ],
     )
   })
@@ -1266,12 +1431,6 @@ describe('载明使用记录：用途、依据、权利和接收方', () => {
     ['法律依据', legalBases, '记录我的秘书的使用情况', 'recording how you use mysecretary'],
     ['自助途径', selfService, '可以关闭使用数据统计', 'turn off usage statistics'],
     ['亚马逊云科技行', awsRow, '使用记录', 'usage records'],
-    [
-      '隐私政策主要变化',
-      privacyChanges,
-      '默认打开，可以关闭',
-      'on by default, and you can turn it off',
-    ],
     ['一（十五）', notCollected, '功能和用途直接相关', 'features and purposes above'],
   ] as const)('%s', (_, locate, zh, en) => {
     bilingual(locate, [zh], [en])

@@ -41,13 +41,13 @@ describe('发布日期占位', () => {
 
 describe.each(TYPES)('正文版本号一致：四份正文与接口版本号相同（%s）', (type) => {
   it('中文正文载明版本号和生效日期', () => {
-    expect(html(type, 'zh')).toContain(`版本号：${LEGAL_VERSION}（V3.3）`)
+    expect(html(type, 'zh')).toContain(`版本号：${LEGAL_VERSION}（V3.4）`)
     expect(html(type, 'zh')).toContain(`生效日期：${DATE_ZH}`)
     expect(html(type, 'zh')).not.toContain('{{')
   })
 
   it('英文正文载明版本号和生效日期', () => {
-    expect(html(type, 'en')).toContain(`Version: ${LEGAL_VERSION} (V3.3)`)
+    expect(html(type, 'en')).toContain(`Version: ${LEGAL_VERSION} (V3.4)`)
     expect(html(type, 'en')).toContain(`Effective date: ${DATE_EN}`)
     expect(html(type, 'en')).not.toContain('{{')
   })
@@ -62,22 +62,58 @@ describe('正文版本号一致：四份正文与接口版本号相同（隐私�
 
 describe('正文版本号一致', () => {
   it('正文版本号一致：版本号晚于上一版', () => {
-    expect(LEGAL_VERSION > '2026-12-28').toBe(true)
-    expect(LEGAL_VERSION).toBe('2026-12-29')
+    expect(LEGAL_VERSION > '2026-12-29').toBe(true)
+    expect(LEGAL_VERSION).toBe('2026-12-30')
   })
 })
 
-describe('载明账号里的界面语言', () => {
+// 按段首找段落：同样的字句出现在别的段落不算数
+const part = (language: 'zh' | 'en', start: string) => {
+  const found = [...html('privacy', language).matchAll(/<p>([\s\S]*?)<\/p>/g)]
+    .map((m) => m[1].replace(/<[^>]*>/g, ''))
+    .filter((p) => p.startsWith(start))
+  expect(found, start).toHaveLength(1)
+  return found[0]
+}
+
+describe('载明账号语言的保存和共用', () => {
   it('账号信息里列出', () => {
-    expect(html('privacy', 'zh')).toContain('您登录后在网页上选过的界面语言')
-    expect(html('privacy', 'en')).toContain(
-      'the interface language you chose on the web pages while logged in',
+    expect(part('zh', '（一）账号和登录信息')).toContain('您登录后选过的界面语言和它的更新计数')
+    expect(part('en', '(1) Account and login information')).toContain(
+      'the interface language you chose while logged in and its update counter',
     )
   })
 
-  it('主要变化里说明', () => {
-    expect(html('privacy', 'zh')).toContain('换设备也用它')
-    expect(html('privacy', 'en')).toContain('used on your other devices')
+  it('共用范围和起始时间', () => {
+    expect(part('zh', '（一）账号和登录信息')).toContain('从博客和我的秘书支持共用时起')
+    expect(part('zh', '（三）我的秘书的设置信息')).toContain('与账号是同一个语言')
+    expect(part('en', '(1) Account and login information')).toContain(
+      'once the blog and mysecretary support sharing it',
+    )
+    expect(part('en', '(3) mysecretary settings')).toContain(
+      'once sharing is supported, the same one as on your account',
+    )
+  })
+
+  it.each([
+    [
+      'zh',
+      [
+        ['退出登录时', '退出登录后仍保留'],
+        ['（八）日志和网络信息', '不含昵称和语言的内容'],
+        ['（一）提供服务', '按您选的语言显示界面和回复您'],
+      ],
+    ],
+    [
+      'en',
+      [
+        ['Both cookies are cleared', 'keep it there after you log out'],
+        ['(8) Logs and network information', 'not the nickname or the language itself'],
+        ['(1) Providing the service', 'replying to you in the language you chose'],
+      ],
+    ],
+  ] as const)('设备、日志和发给对话服务的内容：%s', (language, items) => {
+    for (const [start, expected] of items) expect(part(language, start)).toContain(expected)
   })
 })
 
