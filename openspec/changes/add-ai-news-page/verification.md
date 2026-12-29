@@ -223,9 +223,9 @@ GitHub 检查（协调者推送到 PR 27）：Task 1–8 各自的提交全部�
 | design §10 深浅色、200% 字号、标题层级、单一 h1 | 同上用例；`####` 开头的部分会跳一级（上文已记） | 基本符合 |
 | design §10 减少动态效果 | 唯一过渡用 `--motion-fast`，该偏好下归零 | 符合 |
 | prod §3 能力地图、BR-6、AC-1 | `prod.md` 登记 `daily-news`；访问不发 `/api` | 符合 |
-| 版式与样图一致 | owner 只看过样图，没看过真的页面 | 待上线后验收 |
+| 版式与样图一致 | 写本表时 owner 只看过样图；2026-12-29 看过真早报在电脑和手机上的截图（见 Human Acceptance） | 真机待上线后验收 |
 
-## 上线步骤（本次验证整理；步 1–3 已做完，见各步注记）
+## 上线步骤（本次验证整理；步 1–4 已做完，见各步注记）
 
 身份见 `infra/README.md`「先读」。【curryxu】是 IAM 用户，【管理员】是控制台或本机管理员，【owner】是 owner 的 `gh`。改 AWS、GitHub 或触发工作流的步骤，Agent 代跑前要先问 owner。aidaily 仓库里的部署、开关、撤下命令本次按要求没有读，写明由它提供。
 
@@ -257,14 +257,12 @@ aws s3api get-bucket-policy --bucket "$BUCKET" --query Policy --output text
 # 主体只有 cloudfront.amazonaws.com，动作只有 s3:GetObject，资源只到 /public/*，AWS:SourceArn 是 $DIST 那个分发
 ```
 
-**步 4**（owner / aidaily）打开公开发布开关（aidaily 定名），等至少一次早报。（开关已于 2026-12-28 打开；第一份公开版早报预计 2026-12-29 08:00 生成，owner 还没有看，也还没有同意上线。步 7 要用的 `DAY`、`RAW` 仍按下面和步 7 的命令取。）然后【管理员】：
+**步 4**（已做完 2026-12-29；以下为协调者告知，本仓库会话没有运行 AWS 命令复核）公开发布开关 2026-12-28 打开。第一份公开版早报 2026-12-29 08:02 写出，日期列表和当天的文件都在；格式符合 `docs/contracts/daily-digest.md`；协调者和私有那份逐条对照，公开版没有多出句子，去掉的只有标题、导语、要点和注释；匿名直接读存储是 403。步 7 用 `DAY=2026-12-29`，`RAW` 按步 7 的命令取。当时的核对命令（【管理员】）：
 
 ```bash
 aws s3 ls "s3://$BUCKET/public/daily/"              # index.json 和至少一个日期文件
 aws s3 cp "s3://$BUCKET/public/daily/index.json" -  # {"version":1,"dates":[…]}
 ```
-
-owner 打开一两个日文件看内容：没有写给自己看的话，没评论的新闻没有「讨论总结」。
 
 **步 5**（owner）合并 PR 27。合并后到步 6 完成前不要跑线上检查、发布或回退：`smoke.sh` 会查 `/news`，此时还是 404。
 
@@ -509,3 +507,20 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 | `playwright test social-focus.spec.ts`（PR 33 新增，Chromium 与 WebKit） | 18 通过 |
 
 **没做**：没推送，全量检查等 GitHub；没运行 AWS 命令；Safari、Firefox、真机未验证；没有另派评审。
+
+GitHub（`4d2ba2e`，2026-12-29）：`check`、`e2e`、`security`（运行 52407467590，重跑 0 次）和 `sdd-check`（运行 52407467544）全部通过。
+
+## Human Acceptance
+
+- **验收人**：owner（curryxu）
+- **时间**：2026-12-29 早上
+- **依据**：Orca 待办 82（由协调者转述，Agent 没有代做人工验收）：
+  - 问（事件 e2451）：「早报内容可以公开吗？同意的话，我现在就合并 PR 27、更新 AWS 上的网站线路、发布网页。」
+  - 答（事件 e2464）：「可以，现在就上线」
+- **给 owner 看过的**：今天真早报在电脑和手机上的截图、关键代码页。
+- **结论**：owner 同意公开早报内容并上线。下面两项还没做。
+
+上线后验收：
+
+- [ ] iPhone 验收清单（见上文「iPhone 验收清单」）
+- [ ] 上线后的检查（上线步骤步 7、步 8 的线上检查、步 10 撤下与下一期）
