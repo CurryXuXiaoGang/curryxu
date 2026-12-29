@@ -141,7 +141,7 @@
 #### Scenario: 询问登录状态和语言
 - **WHEN** 读取中文和英文隐私政策的博客部分
 - **THEN** 中文含「您是否已登录、账号里选的是哪种语言」「博客的页面不保存答复里的「是否已登录」，也不把它发给博客的服务器」
-- **AND** 英文含 `whether you are logged in and which language your account has chosen`、`The blog's pages do not store the part of the answer that says whether you are logged in`
+- **AND** 英文含 `whether you are logged in and which language your account has chosen`、`The blog's pages do not store the part of the answer that says whether you are logged in, and do not send it to the blog's server`
 
 #### Scenario: Cookie 里的标记
 - **WHEN** 读取两种语言第一条第（二）项和第（十一）项

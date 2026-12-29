@@ -110,7 +110,7 @@
 
 **查询是否已登录 `GET /api/auth/signed-in`。** 给博客页面用。返回 `{signedIn, language}`，两种结果都是 200：按 `cx_refresh` 认人，要重新同意协议的也算已登录；没有有效会话时是 `{"signedIn": false, "language": null}`，带 `X-Client: app` 的请求同样按没登录；已登录但没选过语言时 `language` 为 `null`。不写也不清 Cookie，不续期、不延长会话，不记日志，响应 `Cache-Control: no-store`，不按 IP 限流。跨域只放行博客地址、带凭证、只有 GET。
 
-**网页保存账号语言 `POST /api/auth/language`。** 只认网页会话，要带 `Origin`，值为 `https://curryxu.com` 或 `https://blog.curryxu.com`（秘书地址不放行），检查顺序和网页改昵称相同。只改本人账号，返回 `{language}`；不延长会话，也不发令牌。不按 IP 限流。博客跨域调用时，401、403（没同意协议）这些错误应答同样带跨域头。
+**网页保存账号语言 `POST /api/auth/language`。** 只认网页会话，要带 `Origin`，值为 `https://curryxu.com` 或 `https://blog.curryxu.com`（秘书地址不放行），检查顺序和网页改昵称相同。只改本人账号，返回 `{language}`；不延长会话，也不发令牌。不按 IP 限流。博客跨域调用时，401、403（没同意协议）这些错误应答同样带跨域头。保存成功后，页面续期一次（`POST /api/auth/refresh`），换一个带新语言的 `cx_access`；退出前先中止这次续期，免得晚到的应答把 Cookie 写回去（主页就是这样做的）。
 
 | 状态码 | 什么时候 | 中文提示 |
 |---|---|---|
@@ -146,6 +146,8 @@
 
 - 账号的更新计数大于 0 时，账号语言盖过各站本地保存的。
 - 计数为 0 时按没选过处理：各站用自己本地的，谁也不自动往账号里写；只有用户点了才写。
+
+上面按计数判断的规则用于读访问令牌的一方（秘书和 App）。主页和博客的页面查会话或 `signed-in`，答复里没有计数：账号的 `language` 非空就按选过处理。
 
 **秘书要做的。**
 
