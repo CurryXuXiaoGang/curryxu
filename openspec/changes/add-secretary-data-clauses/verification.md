@@ -94,16 +94,16 @@ Task 1、Task 2 各由没参与实施的子 Agent 评审通过，没有 Critical
 
 ### WARNING
 
-- **W1 备用路线第 5 步的英文句子过不了本 change 自己的测试**（design.md:544）。写的是 `mysecretary usage records and client error information`，规格场景「保存期限和主要变化」和 `legal-clauses.test.ts` 要求 `usage records, and client error information`（多一个逗号）。照做会有 1 条用例失败。只影响改走 V3.4 的情况。建议：在 design.md 那句补上逗号。处理结论：待协调者定。
+- **W1 备用路线第 5 步的英文句子过不了本 change 自己的测试**（design.md:544）。写的是 `mysecretary usage records and client error information`，规格场景「保存期限和主要变化」和 `legal-clauses.test.ts` 要求 `usage records, and client error information`（多一个逗号）。照做会有 1 条用例失败。只影响改走 V3.4 的情况。建议：在 design.md 那句补上逗号。处理结论：已改（`9e7c976`，协调者定）；按改后的句子重跑第 1–6 步，176/176 通过。
 
 ### SUGGESTION
 
-- **S1 有些新增分句没有测试守着**：删掉后两个协议测试仍全过，例如第一（二）项「取出……再删除这份原始记录，它不会发给我们」和「您关闭『使用数据统计』，或者……退出登录、注销账号时……从设备上删除」、第一（八）项「客户端错误信息同样可能被整理成公开 Issue」、第一（十四）项五条里的多数分句。8 个场景没有要求它们，改正文时靠逐字比对和评审。建议：要加的话先在规格场景里补字符串。处理结论：待协调者定。
-- **S2 `infra/README.md` 的 V3.3 段只说改 `LEGAL_VERSION`**：`legal-content.test.ts` 里写死了日期，只改版本号 CI 会失败；design.md 的 Migration Plan 已写明要同步改。建议：README 那句补「和测试里的日期断言」。处理结论：待协调者定。
+- **S1 有些新增分句没有测试守着**：删掉后两个协议测试仍全过，例如第一（二）项「取出……再删除这份原始记录，它不会发给我们」和「您关闭『使用数据统计』，或者……退出登录、注销账号时……从设备上删除」、第一（八）项「客户端错误信息同样可能被整理成公开 Issue」、第一（十四）项五条里的多数分句。8 个场景没有要求它们，改正文时靠逐字比对和评审。建议：要加的话先在规格场景里补字符串。处理结论：已改（`9e7c976`，协调者定）。三个场景补了对用户的承诺（原始记录不发给我们、关统计或退出或注销时清除、错误信息可能公开）及中英文断言，6 处逐一删掉对应句子，同名场景的用例都失败，还原后 177/177。第一（十四）项五条里其余分句：接受，原因是逐字比对已经够了。
+- **S2 `infra/README.md` 的 V3.3 段只说改 `LEGAL_VERSION`**：`legal-content.test.ts` 里写死了日期，只改版本号 CI 会失败；design.md 的 Migration Plan 已写明要同步改。建议：README 那句补「和测试里的日期断言」。处理结论：已改（`9e7c976`，协调者定）。
 
 ### Final Assessment
 
-没有 CRITICAL，1 个 WARNING，2 个 SUGGESTION。可以归档（W1 建议先改）；归档仍排在 `add-account-language` 之后。PR 31 在本次核对时未合并。
+没有 CRITICAL，1 个 WARNING，2 个 SUGGESTION，三条都已处理。可以归档；归档仍排在 `add-account-language` 之后。PR 31 在本次核对时未合并。
 
 ## Baseline Compliance
 
@@ -112,10 +112,23 @@ Task 1、Task 2 各由没参与实施的子 Agent 评审通过，没有 Critical
 | arch.md §2 绿灯 `make check`、端到端 `make e2e` | PR 36 运行 52412970391，`cdd4ca0` 上 `check`、`e2e` 通过 | 符合 |
 | arch.md §3 分层与接口 | `git diff --stat 154ec3b..HEAD`：代码侧只有四份静态正文、一个测试文件、`infra/README.md` | 符合 |
 | arch.md §4 编码 | 测试新增行里 `any` 0 处；`package.json`、锁文件无改动；`typecheck`、`lint` 退出码 0 | 符合 |
-| arch.md §5 测试分层与可追溯 | 8 个场景各有同名 `describe`；88 处删改试验全部抓到 | 符合 |
+| arch.md §5 测试分层与可追溯 | 8 个场景各有同名 `describe`；88 处删改试验全部抓到，后补的 6 处也抓到 | 符合 |
 | arch.md §6 NFR | 不涉及代码路径 | 不适用 |
 | arch.md §7 账号与隐私 | 政策先载明，秘书功能后上线 | 符合 |
-| arch.md §8 发布与回滚 | design.md D3、Migration Plan；`legal.service.ts` 无改动 | 符合；备用路线有 W1 |
+| arch.md §8 发布与回滚 | design.md D3、Migration Plan；`legal.service.ts` 无改动 | 符合 |
 | docs/baseline/design.md | 不改界面，正文只用约定标记（`legal-content.test.ts` 通过） | 不适用 |
 | prod.md BR-8、AC-5 | 删除：关开关或注销；导出：按隐私政策五（四）提出请求 | 符合 design.md |
 | prod.md AC-1 至 AC-4、AC-6 | 没有新功能、接口或页面 | 不适用 |
+
+### 处理后的复核
+
+`9e7c976` 上，2026-12-29 由核对的会话重跑（四份正文没有改动）：
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth exec vitest run test/unit` | 467/467 通过 |
+| `pnpm --dir apps/auth run typecheck`、`run lint` | 退出码 0 |
+| `openspec validate add-secretary-data-clauses --strict` | 通过 |
+| `python -m unittest`（`infra/tests/test_readme.py`） | 27/27 通过 |
+
+GitHub 检查跑过的是 `cdd4ca0`，这次的提交没有推送，还没在 GitHub 上跑过。
