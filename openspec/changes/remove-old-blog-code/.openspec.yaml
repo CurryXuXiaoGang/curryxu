@@ -1,0 +1,5 @@
+schema: team-sdd
+created: 2026-12-29
+retire_capabilities: true
+# afc7914 = 最后一次改基线的提交（Merge remote-tracking branch 'origin/main' into feature/add-ai-news-page）
+x-baseline-rev: afc7914
