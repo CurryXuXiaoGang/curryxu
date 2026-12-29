@@ -28,7 +28,7 @@
 
 ## 5. 整体检查
 
-- [ ] 5.1 运行全量检查与端到端，记录首屏 JS 前后体积（Req: 主页不需要登录；Verify: GitHub 上 `make check`、`make e2e` 通过，记入 verification.md）
+- [x] 5.1 运行全量检查与端到端，记录首屏 JS 前后体积（Req: 主页不需要登录；Verify: GitHub 上 `make check`、`make e2e` 通过，记入 verification.md）
 
 ## Workflow follow-up
 
