@@ -134,3 +134,67 @@ design.md 的 Baseline Compliance 表仍成立：只用现有令牌（`no-hardco
 | design.md §2、§4、§5 | 只用现有令牌，格子样式同自媒体方格 |
 | design.md §6 | 1 秒后骨架；失败不提示、不能重试是已记录的偏离（D1，owner 选定） |
 | design.md §7、§8 | 键盘可达、`lang="zh-CN"`、320px 无横向滚动（端到端用例在 CI 通过） |
+
+## 合并 main fa0c428a 后的复核
+
+时间：2026-12-29。合并提交 62d4678（`origin/main` fa0c428a 合入 c780c58，没有冲突，没有 rebase）。本次没有改代码，改的是规格增量、design.md 的上线步骤、`infra/README.md` 和本文件。
+
+### 合进来的内容
+
+- `infra/cfn/edge.yaml`：相对 `main` 只多两处 `connect-src` 的 `https://blog.curryxu.com`（内联函数、响应头策略）；早报的函数、响应头和回源行为与 `main` 一致。
+- `infra/README.md`：「最近的文章」一节里「早报会一起带上」已过时（早报已上线），改为现在的两步顺序和退回版本。
+
+### 规格
+
+`add-account-language` 已先归档。
+- 「主页不需要登录」：归档进主规格的文字与 design.md 原先合好的版本只差本次的三处措辞（两处「本站」、一处「认证相关的」）。增量换成合好的版本，语言的部分原样保留。
+- 「关于我」：增量与现在的主规格逐行比对，只多「博客文章的标题与摘要」。
+- REMOVED「最近的文章占位」在主规格里仍是原文；ADDED 9 条与主规格没有重名。
+
+### 检查
+
+在 `lockf` 锁内跑。
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/home exec vitest run` | 1259 通过、1 跳过 |
+| `pnpm lint`、`typecheck`、`format:check`（apps/home） | 通过 |
+| `pnpm build`（与发布脚本一致） | 首屏 124389 B；`/news` 150796 B；上限 153600 B |
+| `make infra-check` | 通过（脚本用例 304 通过 0 失败；actionlint 未安装，跳过） |
+| `.sdd/scripts/check.sh` | 34 项通过、0 项失败 |
+| `playwright test home.spec posts.spec posts-restore language.spec --project=chromium` 加临时探针 | 101 通过，其中探针 4 条 |
+
+本机没跑全量 `make check` 与全部端到端。
+
+### 语言来源改变后的走查
+
+临时探针（假认证、假博客，跑完删掉，未提交）。每一步核对页面语言声明、区块标题、`Written in Chinese` 有无、3 个格子且标题为 `lang="zh-CN"`。
+
+| 情况 | 结果 |
+|---|---|
+| 未登录，浏览器中文：中 → 英 → 中 | 只有英文时有注明；博客只请求一次 |
+| 未登录，浏览器英文：英 → 中 → 英 | 同上 |
+| 登录后点 English，刷新，再点「中文」，刷新 | 账号依次记下 en、zh；注明随语言出现和消失，刷新后保持；切换本身不请求博客 |
+| 账号语言为英文、本机没记着、登录状态 2 秒后答复 | 先中文无注明，答复后英文有注明；博客只请求一次 |
+
+### 给 owner 的截图
+
+`.superpowers/screenshots/`（不进 git），浅色外观，缺省 `pnpm build` 的页面加假站点：`desktop-zh`、`desktop-en`（1280px）、`phone-zh`、`phone-en`（390px）、`desktop-zh-failed`、`phone-zh-failed`（博客返回 500）。文章是**测试数据**：本机访问博客接口连接被重置，取不到线上的真文章。
+
+### 上线步骤
+
+还没有上线。由协调者安排：
+1. 运行 `infra/edge.sh`。
+2. 发布静态页 `release-web`。登录服务不动。
+
+退回：`rollback-web`，版本 `fa0c428a`。上线后按 `infra/README.md` 的「最近的文章」一节核对。
+
+## Human Acceptance
+
+owner 2026-12-28 在待办 81 回答（事件 e2274）的四项：
+1. 照样图做，新闻页合并后开始写代码。
+2. 取不到时照样写「文章即将上线」。
+3. 英文页照样列中文文章，注明是中文。
+4. 手机上左右划，第二格露一点边。
+
+owner 还没有同意上线。
