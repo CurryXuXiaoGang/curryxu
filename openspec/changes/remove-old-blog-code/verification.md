@@ -218,6 +218,13 @@ Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-ch
 
 `.sdd/scripts/check.sh`：35 passed, 0 failed。
 
+#### 最终评审的遗留事项（全分支评审，未修）
+
+- 发布工作流不再在 `apps/api` 里跑 `uv sync`，以前这一步会在发布 runner 上下载 Python 3.14；现在那里的 `make infra-check` 用 runner 的系统 Python（发布 runner `ubuntu-24.04-arm` 显示 3.12.3；PR CI 在 `ubuntu-26.04` 上，是 3.14.4），所以 PR 查不出这处差别。评审者在本机 macOS 上用 3.12 跑过 infra 的 `unittest`（190 条，`OK`，跳过 1 条），cfn-lint 1.64.0 退出码 0；没有在 arm runner 上验证。以后测试若用了 3.13 及以上的语法，会在发布时、取 AWS 凭证之前失败。可选的后续：固定 Python 版本（超出已批准的 plan，未做）。
+- 没有测试断言 `security` 作业仍在跑两个 `pnpm audit`、gitleaks 和 actionlint（这个缺口以前就有；现在几项都在）。
+- `docker-compose.yml` 不再被任何自动检查覆盖；`make auth-dev` 在 `9aca1b0` 上手工跑过。
+- 上面 `f72067f` 上的 `make -n` 对比和引用搜索，Task 6 评审者独立重跑过，结果相同（Task 6 实施者的报告里没有这两项）。
+
 #### 发布工作流
 
 `curryxu-com-release.yml` 没有实跑（它只能手动触发，并会动线上）。留到 owner 下一次照常发布时确认。
