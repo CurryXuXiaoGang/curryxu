@@ -5,7 +5,7 @@
 ## 1. 起点与对照数据
 
 - [x] 1.1 在新历史的最新 `main` 上重新核对事实和提交号（按标题找），重新搜索对旧代码的引用，核对 `baseline-edits.md`，更新 `x-baseline-rev`（Req: 设计「先后」；Verify: 搜索结果与 design.md 清单一致，新增项已补进产物）
-- [ ] 1.2 记录删除前的 `make -n check`、`make -n e2e` 与各套测试用例数（Req: 设计「没有变弱」；Verify: 写入 verification.md）
+- [x] 1.2 记录删除前的 `make -n check`、`make -n e2e` 与各套测试用例数（Req: 设计「没有变弱」；Verify: 写入 verification.md）
 
 ## 2. 先把共用检查搬走
 

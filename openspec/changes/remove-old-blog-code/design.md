@@ -1,6 +1,6 @@
 ## Context
 
-动机见 proposal.md。以下事实先在 `66b7211`（Merge pull request #35 from CurryXuXiaoGang/feature/remove-shared-migration-code）上核对，提交历史改写和 PR 27、31、36、34 合并之后，又在 `301bfce`（Merge pull request #34 from CurryXuXiaoGang/feature/add-home-recent-posts）上重新核对过（2026-12-29）。AWS 上的两条（栈更新时间、角色信任策略）没有重查。
+动机见 proposal.md。以下事实先在 `66b7211`（Merge pull request #35 from CurryXuXiaoGang/feature/remove-shared-migration-code）上核对，提交历史改写和 PR 27、31、36、34 合并之后，又在 `301bfce`（Merge pull request #34 from CurryXuXiaoGang/feature/add-home-recent-posts）上重新核对过（2026-12-29）。AWS 上的事实由协调者在 2026-12-29 只读重查过：`curryxu-blog-base`、`-app`、`-ci`、`-migrate` 四个栈最近一次更新在 2026-12-27 至 2026-12-29 之间，都由 `blog` 仓库发布；部署角色的信任策略只认 `CurryXuXiaoGang/blog` 的 `production` 环境；`curryxu-blog/auth-service-key` 已在 2026-12-26 标记删除。
 
 **要删的**：`apps/web` 185 个文件、`apps/api` 56 个、`deploy/` 23 个、`deploy.yml` 1 个（GitHub 上已是 `disabled_manually`），共 265 个文件、约 4.2 万行。
 
