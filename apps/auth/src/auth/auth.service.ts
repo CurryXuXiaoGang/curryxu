@@ -260,6 +260,29 @@ export class AuthService {
     return { applied: false, nickname: current.nickname || null, nicknameRev: current.nicknameRev }
   }
 
+  // 和改昵称的同名方法同一套顺序
+  async changeLanguageByAccessToken(
+    accessToken: string | undefined,
+    raw: unknown,
+    ifRev: unknown,
+  ): Promise<{ applied: boolean; language: Language | null; languageRev: number }> {
+    const verified = accessToken ? await this.accessTokens.verify(accessToken) : null
+    const user = verified ? await this.users.findById(verified.userId) : null
+    if (user?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    if (raw !== 'zh' && raw !== 'en') throw apiError(400, 'request.invalid')
+    if (ifRev !== undefined && !isRevision(ifRev)) throw apiError(400, 'request.invalid')
+
+    const updated = await this.users.updateLanguage(user.id, raw, this.clock.now(), ifRev)
+    if (updated) {
+      logger.log({ event: 'language_changed', userId: user.id }, 'Account')
+      return { applied: true, ...updated }
+    }
+    // 没写成：要么 ifRev 对不上，要么认证之后账号被注销或封禁。重读才拿得到并发写入后的值
+    const current = await this.users.findById(user.id)
+    if (current?.status !== 1) throw apiError(401, 'auth.tokenInvalid')
+    return { applied: false, language: current.language, languageRev: current.languageRev }
+  }
+
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     const email = normalizeEmail(dto.email)
     assertValidPassword(dto.newPassword)
