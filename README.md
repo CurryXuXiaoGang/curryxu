@@ -1,6 +1,6 @@
 # curryxu
 
-curry 的个人博客。
+curry 的个人网站 `curryxu.com`：主页与登录服务。
 
 <!-- SDD:START（由 SDD 脚手架维护；修改走 PR） -->
 ## 开发流程（SDD）
@@ -17,38 +17,29 @@ curry 的个人博客。
 
 ## 本地开发
 
-前置工具要求见 [docs/baseline/arch.md §2「本地环境前置」](docs/baseline/arch.md)（Docker 运行时、Node 26、pnpm 12、uv、GNU Make ≥ 3.81）。用到 Node 或 pnpm 的 `make` 目标会先检查版本（要求取自 `.node-version` 与 `apps/web/package.json` 的 `packageManager`），不符就直接报错退出，不会拖到 `next build` 才失败。
+前置工具要求见 [docs/baseline/arch.md §2「本地环境前置」](docs/baseline/arch.md)（Docker 运行时、Node 26、pnpm 12、uv、GNU Make ≥ 3.81）。用到 Node 或 pnpm 的 `make` 目标会先检查版本（要求取自 `.node-version` 与 `apps/home/package.json` 的 `packageManager`），不符就直接报错退出，不会拖到构建时才失败。
 
 **首次安装**
 
 ```
-cd apps/api && uv sync
-pnpm --dir apps/web install
 pnpm --dir apps/home install
+pnpm --dir apps/auth install
 ```
 
 **常用命令**
 
 ```
-make dev        # 起 PostgreSQL + API（热更新）+ 前端热更新，Ctrl-C 一起退出
-make check      # 全量检查（绿灯）：契约 + lint + typecheck + test + build
-make e2e        # 端到端冒烟（Playwright）
-make migrate    # 数据库迁移
-make api-client # 重新生成前端接口客户端
+make check      # 全量检查（绿灯）：lint + typecheck + test + build + 镜像与基础设施检查
+make e2e        # 端到端（Playwright）
+make auth-dev   # 本地起登录服务（含 PostgreSQL，假发信）
 ```
 
 **端口覆盖**（宿主机已占用默认端口时）
 
 ```
-POSTGRES_PORT=5433 make dev   # API 仍在 8000，前端在 3000
+POSTGRES_PORT=5433 make auth-dev
 ```
-
-**生成的文件**（不手改）：`apps/api/openapi.json`、`apps/web/src/lib/api-client/`；执行 `make api-client` 更新。
 
 ## 部署
 
-站点 `blog.curryxu.com` 通过 GitHub Actions（OIDC）自动发布；合并到 `main` 后需 `production` Environment 审批。
-
-首次部署（base 栈、密钥、CI 角色）和应急操作由 owner 在本机用管理员凭证执行。
-
-完整说明见 [deploy/README.md](deploy/README.md)，涵盖：前置条件、首次部署步骤、上线后手工验收、日常发布、回滚、费用估算与排错。
+发布、回滚与密钥更换见 [infra/README.md](infra/README.md)。

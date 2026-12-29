@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 : "${EMAIL_PROVIDER:=mock}"
 : "${DB_HOST:=localhost}"
 : "${DB_PORT:=$POSTGRES_PORT}"
-# 单独的库：apps/api 的历史迁移也建过 users 表，共用会撞表
+# 单独的库：本机的 `curryxu` 库里可能还有旧博客建过的 `users` 表，共用会撞表
 : "${DB_NAME:=curryxu_auth}"
 : "${DB_USER:=curryxu}"
 : "${DB_PASSWORD:=curryxu}"

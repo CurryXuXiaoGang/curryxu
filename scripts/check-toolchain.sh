@@ -2,10 +2,10 @@
 # Fail fast when the Node / pnpm on PATH do not match what the repo pins.
 #
 # Why: with a wrong toolchain the first visible failure used to be deep inside
-# `next build` (an opaque ELIFECYCLE), which hides the real cause. The requirements
+# the build (an opaque ELIFECYCLE), which hides the real cause. The requirements
 # are read from the files that already pin them, so there is no second copy to keep in sync:
-#   Node  .node-version          required major; a newer major is fine (engines is ">=")
-#   pnpm  apps/web/package.json  "packageManager": "pnpm@<major>.x.y"; the major must match
+#   Node  .node-version           required major; a newer major is fine (engines is ">=")
+#   pnpm  apps/home/package.json  "packageManager": "pnpm@<major>.x.y"; the major must match
 # They are parsed with sed/tr rather than node, because node may be what is missing or too old.
 #
 # Silent on success. On a mismatch it prints every problem to stderr and exits 1.
@@ -17,7 +17,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 NODE_VERSION_FILE=".node-version"
-PACKAGE_JSON="apps/web/package.json"
+PACKAGE_JSON="apps/home/package.json"
 
 is_number() {
   case "$1" in
@@ -71,7 +71,7 @@ fi
 
 if [ -n "$problems" ]; then
   {
-    printf '错误：本机工具链与仓库要求不符，已在运行任何步骤之前停止（否则要等到 next build 之类的步骤才以难懂的方式失败）：\n'
+    printf '错误：本机工具链与仓库要求不符，已在运行任何步骤之前停止（否则要等到构建之类的步骤才以难懂的方式失败）：\n'
     printf '%s' "$problems"
   } >&2
   exit 1
