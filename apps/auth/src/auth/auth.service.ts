@@ -7,6 +7,7 @@ import { AUTH_CONFIG, type AuthConfig } from '../config'
 import type { User } from '../entities/user.entity'
 import type { VerificationPurpose } from '../entities/verification-code.entity'
 import { apiError } from '../http/api-exception.filter'
+import type { Language } from '../i18n/language'
 import { KeyedQueue } from '../keyed-queue'
 import { LEGAL_VERSION } from '../legal/legal.service'
 import { logFailure, logger } from '../logging'
@@ -47,6 +48,7 @@ type SessionStatus =
         | 'termsVersion'
         | 'termsAgreedAt'
         | 'nicknameRev'
+        | 'language'
       >
       totpEnabled: boolean
       mfa: boolean
@@ -158,7 +160,7 @@ export class AuthService {
     const found = token ? await this.sessions.find(token) : null
     if (!found) return { status: 'anonymous' }
     const { id, email, nickname, createdAt, passwordUpdatedAt } = found.user
-    const { termsVersion, termsAgreedAt, nicknameRev } = found.user
+    const { termsVersion, termsAgreedAt, nicknameRev, language } = found.user
     const status = termsVersion === LEGAL_VERSION ? 'active' : 'terms_required'
     return {
       status,
@@ -171,6 +173,7 @@ export class AuthService {
         termsVersion,
         termsAgreedAt,
         nicknameRev,
+        language,
       },
       totpEnabled: await this.totp.isEnabled(id),
       mfa: found.session.mfaAt !== null,
@@ -209,6 +212,20 @@ export class AuthService {
     const updated = await this.users.updateNickname(found.user.id, nickname, this.clock.now())
     if (updated) logger.log({ event: 'nickname_changed', userId: found.user.id }, 'Account')
     return updated
+  }
+
+  // 和改昵称同一套顺序：返回 null 表示没有有效会话；不延长会话
+  async changeLanguageBySession(
+    token: string | undefined,
+    raw: unknown,
+  ): Promise<{ language: Language } | null> {
+    const found = token ? await this.sessions.find(token) : null
+    if (!found) return null
+    if (found.user.termsVersion !== LEGAL_VERSION) throw apiError(403, 'terms.required')
+    if (raw !== 'zh' && raw !== 'en') throw apiError(400, 'request.invalid')
+    if (!(await this.users.updateLanguage(found.user.id, raw, this.clock.now()))) return null
+    logger.log({ event: 'language_changed', userId: found.user.id }, 'Account')
+    return { language: raw }
   }
 
   // 给秘书服务器和 App：同样先认证后校验。给了 ifRev 时只在修改次数相等时写入

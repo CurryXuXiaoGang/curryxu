@@ -381,11 +381,13 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **登录服务依赖密钥 `curryxu-com/auth` 里的 `AUTH_TOTP_KEY`**（2026-12-28 已经补上），**不能改也不能删**。缺了它新任务起不来：部署断路器回到旧版，发布以失败结束，但 `release-*` 这次的数据库迁移已经跑过。
 
-每日 AI 新闻还没上线：发带它的网页之前要先运行 `infra/edge.sh`，上线步骤见 change `add-ai-news-page` 的 verification.md（归档后在 `openspec/changes/archive/` 下）。
+每日 AI 新闻已经上线（2026-12-29，网页版本 `612f5490`），上线步骤与记录见 `openspec/changes/archive/2026-12-29-add-ai-news-page/` 的 verification.md。
 
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：域名记录已指向本站时填 `https://curryxu.com`，还没指向时（首次部署或重建）填默认域名）。
 
 **协议 V3.2（两步验证数据）已于 2026-12-28 生效。** 以后改协议正文：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`，**必须等于实际发布日期**：不是就先改它并合进 `main` 再发。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
+
+**协议 V3.3（账号语言，`add-account-language`）**：`LEGAL_VERSION` 现为 `2026-12-29`，发布日期不同就先改它并合进 `main`；本次用 `release-all`。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 

@@ -157,7 +157,7 @@ describe('账号页与退出', () => {
   it('从后退缓存回来且语言已在别处改过：用新语言的接口重新查状态', async () => {
     const { fetch } = open()
     await screen.findByText('小艾')
-    localStorage.setItem('lang', 'en')
+    sessionStorage.setItem('visitLang', 'en')
     act(() => {
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     })
@@ -238,6 +238,32 @@ describe('注销账号需二次确认', () => {
     await userEvent.click(confirm())
     await waitFor(() => expect(replace.mock.calls).toEqual([[LOGIN]]))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('打开页面时账号语言的取得 / 退出后跟系统走', () => {
+  const leave = {
+    退出: async () => userEvent.click(await signOut()),
+    注销: async () => {
+      await openPanel()
+      await userEvent.click(confirm())
+    },
+  }
+
+  it.each(['退出', '注销'] as const)('%s成功：立即忘掉本机记着的账号语言', async (action) => {
+    localStorage.setItem('accountLang', 'zh')
+    open()
+    await leave[action]()
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    expect(localStorage.getItem('accountLang')).toBeNull()
+  })
+
+  it.each(['退出', '注销'] as const)('%s失败：本机记着的账号语言保留', async (action) => {
+    localStorage.setItem('accountLang', 'zh')
+    open({ 'auth/logout': [BROKEN], 'auth/account/delete': [BROKEN] })
+    await leave[action]()
+    await screen.findByRole('alert')
+    expect(localStorage.getItem('accountLang')).toBe('zh')
   })
 })
 
