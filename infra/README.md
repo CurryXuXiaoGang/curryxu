@@ -387,7 +387,15 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **协议 V3.2（两步验证数据）已于 2026-12-28 生效。** 以后改协议正文：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`，**必须等于实际发布日期**：不是就先改它并合进 `main` 再发。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
-**协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，本次用 `release-all`。`LEGAL_VERSION` 现为 `2026-12-29`，发布日期不同就先改它并合进 `main`。改 `LEGAL_VERSION` 时，`legal-content.test.ts` 里的日期断言要一起改。如果前者已单独发布，条款改走 V3.4，改哪几处见后者 `design.md` 的 Migration Plan。
+**协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，用 `release-all`，已于 2026-12-29 上线。
+
+**协议 V3.4（账号语言由博客和秘书共用，`add-shared-language`）**：用 `release-all`，作业先迁移数据库（加 `users.language_rev`，已有语言的账号补 1），再换登录服务，再发网页。`LEGAL_VERSION` 现为 `2026-12-30`，发布日期不同就先改它并合进 `main`；改它时，测试里的日期断言要一起改（`apps/auth/test/unit/legal-content.test.ts` 等，跑一次 `pnpm --dir apps/auth test` 找全）。
+
+- **发布前**记下登录服务和网页当前运行的两个版本号，作为退回版本。
+- **迁移到换服务之间**旧服务照常工作，这几分钟里改的语言不加计数（见下）。
+- **退回**：`rollback-auth`、`rollback-web` 到记下的版本（命令见下）；数据库不回退，`language_rev` 留着。只退网页时，只是没有了保存语言后的续期和退出前的中止。
+- 退回旧登录服务期间各站的表现：访问令牌不带 `language`、`language_rev`，秘书和 App 按「旧版登录服务」处理，只用本地的语言；`GET /api/auth/signed-in` 返回 404；博客保存语言得 403，且没有跨域头；`POST /api/auth/language/sync` 返回 404；同意过 V3.4 的账号会被要求同意旧版，重新发布后再同意一次。
+- 退回期间、以及迁移到换服务之间改的语言不加计数，也不补：主页和博客读账号里的值，不受影响；「我的秘书」要等用户下次再点才跟上。没选过语言的账号在这期间选了的，仍按没选过处理。重新发布后不用做任何事，下一次保存起照常计数。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 

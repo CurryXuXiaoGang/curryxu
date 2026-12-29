@@ -99,16 +99,16 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 发布新版协议
 
-协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；同时更新正文里写死的 `V3.2`、「主要变化」段落和版本历史（测试断言了 `V3.2`，一并改）。
+协议正文在 `src/legal/content/`（中英文各两份，秘书 App 和主页共用），发布日期只由 `src/legal/legal.service.ts` 里的 `LEGAL_VERSION` 决定。改协议**文字**时也必须换版本号，否则已同意旧文案的账号不会被要求重新同意；正文里的版本号（如 `V3.4`）、「主要变化」和版本历史一起改，测试里有对应断言。
 
 `LEGAL_VERSION` 应等于实际发布日期；改好后当天没发出去，合并和部署前改成实际发布日期。
 
 1. 把 `LEGAL_VERSION` 改成发布当天的日期（`YYYY-MM-DD`）。只改日期时，正文和测试都不用改。改日期之前不要合并到 main 或部署。
 2. 运行 `pnpm --dir apps/auth test`。
 3. 合并到 main，确认 GitHub 上的 `make check` 通过。
-4. 部署前确认发布顺序。本次三站共用协议的顺序是：博客切换上线 → `db-split.sh step2` → `move-users` → 三站共用协议 → 秘书 PR 122 → 新 App；排在前面的都完成了才能触发。注意：合并之后，从 main 运行任何 `release-auth` 或 `release-all`（即使是为了别的事）都会把新协议发出去。
+4. 部署前确认发布顺序，见 [infra/README.md「发布与回滚」](../../infra/README.md#发布与回滚)。注意：合并之后，从 main 运行任何 `release-auth` 或 `release-all`（即使是为了别的事）都会把新协议发出去。
 
-   部署登录服务（见 [infra/README.md「发布与回滚」](../../infra/README.md#发布与回滚)）：手动触发 GitHub Actions 的 `curryxu-com-release`，动作选 `release-auth`，版本填 main 当前提交号前 8 位，`url` 填 `https://curryxu.com`（域名尚未切换时才填分发的默认域名）。
+   部署登录服务：手动触发 GitHub Actions 的 `curryxu-com-release`，动作选 `release-auth`，版本填 main 当前提交号前 8 位，`url` 填 `https://curryxu.com`（域名尚未切换时才填分发的默认域名）。
 
 5. 读线上两种语言的协议和版本号，核对日期与正文。工作流里的线上检查（`smoke`）不核对日期和正文，要单独读。公司网络下的这台电脑访问不了 `*.curryxu.com`：改用手机网络运行下面的命令，或把其中的域名换成分发的默认域名 `*.cloudfront.net`（栈 `curryxu-com-edge` 的输出 `DistributionDomainName`，见 [infra/README.md](../../infra/README.md)）。
 
