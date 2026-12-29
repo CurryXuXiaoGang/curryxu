@@ -90,7 +90,7 @@ test.describe('顶部导航', () => {
 
   test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
     // 英文导航在 768px、32px 根字号下比内容区还宽，语言按钮必然另起一行，不取决于字体宽度
-    await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+    await page.addInitScript(() => sessionStorage.setItem('visitLang', 'en'))
     await page.setViewportSize({ width: 768, height: 720 })
     await page.goto('/')
     await page.evaluate(() => {
@@ -147,6 +147,29 @@ test.describe('语言选择', () => {
     await page.goto('/login')
     await expect(page.locator('h1')).toHaveText('登录')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  })
+
+  test('语言选择 / 下次打开回到系统语言', async ({ page, context }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '中文' }).click()
+    await expectHeader(page)
+    await page.close()
+
+    const reopened = await context.newPage()
+    await reopened.goto('/')
+    await expectEntries(reopened, ENTRIES_EN)
+  })
+})
+
+test.describe('语言选择（中文浏览器）', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('语言选择 / 以前记住的选择作废', async ({ page }) => {
+    await page.goto('/')
+    await page.evaluate(() => localStorage.setItem('lang', 'en'))
+    await page.reload()
+    await expectEntries(page)
+    expect(await page.evaluate(() => localStorage.getItem('lang'))).toBeNull()
   })
 })
 
@@ -781,7 +804,7 @@ test.describe('语言选择（整站验收）', () => {
 
   test('页面语言跟随访客选择 / 选择优先于浏览器：/login 输错密码', async ({ page, auth }) => {
     auth.seedUser(ALICE)
-    await page.addInitScript(() => localStorage.setItem('lang', 'zh'))
+    await page.addInitScript(() => sessionStorage.setItem('visitLang', 'zh'))
     await page.goto('/login')
     await page.getByLabel('邮箱').fill(ALICE.email)
     await page.getByLabel('密码', { exact: true }).fill('wrong-one')

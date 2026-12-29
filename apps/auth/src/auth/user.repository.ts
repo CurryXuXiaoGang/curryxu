@@ -3,6 +3,7 @@ import { DataSource, QueryFailedError } from 'typeorm'
 import { Session } from '../entities/session.entity'
 import { User } from '../entities/user.entity'
 import { UserTotp } from '../entities/user-totp.entity'
+import type { Language } from '../i18n/language'
 
 const UNIQUE_VIOLATION = '23505'
 const MAX_FAILED_LOGINS = 5
@@ -90,6 +91,14 @@ export class UserRepository {
       [id, nickname, now, ifRev ?? null],
     )
     return rows[0] ?? null
+  }
+
+  // 返回 false：账号不存在或非正常
+  async updateLanguage(id: string, language: Language, now: Date): Promise<boolean> {
+    const { affected } = await this.dataSource
+      .getRepository(User)
+      .update({ id, status: 1 }, { language, updatedAt: now })
+    return affected === 1
   }
 
   // 返回 null 表示邮箱已被占用

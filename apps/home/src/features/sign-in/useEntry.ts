@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import type { AuthApi } from '../../lib/auth-api'
+import { useI18n } from '../../lib/i18n'
 import { resolveEntry, type Entry } from './entry'
 import { createJumpGuard, getSessionStorage } from './jumpGuard'
 
@@ -22,6 +23,7 @@ export function useEntry({
   skip?: boolean
   requireMfa?: boolean
 }) {
+  const { tieVisit } = useI18n()
   const [{ attempt, afterSignIn }, setRun] = useState({ attempt: 0, afterSignIn: false })
   const [entry, setEntry] = useState<Entry | null>(null)
   const started = useRef<{ attempt: number; result: Promise<Entry>; applied: boolean } | null>(null)
@@ -34,7 +36,14 @@ export function useEntry({
     // 开发模式会把 effect 跑两遍，同一次判断只能续期、跳转一次
     if (started.current?.attempt !== attempt) {
       const guard = createJumpGuard(getSessionStorage())
-      const result = resolveEntry({ api, destination, guard, requireMfa, afterSignIn })
+      const result = resolveEntry({
+        api,
+        destination,
+        guard,
+        requireMfa,
+        afterSignIn,
+        onSignedIn: tieVisit,
+      })
       started.current = { attempt, result, applied: false }
     }
     const check = started.current
@@ -48,7 +57,7 @@ export function useEntry({
     return () => {
       current = false
     }
-  }, [api, destination, skipped, requireMfa, afterSignIn, attempt])
+  }, [api, destination, skipped, requireMfa, afterSignIn, attempt, tieVisit])
 
   const run = useCallback((afterSignIn: boolean) => {
     setEntry(null)
