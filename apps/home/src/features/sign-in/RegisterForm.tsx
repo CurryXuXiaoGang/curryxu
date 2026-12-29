@@ -38,7 +38,7 @@ export function RegisterForm({
   destination: string
   loginHref: string
 }) {
-  const { t } = useI18n()
+  const { t, tieVisit } = useI18n()
   const { version, reload } = useTermsVersion(api)
   const [values, setValues] = useState({ email: '', code: '', nickname: '', password: '' })
   const [agreed, setAgreed] = useState(false)
@@ -130,7 +130,10 @@ export function RegisterForm({
       termsVersion: version,
     })
     // 成功后按钮保持进行中：页面马上离开
-    if (result.ok) return navigate.replace(destination)
+    if (result.ok) {
+      tieVisit()
+      return navigate.replace(destination)
+    }
 
     // 400 可能是协议更新了：重新取一次，变了就请用户重新阅读
     const latest = result.status === 400 ? await reload() : null
@@ -256,11 +259,11 @@ export function RegisterForm({
           />
           <span>
             {t.agreementBefore}
-            <a href="/legal/terms" target="_blank" rel="noopener">
+            <a href="/legal/terms" target="_blank" rel="opener">
               {t.agreementTerms}
             </a>
             {t.agreementBetween}
-            <a href="/legal/privacy" target="_blank" rel="noopener">
+            <a href="/legal/privacy" target="_blank" rel="opener">
               {t.agreementPrivacy}
             </a>
           </span>

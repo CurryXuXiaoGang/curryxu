@@ -109,6 +109,7 @@ type User = {
   passwordUpdatedAt: string | null
   termsAgreedAt: string | null
   nicknameRev: number
+  language: Lang | null
   failures: number
   lockedUntil: number
   /** 开启后才有；恢复码存归一化后的写法，用掉就删 */
@@ -231,6 +232,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       passwordUpdatedAt: null,
       termsAgreedAt: u.termsVersion === null ? null : timestamp(),
       nicknameRev: 0,
+      language: null,
       ...u,
       id: String(nextId++),
       failures: 0,
@@ -346,11 +348,13 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       totp?: boolean
       createdAt?: string
       passwordUpdatedAt?: string
+      language?: Lang
     }) {
       const { email, password, nickname = null, termsVersion: agreed = termsVersion } = u
       const user = addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
       user.createdAt = u.createdAt ?? user.createdAt
       user.passwordUpdatedAt = u.passwordUpdatedAt ?? null
+      user.language = u.language ?? null
       if (u.totp) issueRecoveryCodes(user)
     },
 
@@ -471,7 +475,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       const session = findSession(token)
       if (!session) return { status: 'anonymous' as const }
       const { id, email, nickname, createdAt, passwordUpdatedAt } = session.user
-      const { termsVersion: agreed, termsAgreedAt, nicknameRev } = session.user
+      const { termsVersion: agreed, termsAgreedAt, nicknameRev, language } = session.user
       return {
         status: statusOf(session.user),
         user: {
@@ -483,6 +487,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
           termsVersion: agreed,
           termsAgreedAt,
           nicknameRev,
+          language,
         },
         totpEnabled: session.user.recoveryCodes !== null,
         mfa: session.mfa,
@@ -511,6 +516,15 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       if (statusOf(user) === 'terms_required') throw new ApiError(403, 'termsOutdated')
       user.nickname = validNickname(body.nickname)
       return { nickname: user.nickname, nicknameRev: ++user.nicknameRev }
+    },
+
+    setLanguage(token: string | undefined, body: Record<string, unknown>) {
+      const { user } = requireSession(token)
+      if (statusOf(user) === 'terms_required') throw new ApiError(403, 'termsOutdated')
+      const { language } = body
+      if (language !== 'zh' && language !== 'en') throw new ApiError(400, 'badRequest')
+      user.language = language
+      return { language }
     },
 
     deleteAccount(token: string | undefined) {

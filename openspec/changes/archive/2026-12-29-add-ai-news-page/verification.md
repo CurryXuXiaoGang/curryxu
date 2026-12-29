@@ -223,17 +223,19 @@ GitHub 检查（协调者推送到 PR 27）：Task 1–8 各自的提交全部�
 | design §10 深浅色、200% 字号、标题层级、单一 h1 | 同上用例；`####` 开头的部分会跳一级（上文已记） | 基本符合 |
 | design §10 减少动态效果 | 唯一过渡用 `--motion-fast`，该偏好下归零 | 符合 |
 | prod §3 能力地图、BR-6、AC-1 | `prod.md` 登记 `daily-news`；访问不发 `/api` | 符合 |
-| 版式与样图一致 | owner 只看过样图，没看过真的页面 | 待上线后验收 |
+| 版式与样图一致 | 写本表时 owner 只看过样图；2026-12-29 看过真早报在电脑和手机上的截图（见 Human Acceptance） | 真机待上线后验收 |
 
-## 上线步骤（本次验证整理，全部未执行）
+## 上线步骤（本次验证整理；步 1–4 已做完，见各步注记）
 
 身份见 `infra/README.md`「先读」。【curryxu】是 IAM 用户，【管理员】是控制台或本机管理员，【owner】是 owner 的 `gh`。改 AWS、GitHub 或触发工作流的步骤，Agent 代跑前要先问 owner。aidaily 仓库里的部署、开关、撤下命令本次按要求没有读，写明由它提供。
 
+**2026-12-29 注记**：步 1–3 已在 2026-12-28 做完（aidaily 的桶策略已加、公开发布开关已开），部署和开关不用再做；此项为协调者告知，本仓库会话没有运行 AWS 命令复核。但后面要用的变量是步 2、步 3 的只读命令定义的：步 6 用 `$DIST`，步 7 用 `$D`、`$BUCKET`，开新终端时要先重跑步 2 整段（【curryxu】），`BUCKET` 由步 3 代码块里那一行取（【管理员】）。
+
 **步 0**（协调者）两条安全问题修完并复验，PR 27 检查通过，按流程归档。
 
-**步 1**（owner 合并，aidaily 自动部署）合并 aidaily PR 87。应看到 app 栈部署成功。
+**步 1**（已做完 2026-12-28）（owner 合并，aidaily 自动部署）合并 aidaily PR 87。应看到 app 栈部署成功。
 
-**步 2**【curryxu】取分发 ID：
+**步 2**（已做完 2026-12-28；取变量的命令仍要跑）【curryxu】取分发 ID：
 
 ```bash
 export AWS_REGION=ap-southeast-1
@@ -243,7 +245,7 @@ D=https://$(aws cloudformation describe-stacks --stack-name curryxu-com-edge --q
 echo "$DIST $D"
 ```
 
-**步 3**（owner，【管理员】）部署 `ai-daily-ci` 栈，参数传 `$DIST`（命令由 aidaily 提供）。然后核对：
+**步 3**（已做完 2026-12-28，部署不用再做）（owner，【管理员】）部署 `ai-daily-ci` 栈，参数传 `$DIST`（命令由 aidaily 提供）。然后核对：
 
 ```bash
 # 【管理员】
@@ -255,14 +257,12 @@ aws s3api get-bucket-policy --bucket "$BUCKET" --query Policy --output text
 # 主体只有 cloudfront.amazonaws.com，动作只有 s3:GetObject，资源只到 /public/*，AWS:SourceArn 是 $DIST 那个分发
 ```
 
-**步 4**（owner / aidaily）打开公开发布开关（aidaily 定名），等至少一次早报。然后【管理员】：
+**步 4**（已做完 2026-12-29；以下为协调者告知，本仓库会话没有运行 AWS 命令复核）公开发布开关 2026-12-28 打开。第一份公开版早报 2026-12-29 08:02 写出，日期列表和当天的文件都在；格式符合 `docs/contracts/daily-digest.md`；协调者和私有那份逐条对照，公开版没有多出句子，去掉的只有标题、导语、要点和注释；匿名直接读存储是 403。步 7 用 `DAY=2026-12-29`，`RAW` 按步 7 的命令取。当时的核对命令（【管理员】）：
 
 ```bash
 aws s3 ls "s3://$BUCKET/public/daily/"              # index.json 和至少一个日期文件
 aws s3 cp "s3://$BUCKET/public/daily/index.json" -  # {"version":1,"dates":[…]}
 ```
-
-owner 打开一两个日文件看内容：没有写给自己看的话，没评论的新闻没有「讨论总结」。
 
 **步 5**（owner）合并 PR 27。合并后到步 6 完成前不要跑线上检查、发布或回退：`smoke.sh` 会查 `/news`，此时还是 404。
 
@@ -309,6 +309,8 @@ curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "${D/https:/http:}/dai
 ```
 
 **步 8**（owner，或经 owner 同意的 Agent）只发静态页。**仍然只发网页，不要用 `release-all`**：新版协议和两步验证已经在线上，本 change 不改登录服务；`release-all` 会先重新构建、迁移并部署登录服务，是这次用不着的变更和风险。
+
+这次发的是合并后的 `main`，会把 PR 33（用指针关掉二维码后自媒体那一排照常移动）一起发出去：它合进 `main` 了，网页最后一次成功发布仍是 `7119adfb`（2026-12-29 只读查发布记录）。退回到 `7119adfb` 也会一起退掉它。
 
 ```bash
 git fetch origin
@@ -477,3 +479,48 @@ gh workflow run curryxu-com-release.yml -R CurryXuXiaoGang/curryxu --ref main -f
 **评审**（未参与的子 Agent，看 `4d93230`）：没有 Critical、Important。一条说明：「恶意输入」几条限时用例拦不住 `MAX_SCAN` 失效，由新用例覆盖。评审按模拟推算单层写法没有 `MAX_SCAN` 时会超过 10 秒，与实测 4597 ms 不符，以实测为准。
 
 **没做**：没推送，GitHub 上还没跑过 `4d93230`；端到端的限时用例没有改；没运行 AWS 命令。
+
+### 第四次合并 main：跟上二维码焦点修复与切换脚本清理（2026-12-29）
+
+合入 `origin/main` `e66684d`（`7119adfb` 之后 20 个提交），合并提交 `47bfa3c`，原分支头 `0b436d4`。没有冲突。
+
+- PR 33（指针关掉二维码后自媒体那一排照常移动）：改了 `home-page` 的「公众号二维码」，本 change 的 delta 没有动它。
+- PR 35（清掉切换网站用的旧脚本）：删了 `infra/cutover.sh`、`infra/cleanup-old.sh`，`infra/shared.sh` 只剩 `apply`、`compare`、`lock`，`infra/README.md` 大改。
+
+**核对**
+
+- 合并后的 `infra/README.md` 通读：本分支加的「早报数据」一节和发布一节的两处，与 `main` 的新写法没有矛盾、重复，没有提到已删的脚本。README 没有改。
+- `home-page` delta 的「顶部导航」「地址可直接打开」与现在的主规格逐行比对：只多「每日 AI 新闻」、`/news` 和两个场景；主规格这两条没有变。
+- 「上线步骤」对照合并后的 `edge.sh`、`release-web.sh`、`rollback-web.sh`、`smoke.sh`、发布工作流和 README 只读走了一遍：命令、参数、文件名仍对得上。改的只有注记：步 1–3 已做完；步 6、7 用的变量仍要靠步 2、3 的命令取；步 8 会连 PR 33 一起发。
+- 遗留（PR 35 归档记录里已记为留给本分支等，本次没改代码）：`infra/cfn/edge.yaml` 第 17 行参数说明仍写「切换前为 false」，`infra/tests/test_edge.py` 第 190 行的标题仍引用已移除的需求名「切换可验证可回退」。只是文字，不影响行为。
+
+**命令与结果**（代码为 `47bfa3c`，排队锁内）
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/home exec vitest run` | 47 个文件通过、1 个跳过；1110 条通过、1 条跳过 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm format:check` | 通过 |
+| `pnpm build` | 通过；主页首屏 JS 122305 B，`/news` 148712 B（上限 153600 B） |
+| `make infra-check` | 通过；脚本测试 304 通过、0 失败（actionlint 本机未安装，跳过） |
+| `.sdd/scripts/check.sh` | 31 项通过、0 失败 |
+| `playwright test news.spec.ts social.spec.ts home.spec.ts` | 103 通过 |
+| `playwright test social-focus.spec.ts`（PR 33 新增，Chromium 与 WebKit） | 18 通过 |
+
+**没做**：没推送，全量检查等 GitHub；没运行 AWS 命令；Safari、Firefox、真机未验证；没有另派评审。
+
+GitHub（`4d2ba2e`，2026-12-29）：`check`、`e2e`、`security`（运行 52407467590，重跑 0 次）和 `sdd-check`（运行 52407467544）全部通过。
+
+## Human Acceptance
+
+- **验收人**：owner（curryxu）
+- **时间**：2026-12-29 早上
+- **依据**：Orca 待办 82（由协调者转述，Agent 没有代做人工验收）：
+  - 问（事件 e2451）：「早报内容可以公开吗？同意的话，我现在就合并 PR 27、更新 AWS 上的网站线路、发布网页。」
+  - 答（事件 e2464）：「可以，现在就上线」
+- **给 owner 看过的**：今天真早报在电脑和手机上的截图、关键代码页。
+- **结论**：owner 同意公开早报内容并上线。下面两项还没做。
+
+上线后验收：
+
+- [ ] iPhone 验收清单（见上文「iPhone 验收清单」）
+- [ ] 上线后的检查（上线步骤步 7、步 8 的线上检查、步 10 撤下与下一期）

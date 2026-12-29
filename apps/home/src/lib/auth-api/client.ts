@@ -36,6 +36,7 @@ export function createAuthApi(o: {
     op: string,
     parse: (body: unknown) => T | null,
     input?: object,
+    keepalive?: boolean,
   ): Promise<Result<T>> {
     let status: number
     let text: string
@@ -49,6 +50,7 @@ export function createAuthApi(o: {
         },
         body: input && JSON.stringify(input),
         signal: AbortSignal.timeout(timeoutMs),
+        keepalive,
       })
       status = response.status
       text = await response.text()
@@ -73,6 +75,8 @@ export function createAuthApi(o: {
     logout: () => call('POST', 'auth/logout', parseSuccess),
     deleteAccount: () => call('POST', 'auth/account/delete', parseSuccess),
     setNickname: (nickname) => call('POST', 'auth/nickname', parseNickname, { nickname }),
+    // 点完马上换页面也要发得出去；返回内容没人用
+    setLanguage: (language) => call('POST', 'auth/language', () => true, { language }, true),
     // code 为 undefined 时 JSON 里没有这个字段
     login: ({ email, password, code }) =>
       call('POST', 'auth/login', parseLogin, { email, password, code }),

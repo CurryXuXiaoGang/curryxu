@@ -1024,3 +1024,256 @@ describe('载明设置两步验证时的输错次数：设置或使用两步验�
     lacks(html('privacy', language), [forbidden])
   })
 })
+
+type Locate = (language: Language) => string
+
+const privacyItem =
+  (zh: string, en: string, type: LegalDocumentType = 'privacy'): Locate =>
+  (language) =>
+    paragraph(html(type, language), language === 'zh' ? zh : en)
+const recipientRow =
+  (zh: string, en: string): Locate =>
+  (language) =>
+    row(recipients(language), language === 'zh' ? zh : en)
+const retentionRow =
+  (zh: string, en: string): Locate =>
+  (language) =>
+    row(retention(language), language === 'zh' ? zh : en)
+
+const deviceStorage = privacyItem('手机 App 不使用 Cookie', 'The mobile app does not use cookies')
+const logsAndLimits = privacyItem('（八）日志和网络信息', '(8) Logs and network information')
+const usageIntro = privacyItem('（十四）使用记录', '(14) Usage records')
+const usageOpening = privacyItem('1. 打开和浏览', '1. Opening and browsing')
+const usageChat = privacyItem('2. 聊天', '2. Chat')
+const usageTasks = privacyItem('3. 任务和日历', '3. Tasks and calendar')
+const usagePlugins = privacyItem('4. 插件：', '4. Plugins:')
+const usageTopUps = privacyItem('5. 充值、点数和反馈', '5. Top-ups, points, and feedback')
+const usageClosing = privacyItem(
+  '我们用密钥把您的用户编号',
+  'we use a secret key to turn your user ID',
+)
+const notCollected = privacyItem('（十五）我们不收集', '(15) We do not collect')
+const purposes = privacyItem('（三）安全、运维', '(3) Security, operations')
+const legalBases = privacyItem('（四）法律依据', '(4) Legal bases')
+const transfers = privacyItem('（二）跨境传输', '(2) International transfers')
+const publication = privacyItem(
+  '（二）意见反馈和错误日志会公开',
+  '(2) Feedback and error logs are made public',
+)
+const selfService = privacyItem('（八）自助途径', '(8) Self-service')
+const privacyChanges = privacyItem('本次更新（', 'Main changes in this update')
+const termsChanges = privacyItem('本次更新（', 'Main changes in this update', 'terms')
+const githubRow = recipientRow('GitHub', 'GitHub')
+const awsRow = recipientRow('亚马逊云科技', 'Amazon Web Services')
+const serviceLogRow = retentionRow('服务日志', 'Service logs')
+const usageRow = retentionRow('使用记录（我的秘书）', 'Usage records (mysecretary)')
+
+function bilingual(locate: Locate, zh: string[], en: string[]) {
+  contains(locate('zh'), zh)
+  contains(locate('en'), en)
+}
+
+describe('载明客户端错误信息：发送的内容和不含的内容', () => {
+  it('日志和限流', () => {
+    bilingual(
+      logsAndLimits,
+      [
+        '没有登录时也一样',
+        '错误类型、出错的代码位置',
+        '程序文件的名称和构建编号',
+        '不含错误提示的原文、您的内容和账号信息',
+        '客户端错误信息同样可能被整理成公开 Issue',
+      ],
+      [
+        'whether or not you are logged in',
+        'the error type, the location in the code',
+        'names and build identifiers',
+        'does not include the text of the error message, your content, or your account information',
+        'Client error information may also be turned into public issues',
+      ],
+    )
+  })
+})
+
+describe('载明客户端错误信息：暂存与限流', () => {
+  it('设备暂存', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '客户端错误信息（见第（八）项）',
+        '超过7天仍没发出的',
+        '还可能在您的设备上保存一份原始记录',
+        '再删除这份原始记录，它不会发给我们',
+      ],
+      [
+        'keep client error information (see item (8))',
+        'still unsent after 7 days',
+        'may also save a raw record on your device',
+        'then deletes the raw record, which is not sent to us',
+      ],
+    )
+  })
+
+  it('日志和限流', () => {
+    bilingual(
+      logsAndLimits,
+      ['重置密码和发送错误信息还会按 IP 地址限流'],
+      ['and sending error information are also rate-limited by IP address'],
+    )
+  })
+})
+
+describe('载明客户端错误信息：公开和接收方', () => {
+  it.each([
+    ['用途', purposes],
+    ['跨境传输', transfers],
+    ['公开说明', publication],
+    ['GitHub 行', githubRow],
+  ] as const)('%s', (_, locate) => {
+    bilingual(locate, ['客户端错误信息'], ['client error information'])
+  })
+
+  it('亚马逊云科技行', () => {
+    bilingual(awsRow, ['使用记录和客户端错误信息'], ['usage records, and client error information'])
+  })
+})
+
+describe('载明客户端错误信息：保存期限和主要变化', () => {
+  it('服务日志行', () => {
+    bilingual(
+      serviceLogRow,
+      ['含客户端错误信息', '14天'],
+      ['including client error information', '14 days'],
+    )
+  })
+
+  it('隐私政策主要变化', () => {
+    bilingual(
+      privacyChanges,
+      ['出错时，会把错误信息发给我们'],
+      ['it will send us error information'],
+    )
+  })
+
+  it('用户协议主要变化', () => {
+    bilingual(
+      termsChanges,
+      ['使用记录和客户端错误信息'],
+      ['usage records, and client error information'],
+    )
+  })
+})
+
+describe('载明使用记录：记什么和怎么关', () => {
+  it.each([
+    [
+      '使用记录开头段',
+      usageIntro,
+      ['开关时起', '这次使用的会话编号和先后顺序', '使用记录里没有您写的任何内容'],
+      [
+        'once mysecretary offers the "Usage statistics" switch',
+        'an identifier and sequence number for that session of use',
+        'contain nothing you have written',
+      ],
+    ],
+    [
+      '打开和浏览条',
+      usageOpening,
+      ['会在您登录后记到您的账号里'],
+      ["added to your account's records after you log in"],
+    ],
+    ['聊天条', usageChat, ['消息长短属于哪一档'], ['which length range the message falls in']],
+    [
+      '任务和日历条',
+      usageTasks,
+      ['勾选完成时比计划早或晚几天'],
+      ['how many days early or late you marked it complete'],
+    ],
+    [
+      '插件条',
+      usagePlugins,
+      ['自建插件不记名称和您记下的内容'],
+      ["we do not record the plugin's name or what you recorded in it"],
+    ],
+    [
+      '充值点数和反馈条',
+      usageTopUps,
+      ['下单、付款和退款的套餐和金额'],
+      ['the package and amount of each order, payment, and refund'],
+    ],
+    [
+      '使用记录结尾段',
+      usageClosing,
+      [
+        '仍能对回您的账号',
+        '这个开关默认打开',
+        '关闭后停止记录并删除已有的使用记录',
+        '不受这个开关控制',
+      ],
+      [
+        'we can still link it back to your account',
+        'The switch is on by default',
+        'existing usage records are deleted',
+        'is not controlled by this switch',
+      ],
+    ],
+  ] as const)('%s', (_, locate, zh, en) => {
+    bilingual(locate, [...zh], [...en])
+  })
+})
+
+describe('载明使用记录：查询单个账号留下的记录', () => {
+  it('使用记录结尾段', () => {
+    bilingual(
+      usageClosing,
+      ['在服务日志里保留14天', '可能留有您的用户编号'],
+      ['stay in our service logs for 14 days', 'may retain your user ID'],
+    )
+  })
+})
+
+describe('载明使用记录：暂存和保存期限', () => {
+  it('设备暂存', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '使用记录（见第（十四）项）',
+        '为使用统计保存您的用户编号',
+        '各项系统权限上一次的结果',
+        '您关闭「使用数据统计」，或者在我的秘书里退出登录、注销账号时，没发出的使用记录，以及为使用统计保存的用户编号和权限结果，都会从设备上删除',
+      ],
+      [
+        'usage records (see item (14))',
+        'your user ID is also kept on your device for usage statistics',
+        'the last result of each system permission request',
+        'When you turn off "Usage statistics", or log out or delete your account in mysecretary, the unsent usage records, and the user ID and permission results kept for usage statistics, are deleted from your device',
+      ],
+    )
+  })
+
+  it('使用记录行', () => {
+    bilingual(
+      usageRow,
+      ['超过180天', '注销账号时删除', '备份中再保留7天', '不含任何个人标识'],
+      ['more than 180 days old', 'delete your account', 'another 7 days', 'no personal identifier'],
+    )
+  })
+})
+
+describe('载明使用记录：用途、依据、权利和接收方', () => {
+  it.each([
+    ['用途', purposes, '分析功能的使用情况来改进产品', 'analyzing how features are used'],
+    ['法律依据', legalBases, '记录我的秘书的使用情况', 'recording how you use mysecretary'],
+    ['自助途径', selfService, '可以关闭使用数据统计', 'turn off usage statistics'],
+    ['亚马逊云科技行', awsRow, '使用记录', 'usage records'],
+    [
+      '隐私政策主要变化',
+      privacyChanges,
+      '默认打开，可以关闭',
+      'on by default, and you can turn it off',
+    ],
+    ['一（十五）', notCollected, '功能和用途直接相关', 'features and purposes above'],
+  ] as const)('%s', (_, locate, zh, en) => {
+    bilingual(locate, [zh], [en])
+  })
+})

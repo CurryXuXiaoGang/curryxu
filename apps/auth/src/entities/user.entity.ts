@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -6,9 +7,11 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm'
+import type { Language } from '../i18n/language'
 
 @Entity('users')
 @Unique('users_email_key', ['email'])
+@Check('users_language_check', `language IN ('zh','en')`)
 export class User {
   @PrimaryGeneratedColumn('identity', {
     type: 'bigint',
@@ -55,4 +58,8 @@ export class User {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date
+
+  // 网页界面语言；null = 没记过
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  language!: Language | null
 }
