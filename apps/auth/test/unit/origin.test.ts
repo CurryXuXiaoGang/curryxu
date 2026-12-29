@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { Request, Response } from 'express'
-import { allowedOrigins, isAuthPath, originMiddleware } from '../../src/http/origin.middleware'
+import { originMiddleware } from '../../src/http/origin.middleware'
 import { originSecretMatcher } from '../../src/http/origin-secret.middleware'
+import { allowedOrigins, crossOriginOf } from '../../src/http/route-access'
 
 // 包一层只为了数调用次数，比较本身仍是真的 timingSafeEqual
 vi.mock('node:crypto', async (importOriginal) => {
@@ -18,12 +19,22 @@ const config = {
 const ALL = [config.siteOrigin, config.secretaryOrigin, config.blogOrigin]
 
 describe('网页写请求的来源校验', () => {
-  it.each(['/api/auth/refresh', '/api/auth/logout', '/API/Auth/Refresh', '/api/auth/logout/'])(
-    '子站可续期但不能登录：%s 接受三个站',
-    (path) => {
-      expect(allowedOrigins(path, config)).toEqual(ALL)
-    },
-  )
+  it.each([
+    ['/api/auth/refresh', 'POST', ALL],
+    ['/API/Auth/Refresh', 'POST', ALL],
+    ['/api/auth/logout', 'POST', ALL],
+    ['/api/auth/logout/', 'POST', ALL],
+    ['/api/auth/account/delete', 'POST', [config.siteOrigin, config.secretaryOrigin]],
+    ['/API/Auth/Account/Delete', 'POST', [config.siteOrigin, config.secretaryOrigin]],
+    ['/api/auth/account/delete/', 'POST', [config.siteOrigin, config.secretaryOrigin]],
+    ['/api/auth/language', 'POST', [config.siteOrigin, config.blogOrigin]],
+    ['/API/Auth/Language/', 'POST', [config.siteOrigin, config.blogOrigin]],
+    ['/api/auth/signed-in', 'GET', [config.blogOrigin]],
+    ['/API/Auth/Signed-In/', 'GET', [config.blogOrigin]],
+  ])('跨域访问只开放给列明的接口：%s 只许 %s', (path, method, origins) => {
+    expect(crossOriginOf(path)?.method).toBe(method)
+    expect(allowedOrigins(path, config)).toEqual(origins)
+  })
 
   it.each([
     '/api/auth/login',
@@ -34,20 +45,12 @@ describe('网页写请求的来源校验', () => {
     '/api/auth/refresh//',
     '/api/auth/xrefresh',
     '/x/api/auth/logout',
+    '/api/auth/language/sync',
+    '/api/auth/language//',
+    '/api/auth/nickname',
   ])('子站可续期但不能登录：%s 只接受自己的地址', (path) => {
+    expect(crossOriginOf(path)).toBeUndefined()
     expect(allowedOrigins(path, config)).toEqual([config.siteOrigin])
-  })
-
-  it.each(['/api/auth/account/delete', '/API/Auth/Account/Delete', '/api/auth/account/delete/'])(
-    '博客不能注销账号：%s 只接受自己和秘书的地址',
-    (path) => {
-      expect(allowedOrigins(path, config)).toEqual([config.siteOrigin, config.secretaryOrigin])
-    },
-  )
-
-  it('名单随配置变化：路径判定忽略大小写与结尾斜杠', () => {
-    expect(isAuthPath('/API/AUTH/REFRESH/', 'refresh')).toBe(true)
-    expect(isAuthPath('/api/auth/logout', 'refresh')).toBe(false)
   })
 })
 
@@ -59,18 +62,22 @@ describe('网页写请求的来源校验：只认访问令牌的接口除外', (
     return next.mock.calls.length > 0
   }
 
-  it.each(['/api/auth/nickname/sync', '/API/Auth/Nickname/Sync/'])(
-    '%s 不带 Origin 放行',
-    (path) => {
-      expect(passes(path)).toBe(true)
-    },
-  )
+  it.each([
+    '/api/auth/nickname/sync',
+    '/API/Auth/Nickname/Sync/',
+    '/api/auth/language/sync',
+    '/API/Auth/Language/Sync/',
+  ])('%s 不带 Origin 放行', (path) => {
+    expect(passes(path)).toBe(true)
+  })
 
   it.each([
     '/api/auth/nickname',
     '/api/auth/nickname/sync/more',
     '/api/auth/nickname/sync//',
     '/x/api/auth/nickname/sync',
+    '/api/auth/language',
+    '/api/auth/language/sync/more',
     '/api/legal/agree',
   ])('%s 不带 Origin 仍是 403', (path) => {
     expect(passes(path)).toBe(false)

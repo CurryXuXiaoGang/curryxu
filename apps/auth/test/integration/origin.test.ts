@@ -151,7 +151,20 @@ describe('网页写请求的来源校验', () => {
   })
 })
 
-describe('跨域访问只开放给续期、退出与注销', () => {
+describe('跨域访问只开放给列明的接口', () => {
+  it.each([
+    ['/api/auth/language', 'POST'],
+    ['/API/Auth/Language/', 'POST'],
+    ['/api/auth/signed-in', 'GET'],
+  ])('博客的两个语言相关接口：%s 只许 %s', async (path, method) => {
+    const res = await preflight(online, path, ONLINE.blogOrigin).expect(204)
+
+    expect(res.headers['access-control-allow-origin']).toBe(ONLINE.blogOrigin)
+    expect(res.headers['access-control-allow-credentials']).toBe('true')
+    expect(res.headers['access-control-allow-headers']).toBe('Content-Type')
+    expect(res.headers['access-control-allow-methods']).toBe(method)
+  })
+
   it('注销接口对秘书开放对博客关闭', async () => {
     const path = '/api/auth/account/delete'
 
@@ -185,6 +198,10 @@ describe('跨域访问只开放给续期、退出与注销', () => {
   it.each([
     ['/api/auth/login', ONLINE.blogOrigin],
     ['/api/auth/refresh', EVIL],
+    ['/api/auth/language', ONLINE.secretaryOrigin],
+    ['/api/auth/language', EVIL],
+    ['/api/auth/language/sync', ONLINE.blogOrigin],
+    ['/API/Auth/Language/Sync/', ONLINE.blogOrigin],
   ])('其他接口与名单外来源：%s 来自 %s 的预检', async (path, origin) => {
     const res = await preflight(online, path, origin)
 
