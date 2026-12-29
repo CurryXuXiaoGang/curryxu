@@ -10,7 +10,7 @@
 
 ## 2. 整体检查
 
-- [ ] 2.1 运行本机检查和 GitHub 全量检查（Req: 载明客户端错误信息；Verify: 本机登录服务单元测试、lint、类型检查、格式检查通过；GitHub 上 `check`、`e2e` 作业通过；记入 verification.md）
+- [x] 2.1 运行本机检查和 GitHub 全量检查（Req: 载明客户端错误信息；Verify: 本机登录服务单元测试、lint、类型检查、格式检查通过；GitHub 上 `check`、`e2e` 作业通过；记入 verification.md）
 
 ## Workflow follow-up
 
