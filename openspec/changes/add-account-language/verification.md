@@ -86,7 +86,9 @@
 | 两处的 `pnpm lint`、`pnpm typecheck`、`prettier --check .`、`pnpm build` | 全部通过 |
 | `make e2e E2E_APP=home` 跑 `home`、`news`、`routing`、`sign-in`、`account` | **1 个失败**，其余 109 个通过 |
 
-**失败的用例**：`home.spec.ts:91`「顶部导航：放大字号后语言按钮换到下一行时靠右」。这条是新闻页分支带来的，用 `localStorage` 的旧键 `lang` 把页面设成英文；本 change 读到旧键就删掉（D13），页面还是中文，找不到「Sign in」。页面行为符合本 change 的规格，要改的是用例这一行（改成 `sessionStorage` 的 `visitLang`）。临时这样改跑过一次，通过；改动已还原，**没有提交**，等协调者决定。
+**失败的用例**：`home.spec.ts:91`「顶部导航：放大字号后语言按钮换到下一行时靠右」。这条是新闻页分支带来的，用 `localStorage` 的旧键 `lang` 把页面设成英文；本 change 读到旧键就删掉（D13），页面还是中文，找不到「Sign in」。页面行为符合本 change 的规格，所以改用例不改实现。
+
+经协调者同意，只改了这一行：换成 `sessionStorage.setItem('visitLang', 'en')`，和同一文件里另一处的写法一致（`a3d0e32`）。专门测旧键作废的用例没有动。改之前上面五个文件里 1 条失败；改之后重跑 `make e2e E2E_APP=home` 的 `home.spec.ts`、`news.spec.ts` → 70 个全部通过，`apps/home` 的 lint、类型检查、格式检查通过。另外三个文件没有重跑，它们不受这一行影响。
 
 **首屏 JS（gzip，上限 153600 B）**：主页 123307 B；`/news` 149713 B（余量 3887 B）；账号页 129983 B。前两个是 `scripts/check-size.mjs` 的输出；账号页按同一算法临时计算（入口脚本加 `account` 块及其静态引用）。
 
