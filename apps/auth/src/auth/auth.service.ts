@@ -180,6 +180,14 @@ export class AuthService {
     }
   }
 
+  // 不看协议版本：要重新同意协议的也算已登录
+  async signedIn(
+    token: string | undefined,
+  ): Promise<{ signedIn: boolean; language: Language | null }> {
+    const found = token ? await this.sessions.find(token) : null
+    return { signedIn: found !== null, language: found?.user.language ?? null }
+  }
+
   // 返回 false 表示没有有效会话。先查会话再校验版本：没登录的请求应当得到 401
   async agreeTermsBySession(token: string | undefined, version: unknown): Promise<boolean> {
     const found = token ? await this.sessions.find(token) : null

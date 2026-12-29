@@ -108,6 +108,12 @@ export class AuthController {
     return result
   }
 
+  // 博客每开一页问一次：不接 res，保证这里写不了也清不掉 Cookie
+  @Get('signed-in')
+  signedIn(@Req() req: Request) {
+    return this.auth.signedIn(isApp(req) ? undefined : readCookie(req, 'cx_refresh'))
+  }
+
   // 只给网页用。不续期、不发令牌：同意之后由页面自己调续期
   @Post('terms/agree')
   @HttpCode(200)
