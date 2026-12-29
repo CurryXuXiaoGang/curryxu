@@ -24,7 +24,7 @@
 
 - [ ] 4.1 把 `docs/contracts/login.md` 升到第 7 版（Req: 访问令牌带账号语言、凭访问令牌保存账号语言；Verify: 对照 design.md D1 至 D7 逐条核对）
 - [ ] 4.2 在 `infra/README.md` 写 V3.4 的发布与退回（Req: 账号语言的更新计数；Verify: 对照 design.md Migration Plan；`infra/smoke.sh` 无改动）
-- [ ] 4.3 合 `main` 后按 design.md「基线改动」改 `docs/baseline/prod.md` 和 `docs/baseline/arch.md`（Req: 跨域访问只开放给列明的接口；Verify: 三处逐字对照，标注待 owner 批准）
+- [ ] 4.3 合 `main` 后按 design.md「基线改动」改 `docs/baseline/prod.md` 和 `docs/baseline/arch.md`（Req: 跨域访问只开放给列明的接口；Verify: 三处逐字对照，版本行注明 owner 已同意）
 
 ## 5. 整体检查
 
@@ -32,6 +32,6 @@
 
 ## Workflow follow-up
 
-- owner 看过规划和条款原句、同意后再实施和上线。
+- owner 已同意规划和条款原句（待办 116，e2713，2026-12-29）；写完经没参与的会话核对、检查都通过后直接合并并上线。
 - 发布当天核对 `LEGAL_VERSION`，记下退回版本，`release-all`。
 - 协调者按 design.md Migration Plan 第 4 步做线上核对。

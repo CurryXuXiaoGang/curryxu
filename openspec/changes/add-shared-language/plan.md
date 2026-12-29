@@ -187,7 +187,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [ ] `login.md`：开头改为第 7 版（本 change 尚未发布上线；第 6 版已于 2026-12-29 上线）。3 节表加 `signed-in`、`language/sync`；3.2 节写两个新接口、更新计数、D6 的优先顺序、秘书要做的（`language_rev` 为 0 按没选过处理，不管带没带 `language`；按计数只往大了写；令牌不带 `language_rev` 是旧版登录服务，只用本地；测试账户跟主人），删掉「语言不进访问令牌」；4 节加两个声明与不变式；7 节名单与跨域；12 节表结构加 `language_rev`。
 - [ ] `infra/README.md` 加 V3.4 一段：`release-all`，先迁移数据库；发布前记下两个版本号作退回版本；退回后各站的表现（design.md 问题 1）；退回期间和迁移到换服务之间改的语言不加计数，「我的秘书」等下次点击才跟上；`LEGAL_VERSION` 与日期断言。
 - [ ] Verify：`grep -n "语言不进访问令牌\|尚未发布上线" docs/contracts/login.md` 只剩第 7 版那一处「尚未发布上线」；`git diff --quiet -- infra/smoke.sh` 退出码 0。
-- [ ] 合 `main`（PR 37 也改这两个基线文件）后，按 design.md「基线改动」改三处，版本行各升一个小版本并注明「待 owner 批准」。
+- [ ] 合 `main`（PR 37 也改这两个基线文件）后，按 design.md「基线改动」改三处，版本行各升一个小版本并注明 owner 已同意（待办 116，e2713）。
 - [ ] Commit：`docs: 登录约定第 7 版、V3.4 发布说明与基线`
 
 ### Task 10: 整体检查
