@@ -46,7 +46,7 @@
 | 登录后要确认协议、在确认页退出 | `AccountLanguage.test.tsx`「页面内登录状态变化时页眉跟上」 |
 | 切换并记住、下次打开、旧选择作废、禁止存储 | `lib/i18n/i18n.test.ts`、`e2e/home.spec.ts` |
 | 主页不需要登录、直接打开和刷新、不存在的地址 | `e2e/home.spec.ts`、`e2e/routing.spec.ts`（现有用例） |
-| 直接打开某一期早报 | **未做**：等 PR 27 合入 |
+| 直接打开某一期早报 | PR 27 合入后由 `news.spec.ts`「直接打开某一期早报」覆盖（GitHub `e2e`，`c924c6b`） |
 | sign-in-pages：英文浏览器、其他中文变体、选择优先于浏览器、填到一半切换、协议页面切换 | 现有用例（`LoginPage.test.tsx`、`i18n.test.ts`、`e2e`） |
 
 ### 基线自检（对照 design.md 的表）
@@ -59,9 +59,73 @@
 
 ### 还差的步骤
 
-1. PR 27 合入 `main` 后再合一次 `main`：核对「地址可直接打开」的 delta 与它一致、`/news` 的页面语言随切换变化、`/news` 首屏 ≤ 153600 B。tasks.md 5.1 因此保持未勾选。
-2. 推送后看 GitHub 检查（修复提交还没有推送）。
-3. 上线当天核对 `LEGAL_VERSION`（现为 `2026-12-29`）。
+1. 上线当天核对 `LEGAL_VERSION`（现为 `2026-12-29`）。
+
+### 合并每日 AI 新闻的分支
+
+2026-12-29。在 `154ec3b` 上合并 `origin/feature/add-ai-news-page`（`4d2ba2e`，已含 `main` 的 `e66684d`），合并提交 `982a50a`。**这时每日 AI 新闻（PR #27）还没有合并、没有上线。** 只在本机做，没有推送；PR 27 如果不上，这次合并整个退掉。
+
+**冲突**只在 `infra/README.md`，两处：「协议版本」一段用 `main` 的写法，后面接本 change 的 V3.3 一段；「退回」一节用 `main` 的写法，账号页改版的旧上线步骤没有带回来。`apps/home/e2e/home.spec.ts` 自动合并，两边的用例名都在（本分支 54 个、新闻页分支 52 个，合并后 55 个，无缺失）。
+
+**规格**（逐条和主规格、新闻页的 delta 对照）：
+
+- 「地址可直接打开」：以新闻页 delta 为基准（含 `/news` 和早报场景），本 change 只在「不存在的地址」的 GIVEN 多「没有账号语言和这次访问的选择」。
+- 「顶部导航」：本 change 的 delta 没有这一条，归档不会改到它。
+- 「主页不需要登录」：新闻页没有改它；相对主规格只多语言部分（保存账号语言的请求、「界面语言相同时」）。
+- 其余条目相对主规格只多语言部分；`daily-news` 的「页面语言」与本 change 不冲突。
+- `openspec validate add-account-language --strict` → valid；`.sdd/scripts/check.sh` → 31 passed, 0 failed。
+
+**检查**（`982a50a`，`lockf` 排队，构建与端到端没有同时跑）：
+
+| 命令 | 结果 |
+|---|---|
+| `apps/home`：`pnpm test` | 48 个文件通过、1 个跳过；1191 个通过、1 个跳过 |
+| `apps/auth`：`pnpm test` | 44 个文件、885 个通过 |
+| 两处的 `pnpm lint`、`pnpm typecheck`、`prettier --check .`、`pnpm build` | 全部通过 |
+| `make e2e E2E_APP=home` 跑 `home`、`news`、`routing`、`sign-in`、`account` | **1 个失败**，其余 109 个通过 |
+
+**失败的用例**：`home.spec.ts:91`「顶部导航：放大字号后语言按钮换到下一行时靠右」。这条是新闻页分支带来的，用 `localStorage` 的旧键 `lang` 把页面设成英文；本 change 读到旧键就删掉（D13），页面还是中文，找不到「Sign in」。页面行为符合本 change 的规格，所以改用例不改实现。
+
+经协调者同意，只改了这一行：换成 `sessionStorage.setItem('visitLang', 'en')`，和同一文件里另一处的写法一致（`a3d0e32`）。专门测旧键作废的用例没有动。改之前上面五个文件里 1 条失败；改之后重跑 `make e2e E2E_APP=home` 的 `home.spec.ts`、`news.spec.ts` → 70 个全部通过，`apps/home` 的 lint、类型检查、格式检查通过。另外三个文件没有重跑，它们不受这一行影响。
+
+**首屏 JS（gzip，上限 153600 B）**：主页 123307 B；`/news` 149713 B（余量 3887 B）；账号页 129983 B。前两个是 `scripts/check-size.mjs` 的输出；账号页按同一算法临时计算（入口脚本加 `account` 块及其静态引用）。
+
+**`/news` 切换语言**（临时端到端用例，4 个通过，跑完已删）：
+
+| 情况 | 看到的 |
+|---|---|
+| 没登录，系统中文或英文 | 按系统语言；点切换后标题、说明、部分标题、标签页标题、`<html lang>` 跟着换，停在同一期；中文系统下点 English 后刷新、回主页保留，新标签页回中文；没有保存请求 |
+| 登录了、没改过（系统英文） | 英文；没有保存请求 |
+| 登录后在 `/news` 改 | 记到账号；另一个浏览器环境登录后是英文，改回中文后原来那个刷新也是中文；退出后回系统语言 |
+
+早报正文在切换前后逐字相同，语言声明仍是 `zh-CN`。
+
+### 合并 `main` 与 GitHub 结果
+
+2026-12-29，每日 AI 新闻（PR #27）已经合并、归档并发布（发布运行 52427069959，`612f5490`，success）。上一节的分支合并因此保留。
+
+- 合并 `origin/main`（`612f549`），合并提交 `4632164`，没有冲突。
+- 新闻页归档后，`home-page` 主规格已含 `/news` 和早报场景。再逐字对照：「地址可直接打开」「主页不需要登录」相对主规格只多语言部分；「顶部导航」本 change 没有 delta。
+- `infra/README.md` 改为新闻页已上线；design.md 的 Migration Plan 第 4 条改了网页退回版本（`c924c6b`）。
+- 本机（`lockf` 排队）：`apps/home` 单元测试 1191 通过、1 跳过；`apps/auth` 885 通过；两处 lint、类型检查、格式检查通过；`make infra-check` 通过；`.sdd/scripts/check.sh` 32 项通过。端到端交给 GitHub。
+
+GitHub（PR 31，`c924c6b`，第一次运行就通过，没有重跑）：
+
+| 检查 | 结果 |
+|---|---|
+| ci 52428363013 `check`（`make check`） | 通过：api 77、web 721、home 1191（1 跳过）、auth 885 |
+| ci 52428363013 `e2e`（`make e2e`） | 通过：web 204、home 228 |
+| ci 52428363013 `security` | 通过 |
+| sdd-check 52428363018 | 通过 |
+
+首屏 JS（gzip，上限 153600 B），改前取 `main`（`612f549`，运行 52426569074）：
+
+| 页面 | 改前 | 改后（`c924c6b`） |
+|---|---|---|
+| 主页 | 122305 B | 123307 B |
+| `/news` | 148712 B | 149713 B |
+
+账号页改后 129983 B（本机临时计算，GitHub 不量，改前没有量）。
 
 ## OpenSpec Verify
 
@@ -169,13 +233,13 @@ CRITICAL 0 条，WARNING 4 条，SUGGESTION 5 条。没有发现可被利用的�
 
 | 条款 | 结论 | 证据 |
 |---|---|---|
-| arch.md §2 绿灯 | 通过 | `ac957f9` 的 GitHub `check`、`e2e` 通过 |
+| arch.md §2 绿灯 | 通过 | `c924c6b` 的 GitHub `check`、`e2e` 通过 |
 | arch.md §3 分层与接口 | 通过 | controller → service → repository；网页经 `lib/auth-api/`；`docs/contracts/login.md` 第 6 版 |
 | arch.md §3 迁移向前兼容 | 通过 | 只加可空列，新增迁移文件一个、没改旧的；迁移后旧版服务实测可用 |
 | arch.md §3 个人数据 | 通过 | `users` 表按账号 id 读写；注销删整行，「注销后重新注册」用例 |
 | arch.md §4 编码与日志 | 通过 | diff 里没有新增 `any`、`console.log`；没加依赖；日志只有事件名和账号编号 |
 | arch.md §5 测试 | 基本通过 | 集成测试连真实 PostgreSQL，含只改本人；Scenario 缺口见 W2 |
-| arch.md §6 首屏 ≤ 150 KB | 通过 | 128125 B；PR 27 合入后重测 |
+| arch.md §6 首屏 ≤ 150 KB | 通过 | 合入每日 AI 新闻后：主页 123307 B、`/news` 149713 B、账号页 129983 B（见「合并 `main` 与 GitHub 结果」） |
 | arch.md §7 账号与隐私、CORS | 通过 | 只认本人网页会话；新接口不开跨域；隐私政策已载明 |
 | arch.md §8 发布与回滚 | 通过，回退有一处注意 | 先迁移后换服务；见 W3 |
 | docs/baseline/design.md §5、§6 | 通过 | 切换按钮位置与样式未变；没有新增样式和文案；切换不等待 |
@@ -188,6 +252,6 @@ CRITICAL 0 条，WARNING 4 条，SUGGESTION 5 条。没有发现可被利用的�
 
 ## Human Acceptance
 
-- 2026-12-28，owner 在待办 96 回答「可以，检查通过就直接上线」（事件 e2135）。owner 看的是文字写的做法和协议中文原句，没有看过实现。
+- 2026-12-28，待办 96，问题在事件 e2131、e2132，owner 在 e2135 答「可以，检查通过就直接上线」。owner 看过做法和协议的三句中文原句，没有看过真实页面。
 - **一处例外（协调者定，2026-12-28 已告诉 owner）**：404 页由 CloudFront 函数按浏览器首选语言生成，读不到这次访问的选择和账号语言，所以它不跟账号语言走。
-- 上线后验收：未做。用手机和电脑各看一次换设备场景。
+- [ ] 上线后验收：用手机和电脑各看一次换设备场景。

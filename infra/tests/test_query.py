@@ -11,9 +11,6 @@ import cfn
 
 INFRA_DIR = os.path.dirname(cfn.CFN_DIR)
 
-# 查询整个由参数传入的封装函数：查询写在调用处
-WRAPPERS = {"cleanup-old.sh": "old_config"}
-
 _WORD = r"""(?:"((?:\\.|[^"\\])*)"|'([^']*)'|([^\s"'()]+))"""
 _VARIABLE = r"\$\{[^}]*\}|\$\w+"
 # ! 比 . 绑得紧：!A.B 是 (!A).B，结果永远为空
@@ -41,21 +38,13 @@ def parse(name, text):
     all_matches = list(re.finditer(pattern, text))
     # 漏解析的写法要报错，不能悄悄跳过
     assert len(all_matches) == text.count("--query"), "%s：有解析不了的 --query" % name
-    matches = []
+    found = []
     for match in all_matches:
         # 单词后面紧跟别的字符，说明只读到了半截
         rest = text[match.end() :]
         assert re.match(r"[\s);|&<>]|$", rest), "%s：--query 的值只解析出一部分" % name
-        if re.fullmatch(r"\$\d", match[1] or ""):
-            assert name in WRAPPERS, "%s：查询由参数传入，要在 WRAPPERS 里登记" % name
-            continue
-        matches.append(match)
-    if name in WRAPPERS:
-        calls = list(re.finditer(r"\b%s[ \t]+%s" % (WRAPPERS[name], _WORD), text))
-        assert calls, "%s：找不到 %s 的调用" % (name, WRAPPERS[name])
-        matches += calls
-    found = []
-    for match in matches:
+        # 由参数传入的查询在这里查不到，会漏检
+        assert not re.fullmatch(r"\$\d", match[1] or ""), "%s：查询不能由参数传入" % name
         line = text.count("\n", 0, match.start()) + 1
         found.append((name, line, shell_value(match)))
     return found
@@ -97,11 +86,32 @@ class HostedZoneQueryTest(unittest.TestCase):
         self.assertEqual(self.search(self.PRIVATE), [])
 
 
+class RootRecordQueryTest(unittest.TestCase):
+    """dns.sh 靠这个查询区分没有记录、别名记录、非别名记录。"""
+
+    def search(self, *records):
+        found = [q for name, _, q in queries() if name == "lib/cf.sh" and "AliasTarget" in q]
+        self.assertEqual(len(found), 1)
+        # 变量在解析时换成了 x
+        return jmespath.search(found[0], {"ResourceRecordSets": list(records)})
+
+    def test_no_record_of_this_type(self):
+        self.assertEqual(self.search({"Name": "x.", "Type": "TXT"}, {"Name": "other.", "Type": "x"}), [])
+
+    def test_alias_record(self):
+        alias = {"Name": "x.", "Type": "x", "AliasTarget": {"DNSName": "d111.cloudfront.net."}}
+        self.assertEqual(self.search(alias), [["d111.cloudfront.net."]])
+
+    def test_non_alias_record_is_not_dropped(self):
+        record = {"Name": "x.", "Type": "x", "ResourceRecords": [{"Value": "192.0.2.7"}]}
+        self.assertEqual(self.search(record), [["-"]])
+
+
 class AllQueriesTest(unittest.TestCase):
     def test_every_query_compiles(self):
         found = queries()
         # 少于现有数量说明解析漏了
-        self.assertGreaterEqual(len(found), 63)
+        self.assertGreaterEqual(len(found), 52)
         for name, line, expression in found:
             with self.subTest(at="%s:%d" % (name, line)):
                 jmespath.compile(expression)

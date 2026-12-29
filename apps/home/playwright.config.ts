@@ -12,10 +12,19 @@ export default defineConfig({
   use: {
     baseURL: 'https://curryxu.com',
     ignoreHTTPSErrors: true,
-    // 正式域名全部指到本机，任何请求都出不了本机
-    launchOptions: {
-      args: [`--host-resolver-rules=MAP * 127.0.0.1:${SITE_PORT}`, '--no-proxy-server'],
-    },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // 正式域名全部指到本机，任何请求都出不了本机
+        launchOptions: {
+          args: [`--host-resolver-rules=MAP * 127.0.0.1:${SITE_PORT}`, '--no-proxy-server'],
+        },
+      },
+    },
+    // 只跑焦点相关的用例：WebKit 对 :focus-visible 的判断与 Chromium 不同
+    { name: 'webkit', testMatch: 'social-focus.spec.ts', use: { ...devices['Desktop Safari'] } },
+  ],
 })

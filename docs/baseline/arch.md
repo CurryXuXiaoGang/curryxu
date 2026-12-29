@@ -1,6 +1,6 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.5 ｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.6（2026-12-28）｜ 作用于：design、tasks、plan、apply、verify
 >
 > 技术栈：React + Python FastAPI + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
@@ -27,7 +27,7 @@
 
 | 用途 | 服务 | 说明 |
 |---|---|---|
-| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入**。`curryxu.com`（`add-curryxu-com-deployment`）经 CloudFront：静态页来自私有 S3 桶，`/api` 回源到共用 ALB 且**不缓存** |
+| CDN 与边缘缓存 | CloudFront | 缓存文章页 HTML、公开 GET 接口和媒体；遵循源站的 `Cache-Control`；**带登录态的响应不得被共享缓存**。curryxu.com 的静态页放 S3 + CloudFront。**当前（`add-site-deployment`）暂不前置 CloudFront，直连共用 ALB，站点目前无需缓存的公开内容；首个有可缓存内容的 change 引入**。`curryxu.com`（`add-curryxu-com-deployment`）经 CloudFront：静态页来自私有 S3 桶，`/api` 回源到共用 ALB 且**不缓存**。`curryxu.com` 的 `/daily/*` 回源到 aidaily 桶的 `public/*`，只读（`add-ai-news-page`） |
 | 域名与证书 | Route 53 + ACM | 域名由维护人提供；当前站点域名 `blog.curryxu.com` |
 | 计算 | ECS on Fargate：web、api、worker 三个服务，前置 ALB | api 与 worker 用同一份代码，启动命令不同。**当前（`add-site-deployment`）只有 web 一个服务，与「我的秘书」共用 ALB 与集群（`mysecretary`）；api 与 worker 待首个需要它们的 change**。另有登录服务 auth（独立的 ARM64 Fargate 任务，起步 1 个任务），由 `add-curryxu-com-deployment` 部署在同一 ALB 与集群上（`infra/`）。共用 ALB、集群的模板与脚本在本仓库（`infra/cfn/shared.yaml`、`infra/shared.sh`），物理名字与栈名仍是 `mysecretary-*`；443 监听器的默认证书和默认动作（固定 404）不属于任何一个站，「我的秘书」自己的资源在 `mysecretary-site` 栈，由它的仓库管（`refactor-shared-infra-ownership`） |
 | 任务队列 | SQS（含死信队列） | 长任务与重计算经队列交给 worker |
@@ -247,7 +247,7 @@ tools/<tool>/  每个工具一个模块
 
 ## 8. 可观测性与运维
 - **环境**：本地（docker compose）和生产两套；暂不建 staging，控制成本。
-- **发布**：PR 必须通过 `make check`；合并到 `main` 后构建镜像并推送 ECR，经 `production` Environment 手动批准后由 `deploy/release.sh` 发布到生产（`add-site-deployment`：一段式发布——推送镜像 → 部署 `curryxu-blog-app` 栈 → 等 ECS 服务稳定 → 冒烟；站点通过共用 ALB 的 host-header 规则接入）。`curryxu.com` 例外：合并后不自动构建发布，只由 owner 手动触发 `workflow_dispatch`，凭分支限定（`main`）的 OIDC 角色发布，不经 `production` Environment（`add-curryxu-com-deployment`，已批准 owner 2026-12-25）。数据库迁移作为独立步骤先于应用部署，且遵守 §3 的兼容规则（当前 `add-site-deployment` 不涉及数据库）。
+- **发布**：PR 必须通过 `make check`；博客已迁到仓库 `CurryXuXiaoGang/blog`（约 2026-12-26），本仓库的 `.github/workflows/deploy.yml` 已在 GitHub 上停用（`disabled_manually`），合并到 `main` 不再由它构建镜像或发布博客。`curryxu.com`：合并后不自动构建发布，只由 owner 手动触发 `workflow_dispatch`，凭分支限定（`main`）的 OIDC 角色发布，不经 `production` Environment（`add-curryxu-com-deployment`，已批准 owner 2026-12-25）。数据库迁移作为独立步骤先于应用部署，且遵守 §3 的兼容规则（当前 `add-site-deployment` 不涉及数据库）。
 - **回滚**：应用回滚到上一个镜像版本（`deploy/rollback.sh <标签>`，用已有的 ECR 镜像重新部署 app 栈）；数据库按「扩展 / 收缩」设计，不依赖回滚迁移。
 - **日志**：应用与 worker 输出结构化 JSON 到 CloudWatch Logs，设置保留期。
 - **告警**：健康检查失败、5xx 比例、数据库存储与连接数、**队列积压与死信队列非空**、**SES 退信与投诉率（启用 SES 后）**、AWS Budgets 超预算。
