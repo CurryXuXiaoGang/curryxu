@@ -87,6 +87,10 @@ export const zh = {
   close: '关闭',
   otherLanguage: 'English',
   backToTop: '回到顶部',
+
+  // 每日 AI 新闻页
+  dailyNews: '每日 AI 新闻',
+
   // 两步验证：登录页
   totpHint: '填验证器里的 6 位验证码，也可以填一个恢复码',
   totpUseRecovery: '改用恢复码',

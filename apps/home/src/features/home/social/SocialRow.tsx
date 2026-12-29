@@ -1,4 +1,11 @@
-import { useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react'
 import { useMediaQuery } from '../../../components/useMediaQuery'
 import { useI18n } from '../../../lib/i18n'
 import { content } from '../content'
@@ -41,6 +48,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [paused, setPaused] = useState(false)
   const [openQr, setOpenQr] = useState<PlatformId>()
+  const openedByPointer = useRef(false)
   /** 二维码平台第一份的方格 */
   const qrTiles = useRef<Partial<Record<PlatformId, HTMLButtonElement | null>>>({})
   const [load, setLoad] = useState(() => typeof IntersectionObserver === 'undefined')
@@ -73,11 +81,22 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
   const platforms = visiblePlatforms(config)
   if (platforms.length === 0) return null
 
-  // 焦点交给第一份的方格：点开弹窗的可能是重复份，它不能取得焦点。
-  // preventScroll：鼠标用户的页面不跟着跳；键盘用户由下面的 onFocus 滚到可见
+  const openQrFrom = (id: PlatformId, { detail, currentTarget }: MouseEvent) => {
+    // 键盘触发的 click 的 detail 是 0
+    openedByPointer.current = detail > 0
+    // 指针打开时这一排不能留着焦点：关弹窗时浏览器会把它还回来并可能算作 :focus-visible，这一排就停住了
+    const focused = document.activeElement
+    if (detail > 0 && focused instanceof HTMLElement) {
+      if (currentTarget.closest('ul')!.contains(focused)) focused.blur()
+    }
+    setOpenQr(id)
+  }
+
+  // 键盘打开的才把焦点交给第一份的方格。指针打开的不能交：Safari 点按钮不给焦点，
+  // 之后脚本给的焦点会算作 :focus-visible。preventScroll：滚到可见由下面的 onFocus 做
   const closeQr = (id: PlatformId) => {
     setOpenQr(undefined)
-    qrTiles.current[id]?.focus({ preventScroll: true })
+    if (!openedByPointer.current) qrTiles.current[id]?.focus({ preventScroll: true })
   }
 
   const looping = platforms.length >= MIN_LOOPING && !reduced
@@ -188,7 +207,7 @@ export function SocialRow({ config = socialConfig }: { config?: SocialConfig }) 
                             }
                           : undefined
                       }
-                      onClick={() => setOpenQr(platform.id)}
+                      onClick={(event) => openQrFrom(platform.id, event)}
                     >
                       <TileContent platform={platform} load={load} />
                     </button>
