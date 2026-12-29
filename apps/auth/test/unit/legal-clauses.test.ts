@@ -1082,12 +1082,14 @@ describe('载明客户端错误信息：发送的内容和不含的内容', () =
         '错误类型、出错的代码位置',
         '程序文件的名称和构建编号',
         '不含错误提示的原文、您的内容和账号信息',
+        '客户端错误信息同样可能被整理成公开 Issue',
       ],
       [
         'whether or not you are logged in',
         'the error type, the location in the code',
         'names and build identifiers',
         'does not include the text of the error message, your content, or your account information',
+        'Client error information may also be turned into public issues',
       ],
     )
   })
@@ -1097,11 +1099,17 @@ describe('载明客户端错误信息：暂存与限流', () => {
   it('设备暂存', () => {
     bilingual(
       deviceStorage,
-      ['客户端错误信息（见第（八）项）', '超过7天仍没发出的', '还可能在您的设备上保存一份原始记录'],
+      [
+        '客户端错误信息（见第（八）项）',
+        '超过7天仍没发出的',
+        '还可能在您的设备上保存一份原始记录',
+        '再删除这份原始记录，它不会发给我们',
+      ],
       [
         'keep client error information (see item (8))',
         'still unsent after 7 days',
         'may also save a raw record on your device',
+        'then deletes the raw record, which is not sent to us',
       ],
     )
   })
@@ -1228,11 +1236,17 @@ describe('载明使用记录：暂存和保存期限', () => {
   it('设备暂存', () => {
     bilingual(
       deviceStorage,
-      ['使用记录（见第（十四）项）', '为使用统计保存您的用户编号', '各项系统权限上一次的结果'],
+      [
+        '使用记录（见第（十四）项）',
+        '为使用统计保存您的用户编号',
+        '各项系统权限上一次的结果',
+        '您关闭「使用数据统计」，或者在我的秘书里退出登录、注销账号时，没发出的使用记录，以及为使用统计保存的用户编号和权限结果，都会从设备上删除',
+      ],
       [
         'usage records (see item (14))',
         'your user ID is also kept on your device for usage statistics',
         'the last result of each system permission request',
+        'When you turn off "Usage statistics", or log out or delete your account in mysecretary, the unsent usage records, and the user ID and permission results kept for usage statistics, are deleted from your device',
       ],
     )
   })
