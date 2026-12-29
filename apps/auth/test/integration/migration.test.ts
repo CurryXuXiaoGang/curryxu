@@ -68,6 +68,7 @@ describe('账号表接收迁入的账号', () => {
       ...createdAt,
       column('nickname_rev', 'integer', { default: '0' }),
       varchar('language', 2, { nullable: 'YES' }),
+      column('language_rev', 'integer', { default: '0' }),
     ])
     const constraints: { def: string }[] = await dataSource.query(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
@@ -256,6 +257,10 @@ describe('账号表接收迁入的账号', () => {
       expect(await after.query('SELECT nickname_rev FROM users')).toEqual([{ nickname_rev: 0 }])
       await after.undoLastMigration()
       expect(await columns(after, 'users')).not.toContainEqual(
+        expect.objectContaining({ name: 'language_rev' }),
+      )
+      await after.undoLastMigration()
+      expect(await columns(after, 'users')).not.toContainEqual(
         expect.objectContaining({ name: 'language' }),
       )
       await after.undoLastMigration()
@@ -264,6 +269,62 @@ describe('账号表接收迁入的账号', () => {
       )
     } finally {
       await after.destroy()
+    }
+  })
+
+  it('账号语言的更新计数：已有语言的账号', async () => {
+    const options = dataSourceOptions(databaseConfig(await createDatabase({ migrate: false })))
+    const all = options.migrations as MixedList
+    const before = new DataSource({ ...options, migrations: all.slice(0, 5) })
+    await before.initialize()
+    try {
+      await before.runMigrations()
+      await before.query(
+        `INSERT INTO users (email, password_hash, language)
+         VALUES ('alice@example.com', 'x', 'en'), ('bob@example.com', 'x', NULL)`,
+      )
+    } finally {
+      await before.destroy()
+    }
+
+    const after = new DataSource(options)
+    await after.initialize()
+    try {
+      await after.runMigrations()
+      expect(await after.query('SELECT email, language_rev FROM users ORDER BY email')).toEqual([
+        { email: 'alice@example.com', language_rev: 1 },
+        { email: 'bob@example.com', language_rev: 0 },
+      ])
+    } finally {
+      await after.destroy()
+    }
+  })
+
+  // 发布时先迁移后换服务，回退也不回退数据库：旧版的语句要在新表结构上照常执行
+  it('账号语言的更新计数：旧版登录服务的注册和保存语言在新表结构上不报错', async () => {
+    const migrated = new DataSource(dataSourceOptions(databaseConfig(await createDatabase())))
+    await migrated.initialize()
+    try {
+      const now = new Date()
+      // 两条语句照抄加列之前的登录服务实际发出的 SQL
+      const [{ id }] = await migrated.query(
+        `INSERT INTO "users"("id", "email", "password_hash", "password_updated_at", "nickname",
+           "nickname_rev", "status", "failed_login_count", "locked_until", "terms_version",
+           "terms_agreed_at", "created_at", "updated_at", "language")
+         VALUES (DEFAULT, $1, $2, DEFAULT, $3, DEFAULT, DEFAULT, DEFAULT, DEFAULT, $4, $5, $6, $7, DEFAULT)
+         RETURNING "id", "nickname_rev", "status", "failed_login_count", "created_at", "updated_at"`,
+        ['old@example.com', 'x', '小艾', 'v', now, now, now],
+      )
+      await migrated.query(
+        `UPDATE "users" SET "language" = $1, "updated_at" = $2 WHERE ("id" = $3 AND "status" = $4)`,
+        ['en', now, id, 1],
+      )
+
+      expect(await migrated.query('SELECT language, language_rev FROM users')).toEqual([
+        { language: 'en', language_rev: 0 },
+      ])
+    } finally {
+      await migrated.destroy()
     }
   })
 

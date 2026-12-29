@@ -62,4 +62,8 @@ export class User {
   // 网页界面语言；null = 没记过
   @Column({ type: 'varchar', length: 2, nullable: true })
   language!: Language | null
+
+  // 语言每写成功一次加 1
+  @Column({ name: 'language_rev', type: 'integer', default: 0 })
+  languageRev!: number
 }

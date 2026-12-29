@@ -147,6 +147,37 @@ describe('网页保存账号语言', () => {
   })
 })
 
+describe('账号语言的更新计数', () => {
+  function revisions() {
+    return testApp.dataSource.query<{ email: string; language_rev: number }[]>(
+      'SELECT email, language_rev FROM users ORDER BY email',
+    )
+  }
+
+  it('账号语言的更新计数：同样的值', async () => {
+    await insertUser()
+    await insertUser({ email: BOB, terms: OLD_TERMS })
+    const token = await newToken()
+
+    await change(token, { language: 'en' }).expect(200)
+    expect(await revisions()).toEqual([
+      { email: EMAIL, language_rev: 1 },
+      { email: BOB, language_rev: 0 },
+    ])
+    await change(token, { language: 'en' }).expect(200)
+    const after = [
+      { email: EMAIL, language_rev: 2 },
+      { email: BOB, language_rev: 0 },
+    ]
+    expect(await revisions()).toEqual(after)
+
+    await change(token, { language: 'fr' }).expect(400)
+    await change(undefined, { language: 'en' }).expect(401)
+    await change(await newToken(BOB), { language: 'en' }).expect(403)
+    expect(await revisions()).toEqual(after)
+  })
+})
+
 describe('会话状态带账号语言', () => {
   it('会话状态带账号语言：记过与没记过', async () => {
     await insertUser({ language: 'en' })
