@@ -660,7 +660,7 @@ describe('失败提示在操作处可见：测试用的故障与记录', () => {
 
   it('晚到的续期不盖过退出：扣住答复时照常先处理完，后面的退出先答复', async () => {
     const cookie = await signedIn()
-    fake.fault('auth/refresh', { status: 200, holdMs: 100 })
+    fake.fault('auth/refresh', { status: 200, holdMs: 500 })
     const answered: string[] = []
     const renewal = call('auth/refresh', undefined, { cookie }).finally(() => {
       answered.push('refresh')

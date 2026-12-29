@@ -73,7 +73,9 @@ test('保存语言后换新访问令牌 / 保存成功后续期', async ({ page,
 })
 
 test('晚到的续期不盖过退出 / 续期还在路上时退出', async ({ page, context, auth }) => {
-  const HOLD_MS = 1200
+  // 扣得久一些，慢机器上退出也赶得及在续期答复之前
+  const HOLD_MS = 3000
+  const ops = () => auth.requests.map(({ op }) => op)
   const accessCookies = async () =>
     (await context.cookies()).filter(({ name }) => name === 'cx_access')
   auth.seedUser(ALICE)
@@ -84,19 +86,20 @@ test('晚到的续期不盖过退出 / 续期还在路上时退出', async ({ pa
 
   // 主页要晚于续期的答复出来：旧页面还活着，晚到的 Set-Cookie 才会生效
   await page.route('https://curryxu.com/', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 2000))
     await route.continue()
   })
   auth.fault('auth/refresh', { status: 200, holdMs: HOLD_MS })
-  const renewal = page.waitForRequest('**/api/auth/refresh', { timeout: 5000 })
+  expect(ops()).not.toContain('auth/refresh')
   await page.getByRole('button', { name: 'English' }).click()
-  await renewal
+  // 要等假服务处理完续期：退出抢在前面的话续期只会得 401，什么都验不到
+  await expect.poll(ops, { intervals: [20] }).toContain('auth/refresh')
+  const held = Date.now()
   await page.waitForTimeout(200)
   await page.getByRole('button', { name: 'Sign out' }).click()
-  // 比扣住的时间短：退出不等续期
-  await expect
-    .poll(() => auth.requests.map(({ op }) => op), { timeout: 500 })
-    .toContain('auth/logout')
+  await expect.poll(ops, { intervals: [20] }).toContain('auth/logout')
+  // 答复发出之后才退出的话，不中止续期也能过
+  expect(Date.now() - held).toBeLessThan(HOLD_MS - 200)
 
   await page.waitForURL('https://curryxu.com/')
   await page.waitForTimeout(HOLD_MS)
