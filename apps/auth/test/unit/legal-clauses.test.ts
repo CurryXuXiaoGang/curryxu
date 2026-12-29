@@ -176,11 +176,18 @@ describe('载明接收方与所在地：Tavily 的说明完整', () => {
 })
 
 describe('载明接收方与所在地：发送内容里的界面语言和构建信息', () => {
+  // 只断言“界面语言”挡不住漏改：旧的 DeepSeek 行里已经有“日期和界面语言”
   it.each([
-    ['zh', '界面语言', '程序文件的名称和构建编号'],
-    ['en', 'interface language', 'names and build identifiers of the program files'],
-  ] as const)('%s', (language, sent, published) => {
+    ['zh', '当前日期时间、界面语言', '（一）提供服务', '程序文件的名称和构建编号'],
+    [
+      'en',
+      'current date and time, interface language',
+      '(1) Providing the service',
+      'names and build identifiers of the program files',
+    ],
+  ] as const)('%s', (language, sent, purpose, published) => {
     expect(row(recipients(language), 'DeepSeek')).toContain(sent)
+    expect(paragraph(html('privacy', language), purpose)).toContain(sent)
     expect(row(recipients(language), 'GitHub')).toContain(published)
   })
 })
