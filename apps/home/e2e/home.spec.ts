@@ -9,12 +9,14 @@ import { ALICE, expectAccessible, overlaps, signIn } from './support/pages.ts'
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
   ['我的秘书', 'https://mysecretary.curryxu.com'],
+  ['每日 AI 新闻', '/news'],
   ['登录', '/login'],
 ] as const
 
 const ENTRIES_EN = [
   ['Blog', 'https://blog.curryxu.com'],
   ['mysecretary', 'https://mysecretary.curryxu.com'],
+  ['Daily AI News', '/news'],
   ['Sign in', '/login'],
 ] as const
 
@@ -59,6 +61,7 @@ test.describe('顶部导航', () => {
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '登录',
       '我的秘书',
     ])
@@ -83,6 +86,24 @@ test.describe('顶部导航', () => {
     // 展开的下载列表不能撑出横向滚动条
     await page.getByRole('button', { name: '下载' }).click()
     await expectAccessible(page, '下载展开')
+  })
+
+  test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
+    // 英文导航在 768px、32px 根字号下比内容区还宽，语言按钮必然另起一行，不取决于字体宽度
+    await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+    await page.setViewportSize({ width: 768, height: 720 })
+    await page.goto('/')
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px'
+    })
+    const header = page.getByRole('banner')
+    const account = (await header.getByRole('link', { name: 'Sign in' }).boundingBox())!
+    const language = (await header.getByRole('button', { name: '中文' }).boundingBox())!
+    expect(language.y).toBeGreaterThanOrEqual(account.y + account.height)
+    // 与内容区右缘对齐（768px 起两侧留白相同）
+    const site = (await header.getByRole('link', { name: 'curryxu' }).boundingBox())!
+    expect(language.x + language.width).toBeCloseTo(768 - site.x, 0)
+    expect(await overlaps(page)).toEqual([])
   })
 })
 
@@ -431,16 +452,24 @@ for (const copy of [
     signIn: '登录',
     account: '账号',
     menu: '菜单',
-    desktopOrder: ['跳到正文', 'curryxu', '博客', '我的秘书', '下载', 'English'],
-    menuOrder: ['博客', '我的秘书', '我的秘书'],
+    desktopOrder: ['跳到正文', 'curryxu', '博客', '我的秘书', '每日 AI 新闻', '下载', 'English'],
+    menuOrder: ['博客', '我的秘书', '每日 AI 新闻', '我的秘书'],
   },
   {
     locale: 'en-US',
     signIn: 'Sign in',
     account: 'Account',
     menu: 'Menu',
-    desktopOrder: ['Skip to content', 'curryxu', 'Blog', 'mysecretary', 'Download', '中文'],
-    menuOrder: ['Blog', 'mysecretary', 'mysecretary'],
+    desktopOrder: [
+      'Skip to content',
+      'curryxu',
+      'Blog',
+      'mysecretary',
+      'Daily AI News',
+      'Download',
+      '中文',
+    ],
+    menuOrder: ['Blog', 'mysecretary', 'Daily AI News', 'mysecretary'],
   },
 ]) {
   test.describe(`查询登录状态期间的账号入口（${copy.locale}）`, () => {
@@ -487,7 +516,7 @@ for (const copy of [
           await menu.focus()
           await page.keyboard.press('Enter')
           await expect(menu).toHaveAttribute('aria-expanded', 'true')
-          expect(await tabbed(3)).toEqual(copy.menuOrder)
+          expect(await tabbed(copy.menuOrder.length)).toEqual(copy.menuOrder)
         } else {
           expect(await tabbed(copy.desktopOrder.length)).toEqual(copy.desktopOrder)
         }
@@ -500,7 +529,7 @@ for (const copy of [
         }
         const before = await otherBoxes(page)
         // 页眉本身加账号入口以外的各项，少量到一项都说明选择器没选全
-        expect(before).toHaveLength(width === 375 ? 8 : 6)
+        expect(before).toHaveLength(width === 375 ? 9 : 7)
         const pendingBox = await pending.boundingBox()
         expect(pendingBox).not.toBeNull()
 
@@ -534,7 +563,7 @@ for (const copy of [
       const fallback = header.getByRole('link', { name: copy.signIn, exact: true })
       await expect(fallback).toBeVisible()
       const before = await otherBoxes(page)
-      expect(before).toHaveLength(6)
+      expect(before).toHaveLength(7)
       const fallbackBox = await fallback.boundingBox()
 
       gate.resolve()
@@ -607,11 +636,12 @@ test.describe('外观与小屏可访问', () => {
     await page.goto('/')
     await expectEntries(page)
     await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
-    expect(await tabThrough(page, 22)).toEqual([
+    expect(await tabThrough(page, 23)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '下载',
       '登录',
       'English',
@@ -648,7 +678,13 @@ test.describe('外观与小屏可访问', () => {
       await page.keyboard.press('Enter')
       await expectAccessible(page, '菜单展开')
       await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
-      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '登录', '我的秘书'])
+      expect(await tabThrough(page, 5)).toEqual([
+        '博客',
+        '我的秘书',
+        '每日 AI 新闻',
+        '登录',
+        '我的秘书',
+      ])
     })
   }
 })
