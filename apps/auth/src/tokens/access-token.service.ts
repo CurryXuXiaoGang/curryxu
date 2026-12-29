@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { CLOCK, type Clock } from '../clock'
 import { AUTH_CONFIG, type AuthConfig } from '../config'
+import type { Language } from '../i18n/language'
 import { KEY_SET, type KeySet } from './keys'
 
 const AUDIENCE = 'curryxu'
@@ -21,7 +22,13 @@ export class AccessTokenService {
   ) {}
 
   sign(
-    user: { id: string; nickname: string | null; nicknameRev: number },
+    user: {
+      id: string
+      nickname: string | null
+      nicknameRev: number
+      language: Language | null
+      languageRev: number
+    },
     mfa: boolean,
   ): Promise<string> {
     const iat = Math.floor(this.clock.now().getTime() / 1000)
@@ -30,6 +37,8 @@ export class AccessTokenService {
         iat,
         ...(user.nickname ? { nickname: user.nickname } : {}),
         nickname_rev: user.nicknameRev,
+        ...(user.language ? { language: user.language } : {}),
+        language_rev: user.languageRev,
         ...(mfa ? { amr: MFA_AMR } : {}),
       },
       {

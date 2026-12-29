@@ -255,3 +255,57 @@ describe('会话状态带账号语言', () => {
     expect(res.body).toHaveProperty('user.language', null)
   })
 })
+
+describe('访问令牌带账号语言', () => {
+  const claimsOf = (accessToken: string) =>
+    JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()) as object
+
+  async function refreshedClaims(refreshToken: string) {
+    const res = await testApp.http
+      .post('/api/auth/refresh')
+      .set('X-Client', 'app')
+      .send({ refreshToken })
+      .expect(200)
+    return claimsOf((res.body as { accessToken: string }).accessToken)
+  }
+
+  it('访问令牌带账号语言：没记过语言（刚注册的账号）', async () => {
+    await testApp.http
+      .post('/api/auth/email/send-code')
+      .send({ email: EMAIL, purpose: 'register' })
+      .expect(200)
+    const res = await testApp.http
+      .post('/api/auth/register')
+      .set('X-Client', 'app')
+      .send({
+        email: EMAIL,
+        password: PASSWORD,
+        nickname: '小艾',
+        code: testApp.email.lastCode(),
+        termsVersion: LEGAL_VERSION,
+      })
+      .expect(201)
+
+    const claims = claimsOf((res.body as { accessToken: string }).accessToken)
+
+    expect(claims).toHaveProperty('language_rev', 0)
+    expect(claims).not.toHaveProperty('language')
+  })
+
+  it('访问令牌带账号语言：记过语言（保存后续期和登录）', async () => {
+    await insertUser()
+    const token = await newToken()
+    await change(token, { language: 'zh' }).expect(200)
+    await change(token, { language: 'en' }).expect(200)
+    const expected = { language: 'en', language_rev: 2 }
+
+    expect(await refreshedClaims(token)).toMatchObject(expected)
+
+    const login = await testApp.http
+      .post('/api/auth/login')
+      .set('X-Client', 'app')
+      .send({ email: EMAIL, password: PASSWORD })
+      .expect(200)
+    expect(claimsOf((login.body as { accessToken: string }).accessToken)).toMatchObject(expected)
+  })
+})

@@ -49,7 +49,7 @@ describe('公开签名公钥', () => {
   it('换密钥期间同时提供', async () => {
     const token = await before.app
       .get(AccessTokenService)
-      .sign({ id: '7', nickname: null, nicknameRev: 0 }, false)
+      .sign({ id: '7', nickname: null, nicknameRev: 0, language: null, languageRev: 0 }, false)
     const keys = await publishedKeys(after)
 
     expect(new Set(keys.map((key) => key.kid)).size).toBe(2)
