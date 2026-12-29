@@ -199,7 +199,7 @@ assert_contains "$OUT" "503"
 assert_output_lacks "$OUT" "失败"
 end_case
 
-begin_case "切换可验证可回退 / 切换前预检：预检模式不发直连与明文请求"
+begin_case "线上检查在 GitHub Actions 里运行 / 指定分发默认域名预检：预检模式不发直连与明文请求"
 fixture preview _preview_responses
 run_cmd bash "$SMOKE" "$_PREVIEW"
 assert_exit "$RC" 0

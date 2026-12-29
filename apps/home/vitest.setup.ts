@@ -14,7 +14,10 @@ globalThis.fetch = (input, init) =>
 afterEach(() => {
   cleanup()
   // 记住的语言不带到下一个用例
-  if (typeof window !== 'undefined') window.localStorage.clear()
+  if (typeof window !== 'undefined') {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+  }
 })
 
 // RTL's asyncWrapper does not advance Vitest fake timers; override to drain

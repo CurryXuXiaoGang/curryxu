@@ -1,5 +1,6 @@
 import type { AuthApi } from '../../lib/auth-api'
 import { navigate } from '../../lib/navigate'
+import { notifySessionChanged } from '../../lib/session-changed'
 import type { createJumpGuard } from './jumpGuard'
 
 export type Entry =
@@ -17,6 +18,7 @@ export async function resolveEntry({
   guard,
   requireMfa = false,
   afterSignIn = false,
+  onSignedIn,
 }: {
   api: AuthApi
   destination: string
@@ -25,11 +27,14 @@ export async function resolveEntry({
   requireMfa?: boolean
   /** 用户刚在本页登录或确认了协议 */
   afterSignIn?: boolean
+  /** 查到已登录时调用，下面可能直接跳走 */
+  onSignedIn?(): void
 }): Promise<Entry> {
   const session = await api.session()
   // 刚登录完却查不到状态：给出重试，不能不声不响地退回空表单
   if (!session.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
   if (session.value.status === 'anonymous') return { kind: 'form' }
+  onSignedIn?.()
   if (session.value.status === 'terms_required') return { kind: 'terms' }
   if (requireMfa && !session.value.mfa) {
     return { kind: session.value.totpEnabled ? 'form' : 'mfa-setup' }
@@ -47,6 +52,10 @@ export async function resolveEntry({
   // 续期被拒绝：会话可能刚失效，再查一次，但不再续期
   const again = await api.session()
   if (!again.ok) return { kind: afterSignIn ? 'unavailable' : 'form' }
-  if (again.value.status === 'anonymous') return { kind: 'form' }
+  if (again.value.status === 'anonymous') {
+    // 页眉打开时查到的可能还是已登录
+    notifySessionChanged()
+    return { kind: 'form' }
+  }
   return { kind: again.value.status === 'terms_required' ? 'terms' : 'unavailable' }
 }

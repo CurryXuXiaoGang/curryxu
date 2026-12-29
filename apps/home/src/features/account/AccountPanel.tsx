@@ -29,7 +29,7 @@ export function AccountPanel({
   totpEnabled?: boolean
   loginHref: string
 }) {
-  const { t } = useI18n()
+  const { t, forgetAccount } = useI18n()
   // 改昵称成功后名片和头像跟着换，不重查整页
   const [profile, setProfile] = useState(user)
   const [pending, setPending] = useState<'signOut' | 'delete' | null>(null)
@@ -58,6 +58,8 @@ export function AccountPanel({
     run('signOut', async () => {
       const { ok } = await api.logout()
       if (ok) {
+        // 现在就忘掉：等主页的会话答复会先闪一下账号语言
+        forgetAccount()
         navigate.replace('/')
       } else {
         setSignOutFailed(true)

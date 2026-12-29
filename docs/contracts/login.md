@@ -1,6 +1,6 @@
 # curryxu.com 登录接口约定
 
-2026-12-28 第 5 版（增补昵称修改与账号资料；对应 change `update-account-page`，**尚未发布上线**。第 4 版增补的两步验证，对应 change `add-two-step-verification`，同样尚未发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
+2026-12-28 第 6 版（账号保存界面语言：新增 `POST /api/auth/language` 与会话字段 `language`；对应 change `add-account-language`，**尚未发布上线**。第 5 版增补昵称修改与账号资料，对应 change `update-account-page`，已于 2026-12-28 发布上线。第 4 版增补的两步验证，对应 change `add-two-step-verification`，已于 2026-12-28 发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
 
 ## 1. 分工
 
@@ -24,9 +24,10 @@
 | `POST /api/auth/refresh` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | App：`accessToken`、`refreshToken`。网页：`success`，发新的 `cx_access` |
 | `POST /api/auth/logout` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | `success`，令牌无效也算成功。网页会清掉两个 Cookie |
 | `POST /api/auth/account/delete` | App、curryxu.com、秘书网页 | 刷新令牌 | App 传 `refreshToken` | `success`。网页会清掉两个 Cookie |
-| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。不延长会话 |
+| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`、`language`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。不延长会话 |
 | `POST /api/auth/terms/agree` | 只给 curryxu.com 的页面 | `cx_refresh` | `version` | `success` |
 | `POST /api/auth/nickname` | 只给 curryxu.com 的页面 | `cx_refresh` | `nickname` | `nickname`、`nicknameRev`（见 3.2） |
+| `POST /api/auth/language` | 只给 curryxu.com 的页面 | `cx_refresh` | `language`（`zh` 或 `en`） | `language`（见 3.2） |
 | `POST /api/auth/nickname/sync` | 秘书的服务器、App | 访问令牌（Bearer） | `nickname`、`ifRev`（可选） | `applied`、`nickname`、`nicknameRev`（见 3.2） |
 | `GET /api/auth/totp` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `enabled`、`recoveryCodesLeft`（未用的恢复码个数） |
 | `POST /api/auth/totp/setup` | 只给 curryxu.com 的页面 | `cx_refresh` | `password` | `secret`（base32）、`otpauthUri` |
@@ -92,7 +93,7 @@
 
 **修改次数 `nicknameRev`。** 非负整数，从未改过为 0。两个接口每写成功一次加 1，和原来同名也加，返回写完之后的次数。注册时填昵称不算。
 
-**会话里的账号资料。** `GET /api/auth/session` 的 `user`：`createdAt`（注册时间）、`passwordUpdatedAt`（改密时间）、`termsVersion`（已同意的协议版本）、`termsAgreedAt`（同意时间）、`nicknameRev`。时间是 ISO 8601 字符串；`nickname`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt` 没有值时为 `null`。
+**会话里的账号资料。** `GET /api/auth/session` 的 `user`：`createdAt`（注册时间）、`passwordUpdatedAt`（改密时间）、`termsVersion`（已同意的协议版本）、`termsAgreedAt`（同意时间）、`nicknameRev`、`language`（网页界面语言，`zh` 或 `en`）。时间是 ISO 8601 字符串；`nickname`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`language` 没有值时为 `null`。
 
 **网页改昵称 `POST /api/auth/nickname`。** 只认网页会话，要带 `Origin: https://curryxu.com`。按下表从上到下检查（请求体不是合法 JSON 时，在 `Origin` 之后、会话之前就返回 400）。不延长会话，也不发新的访问令牌，页面保存后自己续期拿新的 `cx_access`。
 
@@ -102,6 +103,15 @@
 | 401 | App 请求（不读 Cookie），或没有有效会话（包括处理途中账号被封禁或注销）。网页会清掉两个 Cookie | refresh token 已过期，请重新登录 |
 | 403 | 没同意当前版本的协议 | 请先阅读并同意最新版用户协议 |
 | 400 | 昵称不合规则（包括没传、不是字符串） | 名字需要 1 到 20 个字符，不能包含换行 |
+
+**网页保存账号语言 `POST /api/auth/language`。** 只认网页会话，要带 `Origin: https://curryxu.com`，检查顺序和网页改昵称相同。只改本人账号，返回 `{language}`；不延长会话，也不发令牌。不按 IP 限流。语言不进访问令牌，账号注销时随账号一起删除。
+
+| 状态码 | 什么时候 | 中文提示 |
+|---|---|---|
+| 403 | `Origin` 不对 | 没有权限 |
+| 401 | App 请求（不读 Cookie），或没有有效会话（包括处理途中账号被封禁或注销）。网页会清掉两个 Cookie | refresh token 已过期，请重新登录 |
+| 403 | 没同意当前版本的协议 | 请先阅读并同意最新版用户协议 |
+| 400 | `language` 不是 `zh` 或 `en`（包括没传、不是字符串） | 请求格式不正确 |
 
 **凭访问令牌改昵称 `POST /api/auth/nickname/sync`。** 头是 `Authorization: Bearer <该用户的访问令牌>`，只改令牌本人的昵称。不读 Cookie，不检查 `Origin`，不开跨域，不看协议版本，不需要另外的密钥。
 
@@ -165,7 +175,7 @@
 - 网页发的写请求必须带 `Origin`，不在名单里返回 403：
   - `refresh`、`logout`：三个站都可以。
   - `account/delete`：只有 `https://curryxu.com` 和 `https://mysecretary.curryxu.com`。
-  - 其余（包括两步验证的写接口和 `nickname`）：只有 `https://curryxu.com`。
+  - 其余（包括两步验证的写接口、`nickname` 和 `language`）：只有 `https://curryxu.com`。
 - 例外：`nickname/sync` 只认 Bearer 访问令牌、不读 Cookie，不检查 `Origin`，也不开跨域。
 - 跨域（CORS）只对上面前两类接口开放，允许带凭证，返回具体的来源，不用 `*`。允许的请求头只有 `Content-Type`，不放行 `X-Client`。
 - App 的请求不读 Cookie，不检查 `Origin`。
@@ -234,13 +244,14 @@ CREATE TABLE users (
   terms_agreed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  nickname_rev integer NOT NULL DEFAULT 0      -- 昵称修改次数
+  nickname_rev integer NOT NULL DEFAULT 0,     -- 昵称修改次数
+  language varchar(2) CONSTRAINT users_language_check CHECK (language IN ('zh','en'))  -- 网页界面语言
 );
 ```
 
 秘书的老账号保留原编号，都小于 10001；新账号从 10001 开始，不会撞号。
 
-`nickname_rev` 由登录服务自己迁移添加，带默认值，搬账号脚本不用写它。
+`nickname_rev` 和 `language` 由登录服务自己迁移添加，前者带默认值、后者可空，搬账号脚本不用写它们。
 
 两步验证不改 `users`，只新增 `user_totp`、`totp_recovery_codes` 两张表和 `auth_sessions.mfa_at` 列，由登录服务自己迁移。
 
