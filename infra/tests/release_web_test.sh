@@ -39,13 +39,31 @@ _assert_cache() {
   assert_contains "$line " " $2 "
 }
 
+# 早报数据在 aidaily 的桶里：网页的发布和回退只许碰本站桶
+_assert_only_web_bucket() {
+  local line word words seen=0
+  while IFS= read -r line; do
+    case "$line" in *'s3 cp '*) ;; *) continue ;; esac
+    seen=1
+    case "$line" in *ai-daily-*) _fail "碰了早报桶：$line" ;; esac
+    read -r -a words <<<"$line"
+    for word in "${words[@]}"; do
+      case "$word" in
+        "s3://$_BUCKET/"*) ;;
+        s3://*) _fail "不是本站桶：$word" ;;
+      esac
+    done
+  done <"$FAKE_LOG"
+  [ "$seen" -eq 1 ] || _fail "日志里没有 s3 cp"
+}
+
 _assert_nothing_deleted() {
   assert_not_called '--delete'
   assert_not_called 's3 rm'
   assert_not_called 'delete-object'
 }
 
-begin_case "静态发布不使旧页面失效 / 发布前打开的页面、发布后打开：发布静态页的顺序与缓存头"
+begin_case "静态发布不使旧页面失效 / 发布前打开的页面、发布后打开：发布静态页的顺序与缓存头；网页发布不影响早报"
 web_fixture
 export VITE_HOME_ORIGIN=http://a.test
 run_cmd bash "$RELEASE_WEB" "$_TAG"
@@ -65,6 +83,7 @@ _assert_cache "$_S3/site/ --recursive" "$_SHORT"
 _assert_cache "$_S3/releases/$_TAG/" "$_SHORT"
 _assert_cache "$_S3/site/index.html" "$_SHORT"
 _assert_nothing_deleted
+_assert_only_web_bucket
 end_case
 
 begin_case "构建前清掉 VITE_*_ORIGIN"
@@ -128,7 +147,7 @@ for _prefix in site/assets/ 'site/ ' "releases/$_TAG/"; do
   end_case
 done
 
-begin_case "回滚静态页"
+begin_case "网页发布不影响早报 / 回滚静态页"
 web_fixture
 run_cmd bash "$ROLLBACK_WEB" "$_TAG"
 assert_exit "$RC" 0
@@ -142,6 +161,7 @@ _assert_cache "$_S3/site/index.html" "$_SHORT"
 assert_not_called 'site/assets'
 assert_not_called 'pnpm'
 _assert_nothing_deleted
+_assert_only_web_bucket
 end_case
 
 begin_case "回滚时取不回旧版本就不动线上"

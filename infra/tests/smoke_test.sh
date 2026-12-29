@@ -20,6 +20,7 @@ _site_responses() {
   set_resp "curl *$1/" "$(_http 200 "$_CSP$_NL$_SEC${_NL}Cache-Control: no-cache" "$_PAGE")"
   set_resp "curl *$1/login" "$(_http 200 "$_CSP$_NL$_SEC" "$_PAGE")"
   set_resp "curl *$1/download" "$(_http 200 "$_CSP$_NL$_SEC" "$_PAGE")"
+  set_resp "curl *$1/news" "$(_http 200 "$_CSP$_NL$_SEC" "$_PAGE")"
   set_resp "curl *$1/no-such-page" "$(_http 404 "$_CSP$_NL$_SEC" 'not found')"
   set_resp "curl *$1/assets/*" "$(_http 200 'cache-control: public, max-age=31536000, immutable' x)"
   set_resp "curl *$1/api/auth/jwks.json" "$(_http 200 'x-cache: Miss from cloudfront' '{"keys":[{"kid":"k1"}]}')"
@@ -53,7 +54,7 @@ fixture live _live_responses
 run_cmd bash "$SMOKE"
 assert_exit "$RC" 0
 assert_output_lacks "$OUT" "失败"
-for _item in '/ ' '/login' '/download 页面' '/no-such-page' 'http://curryxu.com/login' '/assets/index-abc.js' \
+for _item in '/ ' '/login' '/download 页面' '/news 页面' '/no-such-page' 'http://curryxu.com/login' '/assets/index-abc.js' \
   '/assets/index-abc.css' 'jwks' '/api/legal/version' '/api/auth/session' '不存在的账号' 'Origin' \
   '直连' '第 11 次' 'mysecretary' 'blog'; do
   assert_contains "$OUT" "$_item"
@@ -198,7 +199,7 @@ assert_contains "$OUT" "503"
 assert_output_lacks "$OUT" "失败"
 end_case
 
-begin_case "切换可验证可回退 / 切换前预检：预检模式不发直连与明文请求"
+begin_case "线上检查在 GitHub Actions 里运行 / 指定分发默认域名预检：预检模式不发直连与明文请求"
 fixture preview _preview_responses
 run_cmd bash "$SMOKE" "$_PREVIEW"
 assert_exit "$RC" 0
