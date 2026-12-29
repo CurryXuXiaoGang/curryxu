@@ -160,6 +160,14 @@ describe('网页保存账号语言', () => {
     for (const res of [saved, anonymous, stale]) {
       expect(res.headers['access-control-allow-origin']).toBe(BLOG)
     }
+    // 博客要带凭证才读得到失败应答
+    for (const res of [anonymous, stale]) {
+      expect(res.headers['access-control-allow-credentials']).toBe('true')
+    }
+    expect(await accounts()).toEqual([
+      { email: EMAIL, language: 'en' },
+      { email: BOB, language: null },
+    ])
   })
 
   it.each([SECRETARY, EVIL])(

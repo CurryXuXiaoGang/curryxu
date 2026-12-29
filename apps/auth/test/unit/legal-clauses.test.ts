@@ -875,7 +875,7 @@ describe('载明博客的数据处理：询问登录状态和语言', () => {
       'en',
       [
         'whether you are logged in and which language your account has chosen',
-        "The blog's pages do not store the part of the answer that says whether you are logged in",
+        "The blog's pages do not store the part of the answer that says whether you are logged in, and do not send it to the blog's server",
       ],
     ],
   ] as const)('%s', (language, expected) => {

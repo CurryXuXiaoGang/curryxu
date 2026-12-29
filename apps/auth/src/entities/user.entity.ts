@@ -59,7 +59,7 @@ export class User {
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date
 
-  // 网页界面语言；null = 没记过
+  // 账号语言；null = 没选过
   @Column({ type: 'varchar', length: 2, nullable: true })
   language!: Language | null
 

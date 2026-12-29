@@ -114,6 +114,29 @@ describe('凭访问令牌保存账号语言', () => {
     expect(res.body).toStrictEqual({ applied: false, language: null, languageRev: 0 })
   })
 
+  it('凭访问令牌保存账号语言：直接写与条件写（两个并发的同一 ifRev 只写一次）', async () => {
+    await insertUser({ language: 'en', rev: 1 })
+    const token = await accessToken()
+    const update = hold(testApp.app.get(UserRepository), 'updateLanguage', 2)
+
+    const pending = Promise.all([
+      sync(token, { language: 'zh', ifRev: 1 }),
+      sync(token, { language: 'en', ifRev: 1 }),
+    ])
+    await update.reached
+    update.release()
+    const bodies = (await pending).map(
+      (res) => res.body as { applied: boolean; language: string; languageRev: number },
+    )
+
+    const [account] = await accounts()
+    expect(bodies.map((body) => body.applied).sort()).toEqual([false, true])
+    expect(account.language_rev).toBe(2)
+    for (const body of bodies) {
+      expect(body).toMatchObject({ language: account.language, languageRev: 2 })
+    }
+  })
+
   it.each<[string, (tokens: { accessToken: string; refreshToken: string }) => object]>([
     ['不带令牌', () => ({})],
     ['只带 cx_access Cookie', (t) => ({ Cookie: `cx_access=${t.accessToken}` })],
