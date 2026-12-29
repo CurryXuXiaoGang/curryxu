@@ -189,6 +189,12 @@ design.md 的 Baseline Compliance 表仍成立：只用现有令牌（`no-hardco
 
 退回：`rollback-web`，版本 `fa0c428a`。上线后按 `infra/README.md` 的「最近的文章」一节核对。
 
+### GitHub 结果与线上博客
+
+PR 34 在 0fde72d 上：`check`、`e2e`、`security`（运行 52437262035）和 `sdd-check`（运行 52437262046）全部通过，重跑 0 次。本机没跑的全量检查以此为证据。
+
+博客那边 2026-12-29 只读查过（协调者转告，本机访问不到）：线上有 1 篇公开的文章，跨站读取只放行 `https://curryxu.com`。响应头没有从线上实际看到过，上线后要验。
+
 ## Human Acceptance
 
 owner 2026-12-28 在待办 81 回答（事件 e2274）的四项：
