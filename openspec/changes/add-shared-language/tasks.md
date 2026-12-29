@@ -18,13 +18,13 @@
 
 ## 3. 隐私政策 V3.4
 
-- [ ] 3.1 按 design.md 定稿改四份正文，`LEGAL_VERSION` 写发布日，更新条款测试（Req: 载明本次更新的主要变化、载明账号语言的保存和共用、载明博客的数据处理、载明两个登录 Cookie、载明注销与保存期限、载明使用记录、载明客户端错误信息、载明接收方与所在地；Verify: `legal-content.test.ts`、`legal-clauses.test.ts`）
+- [x] 3.1 按 design.md 定稿改四份正文，`LEGAL_VERSION` 写发布日，更新条款测试（Req: 载明本次更新的主要变化、载明账号语言的保存和共用、载明博客的数据处理、载明两个登录 Cookie、载明注销与保存期限、载明使用记录、载明客户端错误信息、载明接收方与所在地；Verify: `legal-content.test.ts`、`legal-clauses.test.ts`）
 
 ## 4. 约定与运维说明
 
-- [ ] 4.1 把 `docs/contracts/login.md` 升到第 7 版（Req: 访问令牌带账号语言、凭访问令牌保存账号语言；Verify: 对照 design.md D1 至 D7 逐条核对）
-- [ ] 4.2 在 `infra/README.md` 写 V3.4 的发布与退回（Req: 账号语言的更新计数；Verify: 对照 design.md Migration Plan；`infra/smoke.sh` 无改动）
-- [ ] 4.3 合 `main` 后按 design.md「基线改动」改 `docs/baseline/prod.md` 和 `docs/baseline/arch.md`（Req: 跨域访问只开放给列明的接口；Verify: 三处逐字对照，版本行注明 owner 已同意）
+- [x] 4.1 把 `docs/contracts/login.md` 升到第 7 版（Req: 访问令牌带账号语言、凭访问令牌保存账号语言；Verify: 对照 design.md D1 至 D7 逐条核对）
+- [x] 4.2 在 `infra/README.md` 写 V3.4 的发布与退回（Req: 账号语言的更新计数；Verify: 对照 design.md Migration Plan；`infra/smoke.sh` 无改动）
+- [x] 4.3 合 `main` 后按 design.md「基线改动」改 `docs/baseline/prod.md` 和 `docs/baseline/arch.md`（Req: 跨域访问只开放给列明的接口；Verify: 三处逐字对照，版本行注明 owner 已同意）
 
 ## 5. 整体检查
 
