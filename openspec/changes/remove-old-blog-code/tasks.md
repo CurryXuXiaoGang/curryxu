@@ -20,12 +20,12 @@
 
 ## 4. 删除
 
-- [ ] 4.1 删 `apps/web`、`apps/api`、`deploy/`、`deploy.yml`，单独一个提交（Req: account、site-deployment、site-shell 移除；Verify: `git show --stat` 只有删除；`make check`、`make e2e` 通过）
+- [x] 4.1 删 `apps/web`、`apps/api`、`deploy/`、`deploy.yml`，单独一个提交（Req: account、site-deployment、site-shell 移除；Verify: `git show --stat` 只有删除；`make check`、`make e2e` 通过）
 
 ## 5. 文档
 
-- [ ] 5.1 按 `baseline-edits.md` 改三份基线与 `CLAUDE.md`（Req: 设计 D6、D7；Verify: 逐行对照；文末「保留的四处」仍在；`docs/baseline/arch.md` 里搜 `Python`、`FastAPI`、`apps/api`、`worker`、`pytest` 只剩历史记录）
-- [ ] 5.2 改 `README.md`、`openspec/config.yaml`、`infra/README.md`「最近的文章」和提到旧代码的注释（Req: 同上；Verify: 全仓库搜 `apps/web`、`apps/api`、`deploy/`，只剩归档与历史放行条目；`.sdd/scripts/check.sh` 通过）
+- [x] 5.1 按 `baseline-edits.md` 改三份基线与 `CLAUDE.md`（Req: 设计 D6、D7；Verify: 逐行对照；文末「保留的四处」仍在；`docs/baseline/arch.md` 里搜 `Python`、`FastAPI`、`apps/api`、`worker`、`pytest` 只剩历史记录）
+- [x] 5.2 改 `README.md`、`openspec/config.yaml`、`infra/README.md`「最近的文章」和提到旧代码的注释（Req: 同上；Verify: 全仓库搜 `apps/web`、`apps/api`、`deploy/`，只剩归档与历史放行条目；`.sdd/scripts/check.sh` 通过）
 
 ## 6. 整体核对
 

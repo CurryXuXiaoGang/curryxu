@@ -2,7 +2,7 @@ schema: team-sdd
 skillsScope: project
 
 context: |
-  项目：curryxu —— curry 的个人博客
+  项目：curryxu —— curry 的个人网站（主页与账号登录）
   基线：生成或修改任何产物前，先读 docs/baseline/README.md，再读与当前产物相关的基线；基线之间冲突时停下来问人。
     - docs/sdd/sdd-standard.md：流程与产物格式（全部产物）
     - docs/baseline/prod.md：产品基线 —— 定位、用户、业务规则、术语、能力地图（作用于：proposal、specs）

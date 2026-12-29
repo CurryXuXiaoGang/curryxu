@@ -1,6 +1,6 @@
 # curryxu
 
-curry 的个人博客。
+curry 的个人网站 `curryxu.com`：主页与登录服务。
 
 <!-- SDD:START（由 SDD 脚手架维护；修改走 PR） -->
 ## 开发方式：SDD 标准模式（OpenSpec 为主 + Superpowers 执行）
@@ -28,7 +28,7 @@ curry 的个人博客。
 2. **不写 docs/superpowers/**：brainstorming 的结论并入 proposal / design；writing-plans 的输出就是 openspec/changes/<id>/plan.md。
 3. **执行方式**：只用 superpowers:subagent-driven-development，禁止 Native / executing-plans。每个 Task 走 superpowers:test-driven-development，「绿」以 docs/baseline/arch.md 定义的全量测试命令为准。
 4. **工作位置**：实现只在 .worktrees/<change-id> 中进行，不在默认分支上写业务代码。始终在仓库根目录或 worktree 根目录启动会话。
-5. **规格更新与归档**：openspec/specs/ 只能经 /openspec-archive-change 更新，禁止手改。归档必须用技能，不用 `openspec archive` CLI。
+5. **规格更新与归档**：openspec/specs/ 只能经 /openspec-archive-change 更新，禁止手改；例外：已有能力的 Purpose 可以直接改主规格（归档会忽略 delta 里的 Purpose，见 openspec/schemas/team-sdd/schema.yaml 的 specs 指引）。归档必须用技能，不用 `openspec archive` CLI。
 6. **不改生成和内置的文件**：不修改 OpenSpec 生成的技能（.agents/skills/openspec-*、.claude/skills/openspec-*），也不修改内置的 .claude/skills/superpowers/ 和 .sdd/vendor/。定制只改 openspec/config.yaml 与 openspec/schemas/team-sdd/；升级用 .sdd/scripts/vendor.sh。
 7. **基线**：先读索引，再读相关基线。基线之间冲突时停下来问人；偏离基线必须写进 design.md 并获得批准。
 8. **证据**：「完成 / 通过」必须附证据（命令 + 输出摘要），写入 verification.md。子 Agent 的自述不算证据。
