@@ -106,6 +106,7 @@ GitHub 上 `main` 目前查不到分支保护和规则集；作业名 `check` �
 - **D22 保留 `apps/home/src/lib/blog-posts/index.ts` 里指向 `apps/api/openapi.json` 的注释** —— 备选：改掉，使搜索结果与 plan 的清单一致 —— 它指的是 `blog` 仓库，内容属实，且 plan 规定不改产品代码 —— 来源：Agent 自定 —— 依据：plan Global Constraints。
 - **D23 `test_toolchain.py` 加 `from __future__ import annotations`** —— 备选：不加 —— 评审提出的小问题，随提交 2 一起改 —— 来源：Agent 自定 —— 依据：arch.md §4。
 - **D24 本机验证 `make auth-dev` 用 `POSTGRES_PORT=5433`** —— 备选：停掉占用 5432 的本机数据库 —— 不动别人起的进程；这是基线写明的冲突处理办法 —— 来源：Agent 自定 —— 依据：arch.md §2。
+- **D25 验证提出的两条建议补成测试**（compose 镜像写固定版本；两个本机部署配置文件由仓库的 `.gitignore` 挡住），放在 `infra/tests/test_repo_config.py` —— 备选：不补，只记录 —— 删掉的旧测试守着的对象还在仓库里 —— 来源：协调者定 —— 依据：arch.md §5、§7。
 
 基线与 `CLAUDE.md` 的逐处改前改后见 [baseline-edits.md](baseline-edits.md)。
 

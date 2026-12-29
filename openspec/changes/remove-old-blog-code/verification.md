@@ -263,8 +263,8 @@ Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-ch
 
 | # | 内容 | 位置与重现 | 影响 | 处理结论 |
 |---|---|---|---|---|
-| S1 | `docker-compose.yml` 的 postgres 镜像「不用 `latest`」原有测试，删后没有替代 | `301bfce:apps/api/tests/unit/test_compose_consistency.py`；现在 `infra/tests` 里没有读 compose 的用例 | 现值 `postgres:18.7`，符合；以后改成 `latest` 不会有检查拦住 | 交协调者决定 |
-| S2 | 「`.gitignore` 挡住两个本机部署配置文件」原有测试，删后没有替代 | `301bfce:deploy/tests/run.sh` 用例 25 | 规则本身没变，`git check-ignore -v` 对两个文件名都命中；以后删掉规则不会有测试拦住 | 交协调者决定 |
+| S1 | `docker-compose.yml` 的 postgres 镜像「不用 `latest`」原有测试，删后没有替代 | `301bfce:apps/api/tests/unit/test_compose_consistency.py`；现在 `infra/tests` 里没有读 compose 的用例 | 现值 `postgres:18.7`，符合；以后改成 `latest` 不会有检查拦住 | 已补（见「验证后补的两条测试」） |
+| S2 | 「`.gitignore` 挡住两个本机部署配置文件」原有测试，删后没有替代 | `301bfce:deploy/tests/run.sh` 用例 25 | 规则本身没变，`git check-ignore -v` 对两个文件名都命中；以后删掉规则不会有测试拦住 | 已补（见「验证后补的两条测试」） |
 
 ### 重点一：被删的非博客检查与现在的替代
 
@@ -274,10 +274,10 @@ Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-ch
 | 同上：用 Node / pnpm 的 `make` 目标先做检查、`check` 只查一次、版本不对先失败 | 同一文件；去掉已删的 `dev`、`api-client`、`api-contract`，加了 `auth-dev`、`auth-migrate` |
 | 同上：`make migrate` 不做 Node 检查 | 不需要，目标已删 |
 | `test_gitleaks_config.py`（2 条） | `infra/tests/test_gitleaks.py`，2 条 |
-| `test_compose_consistency.py`：postgres 镜像与后端夹具一致且不用 `latest` | 夹具已删；`latest` 一项没有替代（S1） |
+| `test_compose_consistency.py`：postgres 镜像与后端夹具一致且不用 `latest` | 夹具已删；`latest` 一项验证后补在 `infra/tests/test_repo_config.py`（S1） |
 | 同上：compose 不含邮件服务、`api` / `migrate` 的 `APP_ENV`、compose 与 `dev.sh` 不含 `MAIL_BACKEND` | 无；所对照的服务和脚本已删 |
 | `apps/home` 与 `apps/web` 的 `tokens.css` 一致 | 无；对照对象已删 |
-| `deploy/tests/run.sh` 用例 25（忽略规则） | 没有替代（S2） |
+| `deploy/tests/run.sh` 用例 25（忽略规则） | 验证后补在 `infra/tests/test_repo_config.py`（S2） |
 | `deploy-check.sh` 顺带跑的 actionlint（查全部工作流） | `infra-check.sh` 有则运行；`ci.yml` 的 `security` 作业下载运行 |
 | `deploy-check.sh` 的 cfn-lint、`bash -n`、shellcheck、模板断言 | 只查 `deploy/`，对象已删；`infra/` 由 `infra-check.sh` 查 |
 | CI 的 `pip-audit`、web 的 `pnpm audit` | 对象已删；`apps/home`、`apps/auth` 的 `pnpm audit` 和 gitleaks 不变 |
@@ -325,6 +325,24 @@ Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-ch
 
 All checks passed：没有 CRITICAL 和 WARNING，2 条 SUGGESTION。可以归档。
 
+### 验证后补的两条测试
+
+这两条在上面的验证之后补，只加测试（`infra/tests/test_repo_config.py`），由协调者复核。写的人就是做验证的会话，这部分不算新上下文核对。
+
+- S1：`docker-compose.yml` 里每个 `image:` 带以数字开头的标签或 sha256 摘要。
+- S2：`git check-ignore -v --no-index` 对 `deploy/deploy.local.env`、`deploy/auth-service-key.local` 命中仓库根的 `.gitignore`，且不是取反规则。只问规则，文件不存在也能测；没有打开、新建或删除这两个文件。
+
+先逐种弄坏，本机 `make infra-check` 均失败（退出码 2），之后还原：
+
+| 弄坏 | 失败 |
+|---|---|
+| compose 镜像改成 `postgres:latest` | `test_images_pin_a_version`：`Regex didn't match … 'postgres:latest'`，192 条里失败 1 |
+| compose 镜像改成不带标签的 `postgres` | 同一条：`… 'postgres'`，失败 1 |
+| `.gitignore` 删掉两行部署忽略规则 | `test_local_deploy_files_are_ignored_by_the_repo`：两个路径都「没有被忽略」，失败 2 |
+| 同上，另用临时的全局忽略文件写同样两条 | 同一条：命中来源是那个临时文件而不是 `.gitignore`，失败 2 |
+
+还原后 `make infra-check` 通过（退出码 0）：`unittest` `Ran 192 tests`，`OK (skipped=1)`；`node --test` 52 过、0 败；脚本测试通过 304、失败 0。
+
 ## Baseline Compliance
 
 | 条款 | 证据 | 结论 |
@@ -335,7 +353,7 @@ All checks passed：没有 CRITICAL 和 WARNING，2 条 SUGGESTION。可以归�
 | arch.md §4 编码规范 | 产品代码只删 `tokens.test.ts` 一条用例，lint 与 `tsc` 随 `check` 通过；`apps/auth/Dockerfile` 与 compose 的镜像都不是 `latest`；提交信息是 Conventional Commits | 符合 |
 | arch.md §5 测试分层 | `apps/home`、`apps/auth` 的单测与主页端到端条数见上；后端测试层按 owner 决定删除（e2430） | 符合 |
 | arch.md §6 非功能指标 | 不改应用行为；`apps/home` 构建仍检查首屏 JS 体积（`make build`） | 符合 |
-| arch.md §7 安全与密钥 | `.gitleaks.toml`、`.gitignore` 无改动；`security` 作业通过；发布仍走 OIDC | 符合（S2 是缺少测试，不是规则缺失） |
+| arch.md §7 安全与密钥 | `.gitleaks.toml`、`.gitignore` 无改动；`security` 作业通过；发布仍走 OIDC | 符合（忽略规则的测试验证后已补） |
 | arch.md §8 发布与回滚 | 见「重点三」；`test_release_checks_before_touching_aws` 守着顺序 | 静态符合；发布工作流未实跑 |
 | arch.md §9 工具链排除项 | 留下的应用配置无改动 | 符合 |
 | design.md §2.1 令牌真源 | `apps/home/src/styles/tokens.css` 无改动，§2.1 指向它 | 符合 |
