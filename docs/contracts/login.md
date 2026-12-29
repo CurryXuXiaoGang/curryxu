@@ -110,7 +110,7 @@
 
 **查询是否已登录 `GET /api/auth/signed-in`。** 给博客页面用。返回 `{signedIn, language}`，两种结果都是 200：按 `cx_refresh` 认人，要重新同意协议的也算已登录；没有有效会话时是 `{"signedIn": false, "language": null}`，带 `X-Client: app` 的请求同样按没登录；已登录但没选过语言时 `language` 为 `null`。不写也不清 Cookie，不续期、不延长会话，不记日志，响应 `Cache-Control: no-store`，不按 IP 限流。跨域只放行博客地址、带凭证、只有 GET。
 
-**网页保存账号语言 `POST /api/auth/language`。** 只认网页会话，要带 `Origin`，值为 `https://curryxu.com` 或 `https://blog.curryxu.com`（秘书地址不放行），检查顺序和网页改昵称相同。只改本人账号，返回 `{language}`；不延长会话，也不发令牌。不按 IP 限流。博客跨域调用时，401、403（没同意协议）这些错误应答同样带跨域头。保存成功后，页面续期一次（`POST /api/auth/refresh`），换一个带新语言的 `cx_access`；退出前先中止这次续期，免得晚到的应答把 Cookie 写回去；退出或注销开始以后才保存成功的，不再续期（主页就是这样做的）。
+**网页保存账号语言 `POST /api/auth/language`。** 只认网页会话，要带 `Origin`，值为 `https://curryxu.com` 或 `https://blog.curryxu.com`（秘书地址不放行），检查顺序和网页改昵称相同。只改本人账号，返回 `{language}`；不延长会话，也不发令牌。不按 IP 限流。博客跨域调用时，401、403（没同意协议）这些错误应答同样带跨域头。curryxu.com 的页面保存成功后续期一次（`POST /api/auth/refresh`），换一个带新语言的 `cx_access`；退出前先中止这次续期，免得晚到的应答把 Cookie 写回去；退出或注销开始以后才保存成功的，不再续期。博客保存成功后不续期。
 
 | 状态码 | 什么时候 | 中文提示 |
 |---|---|---|
@@ -177,7 +177,7 @@
 - 查 `GET /api/auth/signed-in` 要带凭证，不加请求头。
 - 账号的 `language` 非空就用它；本页刚点的、以及没能存进账号的点击优先于它。
 - 用户点了语言且已登录时才调 `POST /api/auth/language`。语言先在本页生效；401、403、网络失败都不提示。
-- 保存成功后要不要续期由博客定；不续期时，别的站令牌里的语言最多旧 15 分钟。
+- 保存成功后不续期；别的站令牌里的语言最多旧 15 分钟。
 - 不把「是否已登录」存进 Cookie，也不发给博客服务器。
 
 ## 4. 访问令牌
