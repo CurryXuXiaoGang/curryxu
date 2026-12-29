@@ -61,6 +61,48 @@ test('切换不等待也不报错：保存在离开页面时不丢', async ({ pa
   }).toPass()
 })
 
+const renewals = (auth: { requests: { op: string }[] }) =>
+  auth.requests.map(({ op }) => op).filter((op) => op === 'auth/language' || op === 'auth/refresh')
+
+test('保存语言后换新访问令牌 / 保存成功后续期', async ({ page, auth }) => {
+  auth.seedUser(ALICE)
+  await signIn(page)
+  await expect(accountLink(page, '账号')).toBeVisible()
+  await page.getByRole('button', { name: 'English' }).click()
+  await expect.poll(() => renewals(auth)).toEqual(['auth/language', 'auth/refresh'])
+})
+
+test('晚到的续期不盖过退出 / 续期还在路上时退出', async ({ page, context, auth }) => {
+  const HOLD_MS = 1200
+  const accessCookies = async () =>
+    (await context.cookies()).filter(({ name }) => name === 'cx_access')
+  auth.seedUser(ALICE)
+  await signIn(page)
+  await page.goto('/account')
+  await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+  expect(await accessCookies()).toHaveLength(1)
+
+  // 主页要晚于续期的答复出来：旧页面还活着，晚到的 Set-Cookie 才会生效
+  await page.route('https://curryxu.com/', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await route.continue()
+  })
+  auth.fault('auth/refresh', { status: 200, holdMs: HOLD_MS })
+  const renewal = page.waitForRequest('**/api/auth/refresh', { timeout: 5000 })
+  await page.getByRole('button', { name: 'English' }).click()
+  await renewal
+  await page.waitForTimeout(200)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  // 比扣住的时间短：退出不等续期
+  await expect
+    .poll(() => auth.requests.map(({ op }) => op), { timeout: 500 })
+    .toContain('auth/logout')
+
+  await page.waitForURL('https://curryxu.com/')
+  await page.waitForTimeout(HOLD_MS)
+  expect(await accessCookies()).toEqual([])
+})
+
 test('打开页面时账号语言的取得 / 退出后跟系统走', async ({ page, auth }) => {
   auth.seedUser({ ...ALICE, language: 'en' })
   await signIn(page)

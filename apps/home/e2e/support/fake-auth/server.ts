@@ -11,6 +11,8 @@ type Fault = {
   status: number
   message?: string
   delayMs?: number
+  /** 只用于 2xx：照常处理完，扣住答复这么久再发 */
+  holdMs?: number
   /** 只用于 429，缺省 60 */
   retryAfterSeconds?: number
 }
@@ -291,6 +293,10 @@ export function createFakeAuth(o: {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       reply = errorReply(error, call)
+    }
+    if (fault?.holdMs) {
+      await new Promise((resolve) => setTimeout(resolve, fault.holdMs).unref())
+      if (received !== state) return void res.destroy()
     }
     send(res, reply)
   }
