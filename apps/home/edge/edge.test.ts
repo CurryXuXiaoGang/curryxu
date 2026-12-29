@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { routes } from '../src/app/routes'
-import { loadPages, loadViewerRequest, type ViewerResponse } from './load'
+import { loadDailyRequest, loadPages, loadViewerRequest, type ViewerResponse } from './load'
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8')
 
 const PATHS = [
   '/',
+  '/news',
   '/download',
   '/login',
   '/register',
@@ -66,7 +67,7 @@ describe('地址可直接打开', () => {
     const expected: Record<string, string> = JSON.parse(read('edge/headers.json'))
     expect(expected).toEqual({
       'Content-Security-Policy':
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://blog.curryxu.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
       'Strict-Transport-Security': 'max-age=31536000',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
@@ -83,6 +84,37 @@ describe('地址可直接打开', () => {
 
   it('改写函数与路由表一致', () => {
     expect([...loadPages()].sort()).toEqual(routes.map((r) => r.path).sort())
+  })
+})
+
+describe('向博客取文章：安全策略只多放行博客一个来源', () => {
+  const ALLOWED = "connect-src 'self' https://blog.curryxu.com"
+
+  /** 主页的几份策略：静态页响应头、边缘生成的 404、模板里的两处 */
+  function policies() {
+    const headers: Record<string, string> = JSON.parse(read('edge/headers.json'))
+    const template = read('../../infra/cfn/edge.yaml')
+      // 响应头策略那一处是折行写的
+      .replace(/\n\s+(?=base-uri)/g, ' ')
+    return {
+      headers: [headers['Content-Security-Policy']],
+      notFound: [notFound('/no-such-page').headers['content-security-policy'].value],
+      // 早报数据的策略是 sandbox，没有 connect-src
+      template: template.match(/default-src 'none'; script-src[^"\n]*object-src 'none'/g) ?? [],
+    }
+  }
+
+  it('四处逐字相同，connect-src 只有本站和博客', () => {
+    const { headers, notFound: generated, template } = policies()
+    expect(template).toHaveLength(2)
+    const all = [...headers, ...generated, ...template]
+    expect(new Set(all).size).toBe(1)
+    expect(all[0].split('; ')).toContain(ALLOWED)
+    expect(all[0].match(/https?:[^ ;]*/g)).toEqual(['https://blog.curryxu.com'])
+  })
+
+  it('模板里没有别处写着 connect-src', () => {
+    expect(read('../../infra/cfn/edge.yaml').match(/connect-src/g)).toHaveLength(2)
   })
 })
 
@@ -110,5 +142,50 @@ describe('外观与小屏可访问', () => {
     expect(color(css, 'body', 'color')).toBe(token('--fg'))
     expect(color(css, 'a', 'color')).toBe(token('--accent-text'))
     expect(color(css, 'a:focus-visible', 'outline-color')).toBe(token('--accent'))
+  })
+})
+
+describe('早报数据不可当网页打开', () => {
+  const CSP = "default-src 'none'; sandbox; frame-ancestors 'none'"
+  const daily = (uri: string) =>
+    loadDailyRequest()({ request: { method: 'GET', uri, headers: {} } })
+
+  it.each(['/daily/index.json', '/daily/2026-12-27.json'])(
+    '日期列表与日文件原样放行：%s',
+    (uri) => {
+      expect(daily(uri)).toEqual({ method: 'GET', uri, headers: {} })
+    },
+  )
+
+  it.each([
+    '/daily/x.html',
+    '/daily/x.js',
+    '/daily/a/index.json',
+    '/daily/2026-1-1.json',
+    '/daily/index.json/',
+    '/daily/%2e%2e/config/config.json',
+    '/daily/..%2fnews-data%2fa.json',
+    '/daily/index%2ejson',
+    '/daily/',
+  ])('其他文件名 404：%s', (uri) => {
+    expect(daily(uri)).toMatchObject({
+      statusCode: 404,
+      headers: {
+        'content-type': { value: 'text/plain; charset=utf-8' },
+        'x-content-type-options': { value: 'nosniff' },
+        'content-security-policy': { value: CSP },
+      },
+    })
+  })
+
+  it('响应头把数据锁成只能下载', () => {
+    expect(JSON.parse(read('edge/daily-headers.json'))).toEqual({
+      'Content-Security-Policy': CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'attachment',
+      'Strict-Transport-Security': 'max-age=31536000',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    })
   })
 })

@@ -1,5 +1,4 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { AccountPage } from '../features/account'
 import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
 import type { MessageKey } from '../lib/i18n'
@@ -15,6 +14,15 @@ const DownloadPage = lazy(() =>
   import('../features/download').then((module) => ({ default: module.DownloadPage })),
 )
 
+// 懒加载：只有登录后用得到；不分出去，/news 的首屏超过 150 KB
+const AccountPage = lazy(() =>
+  import('../features/account').then((module) => ({ default: module.AccountPage })),
+)
+
+const NewsPage = lazy(() =>
+  import('../features/daily-news').then((module) => ({ default: module.NewsPage })),
+)
+
 const legal = (kind: 'terms' | 'privacy') => (
   <Suspense>
     {/* key：换一份协议时重新加载，不留着上一份正文 */}
@@ -27,7 +35,15 @@ const localized: { path: string; title: MessageKey; element: ReactNode; error?: 
   { path: '/login', title: 'signIn', element: <LoginPage /> },
   { path: '/register', title: 'register', element: <RegisterPage /> },
   { path: '/forgot-password', title: 'resetPassword', element: <ForgotPasswordPage /> },
-  { path: '/account', title: 'account', element: <AccountPage /> },
+  {
+    path: '/account',
+    title: 'account',
+    element: (
+      <Suspense>
+        <AccountPage />
+      </Suspense>
+    ),
+  },
   { path: '/legal/terms', title: 'termsTitle', element: legal('terms'), error: 'legalLoadFailed' },
   {
     path: '/legal/privacy',
@@ -48,6 +64,21 @@ export const routes = [
     errorElement: (
       <LocalizedShell variant="showcase">
         <ShowcaseError />
+      </LocalizedShell>
+    ),
+  },
+  {
+    path: '/news',
+    element: (
+      <LocalizedShell title="dailyNews" variant="showcase">
+        <Suspense>
+          <NewsPage />
+        </Suspense>
+      </LocalizedShell>
+    ),
+    errorElement: (
+      <LocalizedShell title="dailyNews" variant="showcase">
+        <ShowcaseError title="dailyNews" />
       </LocalizedShell>
     ),
   },

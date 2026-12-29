@@ -18,11 +18,12 @@ function findCssFiles(dir: string): string[] {
   return results
 }
 
-// 页眉和页脚是导航链接，静止时可以不加下划线（设计基线 §5）
+// 页眉和页脚是导航链接，整格可点的方格同理，静止时可以不加下划线（设计基线 §5）
 const NAV_STYLES = [
   'app/Header.module.css',
   'components/Footer.module.css',
   'features/home/social/social.module.css',
+  'features/home/LatestPosts.module.css',
 ]
 
 /** Returns a list of underline-rule violations for a single CSS file.

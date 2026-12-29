@@ -36,17 +36,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('最近的文章占位', () => {
-  it('最近的文章占位 / 空状态', () => {
-    open('zh-CN')
-    const posts = within(screen.getByRole('region', { name: '最近的文章' }))
-    expect(posts.getByRole('heading', { level: 2, name: '最近的文章' })).toBeInTheDocument()
-    expect(posts.getByText('文章即将上线')).toBeInTheDocument()
-    expect(posts.getByText('第一篇写好后，会出现在这里')).toBeInTheDocument()
-    expect(posts.queryByRole('link')).toBeNull()
-  })
-})
-
 describe('关于我', () => {
   it('关于我 / 中文内容', () => {
     open('zh-CN')

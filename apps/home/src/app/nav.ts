@@ -13,6 +13,7 @@ export type NavItem =
 export const NAV: NavItem[] = [
   { kind: 'link', label: 'blog', href: origins.blog },
   { kind: 'link', label: 'secretary', href: origins.secretary },
+  { kind: 'link', label: 'dailyNews', href: '/news' },
   {
     kind: 'group',
     label: 'download',

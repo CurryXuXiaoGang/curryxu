@@ -64,7 +64,7 @@ function DeleteConfirm({
   run,
   onCancel,
 }: Props & { onCancel(): void }) {
-  const { t } = useI18n()
+  const { t, forgetAccount } = useI18n()
   const [failed, setFailed] = useState(false)
   // 同样的提示再次出现也要再滚动一次
   const [failures, setFailures] = useState(0)
@@ -81,6 +81,7 @@ function DeleteConfirm({
       setFailed(false)
       const result = await api.deleteAccount()
       if (result.ok) {
+        forgetAccount()
         navigate.replace('/?notice=account-deleted')
         return true
       }

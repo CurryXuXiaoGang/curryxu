@@ -100,6 +100,7 @@ Resources:
         // 新增页面路由时同步改这里，测试会和 src/app/routes.tsx 比对
         const PAGES = [
           '/',
+          '/news',
           '/download',
           '/login',
           '/register',
@@ -113,7 +114,7 @@ Resources:
         const SECURITY_HEADERS = {
           'content-security-policy': {
             value:
-              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://blog.curryxu.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
           },
           'strict-transport-security': { value: 'max-age=31536000' },
           'x-content-type-options': { value: 'nosniff' },
@@ -171,6 +172,38 @@ Resources:
           return notFound(request)
         }
 
+  # 内联的是 apps/home/edge/daily-request.js，改法同上
+  DailyFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: curryxu-com-daily-paths
+      AutoPublish: true
+      FunctionConfig:
+        Comment: curryxu.com daily digest file allowlist
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        // CloudFront Functions（runtime cloudfront-js-2.0），只挂在 /daily/* 行为上。
+        // 源是 aidaily 桶的公开目录，只放行日期列表和日文件两种名字。
+
+        const DAILY_FILE = /^\/daily\/(index|\d{4}-\d{2}-\d{2})\.json$/
+
+        // CloudFront 按函数名调用，这里没有 export
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        function handler(event) {
+          const request = event.request
+          if (DAILY_FILE.test(request.uri)) return request
+          return {
+            statusCode: 404,
+            statusDescription: 'Not Found',
+            headers: {
+              'content-type': { value: 'text/plain; charset=utf-8' },
+              'x-content-type-options': { value: 'nosniff' },
+              'content-security-policy': { value: "default-src 'none'; sandbox; frame-ancestors 'none'" },
+            },
+            body: { encoding: 'text', data: 'Not Found\n' },
+          }
+        }
+
   PageHeadersPolicy:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
@@ -179,7 +212,7 @@ Resources:
         SecurityHeadersConfig:
           ContentSecurityPolicy:
             ContentSecurityPolicy: >-
-              default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self';
+              default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://blog.curryxu.com;
               base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
             Override: true
           StrictTransportSecurity:
@@ -207,6 +240,35 @@ Resources:
             IncludeSubdomains: false
             Preload: false
             Override: true
+
+  # 和 apps/home/edge/daily-headers.json 一致。内容是别的项目写的，直接打开只许下载，全部覆盖源站
+  DailyHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: curryxu-com-daily
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'none'; sandbox; frame-ancestors 'none'"
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - Header: Content-Disposition
+              Value: attachment
+              Override: true
 
   Distribution:
     Type: AWS::CloudFront::Distribution
@@ -238,6 +300,13 @@ Resources:
             OriginCustomHeaders:
               - HeaderName: X-Origin-Verify
                 HeaderValue: !Sub '{{resolve:secretsmanager:${AuthSecretArn}:SecretString:ORIGIN_SEND::${AuthSecretVersionId}}}'
+          # aidaily 项目的桶，只读它的 public/。读权限由那边的桶策略按本分发授予
+          - Id: daily
+            DomainName: !Sub 'ai-daily-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com'
+            OriginPath: /public
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
         DefaultCacheBehavior:
           TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https
@@ -261,6 +330,16 @@ Resources:
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt ApiOriginFunction.FunctionMetadata.FunctionARN
+          - PathPattern: /daily/*
+            TargetOriginId: daily
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            # CachingDisabled：发布、重发、撤下马上生效；不挂 OriginRequestPolicy，什么都不转发给源
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            ResponseHeadersPolicyId: !Ref DailyHeadersPolicy
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt DailyFunction.FunctionMetadata.FunctionARN
 
 Outputs:
   DistributionId:

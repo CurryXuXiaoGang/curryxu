@@ -26,13 +26,14 @@ const orNull = (value: unknown, parse: (value: unknown) => string | undefined) =
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 function profile(user: Record<string, unknown>): Partial<User> {
-  const { createdAt, passwordUpdatedAt, termsVersion, termsAgreedAt, nicknameRev } = user
+  const { createdAt, passwordUpdatedAt, termsVersion, termsAgreedAt, nicknameRev, language } = user
   return {
     createdAt: date(createdAt),
     passwordUpdatedAt: orNull(passwordUpdatedAt, date),
     termsVersion: orNull(termsVersion, text),
     termsAgreedAt: orNull(termsAgreedAt, date),
     nicknameRev: typeof nicknameRev === 'number' ? nicknameRev : undefined,
+    ...((language === 'zh' || language === 'en') && { language }),
   }
 }
 

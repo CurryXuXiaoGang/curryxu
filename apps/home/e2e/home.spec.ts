@@ -9,12 +9,14 @@ import { ALICE, expectAccessible, overlaps, signIn } from './support/pages.ts'
 const ENTRIES = [
   ['博客', 'https://blog.curryxu.com'],
   ['我的秘书', 'https://mysecretary.curryxu.com'],
+  ['每日 AI 新闻', '/news'],
   ['登录', '/login'],
 ] as const
 
 const ENTRIES_EN = [
   ['Blog', 'https://blog.curryxu.com'],
   ['mysecretary', 'https://mysecretary.curryxu.com'],
+  ['Daily AI News', '/news'],
   ['Sign in', '/login'],
 ] as const
 
@@ -59,6 +61,7 @@ test.describe('顶部导航', () => {
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '登录',
       '我的秘书',
     ])
@@ -83,6 +86,24 @@ test.describe('顶部导航', () => {
     // 展开的下载列表不能撑出横向滚动条
     await page.getByRole('button', { name: '下载' }).click()
     await expectAccessible(page, '下载展开')
+  })
+
+  test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
+    // 英文导航在 768px、32px 根字号下比内容区还宽，语言按钮必然另起一行，不取决于字体宽度
+    await page.addInitScript(() => sessionStorage.setItem('visitLang', 'en'))
+    await page.setViewportSize({ width: 768, height: 720 })
+    await page.goto('/')
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px'
+    })
+    const header = page.getByRole('banner')
+    const account = (await header.getByRole('link', { name: 'Sign in' }).boundingBox())!
+    const language = (await header.getByRole('button', { name: '中文' }).boundingBox())!
+    expect(language.y).toBeGreaterThanOrEqual(account.y + account.height)
+    // 与内容区右缘对齐（768px 起两侧留白相同）
+    const site = (await header.getByRole('link', { name: 'curryxu' }).boundingBox())!
+    expect(language.x + language.width).toBeCloseTo(768 - site.x, 0)
+    expect(await overlaps(page)).toEqual([])
   })
 })
 
@@ -126,6 +147,29 @@ test.describe('语言选择', () => {
     await page.goto('/login')
     await expect(page.locator('h1')).toHaveText('登录')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  })
+
+  test('语言选择 / 下次打开回到系统语言', async ({ page, context }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '中文' }).click()
+    await expectHeader(page)
+    await page.close()
+
+    const reopened = await context.newPage()
+    await reopened.goto('/')
+    await expectEntries(reopened, ENTRIES_EN)
+  })
+})
+
+test.describe('语言选择（中文浏览器）', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('语言选择 / 以前记住的选择作废', async ({ page }) => {
+    await page.goto('/')
+    await page.evaluate(() => localStorage.setItem('lang', 'en'))
+    await page.reload()
+    await expectEntries(page)
+    expect(await page.evaluate(() => localStorage.getItem('lang'))).toBeNull()
   })
 })
 
@@ -233,26 +277,6 @@ test.describe('自媒体入口', () => {
   })
 })
 
-test.describe('最近的文章占位', () => {
-  test.use({ locale: 'zh-CN' })
-
-  test('最近的文章占位 / 博客不可用', async ({ page }) => {
-    const blogRequests: string[] = []
-    await page.route('https://blog.curryxu.com/**', (route) => route.abort())
-    page.on('request', (request) => {
-      if (new URL(request.url()).hostname === 'blog.curryxu.com') blogRequests.push(request.url())
-    })
-
-    await page.goto('/', { waitUntil: 'networkidle' })
-
-    const posts = page.getByRole('region', { name: '最近的文章' })
-    await expect(posts).toContainText('文章即将上线')
-    await expect(posts).toContainText('第一篇写好后，会出现在这里')
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    expect(blogRequests).toEqual([])
-  })
-})
-
 test.describe('首页区块标题字号', () => {
   test.use({ locale: 'zh-CN' })
 
@@ -278,9 +302,11 @@ test.describe('主页不需要登录', () => {
 
   test('主页不需要登录：认证服务不可用时主页照常', async ({ page }) => {
     const apiRequests: string[] = []
-    await page.route('**/api/**', (route) => route.fulfill({ status: 500 }))
+    // 只算本站的接口；博客的接口也在 /api 下面
+    await page.route('https://curryxu.com/api/**', (route) => route.fulfill({ status: 500 }))
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api')) {
+      const { origin, pathname } = new URL(request.url())
+      if (origin === 'https://curryxu.com' && pathname.startsWith('/api')) {
         apiRequests.push(`${request.method()} ${request.url()}`)
       }
     })
@@ -303,8 +329,11 @@ test.describe('主页不需要登录', () => {
       await page.getByRole('contentinfo').innerText(),
     ]
     const header = page.getByRole('banner')
+    // 正文里有博客的答复：两次取快照前都等它到了
+    const posts = page.getByRole('region', { name: '最近的文章' })
     await page.goto('/')
     await expectEntries(page)
+    await expect(posts).toContainText('文章即将上线')
     const anonymous = await content()
     const anonymousHeader = await header.innerText()
 
@@ -312,6 +341,7 @@ test.describe('主页不需要登录', () => {
 
     await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
     await expect(header.getByRole('link', { name: '账号', exact: true })).toBeVisible()
+    await expect(posts).toContainText('文章即将上线')
     expect(await content()).toEqual(anonymous)
     expect(await header.innerText()).toBe(anonymousHeader.replace('登录', '账号'))
     await expect(page.locator('body')).not.toContainText(ALICE.email)
@@ -408,16 +438,24 @@ for (const copy of [
     signIn: '登录',
     account: '账号',
     menu: '菜单',
-    desktopOrder: ['跳到正文', 'curryxu', '博客', '我的秘书', '下载', 'English'],
-    menuOrder: ['博客', '我的秘书', '我的秘书'],
+    desktopOrder: ['跳到正文', 'curryxu', '博客', '我的秘书', '每日 AI 新闻', '下载', 'English'],
+    menuOrder: ['博客', '我的秘书', '每日 AI 新闻', '我的秘书'],
   },
   {
     locale: 'en-US',
     signIn: 'Sign in',
     account: 'Account',
     menu: 'Menu',
-    desktopOrder: ['Skip to content', 'curryxu', 'Blog', 'mysecretary', 'Download', '中文'],
-    menuOrder: ['Blog', 'mysecretary', 'mysecretary'],
+    desktopOrder: [
+      'Skip to content',
+      'curryxu',
+      'Blog',
+      'mysecretary',
+      'Daily AI News',
+      'Download',
+      '中文',
+    ],
+    menuOrder: ['Blog', 'mysecretary', 'Daily AI News', 'mysecretary'],
   },
 ]) {
   test.describe(`查询登录状态期间的账号入口（${copy.locale}）`, () => {
@@ -464,7 +502,7 @@ for (const copy of [
           await menu.focus()
           await page.keyboard.press('Enter')
           await expect(menu).toHaveAttribute('aria-expanded', 'true')
-          expect(await tabbed(3)).toEqual(copy.menuOrder)
+          expect(await tabbed(copy.menuOrder.length)).toEqual(copy.menuOrder)
         } else {
           expect(await tabbed(copy.desktopOrder.length)).toEqual(copy.desktopOrder)
         }
@@ -477,7 +515,7 @@ for (const copy of [
         }
         const before = await otherBoxes(page)
         // 页眉本身加账号入口以外的各项，少量到一项都说明选择器没选全
-        expect(before).toHaveLength(width === 375 ? 8 : 6)
+        expect(before).toHaveLength(width === 375 ? 9 : 7)
         const pendingBox = await pending.boundingBox()
         expect(pendingBox).not.toBeNull()
 
@@ -511,7 +549,7 @@ for (const copy of [
       const fallback = header.getByRole('link', { name: copy.signIn, exact: true })
       await expect(fallback).toBeVisible()
       const before = await otherBoxes(page)
-      expect(before).toHaveLength(6)
+      expect(before).toHaveLength(7)
       const fallbackBox = await fallback.boundingBox()
 
       gate.resolve()
@@ -584,11 +622,12 @@ test.describe('外观与小屏可访问', () => {
     await page.goto('/')
     await expectEntries(page)
     await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
-    expect(await tabThrough(page, 22)).toEqual([
+    expect(await tabThrough(page, 23)).toEqual([
       '跳到正文',
       'curryxu',
       '博客',
       '我的秘书',
+      '每日 AI 新闻',
       '下载',
       '登录',
       'English',
@@ -625,7 +664,13 @@ test.describe('外观与小屏可访问', () => {
       await page.keyboard.press('Enter')
       await expectAccessible(page, '菜单展开')
       await expect(page.getByRole('banner').getByRole('link', { name: '登录' })).toBeVisible()
-      expect(await tabThrough(page, 4)).toEqual(['博客', '我的秘书', '登录', '我的秘书'])
+      expect(await tabThrough(page, 5)).toEqual([
+        '博客',
+        '我的秘书',
+        '每日 AI 新闻',
+        '登录',
+        '我的秘书',
+      ])
     })
   }
 })
@@ -745,7 +790,7 @@ test.describe('语言选择（整站验收）', () => {
 
   test('页面语言跟随访客选择 / 选择优先于浏览器：/login 输错密码', async ({ page, auth }) => {
     auth.seedUser(ALICE)
-    await page.addInitScript(() => localStorage.setItem('lang', 'zh'))
+    await page.addInitScript(() => sessionStorage.setItem('visitLang', 'zh'))
     await page.goto('/login')
     await page.getByLabel('邮箱').fill(ALICE.email)
     await page.getByLabel('密码', { exact: true }).fill('wrong-one')

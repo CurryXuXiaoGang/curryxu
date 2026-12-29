@@ -67,12 +67,28 @@ describe('账号表接收迁入的账号', () => {
       time('terms_agreed_at', { nullable: 'YES' }),
       ...createdAt,
       column('nickname_rev', 'integer', { default: '0' }),
+      varchar('language', 2, { nullable: 'YES' }),
     ])
     const constraints: { def: string }[] = await dataSource.query(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
         WHERE conrelid = 'users'::regclass AND contype IN ('p', 'u') ORDER BY contype`,
     )
     expect(constraints.map((c) => c.def)).toEqual(['PRIMARY KEY (id)', 'UNIQUE (email)'])
+  })
+
+  it('网页保存账号语言：不认识的值，数据库约束也只接受 zh 和 en', async () => {
+    // 指定编号，免得占掉后面用例要看的 10001
+    await dataSource.query(
+      `INSERT INTO users (id, email, password_hash, language)
+       VALUES (6, 'lang@example.com', 'x', 'en')`,
+    )
+
+    await expect(
+      dataSource.query(`UPDATE users SET language = 'fr' WHERE id = 6`),
+    ).rejects.toMatchObject({
+      driverError: { code: '23514', constraint: 'users_language_check' },
+    })
+    await dataSource.query(`DELETE FROM users WHERE id = 6`)
   })
 
   it('其余三张表的结构与索引', async () => {
@@ -238,6 +254,10 @@ describe('账号表接收迁入的账号', () => {
     try {
       await after.runMigrations()
       expect(await after.query('SELECT nickname_rev FROM users')).toEqual([{ nickname_rev: 0 }])
+      await after.undoLastMigration()
+      expect(await columns(after, 'users')).not.toContainEqual(
+        expect.objectContaining({ name: 'language' }),
+      )
       await after.undoLastMigration()
       expect(await columns(after, 'users')).not.toContainEqual(
         expect.objectContaining({ name: 'nickname_rev' }),

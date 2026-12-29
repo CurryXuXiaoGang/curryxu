@@ -5,7 +5,14 @@ import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
-import { loadViewerRequest, type Handler } from '../../edge/load.ts'
+import {
+  loadDailyRequest,
+  loadViewerRequest,
+  type Handler,
+  type ViewerResponse,
+} from '../../edge/load.ts'
+import { DAYS, INDEX } from '../../src/features/daily-news/fixtures.ts'
+import { createFakeBlog } from './fake-blog.ts'
 
 type Api = (req: IncomingMessage, res: ServerResponse) => void
 
@@ -46,6 +53,49 @@ const unavailable: Api = (_, res) => {
   res.end(JSON.stringify({ statusCode: 503, message: '服务暂时不可用' }))
 }
 
+// aidaily 公开目录里的文件。最后一个模拟被写进了网页内容、还标成网页类型，不在日期列表里
+const DAILY_FILES = new Map<string, { type: string; body: string }>(
+  [['index', INDEX] as const, ...Object.entries(DAYS)].map(([name, data]) => [
+    `/daily/${name}.json`,
+    { type: TYPES['.json'], body: JSON.stringify(data) },
+  ]),
+)
+DAILY_FILES.set('/daily/2026-12-20.json', {
+  type: TYPES['.html'],
+  body: '<!doctype html><title>x</title><script>alert(1)</script>',
+})
+
+/** /daily/* 行为：先过函数，再读源。源没有 ListBucket，缺文件是 403 */
+function serveDaily(
+  req: IncomingMessage,
+  res: ServerResponse,
+  uri: string,
+  handler: Handler,
+  dailyHeaders: Record<string, string>,
+) {
+  const result = handler({ request: { method: req.method ?? 'GET', uri, headers: {} } })
+  if ('statusCode' in result) {
+    sendGenerated(res, result)
+    return
+  }
+  const file = DAILY_FILES.get(result.uri)
+  if (!file) {
+    res.writeHead(403, dailyHeaders)
+    res.end()
+    return
+  }
+  res.writeHead(200, { ...dailyHeaders, 'content-type': file.type })
+  res.end(file.body)
+}
+
+function sendGenerated(res: ServerResponse, result: ViewerResponse) {
+  res.writeHead(
+    result.statusCode,
+    Object.fromEntries(Object.entries(result.headers).map(([name, h]) => [name, h.value])),
+  )
+  res.end(result.body.data)
+}
+
 function serveDefault(
   req: IncomingMessage,
   res: ServerResponse,
@@ -59,11 +109,7 @@ function serveDefault(
   )
   const result = handler({ request: { method: req.method ?? 'GET', uri, headers } })
   if ('statusCode' in result) {
-    res.writeHead(
-      result.statusCode,
-      Object.fromEntries(Object.entries(result.headers).map(([name, h]) => [name, h.value])),
-    )
-    res.end(result.body.data)
+    sendGenerated(res, result)
     return
   }
   let body: Buffer
@@ -85,23 +131,32 @@ function serveDefault(
 export async function startSite({
   port,
   api = unavailable,
+  blog = createFakeBlog().handle,
   dist = DIST,
 }: {
   port: number
   api?: Api
+  /** blog.curryxu.com 的 /api/；缺省是空列表 */
+  blog?: Api
   dist?: string
 }) {
   const handler = loadViewerRequest()
-  const securityHeaders: Record<string, string> = JSON.parse(
-    readFileSync(join(ROOT, 'edge/headers.json'), 'utf8'),
-  )
+  const dailyHandler = loadDailyRequest()
+  const readHeaders = (file: string): Record<string, string> =>
+    JSON.parse(readFileSync(join(ROOT, 'edge', file), 'utf8'))
+  const securityHeaders = readHeaders('headers.json')
+  const dailyHeaders = readHeaders('daily-headers.json')
   const server = createServer(selfSigned(), (req, res) => {
     const host = req.headers.host?.split(':')[0] ?? ''
     // 先经 URL 归一化，.. 出不了 dist。拼接而不是传 base：// 开头的路径会被当成另一个主机
     const { pathname } = new URL(`https://curryxu.com${req.url ?? '/'}`)
     if (host === 'curryxu.com') {
       if (pathname.startsWith('/api/')) api(req, res)
-      else serveDefault(req, res, pathname, handler, securityHeaders, dist)
+      else if (pathname.startsWith('/daily/')) {
+        serveDaily(req, res, pathname, dailyHandler, dailyHeaders)
+      } else serveDefault(req, res, pathname, handler, securityHeaders, dist)
+    } else if (host === 'blog.curryxu.com' && pathname.startsWith('/api/')) {
+      blog(req, res)
     } else if (OTHER_SITES.includes(host)) {
       res.writeHead(200, { 'content-type': TYPES['.html'] })
       res.end(`<!doctype html><meta charset="UTF-8"><title>${host}</title><h1>${host}</h1>`)
