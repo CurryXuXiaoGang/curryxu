@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createAuthApi, type AuthApi } from '.'
 
 type Sent = { url: string; init: RequestInit }
@@ -402,4 +402,157 @@ describe('账号页修改昵称：接口客户端', () => {
       expect(await api.setNickname('阿明')).toEqual({ ok: false, status: 200, message: null })
     },
   )
+})
+
+/** 假 fetch 只记请求，答复由用例决定；不理会 signal，续期有没有被中止看记下的 signal */
+function manual() {
+  const sent: (Sent & { reply: (status: number) => Promise<void>; fail: () => Promise<void> })[] =
+    []
+  const settle = () => new Promise<void>((done) => setTimeout(done, 0))
+  const fetchImpl: typeof fetch = (url, init) =>
+    new Promise((resolve, reject) => {
+      sent.push({
+        url: String(url),
+        init: init ?? {},
+        reply: (status) => {
+          resolve(json(status, { success: true, nickname: '阿明', nicknameRev: 1 }))
+          return settle()
+        },
+        fail: () => {
+          reject(new TypeError('Failed to fetch'))
+          return settle()
+        },
+      })
+    })
+  // 页面上同时有好几个实例：续期和退出常常不是同一个发的
+  const api = () => createAuthApi({ lang: 'zh', fetchImpl })
+  const urls = () => sent.map(({ url }) => url.replace('/api/auth/', ''))
+  const aborted = (index: number) => sent[index]!.init.signal!.aborted
+  return { api, sent, urls, aborted }
+}
+
+const SAVES = [
+  ['语言', 'language', (api: AuthApi) => api.setLanguage('en')],
+  ['昵称', 'nickname', (api: AuthApi) => api.setNickname('阿明')],
+] as const
+const LEAVES = [
+  ['退出', 'logout', (api: AuthApi) => api.logout()],
+  ['注销', 'account/delete', (api: AuthApi) => api.deleteAccount()],
+] as const
+
+describe('保存语言后换新访问令牌：接口客户端', () => {
+  it.each(SAVES)('保存语言后换新访问令牌：保存成功后续期（%s）', async (_, op, save) => {
+    const { api, sent, urls } = manual()
+    void save(api())
+    expect(urls()).toEqual([op])
+    await sent[0]!.reply(200)
+    expect(urls()).toEqual([op, 'refresh'])
+    expect(sent[1]!.init.method).toBe('POST')
+    expect(sent[1]!.init.signal!.aborted).toBe(false)
+  })
+
+  it.each([500, 401, 403, null])('保存语言后换新访问令牌：不续期的情况（%s）', async (status) => {
+    for (const [, op, save] of SAVES) {
+      const { api, sent, urls } = manual()
+      void save(api())
+      await (status === null ? sent[0]!.fail() : sent[0]!.reply(status))
+      expect(urls()).toEqual([op])
+    }
+  })
+
+  it('保存语言后换新访问令牌：连点两次', async () => {
+    const { api, sent, urls, aborted } = manual()
+    void api().setLanguage('en')
+    await sent[0]!.reply(200)
+    void api().setLanguage('zh')
+    await sent[2]!.reply(200)
+    expect(urls()).toEqual(['language', 'refresh', 'language', 'refresh'])
+    expect([aborted(1), aborted(3)]).toEqual([true, false])
+  })
+
+  it('保存语言后换新访问令牌：两次保存乱序答复，最后发的续期留下', async () => {
+    const { api, sent, urls, aborted } = manual()
+    void api().setLanguage('en')
+    void api().setLanguage('zh')
+    await sent[1]!.reply(200)
+    await sent[0]!.reply(200)
+    expect(urls()).toEqual(['language', 'language', 'refresh', 'refresh'])
+    expect([aborted(2), aborted(3)]).toEqual([true, false])
+  })
+
+  it('保存语言后换新访问令牌：续期仍带 15 秒超时', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { api, sent, aborted } = manual()
+    void api().setLanguage('en')
+    void sent[0]!.reply(200)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(aborted(1)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(aborted(1)).toBe(true)
+  })
+})
+
+describe('晚到的续期不盖过退出：接口客户端', () => {
+  it.each(LEAVES)('晚到的续期不盖过退出：续期还在路上时%s', async (_, op, leave) => {
+    const { api, sent, urls, aborted } = manual()
+    void api().setLanguage('en')
+    await sent[0]!.reply(200)
+    void leave(api())
+    // 不等任何答复就发出
+    expect(urls()).toEqual(['language', 'refresh', op])
+    expect(aborted(1)).toBe(true)
+  })
+
+  it.each(LEAVES)('晚到的续期不盖过退出：保存成功晚于%s开始', async (_, op, leave) => {
+    for (const status of [200, 500]) {
+      const { api, sent, urls } = manual()
+      void api().setLanguage('en')
+      void api().setNickname('阿明')
+      void leave(api())
+      await sent[0]!.reply(200)
+      await sent[2]!.reply(status)
+      await sent[1]!.reply(200)
+      expect(urls()).toEqual(['language', 'nickname', op])
+    }
+  })
+
+  it.each(LEAVES)(
+    '晚到的续期不盖过退出：%s途中才保存的，它失败后才答复也不续期',
+    async (_, op, leave) => {
+      const { api, sent, urls } = manual()
+      void leave(api())
+      void api().setLanguage('en')
+      await sent[0]!.reply(500)
+      await sent[1]!.reply(200)
+      expect(urls()).toEqual([op, 'language'])
+    },
+  )
+
+  it('晚到的续期不盖过退出：退出途中保存成功不续期', async () => {
+    const { api, sent, urls } = manual()
+    void api().logout()
+    void api().setLanguage('en')
+    await sent[1]!.reply(200)
+    expect(urls()).toEqual(['logout', 'language'])
+  })
+
+  it('晚到的续期不盖过退出：等着结果的续期不被中止', async () => {
+    const { api, urls, aborted } = manual()
+    void api().refresh()
+    void api().logout()
+    void api().setLanguage('en')
+    expect(urls()).toEqual(['refresh', 'logout', 'language'])
+    expect(aborted(0)).toBe(false)
+  })
+
+  it.each([200, 500, null])('退出答复 %s 之后再点语言，照常续期', async (status) => {
+    const { api, sent, urls, aborted } = manual()
+    void api().logout()
+    await (status === null ? sent[0]!.fail() : sent[0]!.reply(status))
+    void api().setLanguage('en')
+    await sent[1]!.reply(200)
+    expect(urls()).toEqual(['logout', 'language', 'refresh'])
+    expect(aborted(2)).toBe(false)
+  })
 })

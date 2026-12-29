@@ -24,6 +24,17 @@ function failure(op: string, status: number, body: unknown): Failure {
   return { ok: false, status, message: null, ...(showMessage && parseError(body)) }
 }
 
+// 页面上有好几个实例，续期和退出常常不是同一个发的
+let renewal: AbortController | undefined
+let leaves = 0
+let leaving = 0
+
+/** 只给测试用 */
+export function resetRenewal() {
+  renewal = undefined
+  leaves = leaving = 0
+}
+
 export function createAuthApi(o: {
   lang: Lang
   timeoutMs?: number
@@ -37,6 +48,7 @@ export function createAuthApi(o: {
     parse: (body: unknown) => T | null,
     input?: object,
     keepalive?: boolean,
+    signal = AbortSignal.timeout(timeoutMs),
   ): Promise<Result<T>> {
     let status: number
     let text: string
@@ -49,7 +61,7 @@ export function createAuthApi(o: {
           ...(input && { 'Content-Type': 'application/json' }),
         },
         body: input && JSON.stringify(input),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         keepalive,
       })
       status = response.status
@@ -69,14 +81,40 @@ export function createAuthApi(o: {
     return value === null ? { ok: false, status, message: null } : { ok: true, value }
   }
 
+  /** 保存成功后换一个带新语言、新昵称的访问令牌；不等它，失败了下次续期自然带上 */
+  async function thenRenew<T>(save: () => Promise<Result<T>>): Promise<Result<T>> {
+    // 退出、注销途中发的，或之后又开始过退出、注销的：续期晚到会把 Cookie 写回去
+    const mark = leaving ? -1 : leaves
+    const result = await save()
+    if (result.ok && mark === leaves) {
+      renewal?.abort()
+      const own = (renewal = new AbortController())
+      // 不用 AbortSignal.any：旧版 Safari 没有
+      setTimeout(() => own.abort(), timeoutMs)
+      void call('POST', 'auth/refresh', parseSuccess, undefined, false, own.signal)
+    }
+    return result
+  }
+
+  async function leave(op: string) {
+    renewal?.abort()
+    leaves++
+    leaving++
+    const result = await call('POST', op, parseSuccess)
+    leaving--
+    return result
+  }
+
   return {
     session: () => call('GET', 'auth/session', parseSession),
     refresh: () => call('POST', 'auth/refresh', parseSuccess),
-    logout: () => call('POST', 'auth/logout', parseSuccess),
-    deleteAccount: () => call('POST', 'auth/account/delete', parseSuccess),
-    setNickname: (nickname) => call('POST', 'auth/nickname', parseNickname, { nickname }),
+    logout: () => leave('auth/logout'),
+    deleteAccount: () => leave('auth/account/delete'),
+    setNickname: (nickname) =>
+      thenRenew(() => call('POST', 'auth/nickname', parseNickname, { nickname })),
     // 点完马上换页面也要发得出去；返回内容没人用
-    setLanguage: (language) => call('POST', 'auth/language', () => true, { language }, true),
+    setLanguage: (language) =>
+      thenRenew(() => call('POST', 'auth/language', () => true, { language }, true)),
     // code 为 undefined 时 JSON 里没有这个字段
     login: ({ email, password, code }) =>
       call('POST', 'auth/login', parseLogin, { email, password, code }),
