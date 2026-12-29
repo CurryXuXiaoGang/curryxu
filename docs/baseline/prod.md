@@ -1,13 +1,13 @@
 # 产品基线（prod.md）
 
-> 维护人：curry ｜ 版本：v1.1（2026-12-27） ｜ 作用于：proposal、specs
+> 维护人：curry ｜ 版本：v1.2（2026-12-29） ｜ 作用于：proposal、specs
 >
 > 本文件只写**每一份需求都要遵守、而且长期不变**的东西：用词、角色、能力命名、业务规则、必答问题、通用验收项、产品边界。「先做哪些功能」不在这里，那是各个 change 的事。
 >
 > 引用本文件时写到条款编号，例如「prod.md §4 BR-2」。遗留事项见文末。
 
 ## 1. 产品定位
-curryxu 是 curry 的个人网站，分三个站：`curryxu.com`（个人主页与账号登录）、`blog.curryxu.com`（博客，公开阅读）、`mysecretary.curryxu.com`（我的秘书，代码在另一个仓库）。一个账号三站通用，用户协议与隐私政策共用一份，归 curryxu.com。
+curryxu 是 curry 的个人网站，分三个站：`curryxu.com`（个人主页与账号登录）、`blog.curryxu.com`（博客，公开阅读，代码在另一个仓库 `CurryXuXiaoGang/blog`）、`mysecretary.curryxu.com`（我的秘书，代码在另一个仓库）。一个账号三站通用，用户协议与隐私政策共用一份，归 curryxu.com。
 内容以简体中文为主；curryxu.com 全站支持中文与英文，默认跟随浏览器语言、访客可切换；其余两个站不做多语言。这是个人项目，不追求商业化，优先保证：内容能被检索、工具好用、成本可控、可长期维护。
 
 ## 2. 用户角色与权限边界
@@ -28,6 +28,8 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 - 一个能力是一组内聚的需求；大到包含互不相干的需求时就拆开。
 - **维护规则**：proposal 引入了地图里没有的新能力，必须在同一个 PR 里把它加进本表，否则地图会过期。
 
+除 `daily-news` 外，内容站各能力在 `blog` 仓库维护，这里只作命名参考，本仓库没有对应主规格。
+
 | 域 | 能力 | 说明 |
 |---|---|---|
 | 主页 | `home-page` | curryxu.com 的个人展示页、导航与语言、地址访问与外观 |
@@ -46,10 +48,8 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 | 内容站 | `site-shell` | 站点外壳：导航、页脚、主题（跟随系统）、404 与错误页 |
 | 内容站 | `media` | 图片上传与托管 |
 | 内容站 | `daily-news` | 公开阅读每日 AI 早报与往期（`add-ai-news-page`） |
-| 运维 | `site-deployment` | 站点 `blog.curryxu.com` 的线上地址与 HTTPS、与「我的秘书」共用 ALB（不影响其正常访问）、一段式发布与镜像标签回滚、`curryxu-blog/auth-service-key` 密钥管理 |
-| 运维 | `curryxu-com-deployment` | `curryxu.com` 的线上地址与 HTTPS、接口与页面同源且只经 CDN、手动发布与回滚、切换与回退、密钥更换、故障告警（`add-curryxu-com-deployment`） |
+| 运维 | `curryxu-com-deployment` | `curryxu.com` 的线上地址与 HTTPS、接口与页面同源且只经 CDN、手动发布与回滚、密钥更换、故障告警（`add-curryxu-com-deployment`） |
 | 运维 | `support-mail` | 客服邮箱 `support@curryxu.com` 的收信与转发（`add-support-mail-forwarding`） |
-| 账号 | `account` | 注册、登录、重置密码、会话、账号资料、数据导出与注销；博客旧账号页面，随博客代码迁出移除 |
 | 工具 | `tool-hub` | 工具集的入口：工具列表、按角色显示、统一的权限与用量入口 |
 | 工具 | 各个工具 | 以工具的功能命名，例如 `vocab-trainer`（命名示例，不代表已确定要做） |
 | 工具 | 各个集成 | 命名为 `integration-<对象>`，例如 `integration-secretary`（命名示例） |

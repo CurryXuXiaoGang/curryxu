@@ -1,10 +1,12 @@
 # 设计基线（design.md）
 
-> 维护人：curry ｜ 版本：v1.3（2026-12-28）｜ 作用于：涉及界面的 specs、design、apply、verify
+> 维护人：curry ｜ 版本：v1.4（2026-12-29）｜ 作用于：涉及界面的 specs、design、apply、verify
 >
 > 注意：这里是项目级设计规范，不是 OpenSpec change 里的 design.md（技术设计）。引用时请写完整路径。
 >
 > 本文件是**约束层**：规定界面必须满足什么，而不是描述界面长什么样。视觉风格取自作者的「我的秘书」App（app_theme.dart）：浅色与深色跟随系统、系统字体、圆角、零阴影；具体令牌见 §2。遗留事项见文末。
+
+博客的界面在 `blog` 仓库维护；下文文章类组件条款供参照。
 
 ## 1. 设计原则
 1. **阅读第一**：内容站的一切为长文阅读服务，界面退到内容后面。
@@ -17,7 +19,7 @@
 
 ### 2.1 来源与真源
 - **来源**：作者的「我的秘书」App，`frontend/lib/theme/app_theme.dart`（2026-12-19 取用，只读参考，不改）。令牌名与分组沿用 open-design token schema（Apache-2.0）；色值取自 App。
-- **唯一真源**：`apps/web/src/styles/tokens.css`（由 `chore-bootstrap-site` 创建，于 `update-site-visual-style` 重写，2026-12-19）。文件头必须保留 open-design 来源与 Apache-2.0 归属说明，并注明色值取自 `app_theme.dart`。`apps/home/src/styles/tokens.css` 同为真源，与博客那份保持一致。
+- **唯一真源**：`apps/home/src/styles/tokens.css`。文件头保留 open-design 来源与 Apache-2.0 归属，注明色值取自 `app_theme.dart`。
 - 组件里**禁止写死**色值、字号、间距、圆角，只能引用令牌。
 
 ### 2.2 令牌契约（必须存在的语义令牌）
@@ -160,7 +162,7 @@
 | 主要按钮 | `accent` 底，`accent-on` 字，每屏至多一个；悬停 `accent-hover`，按下 `accent-active`；禁用时 `border` 底加 `muted` 文字 |
 | 次要按钮 | 透明底，`border-input` 描边；悬停背景取 `surface-warm` |
 | 输入框 | **带边框**（`border-input`），圆角 `radius-md`，必须有显式的 `label`；聚焦时边框变 `accent`；错误时边框变 `danger`，错误信息与控件关联 |
-| 顶部导航 | 博客：站名、首页、标签、订阅、工具入口、账号入口。curryxu.com：站名、博客、我的秘书、每日 AI 新闻、下载、账号、语言。两者小屏折叠为一个按钮，展开后全屏可达 |
+| 顶部导航 | curryxu.com：站名、博客、我的秘书、每日 AI 新闻、下载、账号、语言。小屏折叠为一个按钮，展开后全屏可达 |
 | 文章卡片 | 标题（链接）、摘要、发布日期、标签；整张卡片只有一个主要链接目标 |
 | 文章头部 | 标题、发布日期、更新日期（若有）、标签；阅读辅助信息放在这里 |
 | 正文排版 | 阅读栏宽度；标题层级不跳级；正文用 `fg-reading` |
@@ -173,7 +175,7 @@
 | 用量显示 | 已用 / 上限与恢复时间；用文字加进度条，不只靠颜色 |
 | 提示条 | 就地显示，带图标与文字，不用弹窗；颜色用 `*-text` 令牌，背景用 `*-soft` |
 | 主题切换 | 无入口，跟随系统，见 §2.5 |
-| 页脚 | 博客：版权、订阅链接、回到顶部。curryxu.com：版权、协议（用户协议、隐私政策）、回到顶部 |
+| 页脚 | curryxu.com：版权、协议（用户协议、隐私政策）、回到顶部 |
 
 ## 6. 交互与状态
 下表是 prod.md §8 的通用验收项在界面上的落点，每个相关需求的 specs 都要有对应 Scenario。
@@ -247,4 +249,4 @@
 - 2026-12-27：curryxu.com 主页与下载页照选定样图；首页自媒体一排可自动滚动，是「不自动播放」的唯一例外；curryxu.com 全站支持中英文。
 
 ## 遗留事项
-- **令牌文件**：`apps/web/src/styles/tokens.css` 由 `update-site-visual-style`（2026-12-19）重写，色值取自「我的秘书」App 的 `app_theme.dart`，令牌名沿用 open-design 分组（Apache-2.0）。两个契约测试守住它：`src/styles/tokens.test.ts`（令牌齐全、对比度、rem）与 `src/styles/no-hardcoded-values.test.ts`（组件 CSS 不写死色值与像素字号）。
+- **令牌文件**：`apps/home/src/styles/tokens.css` 由 `update-site-visual-style`（2026-12-19）重写，色值取自「我的秘书」App 的 `app_theme.dart`，令牌名沿用 open-design 分组（Apache-2.0）。两个契约测试守住它：`src/styles/tokens.test.ts`（令牌齐全、对比度、rem）与 `src/styles/no-hardcoded-values.test.ts`（组件 CSS 不写死色值与像素字号）。
