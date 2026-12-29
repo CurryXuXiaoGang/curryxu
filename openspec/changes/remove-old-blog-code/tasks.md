@@ -29,7 +29,7 @@
 
 ## 6. 整体核对
 
-- [ ] 6.1 在干净克隆上跑 `make check`、`make e2e`，与 1.2 对比，看 PR 的三个 CI 作业与耗时（Req: 设计「没有变弱」；Verify: 写入 verification.md）
+- [x] 6.1 在干净克隆上跑 `make check`、`make e2e`，与 1.2 对比，看 PR 的三个 CI 作业与耗时（Req: 设计「没有变弱」；Verify: 写入 verification.md）
 
 ## Workflow follow-up
 

@@ -73,3 +73,160 @@ E2E_APP="" E2E_ARGS="" scripts/e2e.sh
 | `check` | 375 秒 |
 | `e2e` | 484 秒 |
 | `security` | 26 秒 |
+
+### 删除后
+
+记录时间：2026-12-29。代码状态：`f72067f`（记录时的分支头，也是草稿 PR 37 的头）。
+
+**来源**：协调者定，全量检查在 GitHub 上跑（每次运行都是全新检出），代替 plan 里的本机干净克隆；本节没有在本机执行 `make build`、`make check`、`make e2e`。读取命令是 `gh run view <运行号> --log` 和 `--json headSha,event,status,conclusion,jobs`。
+
+#### 各提交与运行
+
+| 提交 | 内容 | 运行 | 结果 | `check` | `e2e` | `security` |
+|---|---|---|---|---|---|---|
+| `301bfce`（删除前基线，`main`） | — | 52446589182 | success | 375 秒 | 484 秒 | 26 秒 |
+| `f348d1d`（只有文档） | 删除前记录 | 52450479117 | success | 266 秒 | 490 秒 | 26 秒 |
+| `e13501a` | 测试搬到 `infra/tests`，pnpm 版本改读主页 | 52453600591 | success | 257 秒 | 538 秒 | 27 秒 |
+| `9aca1b0` | 摘掉接线 | 52457857653 | success | 217 秒 | 384 秒 | 20 秒 |
+| `38d5db1` | 纯删除 | 52460184523 | success | 166 秒 | 378 秒 | 18 秒 |
+| `f72067f` | 基线与说明 | 52465714695 | success | 221 秒 | 388 秒 | 22 秒 |
+
+每个运行的 `check`、`e2e`、`security` 三个作业都是 success。`f72067f` 上另有 `sdd-check` 运行 52465714676，success。
+
+#### 删除前后对比
+
+| 检查 | 删除前（`301bfce`） | `e13501a` | `9aca1b0` | `38d5db1` | `f72067f` | 与预期 |
+|---|---|---|---|---|---|---|
+| `apps/api` pytest | 77 passed | 49 passed | 不再运行 | 不再运行 | 不再运行 | 一致 |
+| `apps/web` Vitest | 721 passed | 721 passed | 不再运行 | 不再运行 | 不再运行 | 一致 |
+| `apps/home` Vitest（passed + skipped） | 1259 + 1 | 1259 + 1 | 1258 + 1 | 1258 + 1 | 1258 + 1 | 一致，少 1 条 |
+| `apps/auth` Vitest | 912 | 912 | 912 | 912 | 912 | 一致 |
+| `unittest`（均 `OK (skipped=1)`） | 170 | 187 | 190 | 190 | 190 | 一致，多 20 |
+| `node --test`（pass / fail） | 52 / 0 | 52 / 0 | 52 / 0 | 52 / 0 | 52 / 0 | 一致 |
+| `infra/tests/run.sh`（通过 / 失败 / 断言） | 304 / 0 / 2166 | 304 / 0 / 2166 | 304 / 0 / 2166 | 304 / 0 / 2166 | 304 / 0 / 2166 | 一致 |
+| 主页端到端 | 268 passed | 268 passed | 268 passed | 268 passed | 268 passed | 一致 |
+| 旧博客端到端 | 204 passed | 204 passed | 不再运行 | 不再运行 | 不再运行 | 一致 |
+
+与预期值没有不一致。主页单元测试里跳过的 1 条在 `src/features/daily-news/samples.test.tsx`，删除前后都跳过。测试文件数不变：50 个通过、1 个跳过（`apps/home`），44 个通过（`apps/auth`）。
+
+耗时（删除前 `301bfce` 对 `f72067f`）：`check` 375 → 221 秒，`e2e` 484 → 388 秒，`security` 26 → 22 秒。最长的作业仍是 `e2e`，少 96 秒。以上是单次运行的数值，运行之间有波动（`38d5db1` 的 `check` 是 166 秒）。
+
+#### `security` 与 `check` 作业日志（运行 52465714695）
+
+`security` 作业里实际运行了：
+
+- `pnpm --dir apps/home audit --audit-level=high`：`No known vulnerabilities found`。
+- `pnpm --dir apps/auth audit --audit-level=high`：`No known vulnerabilities found`。
+- `./gitleaks git . --config .gitleaks.toml --redact --no-banner`（v8.30.1）：`930 commits scanned`，`no leaks found`。
+- `./actionlint`（v1.7.12，下载后校验和 `OK`）：步骤通过，无输出。
+
+`check` 作业里 actionlint **没有运行**：`infra-check` 打印「actionlint：未安装，跳过」。删除前的运行也是如此，不是本 change 引入的。shellcheck 在 `check` 作业里运行了。整份日志里搜不到 `apps/web`、`apps/api`、`pip-audit`。
+
+#### `make -n`（`f72067f`，本机 dry run）
+
+`make -n check`：
+
+```text
+scripts/check-toolchain.sh
+pnpm --dir apps/home exec eslint .
+pnpm --dir apps/home exec prettier --check .
+pnpm --dir apps/auth lint
+pnpm --dir apps/home exec tsc --noEmit
+pnpm --dir apps/auth exec tsc --noEmit
+pnpm --dir apps/home exec vitest run
+pnpm --dir apps/auth exec vitest run
+pnpm --dir apps/home build
+pnpm --dir apps/auth build
+docker build -t curryxu-auth:local apps/auth
+scripts/check-auth-image.sh
+scripts/infra-check.sh
+```
+
+`make -n e2e`：
+
+```text
+scripts/check-toolchain.sh
+E2E_ARGS="" scripts/e2e.sh
+```
+
+与「删除前」相比，消失的只有 `apps/web`、`apps/api`、接口契约、`deploy-check` 和两个旧镜像的行；`e2e` 那行只少了 `E2E_APP=""`。
+
+#### 删除规模
+
+`git show --shortstat 38d5db1`：263 files changed, 41935 deletions(-)，没有新增或修改。按目录：`apps/web` 185、`apps/api` 54、`deploy/` 23、`deploy.yml` 1。design.md 与 plan 写的 265 是规划时的数（`apps/api` 56）；其中两个共用测试文件已在 `e13501a` 搬到 `infra/tests`，所以这次删 263。
+
+#### 搬来的测试：故意破坏（Task 2，在 `e13501a` 的内容上，本机 `make infra-check`，当时共 187 条）
+
+| 破坏 | 结果 |
+|---|---|
+| `Makefile` 的 `build:` 去掉 `_toolchain` | 失败 2 条 |
+| 删掉 `.gitleaks.toml` 一条放行字面量上方的注释 | 失败 1 条（`test_every_allowlisted_literal_has_a_comment_above`） |
+| 在 `.gitleaks.toml` 加一行含行号的注释 | 失败 1 条（`test_comments_do_not_cite_line_numbers`） |
+| `scripts/check-toolchain.sh` 里 `-lt` 改成 `-gt` | 失败 8 条 |
+
+每种破坏后都已还原。先写测试时的红灯：`unittest` 失败 3 条（两个版本来源用例和 pnpm 来源断言），改脚本与工作流后全部通过。
+
+#### 摘接线的本机证据（Task 3，`9aca1b0`）
+
+- 红灯：`test_workflow`、`test_toolchain` 共 31 条，实现前失败 8 条，实现后全部通过。
+- `make -n check`、`make -n e2e` 与删除前对比：结果同上。
+- `make e2e E2E_ARGS="e2e/home.spec.ts"`：49 passed，只跑该文件；运行期间没有创建 compose 容器。
+- `make auth-dev`（`POSTGRES_PORT=5433`，因为 5432 已被本机数据库占用）：`/healthz` 返回 200；之后只停了自己起的进程和容器。
+- 遗留：这次运行创建的本机 Docker 卷 `curryxu_pgdata` 和网络 `curryxu_default` 没有删（删卷被自动权限拦下，没有绕过）。记录时用 `docker volume ls`、`docker network ls` 查，两者仍在；本次没有删任何东西。
+
+#### 引用搜索（Task 4、5；在 `f72067f` 上重跑，结果相同）
+
+`git grep -nE 'apps/(web|api)|(^|[^A-Za-z0-9_/-])deploy/|deploy-check|make (dev|migrate|api-client)' -- . ':!openspec/changes'` 只剩：
+
+| 位置 | 为什么保留 |
+|---|---|
+| `.gitignore` 10、11 行 | design：保留忽略规则，避免本机未入库文件被提交 |
+| `.gitleaks.toml` 16、19、42、47、51 行 | design：放行条目对应历史提交 |
+| `infra/README.md` 333 行 | 指的是秘书仓库的 `deploy/db-split.sh` |
+| `infra/tests/test_toolchain.py`、`test_workflow.py` | 作为禁止出现的字样 |
+| `docs/baseline/arch.md`「落地状态」 | 历史记录 |
+| `apps/home/src/lib/blog-posts/index.ts` 1 行 | 指 `blog` 仓库的接口定义，内容属实；产品代码不改 |
+
+`grep -nE 'Python|FastAPI|apps/api|worker|pytest' docs/baseline/arch.md` 只剩「已确认的默认值」一处历史记录。
+
+Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-check`（含 actionlint；`unittest` 190、`node` 52/52、脚本测试 304）、`.sdd/scripts/check.sh` 35 passed、主页与登录服务的 lint、`tsc`、Vitest（1258 + 1 跳过、912）。tasks 4.1 要求的 `make check`、`make e2e` 以运行 52460184523 为证据。
+
+#### Scenario 覆盖
+
+本 change 只移除要求，没有新增或修改的场景，所以没有「Scenario → 测试」对应表。移除的主规格：
+
+| 能力 | 要求 | 场景 |
+|---|---|---|
+| `account` | 38 | 173 |
+| `site-deployment` | 9 | 26 |
+| `site-shell` | 8 | 26 |
+
+三份主规格此时仍在 `openspec/specs/`，归档时整份移除。
+
+#### 基线自检（对照 design.md 的 Baseline Compliance）
+
+| 基线条款 | 核对方法与结果 | 结论 |
+|---|---|---|
+| arch.md §2 绿灯 = `make check` | 运行 52465714695 的 `check` 作业执行 `make check` 通过；§2 表格已改为主页与登录服务 | 符合 |
+| arch.md §1 不建根级 workspace | 仓库根目录没有 `package.json`、`pnpm-workspace.yaml` | 符合 |
+| arch.md §3 分层与目录 | §3 目录树列 `apps/home`、`apps/auth`、`infra/`、`scripts/` 等，`apps/` 下实际只有 `home`、`auth` | 符合 |
+| arch.md §1、§4、§5（删 Python 后端的规定） | 上面第二条搜索只剩历史记录 | 符合 |
+| arch.md §5 测试分层、§7 依赖与密钥扫描 | 上面的用例数与 `security` 日志 | 符合 |
+| arch.md §8 发布与回滚 | `test_workflow.py` 随 `unittest` 通过；发布工作流里 `make check` 仍排在取 AWS 凭证之前；发布工作流未实跑 | 静态部分符合，实跑未做 |
+| design.md §2.1 令牌真源 | §2.1 指向 `apps/home/src/styles/tokens.css`；`tokens.test.ts` 随 Vitest 通过 | 符合 |
+| prod.md §8 AC-1 至 AC-6 | 只移除要求 | 不适用 |
+
+`.sdd/scripts/check.sh`：35 passed, 0 failed。
+
+#### 发布工作流
+
+`curryxu-com-release.yml` 没有实跑（它只能手动触发，并会动线上）。留到 owner 下一次照常发布时确认。
+
+#### 与 plan 的差别
+
+- 本机不跑 `make check`、整套 `make e2e`，干净克隆也由 GitHub 运行代替（协调者定）。中间提交的绿灯因此是推送后才确认的；上面四个代码提交的运行都通过。
+- 纯删除是 263 个文件，不是 265（见「删除规模」）。
+- Task 3 预期 4 条工作流断言先失败，实际有 2 条当时已经成立（放宽后的安装清单、发布与 CI 装同样依赖的守护断言）；另用去掉发布作业里安装步骤的办法确认这两条会失败。
+- 引用搜索比 plan 允许的清单多保留 `apps/home/src/lib/blog-posts/index.ts` 一行。
+- `infra/tests/test_toolchain.py` 多加了 `from __future__ import annotations`。
+- `docs/baseline/arch.md` 里还有几处旧说法没改（不在 `baseline-edits.md` 范围内）：版本核对说明里的 `PyPI`、CDN 行的「文章页 HTML」、§9 产物清单里的 `.venv/`、`.next/`。

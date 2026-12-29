@@ -95,6 +95,17 @@ GitHub 上 `main` 目前查不到分支保护和规则集；作业名 `check` �
 - **D11 `prod.md` 加的那句话把 `daily-news` 除外** —— 备选：照原句 —— 原句写「内容站各能力在 `blog` 仓库维护、本仓库没有主规格」，今天上线的 `daily-news` 使它不再属实；意思（注明哪些能力不在本仓库）不变 —— 来源：Agent 自定 —— 依据：prod.md §3。
 - **D12 加三条守护断言**（两个工作流的作业名与 pnpm 来源、发布与 CI `check` 作业装同样的依赖、`make -n` 和工作流不再提旧代码） —— 备选：只靠人工对比 —— 发布工作流在 PR 上跑不了 —— 来源：Agent 自定 —— 依据：arch.md §5。
 - **D13 `x-baseline-rev` 记 `afc7914`** —— 备选：沿用原来指向的那个提交的新号 `21ba48a` —— 生命周期规定记最后改动基线的提交，基线今天改过，改前文字已按现状核对 —— 来源：Agent 自定 —— 依据：sdd-standard。
+- **D14 全量检查放在 GitHub 上跑** —— 备选：在本机跑 `make check`、`make e2e` —— 用例数和耗时取自 GitHub Actions 日志，本机只跑单项检查；代价是中间提交的红灯要推送后才看得到 —— 来源：协调者定 —— 依据：arch.md §2。
+- **D15 干净克隆由 GitHub 运行代替** —— 备选：照 plan 在本机克隆到临时目录再跑 —— 每个 GitHub 运行都是全新检出 —— 来源：协调者定 —— 依据：arch.md §2。
+- **D16 纯删除按 263 个文件验收** —— 备选：照 plan 的 265 —— 两个共用测试文件已在提交 1 搬走 —— 来源：Agent 自定 —— 依据：见上面第 2 条依赖与 D2。
+- **D17 `baseline-edits.md` 里两处节略的「改前」按一致处理** —— 备选：当作对不上，停下来问 —— Docker 行少引了「（集成测试）」，design.md §2.1 省了文件头那句（改后文字已重述），意思没有差别 —— 来源：Agent 自定 —— 依据：plan Task 5。
+- **D18 arch.md §1 表格里「改后」没覆盖到的文字** —— 备选：逐字只留改后引文 —— 计算行的选型列写「ECS on Fargate，前置 ALB」、其余放说明列，并去掉被改后文字取代的旧部署归属；IaC 行保留引文之外的批准记录；密钥与配置行保留加粗和偏离记录；uv 行不写「（不是后端，保留）」，那是给实施者的说明 —— 来源：Agent 自定 —— 依据：arch.md §1。
+- **D19 arch.md §2 至 §4 的措辞落点** —— 备选：另行改写 —— 端口段照改后原文，去掉只服务后端的 `DATABASE_URL` 推导说明；「现在没有代码用到」放在统一机制标题下（同接口约定）；§4 移过来的两句写成「所有外部调用（HTTP、AI、邮件）必须设置超时」和「账号密码由登录服务负责，只存 scrypt 摘要」 —— 来源：Agent 自定 —— 依据：arch.md §3、§4。
+- **D20 发布段与导航行的收尾文字** —— 备选：照抄原句其余部分 —— arch.md §8 保留 `workflow_dispatch` 及未变的内容，去掉「curryxu.com：」前缀、「构建」和指向已删部署的括号句；design.md 导航行的「两者小屏折叠」改为「小屏折叠」，因为只剩一个站 —— 来源：Agent 自定 —— 依据：arch.md §8、design.md。
+- **D21 README、`infra/README.md` 与脚本注释的写法** —— 备选：保留原段落结构 —— README 给各 `make` 目标重写一行说明，去掉「生成的文件」一段，部署只留一行指向 `infra/README.md`；`infra/README.md` 上线顺序改过去时、节标题不变；`infra-check.sh` 只去掉 cfn-lint 与 PyYAML 那句，保留 jmespath 那句 —— 来源：Agent 自定 —— 依据：plan Task 5。
+- **D22 保留 `apps/home/src/lib/blog-posts/index.ts` 里指向 `apps/api/openapi.json` 的注释** —— 备选：改掉，使搜索结果与 plan 的清单一致 —— 它指的是 `blog` 仓库，内容属实，且 plan 规定不改产品代码 —— 来源：Agent 自定 —— 依据：plan Global Constraints。
+- **D23 `test_toolchain.py` 加 `from __future__ import annotations`** —— 备选：不加 —— 评审提出的小问题，随提交 2 一起改 —— 来源：Agent 自定 —— 依据：arch.md §4。
+- **D24 本机验证 `make auth-dev` 用 `POSTGRES_PORT=5433`** —— 备选：停掉占用 5432 的本机数据库 —— 不动别人起的进程；这是基线写明的冲突处理办法 —— 来源：Agent 自定 —— 依据：arch.md §2。
 
 基线与 `CLAUDE.md` 的逐处改前改后见 [baseline-edits.md](baseline-edits.md)。
 
