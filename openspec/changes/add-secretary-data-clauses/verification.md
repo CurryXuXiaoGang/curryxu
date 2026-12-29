@@ -132,3 +132,28 @@ Task 1、Task 2 各由没参与实施的子 Agent 评审通过，没有 Critical
 | `python -m unittest`（`infra/tests/test_readme.py`） | 27/27 通过 |
 
 GitHub 检查跑过的是 `cdd4ca0`，这次的提交没有推送，还没在 GitHub 上跑过。
+
+## 合并主页语言的分支
+
+- 时间：2026-12-29。合并提交 `007e20a`，合的是 `origin/feature/add-account-language`（`846917d`，含 `main` 的 `612f549`），没有冲突。
+- **合并时 PR 31 还没有合并**（状态 OPEN，GitHub 检查在跑）。按协调者的安排先合它的分支，内容与它合进 `main` 后相同。
+
+| 核对 | 结果 |
+|---|---|
+| 四份正文与改后全文目录 `diff -r` | 无输出 |
+| `LEGAL_VERSION` | `2026-12-29` |
+| `infra/README.md` 的 V3.3 说明 | 只有一段，两个 change 都写着 |
+| `git merge-base --is-ancestor origin/main HEAD` | 是 |
+| `vitest run test/unit`（`apps/auth`） | 467/467 通过 |
+| `typecheck`、`lint`（`apps/auth`） | 退出码 0 |
+| `make infra-check`（先用合并后的代码重建 `curryxu-auth:local`） | 通过：Python 170 条（跳过 1）、node 52 条、脚本 304 条、镜像健康检查；本机没有 actionlint，这一项跳过 |
+| `.sdd/scripts/check.sh` | 33/33 通过 |
+
+本机没有运行 `make check` 全量和端到端；合并后的提交还没有推送，GitHub 检查没跑过它。
+
+## Human Acceptance
+
+- 验收人：owner。时间：2026-12-29。
+- 步骤：待办 107，事件 e2409 问「这一版条款可以写进隐私政策吗？同意的话，检查通过后我直接合并并上线，不再问你。」，问题附的是改后全文四份做成的页面。
+- 结论：事件 e2424，owner 答「可以，检查通过就直接上线」。
+- [ ] 上线后验收
