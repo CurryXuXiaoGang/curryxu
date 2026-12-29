@@ -21,7 +21,7 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: apps/web/package.json
+          package_json_file: apps/home/package.json
       - uses: astral-sh/setup-uv@v10.4.2
       - name: 安装后端依赖
         run: uv sync --frozen
@@ -51,7 +51,7 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: apps/web/package.json
+          package_json_file: apps/home/package.json
       - uses: astral-sh/setup-uv@v10.4.2
       - name: 安装后端依赖
         run: uv sync --frozen
@@ -84,7 +84,7 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: apps/web/package.json
+          package_json_file: apps/home/package.json
       - uses: astral-sh/setup-uv@v10.4.2
       - name: 安装后端依赖
         run: uv sync --frozen

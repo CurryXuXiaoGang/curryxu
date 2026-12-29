@@ -1,4 +1,4 @@
-"""发布工作流的断言。"""
+"""发布工作流与 CI 工作流的断言。"""
 
 import glob
 import os
@@ -9,6 +9,7 @@ import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "curryxu-com-release.yml")
+CI = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 ECR_NODE = "public.ecr.aws/docker/library/node:"
 
 
@@ -144,6 +145,28 @@ class WorkflowTest(unittest.TestCase):
         self.assertTrue(uses)
         for ref in uses:
             self.assertRegex(ref, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
+
+    def test_ci_job_names_are_stable(self):
+        # 分支保护按检查名认 check；改作业 id 或加 name 都会让必过检查永远等不到
+        with open(CI, encoding="utf-8") as f:
+            jobs = yaml.safe_load(f)["jobs"]
+        self.assertEqual(sorted(jobs), ["check", "e2e", "security"])
+        for name, job in jobs.items():
+            self.assertNotIn("name", job, name)
+
+    def test_pnpm_version_comes_from_home(self):
+        with open(CI, encoding="utf-8") as f:
+            ci = yaml.safe_load(f)
+        steps = [
+            step
+            for workflow in (ci, self.workflow)
+            for job in workflow["jobs"].values()
+            for step in job["steps"]
+            if step.get("uses", "").startswith("pnpm/action-setup@")
+        ]
+        self.assertGreaterEqual(len(steps), 4)
+        for step in steps:
+            self.assertEqual(step["with"]["package_json_file"], "apps/home/package.json")
 
 
 if __name__ == "__main__":

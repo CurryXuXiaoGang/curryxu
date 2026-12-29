@@ -9,8 +9,8 @@
 
 ## 2. 先把共用检查搬走
 
-- [ ] 2.1 在 `infra/tests` 用 `unittest` 重写工具链测试与 gitleaks 配置测试，目标清单按新 `Makefile`（Req: D2；Verify: `make infra-check` 通过；旧版本号与缺注释两种故意破坏下失败）
-- [ ] 2.2 把 pnpm 版本来源改到 `apps/home/package.json`：检查脚本与两个工作流（Req: D1；Verify: 工具链测试与 `test_workflow.py` 通过）
+- [x] 2.1 在 `infra/tests` 用 `unittest` 重写工具链测试与 gitleaks 配置测试，目标清单按新 `Makefile`（Req: D2；Verify: `make infra-check` 通过；旧版本号与缺注释两种故意破坏下失败）
+- [x] 2.2 把 pnpm 版本来源改到 `apps/home/package.json`：检查脚本与两个工作流（Req: D1；Verify: 工具链测试与 `test_workflow.py` 通过）
 
 ## 3. 摘掉接线
 
