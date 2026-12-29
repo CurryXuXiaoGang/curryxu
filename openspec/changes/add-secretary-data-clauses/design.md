@@ -23,6 +23,7 @@
 - **D9 `infra/README.md` 在原 V3.3 段里补上本 change 的名字和 V3.4 备用路线指引** —— 备选：另起一段 —— 来源：Agent 自定 —— 依据：arch.md §8。
 - **D10 备用路线里两处「主要变化」的文字由 V3.3 文字删去语言那部分得到；`add-account-language` 的「载明账号里的界面语言」随之 MODIFIED** —— 备选：另写新句子；保留语言那句（不符合「只写这次的内容」） —— 来源：「只写这次」为协调者定，删法与规格处理为 Agent 自定；备用路线的文字 owner 没有看过（待办 107 的答复针对 V3.3 这一版），待 owner 确认 —— 依据：sdd-standard §3.2。
 - **D11 整支评审后改了本文件几处说明：基线合规表的导出一行、开关默认值那条风险，改成只写做法；Migration Plan 补上改发布日时要同步改测试里的日期断言。推送前并进原规划提交** —— 备选：另加一个提交（原句仍会随历史公开） —— 来源：Agent 自定 —— 依据：仓库公开，只写做法。
+- **D12 核对后改三处，正文不动：备用路线第 5 步英文句子补逗号；三个场景各补一句对用户的承诺及其断言（原始记录不发给我们、关统计/退出/注销时清除、错误信息可能公开）；`infra/README.md` 补「改日期要同步改测试断言」。第一（十四）项五条里其余分句接受不补测试，逐字比对已经够了** —— 备选：逐句全补 —— 来源：协调者定（断言截取的字串：Agent 自定） —— 依据：arch.md §5。
 
 ### 现有四条需求为什么不改
 
@@ -541,7 +542,7 @@ the Privacy Policy now covers the interface language you choose on the web pages
    - `Main changes in this update (V3.4): mysecretary will record how its features are used (on by default, and you can turn it off); and when the mysecretary app or web version hits an error, it will send us error information.`
 5. 用户协议十一、本次更新整段换成：
    - `本次更新（V3.4）的主要变化：本协议内容没有变化；《隐私政策》补充记录我的秘书的使用记录和客户端错误信息。`
-   - `Main changes in this update (V3.4): this agreement itself is unchanged; the Privacy Policy now covers mysecretary usage records and client error information.`
+   - `Main changes in this update (V3.4): this agreement itself is unchanged; the Privacy Policy now covers mysecretary usage records, and client error information.`
 6. `legal-content.test.ts`：两处 `V3.3` 改 `V3.4`，日期断言改为 D；删掉「载明账号里的界面语言」下的「主要变化里说明」，改成规格里的新场景。
 7. 本 change 的规格增量加 `## MODIFIED Requirements`「载明账号里的界面语言」：正文删去「并在本次更新的主要变化里说明换设备也用它」，删场景「主要变化里说明」，保留「账号信息里列出」并补场景「历史版本列出 V3.3」（隐私政策附则中文含「生效的V3.3」，英文含 `V3.3 effective`），同时加对应测试。需 `add-account-language` 先归档。
 8. `infra/README.md` 的版本说明改为 V3.4 与 D。

@@ -467,7 +467,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **协议 V3.2（两步验证数据）**：合并不会上线，但合并以后，任何一次 `release-auth` 或 `release-all` 都会把新协议发出去。版本号和生效日期取自 `apps/auth/src/legal/legal.service.ts` 的 `LEGAL_VERSION`（当时为 `2026-12-28`，是预定日期）：发布日期如果不是 2026-12-28，发布前要先改它并合进 `main`。账号页改版这次还要求秘书和静态页先发完，才能 `release-auth`（见「账号页改版这次的上线顺序」）。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
-**协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，本次用 `release-all`。`LEGAL_VERSION` 现为 `2026-12-29`，发布日期不同就先改它并合进 `main`。如果前者已单独发布，条款改走 V3.4，改哪几处见后者 `design.md` 的 Migration Plan。
+**协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，本次用 `release-all`。`LEGAL_VERSION` 现为 `2026-12-29`，发布日期不同就先改它并合进 `main`。改 `LEGAL_VERSION` 时，`legal-content.test.ts` 里的日期断言要一起改。如果前者已单独发布，条款改走 V3.4，改哪几处见后者 `design.md` 的 Migration Plan。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 
