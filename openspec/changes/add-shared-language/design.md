@@ -17,6 +17,7 @@
 - 博客待办 113，e2618：「……整个系统是支持中英文切换的。」「……不是的，要做到跟用户的选择一致，和我的秘书一样。」「……按照账号为准」
 - 同上，e2653（回答博客的规划）：「可以，就这样」
 - 待办 116，e2625：「没登录时在主页点了语言，也改成一直记住吗？ → 不改，关掉就忘」「我的秘书的语言，也合成一份、跟着账号走吗？ → 要，三个网站和 App 都一样」「隐私政策里不够准的几处措辞，这次一起改吗？ → 一起改」
+- 待办 116，问题 e2737、回答 e2739（2026-12-29）：「隐私政策里这一句，可以这样改吗？ → 可以，就这样改」
 
 - 待办 116，问题 e2709、回答 e2713（2026-12-29）：「规划和条款原句，可以照这样做吗？ → 可以，照这样做」「写完并请没参与的会话核对、检查都通过后，要直接合并并上线吗？ → 直接上线，不用再问」
 
@@ -341,7 +342,7 @@ number of recognized characters), but not the audio or the recognized text. When
 改为：
 
 ```
-（十一）博客：阅读博客不需要登录，没有评论，也不要求您填写任何内容。从博客按登录状态显示「登录」或「账号」时起，您登录后在博客切换语言，会保存到您的账号（见第（一）项）；打开博客的页面时，您的浏览器会问 curryxu.com 的登录接口：您是否已登录、账号里选的是哪种语言。答复用来决定显示「登录」还是「账号」、用哪种语言显示。您是否已登录，博客不保存，也不发给博客的服务器；账号里的语言会记进 Cookie blog_lang（见第（二）项），博客的服务器能从它看到语言和标记，从标记能看出您登录过账号。</p>
+（十一）博客：阅读博客不需要登录，没有评论，也不要求您填写任何内容。从博客按登录状态显示「登录」或「账号」时起，您登录后在博客切换语言，会保存到您的账号（见第（一）项）；打开博客的页面时，您的浏览器会问 curryxu.com 的登录接口：您是否已登录、账号里选的是哪种语言。答复用来决定显示「登录」还是「账号」、用哪种语言显示。博客的页面不保存答复里的「是否已登录」，也不把它发给博客的服务器；账号里的语言会记进 Cookie blog_lang（见第（二）项），博客的服务器能从它看到语言和标记，从标记能看出您登录过账号。</p>
 <p>和访问其他网站一样，
 ```
 
@@ -354,7 +355,7 @@ number of recognized characters), but not the audio or the recognized text. When
 英文改为：
 
 ```
-(11) Blog: you do not need to log in to read the blog, there are no comments, and you are not asked to enter anything. Once the blog shows "Sign in" or "Account" depending on whether you are logged in, a language you choose on the blog while logged in is saved to your account (see item (1)), and when you open a page of the blog, your browser asks the login endpoint on curryxu.com whether you are logged in and which language your account has chosen. The answer decides whether "Sign in" or "Account" is shown and which language is used. The blog does not store whether you are logged in and does not send that to the blog's server. The language in your account is recorded in the blog_lang cookie (see item (2)); from it, the blog's server can see the language and its marker, and a marker shows that you have logged in to an account.</p>
+(11) Blog: you do not need to log in to read the blog, there are no comments, and you are not asked to enter anything. Once the blog shows "Sign in" or "Account" depending on whether you are logged in, a language you choose on the blog while logged in is saved to your account (see item (1)), and when you open a page of the blog, your browser asks the login endpoint on curryxu.com whether you are logged in and which language your account has chosen. The answer decides whether "Sign in" or "Account" is shown and which language is used. The blog's pages do not store the part of the answer that says whether you are logged in, and do not send it to the blog's server. The language in your account is recorded in the blog_lang cookie (see item (2)); from it, the blog's server can see the language and its marker, and a marker shows that you have logged in to an account.</p>
 <p>As with any website,
 ```
 
