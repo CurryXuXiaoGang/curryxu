@@ -103,12 +103,12 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 `LEGAL_VERSION` 应等于实际发布日期；改好后当天没发出去，合并和部署前改成实际发布日期。
 
-1. 把 `LEGAL_VERSION` 改成发布当天的日期（`YYYY-MM-DD`）。只改日期时，正文和测试都不用改。改日期之前不要合并到 main 或部署。
+1. 把 `LEGAL_VERSION` 改成发布当天的日期（`YYYY-MM-DD`）。只改日期时，正文不用改，`test/unit/legal-content.test.ts` 里的日期断言要一起改。改日期之前不要合并到 main 或部署。
 2. 运行 `pnpm --dir apps/auth test`。
 3. 合并到 main，确认 GitHub 上的 `make check` 通过。
 4. 部署前确认发布顺序，见 [infra/README.md「发布与回滚」](../../infra/README.md#发布与回滚)。注意：合并之后，从 main 运行任何 `release-auth` 或 `release-all`（即使是为了别的事）都会把新协议发出去。
 
-   部署登录服务：手动触发 GitHub Actions 的 `curryxu-com-release`，动作选 `release-auth`，版本填 main 当前提交号前 8 位，`url` 填 `https://curryxu.com`（域名尚未切换时才填分发的默认域名）。
+   部署登录服务：手动触发 GitHub Actions 的 `curryxu-com-release`，动作按该版发布说明选，版本填 main 当前提交号前 8 位，`url` 填 `https://curryxu.com`（域名尚未切换时才填分发的默认域名）。
 
 5. 读线上两种语言的协议和版本号，核对日期与正文。工作流里的线上检查（`smoke`）不核对日期和正文，要单独读。公司网络下的这台电脑访问不了 `*.curryxu.com`：改用手机网络运行下面的命令，或把其中的域名换成分发的默认域名 `*.cloudfront.net`（栈 `curryxu-com-edge` 的输出 `DistributionDomainName`，见 [infra/README.md](../../infra/README.md)）。
 
