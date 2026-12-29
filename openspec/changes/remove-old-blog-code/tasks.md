@@ -14,9 +14,9 @@
 
 ## 3. 摘掉接线
 
-- [ ] 3.1 改 `Makefile`、`scripts/e2e.sh`、`docker-compose.yml`，删五个只服务旧代码的脚本（Req: D4、D5；Verify: `make -n` 对比只少 web、api、deploy 相关行；`make auth-dev` 能起）
-- [ ] 3.2 改 `ci.yml`、`curryxu-com-release.yml` 与 `test_workflow.py`（Req: 设计工作流表、D9、D10、D12；Verify: `make infra-check` 与 actionlint 通过）
-- [ ] 3.3 删 `tokens.test.ts` 里「与博客一致」一条（Req: site-shell 移除；Verify: `apps/home` 用例数恰好少 1）
+- [x] 3.1 改 `Makefile`、`scripts/e2e.sh`、`docker-compose.yml`，删五个只服务旧代码的脚本（Req: D4、D5；Verify: `make -n` 对比只少 web、api、deploy 相关行；`make auth-dev` 能起）
+- [x] 3.2 改 `ci.yml`、`curryxu-com-release.yml` 与 `test_workflow.py`（Req: 设计工作流表、D9、D10、D12；Verify: `make infra-check` 与 actionlint 通过）
+- [x] 3.3 删 `tokens.test.ts` 里「与博客一致」一条（Req: site-shell 移除；Verify: `apps/home` 用例数恰好少 1）
 
 ## 4. 删除
 

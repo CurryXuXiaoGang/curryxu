@@ -1,5 +1,7 @@
 """工具链检查脚本与 Makefile 工具链门禁的断言。"""
 
+from __future__ import annotations
+
 import shutil
 import subprocess
 import tempfile
@@ -166,6 +168,15 @@ class MakefileTest(TempDirTest):
                 self.assertEqual(
                     first_recipe, TOOLCHAIN_CALL, f"make {target} 的第一条命令应是工具链检查"
                 )
+
+    def test_old_code_is_not_run(self):
+        bin_dir = _hermetic_bin(self.tmp_path)
+        for target in ("check", "test", "typecheck", "lint", "build", "e2e"):
+            with self.subTest(target=target):
+                result = _run(["make", "-n", target], bin_dir)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for old in ("apps/web", "apps/api", "check-api-contract", "deploy-check", "E2E_APP"):
+                    self.assertNotIn(old, result.stdout)
 
     def test_check_runs_toolchain_once(self):
         result = _run(["make", "-n", "check"], _hermetic_bin(self.tmp_path))

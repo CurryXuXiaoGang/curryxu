@@ -1,6 +1,5 @@
 """发布工作流与 CI 工作流的断言。"""
 
-import glob
 import os
 import re
 import unittest
@@ -84,9 +83,27 @@ class WorkflowTest(unittest.TestCase):
             position(job, "infra/smoke.sh"),
         ]
         self.assertEqual(order, sorted(order))
-        for app in ("web", "auth", "home"):
+        for app in ("auth", "home"):
             self.assertLess(position(job, f"pnpm --dir apps/{app} install --frozen-lockfile"), order[2])
-        self.assertLess(position(job, "uv sync --frozen"), order[2])
+
+    def test_release_installs_what_ci_check_installs(self):
+        # 发布作业在 PR 上跑不了，少装了东西只能靠和 CI 对照发现
+        with open(CI, encoding="utf-8") as f:
+            check = yaml.safe_load(f)["jobs"]["check"]
+
+        def installs(job):
+            return {s["run"] for s in job["steps"] if "install --frozen-lockfile" in s.get("run", "")}
+
+        self.assertEqual(installs(self.jobs["release"]), installs(check))
+        for job in (self.jobs["release"], check):
+            self.assertTrue(any(s.get("uses", "").startswith("astral-sh/setup-uv@") for s in job["steps"]))
+
+    def test_workflows_do_not_reference_old_code(self):
+        for path in (WORKFLOW, CI):
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for old in ("apps/web", "apps/api", "NEXT_TELEMETRY_DISABLED"):
+                self.assertNotIn(old, text, os.path.basename(path))
 
     def test_release_all_runs_auth_then_web(self):
         job = self.jobs["release"]
@@ -96,16 +113,21 @@ class WorkflowTest(unittest.TestCase):
 
     def test_base_images_pulled_from_docker_hub_under_ecr_public_names(self):
         # GitHub 的机器匿名拉 ECR Public 常超限额
+        with open(os.path.join(ROOT, "Makefile"), encoding="utf-8") as f:
+            apps = re.findall(r"^\tdocker build .*?(apps/\S+)", f.read(), re.M)
+        self.assertTrue(apps)
         tags = {"26-bookworm-slim"}
-        for path in glob.glob(os.path.join(ROOT, "apps", "*", "Dockerfile")):
-            with open(path, encoding="utf-8") as f:
+        for app in apps:
+            with open(os.path.join(ROOT, app, "Dockerfile"), encoding="utf-8") as f:
                 tags.update(re.findall(rf"^FROM {re.escape(ECR_NODE)}(\S+)", f.read(), re.M))
-        job = self.jobs["release"]
-        script = job["steps"][position(job, "docker pull")]["run"]
-        loop = re.search(r"for tag in ([^;]+); do", script).group(1).split()
-        self.assertLessEqual(tags, set(loop))
-        self.assertIn('docker pull --quiet "node:${tag}"', script)
-        self.assertIn(f'docker tag "node:${{tag}}" "{ECR_NODE}${{tag}}"', script)
+        with open(CI, encoding="utf-8") as f:
+            check = yaml.safe_load(f)["jobs"]["check"]
+        for job in (self.jobs["release"], check):
+            script = job["steps"][position(job, "docker pull")]["run"]
+            self.assertEqual(set(re.findall(r"docker pull --quiet node:(\S+)", script)), tags)
+            for tag in tags:
+                self.assertIn(f"docker tag node:{tag} {ECR_NODE}{tag}", script)
+            self.assertNotIn("for ", script)
 
     def test_account_mismatch_stops(self):
         for name in ("release", "rollback"):

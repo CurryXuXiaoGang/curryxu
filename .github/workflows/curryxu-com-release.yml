@@ -32,9 +32,6 @@ concurrency:
   group: curryxu-com-release
   cancel-in-progress: false
 
-env:
-  NEXT_TELEMETRY_DISABLED: "1"
-
 # 不写 environment：写了之后 OIDC 的 sub 就不是分支格式，会被信任策略拒绝
 jobs:
   release:
@@ -57,11 +54,6 @@ jobs:
         with:
           package_json_file: apps/home/package.json
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: 安装后端依赖
-        run: uv sync --frozen
-        working-directory: apps/api
-      - name: 安装前端依赖
-        run: pnpm --dir apps/web install --frozen-lockfile
       - name: 安装登录服务依赖
         run: pnpm --dir apps/auth install --frozen-lockfile
       - name: 安装主页依赖
@@ -70,10 +62,8 @@ jobs:
       # 后面的 make check 和发布时的 docker build 都用本地这份
       - name: 预先下载 Node 基础镜像
         run: |
-          for tag in 26-slim 26-bookworm-slim; do
-            docker pull --quiet "node:${tag}"
-            docker tag "node:${tag}" "public.ecr.aws/docker/library/node:${tag}"
-          done
+          docker pull --quiet node:26-bookworm-slim
+          docker tag node:26-bookworm-slim public.ecr.aws/docker/library/node:26-bookworm-slim
       - name: make check
         run: make check
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

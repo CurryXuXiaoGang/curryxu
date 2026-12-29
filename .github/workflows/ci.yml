@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  NEXT_TELEMETRY_DISABLED: "1"
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,11 +20,6 @@ jobs:
         with:
           package_json_file: apps/home/package.json
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: 安装后端依赖
-        run: uv sync --frozen
-        working-directory: apps/api
-      - name: 安装前端依赖
-        run: pnpm --dir apps/web install --frozen-lockfile
       - name: 安装主页依赖
         run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装登录服务依赖
@@ -35,10 +27,8 @@ jobs:
       # 共用的机器从 ECR Public 匿名下载常超限额；Docker Hub 上是同一个镜像
       - name: 预先下载 Node 基础镜像
         run: |
-          for tag in 26-slim 26-bookworm-slim; do
-            docker pull --quiet "node:${tag}"
-            docker tag "node:${tag}" "public.ecr.aws/docker/library/node:${tag}"
-          done
+          docker pull --quiet node:26-bookworm-slim
+          docker tag node:26-bookworm-slim public.ecr.aws/docker/library/node:26-bookworm-slim
       - name: make check
         run: make check
 
@@ -52,16 +42,10 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: apps/home/package.json
-      - uses: astral-sh/setup-uv@v10.4.2
-      - name: 安装后端依赖
-        run: uv sync --frozen
-        working-directory: apps/api
-      - name: 安装前端依赖
-        run: pnpm --dir apps/web install --frozen-lockfile
       - name: 安装主页依赖
         run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装 Playwright 浏览器与系统依赖
-        run: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
+        run: pnpm --dir apps/home exec playwright install --with-deps chromium webkit
       - name: make e2e
         run: make e2e
       - name: 上传 Playwright 报告
@@ -69,9 +53,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: |
-            apps/web/playwright-report
-            apps/home/playwright-report
+          path: apps/home/playwright-report
 
   security:
     runs-on: ubuntu-latest
@@ -85,23 +67,10 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: apps/home/package.json
-      - uses: astral-sh/setup-uv@v10.4.2
-      - name: 安装后端依赖
-        run: uv sync --frozen
-        working-directory: apps/api
-      - name: 安装前端依赖
-        run: pnpm --dir apps/web install --frozen-lockfile
       - name: 安装主页依赖
         run: pnpm --dir apps/home install --frozen-lockfile
       - name: 安装登录服务依赖
         run: pnpm --dir apps/auth install --frozen-lockfile
-      - name: pip-audit（后端依赖漏洞扫描）
-        run: |
-          uv export --frozen --no-dev --no-hashes -o /tmp/req.txt
-          uv run pip-audit -r /tmp/req.txt --no-deps --disable-pip
-        working-directory: apps/api
-      - name: pnpm audit（前端依赖漏洞扫描）
-        run: pnpm --dir apps/web audit --audit-level=high
       - name: pnpm audit（主页依赖漏洞扫描）
         run: pnpm --dir apps/home audit --audit-level=high
       - name: pnpm audit（登录服务依赖漏洞扫描）

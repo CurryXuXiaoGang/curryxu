@@ -458,11 +458,3 @@ describe('对比度', () => {
     })
   }
 })
-
-// apps/web 删除后这条随之删掉
-describe('外观与小屏可访问', () => {
-  it('外观与小屏可访问：tokens.css 与博客一致', () => {
-    const blog = readFileSync(join(import.meta.dirname, '../../../web/src/styles/tokens.css'))
-    expect(readFileSync(CSS_PATH).equals(blog)).toBe(true)
-  })
-})
