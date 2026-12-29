@@ -90,7 +90,7 @@ test.describe('顶部导航', () => {
 
   test('顶部导航：放大字号后语言按钮换到下一行时靠右', async ({ page }) => {
     // 英文导航在 768px、32px 根字号下比内容区还宽，语言按钮必然另起一行，不取决于字体宽度
-    await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+    await page.addInitScript(() => sessionStorage.setItem('visitLang', 'en'))
     await page.setViewportSize({ width: 768, height: 720 })
     await page.goto('/')
     await page.evaluate(() => {
