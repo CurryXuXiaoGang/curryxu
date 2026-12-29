@@ -163,11 +163,11 @@
 - **AND** 中文含「客户端错误信息同样可能被整理成公开 Issue」，英文含 `Client error information may also be turned into public issues`
 
 #### Scenario: 暂存与限流
-- **WHEN** 读取两种语言的登录 Cookie 项末段和日志项
+- **WHEN** 读取两种语言的登录 Cookie 项里以「退出登录时」开头的段落（英文以 `Both cookies are cleared` 开头）和日志项
 - **THEN** 中文含「客户端错误信息（见第（八）项）」「超过7天仍没发出的」「重置密码和发送错误信息还会按 IP 地址限流」
 - **AND** 英文含 `keep client error information (see item (8))`、`still unsent after 7 days`、`and sending error information are also rate-limited by IP address`
-- **AND** 登录 Cookie 项末段中文含「还可能在您的设备上保存一份原始记录」，英文含 `may also save a raw record on your device`
-- **AND** 登录 Cookie 项末段中文含「再删除这份原始记录，它不会发给我们」，英文含 `then deletes the raw record, which is not sent to us`
+- **AND** 该段中文含「还可能在您的设备上保存一份原始记录」，英文含 `may also save a raw record on your device`
+- **AND** 该段中文含「再删除这份原始记录，它不会发给我们」，英文含 `then deletes the raw record, which is not sent to us`
 
 #### Scenario: 公开和接收方
 - **WHEN** 读取用途、跨境传输、接收方表和公开说明
@@ -197,12 +197,12 @@
 - **AND** 英文含 `stay in our service logs for 14 days`、`may retain your user ID`
 
 #### Scenario: 暂存和保存期限
-- **WHEN** 读取两种语言的登录 Cookie 项末段和保存期限表
-- **THEN** 末段中文含「使用记录（见第（十四）项）」「为使用统计保存您的用户编号」「各项系统权限上一次的结果」
-- **AND** 末段英文含 `usage records (see item (14))`、`your user ID is also kept on your device for usage statistics`、`the last result of each system permission request`
+- **WHEN** 读取两种语言的登录 Cookie 项里以「退出登录时」开头的段落（英文以 `Both cookies are cleared` 开头）和保存期限表
+- **THEN** 该段中文含「使用记录（见第（十四）项）」「为使用统计保存您的用户编号」「各项系统权限上一次的结果」
+- **AND** 该段英文含 `usage records (see item (14))`、`your user ID is also kept on your device for usage statistics`、`the last result of each system permission request`
 - **AND** 使用记录行中文含「超过180天」「注销账号时删除」「备份中再保留7天」「不含任何个人标识」，英文含 `more than 180 days old`、`delete your account`、`another 7 days`、`no personal identifier`
-- **AND** 末段中文含「会立即从您当时使用的设备上删除」「发现统计已关闭或那台设备上的登录已失效时才删除」「手机系统自带的备份里可能还有一份」
-- **AND** 末段英文含 `deleted immediately from the device you are using`、`finds that the statistics are off or that your login on that device is no longer valid`、`own backup may also hold a copy`
+- **AND** 该段中文含「会立即从您当时使用的设备上删除」「发现统计已关闭或那台设备上的登录已失效时才删除」「手机系统自带的备份里可能还有一份」
+- **AND** 该段英文含 `deleted immediately from the device you are using`、`finds that the statistics are off or that your login on that device is no longer valid`、`own backup may also hold a copy`
 
 #### Scenario: 用途、依据、权利和接收方
 - **WHEN** 读取用途、法律依据、自助途径和接收方表
