@@ -129,7 +129,7 @@ unittest 192、node 52、脚本测试 304（三次回报相同的有 `00df331`�
 | legal-documents / 载明博客的数据处理 | 写作后台读取登录标记 | `auth/test/unit/legal-clauses.test.ts:840` |
 | legal-documents / 载明博客的数据处理 | 询问登录状态和语言 | `auth/test/unit/legal-clauses.test.ts:865` |
 | legal-documents / 载明博客的数据处理 | Cookie 里的标记 | `auth/test/unit/legal-clauses.test.ts:886` |
-| legal-documents / 载明博客的数据处理 | 语言 Cookie | `auth/test/unit/legal-clauses.test.ts:430` |
+| legal-documents / 载明博客的数据处理 | 语言 Cookie | `auth/test/unit/legal-clauses.test.ts:900` |
 | legal-documents / 载明客户端错误信息 | 发送的内容和不含的内容 | `auth/test/unit/legal-clauses.test.ts:1266` |
 | legal-documents / 载明客户端错误信息 | 暂存与限流 | `auth/test/unit/legal-clauses.test.ts:1288` |
 | legal-documents / 载明客户端错误信息 | 公开和接收方 | `auth/test/unit/legal-clauses.test.ts:1316` |
@@ -169,20 +169,20 @@ unittest 192、node 52、脚本测试 304（三次回报相同的有 `00df331`�
 | 维度 | 结果 |
 |---|---|
 | Completeness | 任务 13/13；新增或修改的要求 19 条都有实现；删除 1 条已确认旧行为不在；改名 2 条行为仍在 |
-| Correctness | 19/19 要求、66/66 场景有对应测试（按上面的场景表核对引用位置；1 处行号写错，见 S3） |
+| Correctness | 19/19 要求、66/66 场景有对应测试（按上面的场景表核对引用位置；1 处行号写错已改，见 S3） |
 | Coherence | 实现与 design.md 的决定一致；代码写法与现有代码一致 |
 
 **CRITICAL：0 条。**
 
 **WARNING：1 条**
 
-- W1 约定 `docs/contracts/login.md`「秘书要做的（账号语言）」写得不够：没写 `language/sync` 失败或超时时秘书怎么办（昵称那节有写）；也没要求「设备上原有的语言不得自动推给账号」落到启动和登录时的同步上。照现文实现，有可能把别处选的语言盖掉。影响：在不同站点语言不一致的账号。本 change 的代码没有问题。处理：已报协调者，待定。建议在秘书开工前改约定，不拦本次合并。
+- W1 约定 `docs/contracts/login.md`「秘书要做的（账号语言）」写得不够：没写 `language/sync` 失败或超时时秘书怎么办（昵称那节有写）；也没要求「设备上原有的语言不得自动推给账号」落到启动和登录时的同步上。照现文实现，有可能把别处选的语言盖掉。影响：在不同站点语言不一致的账号。本 change 的代码没有问题。处理：已补（约定补了秘书不得自动推、失败或超时怎么办；design.md D24）。验证之后补的，只改文档，由协调者复核。
 
 **SUGGESTION：3 条**
 
-- S1 约定说网页保存语言后要续期，但没有单独一节写给博客（`blog_lang` 与登录标记的处理）。博客不照做时，别的站看到的访问令牌语言最多旧 15 分钟。处理：已报协调者，待定。
-- S2 迁移命令没有 `lock_timeout`。`users` 表上有长事务时，`ALTER TABLE` 会一直等，并让后来的读取排在它后面；`infra/README.md` 的失败处理没写这种情况。现有代码里没有发现这样的长事务。处理：已报协调者，待定。
-- S3 本文件场景表「载明博客的数据处理 / 语言 Cookie」指向 `legal-clauses.test.ts:430`，应为 `:900`；design.md Migration Plan 第 2 步没写怎么查当前版本。处理：已报协调者，待定。
+- S1 约定说网页保存语言后要续期，但没有单独一节写给博客（`blog_lang` 与登录标记的处理）。博客不照做时，别的站看到的访问令牌语言最多旧 15 分钟。处理：已补（约定加「博客要做的（账号语言）」）。验证之后补的，只改文档，由协调者复核。
+- S2 迁移命令没有 `lock_timeout`。`users` 表上有长事务时，`ALTER TABLE` 会一直等，并让后来的读取排在它后面；`infra/README.md` 的失败处理没写这种情况。现有代码里没有发现这样的长事务。处理：已补（`infra/README.md` 写了迁移超时怎么办）。不加 `lock_timeout`：要加应所有迁移一起加，另开 change。验证之后补的，只改文档，由协调者复核。
+- S3 本文件场景表「载明博客的数据处理 / 语言 Cookie」指向 `legal-clauses.test.ts:430`，应为 `:900`；design.md Migration Plan 第 2 步没写怎么查当前版本。处理：已补（行号已改；Migration Plan 第 2 步写明现在线上的版本号）。验证之后补的，只改文档，由协调者复核。
 
 没有发现安全问题。
 
