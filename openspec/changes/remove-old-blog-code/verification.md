@@ -237,3 +237,108 @@ Task 4 在删除提交前的本机检查（全部退出码 0）：`make infra-ch
 - 引用搜索比 plan 允许的清单多保留 `apps/home/src/lib/blog-posts/index.ts` 一行。
 - `infra/tests/test_toolchain.py` 多加了 `from __future__ import annotations`。
 - `docs/baseline/arch.md` 里还有几处旧说法没改（不在 `baseline-edits.md` 范围内）：版本核对说明里的 `PyPI`、CDN 行的「文章页 HTML」、§9 产物清单里的 `.venv/`、`.next/`。
+
+## OpenSpec Verify
+
+- 时间：2026-12-29 15:10（CST）
+- commit：`32cb11a`（对照起点 `301bfce`）
+- 上下文：**新上下文，没有参与实现**
+- 方式：`/openspec-verify-change remove-old-blog-code`；逐行读 diff 与两个工作流，另做下面的归档演练和 arm64 容器运行。没有改任何代码。
+
+### 报告
+
+| Dimension | Status |
+|---|---|
+| Completeness | 11/11 tasks；55 条移除项（`account` 38、`site-deployment` 9、`site-shell` 8）已核对；ADDED / MODIFIED 为 0 |
+| Correctness | Not applicable（no ADDED or MODIFIED requirements） |
+| Coherence | 实现与 design.md 的 Decisions 一致 |
+
+- CRITICAL：0 条。
+- WARNING：0 条。
+- SUGGESTION：2 条，见下。
+
+三份规格里的行为原来由 `apps/web`、`apps/api`、`deploy/` 实现，这些已不在本仓库。`apps/home` 与 `apps/auth` 里相似的登录、外观行为由 `sign-in-pages`、`auth-service`、`home-page` 等主规格和设计基线管，不算「移除项仍在实现」。`account` 按它自己的 Purpose 是博客站点的规格；没有拿它的 173 个场景和这些主规格逐条比对。
+
+#### SUGGESTION 逐条
+
+| # | 内容 | 位置与重现 | 影响 | 处理结论 |
+|---|---|---|---|---|
+| S1 | `docker-compose.yml` 的 postgres 镜像「不用 `latest`」原有测试，删后没有替代 | `301bfce:apps/api/tests/unit/test_compose_consistency.py`；现在 `infra/tests` 里没有读 compose 的用例 | 现值 `postgres:18.7`，符合；以后改成 `latest` 不会有检查拦住 | 交协调者决定 |
+| S2 | 「`.gitignore` 挡住两个本机部署配置文件」原有测试，删后没有替代 | `301bfce:deploy/tests/run.sh` 用例 25 | 规则本身没变，`git check-ignore -v` 对两个文件名都命中；以后删掉规则不会有测试拦住 | 交协调者决定 |
+
+### 重点一：被删的非博客检查与现在的替代
+
+| 原检查 | 现在由什么代替 |
+|---|---|
+| `test_check_toolchain.py`：脚本的版本判断（Node、pnpm 过旧或过新、缺命令、来源文件读不出等） | `infra/tests/test_toolchain.py`，逐条都在 |
+| 同上：用 Node / pnpm 的 `make` 目标先做检查、`check` 只查一次、版本不对先失败 | 同一文件；去掉已删的 `dev`、`api-client`、`api-contract`，加了 `auth-dev`、`auth-migrate` |
+| 同上：`make migrate` 不做 Node 检查 | 不需要，目标已删 |
+| `test_gitleaks_config.py`（2 条） | `infra/tests/test_gitleaks.py`，2 条 |
+| `test_compose_consistency.py`：postgres 镜像与后端夹具一致且不用 `latest` | 夹具已删；`latest` 一项没有替代（S1） |
+| 同上：compose 不含邮件服务、`api` / `migrate` 的 `APP_ENV`、compose 与 `dev.sh` 不含 `MAIL_BACKEND` | 无；所对照的服务和脚本已删 |
+| `apps/home` 与 `apps/web` 的 `tokens.css` 一致 | 无；对照对象已删 |
+| `deploy/tests/run.sh` 用例 25（忽略规则） | 没有替代（S2） |
+| `deploy-check.sh` 顺带跑的 actionlint（查全部工作流） | `infra-check.sh` 有则运行；`ci.yml` 的 `security` 作业下载运行 |
+| `deploy-check.sh` 的 cfn-lint、`bash -n`、shellcheck、模板断言 | 只查 `deploy/`，对象已删；`infra/` 由 `infra-check.sh` 查 |
+| CI 的 `pip-audit`、web 的 `pnpm audit` | 对象已删；`apps/home`、`apps/auth` 的 `pnpm audit` 和 gitleaks 不变 |
+
+`.gitignore`、`.gitleaks.toml`、`.node-version`、`sdd-check.yml`、`apps/auth`、`infra/cfn`、`infra/lib`、`scripts/check-auth-image.sh` 与 `301bfce` 没有差别。
+
+### 重点二：搬家的两组测试
+
+逐条对照，没有变弱。gitleaks 那组的解析、正则、断言下限（至少 3 个字面量）和原来相同。工具链那组的假命令隔离、固定用 `/bin/bash`、各条断言的预期字样相同；参数化改成 `subTest`；临时仓库的版本来源随脚本改为 `apps/home/package.json`；另加一条「`make -n` 不再出现旧代码」。
+
+### 重点三：两个工作流
+
+- 作业 id 仍是 `check`、`e2e`、`security`，都没有 `name`。
+- 发布作业顺序不变：确认版本号、装依赖、预拉镜像、`make check`、取 AWS 凭证、确认账号、发布、线上检查。`rollback` 与 `smoke` 作业没有改动。
+- 发布前少掉的只有 `apps/api`、`apps/web` 的依赖安装和只有 web 镜像用的 `node:26-slim`；留下的应用检查一步不少。
+- 发布工作流没有实跑。
+
+### 重点四：arm64 Ubuntu 24.04 上的 `cfn-lint` 与 `unittest`
+
+环境：本机 `ubuntu:24.04` arm64 容器（`aarch64`，Ubuntu 24.04.5 LTS），仓库只读挂载，`--rm`，运行后容器不在。系统 `python3` 3.12.3；uv 0.14.0（工作流没有固定版本，运行 52465714695 与 52248151835 解析到的都是 0.14.0）；Node v26.15.1（发布作业由 `setup-node` 装 Node 26）。
+
+| 命令 | 结果 |
+|---|---|
+| `uvx cfn-lint==1.64.0 infra/cfn/*.yaml` | 退出码 0 |
+| `uv run --with pyyaml==6.0.5 --with jmespath==1.0.1 python -m unittest discover -s infra/tests -p 'test_*.py'`（解释器 3.12.3） | `Ran 190 tests`，`OK (skipped=1)`，即通过 189、跳过 1 |
+
+第一次运行时容器里没装 Node，2 条用例以 `FileNotFoundError: 'node'` 出错；装上后全部通过。`jmespath` 在 3.12 上打印一条 `PendingDeprecationWarning`，不影响结果。这是容器里的结果，不是 GitHub 的 `ubuntu-24.04-arm` runner。
+
+### 重点五：文档
+
+对照 `baseline-edits.md` 逐处看了三份基线和 `CLAUDE.md` 的 diff，没有超出表里意思的改动；措辞落点上的出入已记在 design.md D18 至 D20。「保留的四处」都在：接口约定（含 §6 公开读接口 p95、§10 接口契约）、队列和长任务（§1、§6、§8、§10）、四个统一机制与 §1 的 AI 网关一句、模块化单体。
+
+### 重点六：归档能不能走通
+
+- `.openspec.yaml` 有 `retire_capabilities: true`。
+- 三份主规格都只有标题、`## Purpose`、`## Requirements`；delta 的 REMOVED 名字与主规格要求逐一相同（38、9、8）。这符合归档技能（经 `openspec-sync-specs`）整份移除的条件：移除后不剩要求、没有其他章节。
+- 演练：把 `32cb11a` 导出到临时目录（副本，仓库本身没有归档），在副本里跑 `openspec archive remove-old-blog-code -y`（CLI 2.3.0）：三份主规格都显示 `Retiring …: all requirements removed`；之后副本里 `.sdd/scripts/check.sh` 36 passed、0 failed。副本已删。演练用的是 CLI，真正归档仍须用技能。
+- 主规格、契约、代码里没有别处引用这三份规格文件。
+
+### GitHub 检查（`32cb11a`）
+
+运行 52468311385，第一次即 success：`check` 162 秒、`e2e` 379 秒、`security` 21 秒。日志：`apps/home` Vitest 1258 过、1 跳过，`apps/auth` 912，`unittest` 190，`node --test` 52，脚本测试 304，主页端到端 268。条数与 `f72067f` 相同。
+
+### 结论
+
+All checks passed：没有 CRITICAL 和 WARNING，2 条 SUGGESTION。可以归档。
+
+## Baseline Compliance
+
+| 条款 | 证据 | 结论 |
+|---|---|---|
+| arch.md §1 技术栈与版本、不建根级 workspace | 仓库根没有 `package.json`、`pnpm-workspace.yaml`；本 change 不加依赖 | 符合 |
+| arch.md §2 绿灯 = `make check`、单一入口 | 运行 52468311385 的 `check` 通过；`test_toolchain.py` 守着各目标先做工具链检查 | 符合 |
+| arch.md §3 目录与依赖规则 | `apps/` 下只有 `home`、`auth`，与 §3 目录树一致；`apps/auth` 无改动 | 符合 |
+| arch.md §4 编码规范 | 产品代码只删 `tokens.test.ts` 一条用例，lint 与 `tsc` 随 `check` 通过；`apps/auth/Dockerfile` 与 compose 的镜像都不是 `latest`；提交信息是 Conventional Commits | 符合 |
+| arch.md §5 测试分层 | `apps/home`、`apps/auth` 的单测与主页端到端条数见上；后端测试层按 owner 决定删除（e2430） | 符合 |
+| arch.md §6 非功能指标 | 不改应用行为；`apps/home` 构建仍检查首屏 JS 体积（`make build`） | 符合 |
+| arch.md §7 安全与密钥 | `.gitleaks.toml`、`.gitignore` 无改动；`security` 作业通过；发布仍走 OIDC | 符合（S2 是缺少测试，不是规则缺失） |
+| arch.md §8 发布与回滚 | 见「重点三」；`test_release_checks_before_touching_aws` 守着顺序 | 静态符合；发布工作流未实跑 |
+| arch.md §9 工具链排除项 | 留下的应用配置无改动 | 符合 |
+| design.md §2.1 令牌真源 | `apps/home/src/styles/tokens.css` 无改动，§2.1 指向它 | 符合 |
+| design.md 其余界面条款（§2 至 §7） | 本 change 不改界面 | 不适用 |
+| prod.md §3 能力地图 | `account`、`site-deployment` 行已删；`site-shell` 按「内容站能力在 `blog` 仓库」保留 | 符合 |
+| prod.md §8 AC-1 至 AC-6 | 只移除要求，不新增行为 | 不适用 |
