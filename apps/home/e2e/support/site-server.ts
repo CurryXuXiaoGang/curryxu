@@ -12,6 +12,7 @@ import {
   type ViewerResponse,
 } from '../../edge/load.ts'
 import { DAYS, INDEX } from '../../src/features/daily-news/fixtures.ts'
+import { createFakeBlog } from './fake-blog.ts'
 
 type Api = (req: IncomingMessage, res: ServerResponse) => void
 
@@ -130,10 +131,13 @@ function serveDefault(
 export async function startSite({
   port,
   api = unavailable,
+  blog = createFakeBlog().handle,
   dist = DIST,
 }: {
   port: number
   api?: Api
+  /** blog.curryxu.com 的 /api/；缺省是空列表 */
+  blog?: Api
   dist?: string
 }) {
   const handler = loadViewerRequest()
@@ -151,6 +155,8 @@ export async function startSite({
       else if (pathname.startsWith('/daily/')) {
         serveDaily(req, res, pathname, dailyHandler, dailyHeaders)
       } else serveDefault(req, res, pathname, handler, securityHeaders, dist)
+    } else if (host === 'blog.curryxu.com' && pathname.startsWith('/api/')) {
+      blog(req, res)
     } else if (OTHER_SITES.includes(host)) {
       res.writeHead(200, { 'content-type': TYPES['.html'] })
       res.end(`<!doctype html><meta charset="UTF-8"><title>${host}</title><h1>${host}</h1>`)

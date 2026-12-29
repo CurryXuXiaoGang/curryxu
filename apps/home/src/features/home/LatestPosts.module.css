@@ -1,0 +1,138 @@
+/* 最近的文章。占位、骨架、格子都装在同一个固定最小高度的位置里，答复到达时下面的内容不动 */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+/* 间距交给 .head，标题和注明按基线对齐 */
+.head h2 {
+  margin: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.slot {
+  /* 224px：放得下两行标题、三行摘要和日期。用 min-height，放大字号时允许撑高 */
+  --card-height: calc(var(--space-12) * 4 + var(--space-8));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: var(--card-height);
+}
+
+.soon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  text-align: center;
+}
+
+.soonTitle {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.soonHint {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+
+/*
+ * 手机上左右划。内边距给焦点环留位置，再用负外边距抵掉。
+ * 不显示滚动条：它会让有文章时比占位高出一截；第二格露出的一角说明还能划
+ */
+.list {
+  display: flex;
+  gap: var(--space-3);
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--space-1);
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex: 0 0 85%;
+  min-width: 0;
+  min-height: var(--card-height);
+  scroll-snap-align: start;
+}
+
+/* 静止的骨架，不加动效 */
+.skeleton {
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+}
+
+/* 整格一个链接，静止时不加下划线，与自媒体方格一样 */
+.cardLink {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.cardLink:hover,
+.cardLink:focus-visible {
+  text-decoration: underline;
+}
+
+.title,
+.summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  -webkit-line-clamp: 2;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.summary {
+  -webkit-line-clamp: 3;
+  color: var(--fg-2);
+  line-height: var(--leading-body);
+}
+
+.date {
+  margin-block-start: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 768px) {
+  .head {
+    margin-block-end: var(--space-6);
+  }
+
+  .list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}

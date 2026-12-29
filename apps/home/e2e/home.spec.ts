@@ -277,26 +277,6 @@ test.describe('自媒体入口', () => {
   })
 })
 
-test.describe('最近的文章占位', () => {
-  test.use({ locale: 'zh-CN' })
-
-  test('最近的文章占位 / 博客不可用', async ({ page }) => {
-    const blogRequests: string[] = []
-    await page.route('https://blog.curryxu.com/**', (route) => route.abort())
-    page.on('request', (request) => {
-      if (new URL(request.url()).hostname === 'blog.curryxu.com') blogRequests.push(request.url())
-    })
-
-    await page.goto('/', { waitUntil: 'networkidle' })
-
-    const posts = page.getByRole('region', { name: '最近的文章' })
-    await expect(posts).toContainText('文章即将上线')
-    await expect(posts).toContainText('第一篇写好后，会出现在这里')
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    expect(blogRequests).toEqual([])
-  })
-})
-
 test.describe('首页区块标题字号', () => {
   test.use({ locale: 'zh-CN' })
 
@@ -322,9 +302,11 @@ test.describe('主页不需要登录', () => {
 
   test('主页不需要登录：认证服务不可用时主页照常', async ({ page }) => {
     const apiRequests: string[] = []
-    await page.route('**/api/**', (route) => route.fulfill({ status: 500 }))
+    // 只算本站的接口；博客的接口也在 /api 下面
+    await page.route('https://curryxu.com/api/**', (route) => route.fulfill({ status: 500 }))
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api')) {
+      const { origin, pathname } = new URL(request.url())
+      if (origin === 'https://curryxu.com' && pathname.startsWith('/api')) {
         apiRequests.push(`${request.method()} ${request.url()}`)
       }
     })
@@ -347,8 +329,11 @@ test.describe('主页不需要登录', () => {
       await page.getByRole('contentinfo').innerText(),
     ]
     const header = page.getByRole('banner')
+    // 正文里有博客的答复：两次取快照前都等它到了
+    const posts = page.getByRole('region', { name: '最近的文章' })
     await page.goto('/')
     await expectEntries(page)
+    await expect(posts).toContainText('文章即将上线')
     const anonymous = await content()
     const anonymousHeader = await header.innerText()
 
@@ -356,6 +341,7 @@ test.describe('主页不需要登录', () => {
 
     await expect(page.locator('h1')).toHaveText('你好，我是 Curry')
     await expect(header.getByRole('link', { name: '账号', exact: true })).toBeVisible()
+    await expect(posts).toContainText('文章即将上线')
     expect(await content()).toEqual(anonymous)
     expect(await header.innerText()).toBe(anonymousHeader.replace('登录', '账号'))
     await expect(page.locator('body')).not.toContainText(ALICE.email)

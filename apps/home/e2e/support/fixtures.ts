@@ -1,5 +1,6 @@
 import { test as base } from '@playwright/test'
 import { createFakeAuth, type FakeAuth } from './fake-auth/server.ts'
+import { createFakeBlog, type FakeBlog } from './fake-blog.ts'
 import { SITE_PORT } from './port.ts'
 import { startSite } from './site-server.ts'
 
@@ -10,11 +11,14 @@ type Auth = FakeAuth & {
   advance(ms: number): void
 }
 
-export const test = base.extend<{ auth: Auth }, { site: Auth; siteDist: string | undefined }>({
+type Worker = { site: Auth; siteDist: string | undefined; fakeBlog: FakeBlog }
+
+export const test = base.extend<{ auth: Auth; blog: FakeBlog }, Worker>({
   // 假站点读哪份构建产物；缺省是 dist/
   siteDist: [undefined, { option: true, scope: 'worker' }],
+  fakeBlog: [async ({}, provide) => provide(createFakeBlog()), { scope: 'worker' }],
   site: [
-    async ({ siteDist }, provide) => {
+    async ({ siteDist, fakeBlog }, provide) => {
       let offset = 0
       const fake = createFakeAuth({
         // 构建产物用的是缺省线上地址
@@ -27,7 +31,12 @@ export const test = base.extend<{ auth: Auth }, { site: Auth; siteDist: string |
         secure: true,
         now: () => Date.now() + offset,
       })
-      const site = await startSite({ port: SITE_PORT, api: fake.handle, dist: siteDist })
+      const site = await startSite({
+        port: SITE_PORT,
+        api: fake.handle,
+        blog: fakeBlog.handle,
+        dist: siteDist,
+      })
       await provide({
         ...fake,
         advance: (ms) => {
@@ -41,6 +50,13 @@ export const test = base.extend<{ auth: Auth }, { site: Auth; siteDist: string |
       await site.close()
     },
     { scope: 'worker', auto: true },
+  ],
+  blog: [
+    async ({ fakeBlog }, provide) => {
+      fakeBlog.reset()
+      await provide(fakeBlog)
+    },
+    { auto: true },
   ],
   auth: [
     async ({ site }, provide) => {

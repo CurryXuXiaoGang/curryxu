@@ -18,7 +18,7 @@ const PAGES = [
 const SECURITY_HEADERS = {
   'content-security-policy': {
     value:
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://blog.curryxu.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
   },
   'strict-transport-security': { value: 'max-age=31536000' },
   'x-content-type-options': { value: 'nosniff' },

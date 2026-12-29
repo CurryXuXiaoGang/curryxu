@@ -423,6 +423,23 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 工作流里实际跑的脚本是 `infra/check-version.sh`、`infra/release-auth.sh`、`infra/release-web.sh`、`infra/smoke.sh`。
 
+### 首页「最近的文章」：上线顺序，以及分辨还没有文章和没取到
+
+首页「最近的文章」接博客接口还没上线。安全策略要先放行博客来源，所以顺序是：先运行 `infra/edge.sh`，再用 `release-web` 发布静态页；登录服务不动。顺序反了，请求被旧策略拦下，这一段显示占位两句，直到边缘更新。上线后按下面的办法核对。
+
+要退回：`rollback-web`，版本 `fa0c428a`（这次上线前的网页版本，命令见「发布与回滚」）。边缘多一个允许来源无害，不用退。
+
+两种情况页面一样，都显示「文章即将上线」。用能访问线上的电脑浏览器打开 `https://curryxu.com/`，开着开发者工具刷新一次：
+
+- 控制台**没有**以「最近的文章没取到」开头的警告，网络面板里 `/api/v1/posts?page_size=3` 是 200 或 304 且 `items` 为空：还没有文章。
+- 控制台**有**这条警告：没取到。按警告里的原因排查：
+  - `状态码 …`：看博客服务。
+  - `超时`：8 秒没答复。
+  - `网络或被拦`：看网络面板里这条请求，是跨域头（博客只对 `https://curryxu.com` 放行）、安全策略（边缘是否已更新）还是连不上。
+  - `格式不对`：答复和约定不一致，包括文章地址不在 `https://blog.curryxu.com/` 下。
+
+发第一篇文章后确认首页出现；下线后刷新首页确认消失。
+
 ### 早报数据（`/daily/*`）
 
 `/daily/*` 回源到另一个项目 aidaily 的桶 `ai-daily-<账号>-<区域>`，只读它的 `public/`。格式与权限约定见 `docs/contracts/daily-digest.md`。

@@ -66,12 +66,14 @@ describe('主页内容与个人介绍', () => {
 })
 
 describe('主页不需要登录', () => {
-  it('主页不需要登录：渲染主页不调用任何接口', async () => {
-    const fetchSpy = vi.fn()
+  it('主页不需要登录：渲染主页只向博客取文章，不调用本站接口', async () => {
+    const fetchSpy = vi.fn(async () => Response.json({ items: [] }))
     vi.stubGlobal('fetch', fetchSpy)
     open()
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(fetchSpy).toHaveBeenCalledTimes(0)
+    expect(fetchSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      'https://blog.curryxu.com/api/v1/posts?page_size=3',
+    ])
   })
 })
 
