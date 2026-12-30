@@ -1,6 +1,6 @@
 # curryxu.com 登录接口约定
 
-2026-12-29 第 7 版（博客和秘书共用账号语言：新增 `GET /api/auth/signed-in`、`POST /api/auth/language/sync`，`POST /api/auth/language` 放行博客，访问令牌带 `language` 与 `language_rev`；对应 change `add-shared-language`，**尚未发布上线**。第 6 版账号保存界面语言，对应 change `add-account-language`，已于 2026-12-29 发布上线。第 5 版增补昵称修改与账号资料，对应 change `update-account-page`，已于 2026-12-28 发布上线。第 4 版增补的两步验证，对应 change `add-two-step-verification`，已于 2026-12-28 发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
+2026-12-29 第 7 版（博客和秘书共用账号语言：新增 `GET /api/auth/signed-in`、`POST /api/auth/language/sync`，`POST /api/auth/language` 放行博客，访问令牌带 `language` 与 `language_rev`；对应 change `add-shared-language`，已于 2026-12-29 22:11 发布上线。第 6 版账号保存界面语言，对应 change `add-account-language`，已于 2026-12-29 发布上线。第 5 版增补昵称修改与账号资料，对应 change `update-account-page`，已于 2026-12-28 发布上线。第 4 版增补的两步验证，对应 change `add-two-step-verification`，已于 2026-12-28 发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
 
 ## 1. 分工
 

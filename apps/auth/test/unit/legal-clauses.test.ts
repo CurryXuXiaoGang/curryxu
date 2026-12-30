@@ -396,7 +396,7 @@ describe('载明公开 Issue 里的标识：不含旧的例外说法', () => {
   })
 })
 
-describe('载明本次更新的主要变化', () => {
+describe('载明当前版本的主要变化', () => {
   const update = (type: LegalDocumentType, language: Language) =>
     paragraph(
       html(type, language),
@@ -407,37 +407,61 @@ describe('载明本次更新的主要变化', () => {
     [
       'zh',
       [
-        '本次更新（V3.4）的主要变化',
-        '博客将支持切换中英文',
-        '由 curryxu.com、博客和我的秘书共用',
-        '注销后哪些记录还带您的用户编号',
+        '本次更新（V3.5）的主要变化',
+        '博客将提供搜索功能',
+        '记在访问日志里，保留30天',
+        '记录的是网址，不只是路径',
       ],
     ],
     [
       'en',
       [
-        'Main changes in this update (V3.4)',
-        'the blog will be available in Chinese and English',
-        'shared by curryxu.com, the blog, and mysecretary',
-        'which records still carry your user ID',
+        'Main changes in this update (V3.5)',
+        'the blog will have a search feature',
+        'recorded in the access logs, which are kept for 30 days',
+        'record the web address, not only the path',
       ],
     ],
-  ] as const)('隐私政策 V3.4：%s', (language, expected) => {
+  ] as const)('隐私政策的主要变化：%s', (language, expected) => {
     contains(update('privacy', language), [...expected])
   })
 
   it.each([
-    ['zh', ['本次更新（V3.4）的主要变化', '哪些记录还带用户编号', '博客的语言 Cookie']],
+    ['zh', ['本次更新（V3.5）的主要变化', '博客搜索的词怎样记录', '本协议的其他内容没有变化']],
     [
       'en',
       [
-        'Main changes in this update (V3.4)',
-        'which records still carry your user ID',
-        "the blog's language cookie",
+        'Main changes in this update (V3.5)',
+        'how the words you search for on the blog are recorded',
+        'nothing else in these Terms has changed',
       ],
     ],
-  ] as const)('用户协议 V3.4：%s', (language, expected) => {
+  ] as const)('用户协议的主要变化：%s', (language, expected) => {
     contains(update('terms', language), [...expected])
+  })
+})
+
+const accessLogItem = (language: Language) =>
+  paragraph(
+    html('privacy', language),
+    language === 'zh' ? '（八）日志和网络信息' : '(8) Logs and network information',
+  )
+
+describe('载明访问日志记录网址：日志项写网址', () => {
+  it.each([
+    ['zh', ['请求时间和网址', '访问日志保留30天']],
+    ['en', ['request time and web address', 'access logs for 30 days']],
+  ] as const)('%s', (language, expected) => {
+    contains(accessLogItem(language), [...expected])
+  })
+})
+
+describe('载明访问日志记录网址：不再写路径', () => {
+  it.each([
+    ['zh', '请求时间和路径'],
+    ['en', 'request time and path'],
+  ] as const)('%s', (language, forbidden) => {
+    lacks(accessLogItem(language), [forbidden])
   })
 })
 
@@ -921,6 +945,51 @@ describe('载明博客的数据处理：语言 Cookie', () => {
     ],
   ] as const)('%s', (language, expected) => {
     contains(blogCookie(language), [...expected])
+  })
+})
+
+// 第（十一）项里讲搜索的那段
+const blogSearch = (language: Language) =>
+  paragraph(
+    html('privacy', language),
+    language === 'zh' ? '和访问其他网站一样' : 'As with any website',
+  )
+
+describe('载明博客的数据处理：搜索的词怎样记录', () => {
+  it.each([
+    [
+      'zh',
+      [
+        '您搜索时输入的词会出现在网址里',
+        '和您的 IP 地址一起记在访问日志里，保留30天',
+        '博客的服务日志和数据库不记录您搜索的词',
+      ],
+    ],
+    [
+      'en',
+      [
+        'the words you search for appear in the web address',
+        'together with your IP address, in the access logs, which are kept for 30 days',
+        "the blog's service logs and database do not record the words you search for",
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(blogSearch(language), [...expected])
+  })
+})
+
+describe('载明博客的数据处理：从搜索结果页登录', () => {
+  it.each([
+    ['zh', ['您在搜索结果页点「登录」时', '只用来在登录后回到搜索结果页']],
+    [
+      'en',
+      [
+        'If you select "Sign in" on the search results page',
+        'only so that you can return to the search results after logging in',
+      ],
+    ],
+  ] as const)('%s', (language, expected) => {
+    contains(blogSearch(language), [...expected])
   })
 })
 
