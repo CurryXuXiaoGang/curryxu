@@ -78,18 +78,23 @@
 - **AND** 英文含 `synced automatically by the app or the web version`、`in Settings in the web version`
 - **AND** 中文不含「时区由 App 自动同步」，英文不含 `synced automatically by the app.`
 
-### Requirement: 载明设备上的小记录
-两种语言的隐私政策 MUST 载明我的秘书 App 和网页版为显示和提醒在设备上留下的小记录、其中有的带用户编号、退出登录和注销账号后仍保留，以及到什么时候为止。
+### Requirement: 载明设备上的记录
+两种语言的隐私政策 MUST 载明我的秘书 App 和网页版为显示和提醒在设备上留下的小记录、其中有的带用户编号、退出登录和注销账号后仍保留到什么时候；MUST 载明 App 开着提醒时交给手机系统的内容、何时清除、什么情况下可能继续弹出。
 
 #### Scenario: 记了什么
 - **WHEN** 读取两种语言隐私政策第一条第（二）项
-- **THEN** 中文含「今天是否问候过您、每日卡片是否显示过、选择的头像、提醒和朗读的开关、已经弹过的提醒」「有的带有您的用户编号」
-- **AND** 英文含 `whether you have been greeted today, whether the daily cards have been shown, the avatars you chose, the switches for reminders and reading aloud, and which reminders have already appeared`、`some of these include your user ID`
+- **THEN** 中文含「今天是否问候过您、每日卡片是否显示过、您在 App 里选择的头像、提醒和朗读的开关、网页版已经弹过的提醒」「有的带有您的用户编号」
+- **AND** 英文含 `whether you have been greeted today, whether the daily cards have been shown, the avatars you chose in the app, the switches for reminders and reading aloud, and which reminders have already appeared in the web version`、`some of these include your user ID`
 
 #### Scenario: 退出和注销以后
 - **WHEN** 读取两种语言隐私政策第一条第（二）项
-- **THEN** 中文含「退出登录、注销账号后仍保留，直到您清除网站数据或卸载 App」
-- **AND** 英文含 `They remain after you log out or delete your account, until you clear the site data or uninstall the app`
+- **THEN** 中文含「退出登录、注销账号后仍保留，直到您清除网站数据或卸载 App（手机系统自带的备份里可能还有一份）」
+- **AND** 英文含 `They remain after you log out or delete your account, until you clear the site data or uninstall the app (your phone system's own backup may also hold a copy)`
+
+#### Scenario: App 里排好的提醒
+- **WHEN** 读取两种语言隐私政策第一条第（二）项
+- **THEN** 中文含「任务标题、插件名称和提醒文字会交给您的手机系统」「您在 App 里退出登录、注销账号时清除」「已经排好的提醒可能还会留在手机上并继续弹出」
+- **AND** 英文含 `task titles, plugin names, and reminder text are handed to your phone system`、`cleared when you log out or delete your account in the app`、`reminders already scheduled may stay on your phone and keep appearing`
 
 ## MODIFIED Requirements
 
@@ -206,7 +211,7 @@
 - **AND** 按周练习：中文含「让 AI 起草练习计划」「插件试写的结果」，英文含 `have AI draft a practice plan`、`plugin trial results`
 - **AND** 网页版充值：中文含「我的秘书网页版将可以充值」，英文含 `Top-ups will be available in the mysecretary web version`
 - **AND** 网页版语音输入和补上网页版：中文含「语音输入、意见反馈、时区」，英文含 `Voice input, feedback, time zone`
-- **AND** 设备上的小记录：中文含「一些小记录在您的设备上怎样保存」，英文含 `some small records are kept on your device`
+- **AND** 设备上的记录：中文含「App 里排好的提醒和一些小记录在您的设备上怎样保存」，英文含 `reminders scheduled in the app, and some small records are kept on your device`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
