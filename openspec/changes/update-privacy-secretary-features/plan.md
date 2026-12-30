@@ -46,7 +46,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - [ ] **Step 1: 测试**　断言已随规划写好（工作区里未提交的两个测试文件改动）；不在时按 specs 的场景重写。
 - [ ] **Step 2: RED**
   - Run: `pnpm --dir apps/auth exec vitest run test/unit/legal-clauses.test.ts test/unit/legal-content.test.ts`
-  - Expected: V3.6 和五组的断言失败，其余通过。
+  - Expected: V3.6 和六组的断言失败，其余通过。
 - [ ] **Step 3: GREEN**　`cp .superpowers/input/after/*.html apps/auth/src/legal/content/`
 - [ ] **Step 4: Verify**　同 Step 2，全过；`for f in .superpowers/input/after/*.html; do cmp "$f" "apps/auth/src/legal/content/$(basename "$f")"; done` 无输出。
 - [ ] **Step 5: 检查**　`pnpm --dir apps/auth lint`（含 `prettier --check`）、`pnpm --dir apps/auth typecheck` 退出码 0；`infra/README.md` 的日期等于 `LEGAL_VERSION`。

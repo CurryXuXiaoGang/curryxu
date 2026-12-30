@@ -39,6 +39,8 @@
 #### Scenario: 支付宝和 Apple 行
 - **WHEN** 读取两种语言隐私政策的接收方表
 - **THEN** 支付宝行中文含「网页版开通付款后也包括网页版」，英文含 `and the web version once payment is available there`
+- **AND** 支付宝行中文含「固定的商品名称、付款期限、完成付款需要的技术信息」「退款请求号和固定的退款原因」「支付宝还会从您的浏览器得到 IP 地址、浏览器信息」
+- **AND** 支付宝行英文含 `a fixed product name, the payment deadline, and the technical details needed for the payment`、`the refund request number and a fixed refund reason`、`Alipay also gets your IP address, browser information`
 - **AND** Apple 行中文含「目前 iOS App 内未开放充值」，英文含 `not currently available in the iOS app`
 - **AND** 中文不含「目前 iOS 未开放充值」，英文不含 `not currently available on iOS`
 
@@ -53,8 +55,8 @@
 
 #### Scenario: 浏览器里暂存的草稿
 - **WHEN** 读取两种语言隐私政策第一条第（二）项
-- **THEN** 中文含「包括起草练习计划时写的话和起草好的计划」「都没有的，关闭这个标签页后删除」
-- **AND** 英文含 `including what you wrote to have a practice plan drafted, and the drafted plan`、`otherwise it is deleted when you close the tab`
+- **THEN** 中文含「包括试写时填的内容和写出来的结果、起草练习计划时写的话和起草好的计划」「都没有的，关闭这个标签页后删除」
+- **AND** 英文含 `including what you entered for a trial and its result, what you wrote to have a practice plan drafted, and the drafted plan`、`otherwise it is deleted when you close the tab`
 
 #### Scenario: 协议的健康提示
 - **WHEN** 读取两种语言用户协议第四条（六）
@@ -75,6 +77,19 @@
 - **THEN** 中文含「时区由 App 或网页版自动同步」「网页版的「设置」里查看并清除助手记住的习惯文字」
 - **AND** 英文含 `synced automatically by the app or the web version`、`in Settings in the web version`
 - **AND** 中文不含「时区由 App 自动同步」，英文不含 `synced automatically by the app.`
+
+### Requirement: 载明设备上的小记录
+两种语言的隐私政策 MUST 载明我的秘书 App 和网页版为显示和提醒在设备上留下的小记录、其中有的带用户编号、退出登录和注销账号后仍保留，以及到什么时候为止。
+
+#### Scenario: 记了什么
+- **WHEN** 读取两种语言隐私政策第一条第（二）项
+- **THEN** 中文含「今天是否问候过您、每日卡片是否显示过、选择的头像、提醒和朗读的开关、已经弹过的提醒」「有的带有您的用户编号」
+- **AND** 英文含 `whether you have been greeted today, whether the daily cards have been shown, the avatars you chose, the switches for reminders and reading aloud, and which reminders have already appeared`、`some of these include your user ID`
+
+#### Scenario: 退出和注销以后
+- **WHEN** 读取两种语言隐私政策第一条第（二）项
+- **THEN** 中文含「退出登录、注销账号后仍保留，直到您清除网站数据或卸载 App」
+- **AND** 英文含 `They remain after you log out or delete your account, until you clear the site data or uninstall the app`
 
 ## MODIFIED Requirements
 
@@ -141,13 +156,14 @@
 
 #### Scenario: 聊天和试写时发送的内容
 - **WHEN** 读取中文和英文隐私政策
-- **THEN** 中文含「开始练习时说的话和本事说明会随每次聊天发送给 DeepSeek」「试写结果不保存」
-- **AND** 英文含 `the phrase that starts a practice plan`、`sent to DeepSeek with every chat message`、`trial result is not saved`
+- **THEN** 中文含「开始练习时说的话和本事说明会随每次聊天发送给 DeepSeek」「试写结果我们的服务器不保存」
+- **AND** 英文含 `the phrase that starts a practice plan`、`sent to DeepSeek with every chat message`、`the trial result is not stored on our servers`
+- **AND** 中文不含「试写结果不保存」，英文不含 `trial result is not saved`
 
 #### Scenario: 卸载后保留的部分
 - **WHEN** 读取隐私政策的插件部分
 - **THEN** 写明自建插件卸载后定义保留
-- **AND** 第 2 点中文含「以及带练习计划的自建插件」「说好的日子和时间」「卸载或删除插件后仍然保留」，英文含 `self-built plugins with a practice plan`、`the days and time you agreed on`、`remain after you uninstall or delete the plugin`
+- **AND** 第 2 点中文含「以及带练习计划的自建插件」「排期信息（例如说好的日子和时间、已经排到哪一天）」「卸载或删除插件后仍然保留」，英文含 `self-built plugins with a practice plan`、`scheduling details (for example, the days and time you agreed on and how far practice has been scheduled)`、`remain after you uninstall or delete the plugin`
 
 ### Requirement: 载明访问日志记录网址
 两种语言的隐私政策 MUST 载明访问日志记录请求时间和网址，并 MUST NOT 写成只记录路径；网页版充值时支付宝返回和查询订单的网址带什么、同样记入访问日志、登录失效时带到登录页，也 MUST 载明。
@@ -187,9 +203,10 @@
 - **WHEN** 读取两种语言隐私政策的本次更新
 - **THEN** 中文含「本次更新（V3.6）的主要变化」，英文含 `Main changes in this update (V3.6)`
 - **AND** 复盘建议：中文含「让助手写复盘建议」，英文含 `have the assistant write review advice`
-- **AND** 按周练习：中文含「让 AI 起草练习计划」，英文含 `have AI draft a practice plan`
+- **AND** 按周练习：中文含「让 AI 起草练习计划」「插件试写的结果」，英文含 `have AI draft a practice plan`、`plugin trial results`
 - **AND** 网页版充值：中文含「我的秘书网页版将可以充值」，英文含 `Top-ups will be available in the mysecretary web version`
 - **AND** 网页版语音输入和补上网页版：中文含「语音输入、意见反馈、时区」，英文含 `Voice input, feedback, time zone`
+- **AND** 设备上的小记录：中文含「一些小记录在您的设备上怎样保存」，英文含 `some small records are kept on your device`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
