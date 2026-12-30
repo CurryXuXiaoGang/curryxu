@@ -65,6 +65,11 @@ describe('正文版本号一致', () => {
     expect(LEGAL_VERSION > '2026-12-29').toBe(true)
     expect(LEGAL_VERSION).toBe('2026-12-31')
   })
+
+  it('正文版本号一致：历史版本列出上一版', () => {
+    expect(html('privacy', 'zh')).toContain('2026年12月29日生效的V3.4')
+    expect(html('privacy', 'en')).toContain('V3.4 effective December 29, 2026')
+  })
 })
 
 // 按段首找段落：同样的字句出现在别的段落不算数

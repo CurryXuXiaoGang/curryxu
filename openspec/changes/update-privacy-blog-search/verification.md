@@ -92,3 +92,13 @@ CRITICAL 0，WARNING 0，SUGGESTION 3。
 - arch.md §5：delta 场景都有测试，`describe` 名带 Requirement 和 Scenario 名称。
 - arch.md §7、§8：不新增收集；发布与退回写在 `infra/README.md`。
 - design.md（界面基线）：没有改组件、样式和交互，只换静态协议正文，不适用。
+
+## 核对后的补充
+
+2026-12-31，在 b548761 之上处理 SUGGESTION 2、3：`infra/README.md` 的 V3.4 段「现为」改「当时为」；`legal-content.test.ts` 加「历史版本列出上一版」断言（两个字符串在改前正文里都匹配不到）。SUGGESTION 1 不改。
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth exec vitest run test/unit/legal` | 退出码 0，2 个文件，203 passed |
+| `pnpm --dir apps/auth lint` | 退出码 0 |
+| `pnpm --dir apps/auth typecheck` | 退出码 0 |

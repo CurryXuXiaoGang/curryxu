@@ -389,7 +389,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，用 `release-all`，已于 2026-12-29 上线。
 
-**协议 V3.4（账号语言由博客和秘书共用，`add-shared-language`）**：用 `release-all`，作业先迁移数据库（加 `users.language_rev`，已有语言的账号补 1），再换登录服务，再发网页。`LEGAL_VERSION` 现为 `2026-12-29`。这个版本号当天上午发过 V3.3，owner 同意当天用 V3.4 盖掉，已同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做，有了真实用户以后，改协议文字必须换新的日期。过了零点才发布的话，先把它改成实际发布日并合进 `main`；改它时，测试里的日期断言要一起改（`apps/auth/test/unit/legal-content.test.ts` 等，跑一次 `pnpm --dir apps/auth test` 找全）。已于 2026-12-29 22:11 上线。
+**协议 V3.4（账号语言由博客和秘书共用，`add-shared-language`）**：用 `release-all`，作业先迁移数据库（加 `users.language_rev`，已有语言的账号补 1），再换登录服务，再发网页。`LEGAL_VERSION` 当时为 `2026-12-29`。这个版本号当天上午发过 V3.3，owner 同意当天用 V3.4 盖掉，已同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做，有了真实用户以后，改协议文字必须换新的日期。过了零点才发布的话，先把它改成实际发布日并合进 `main`；改它时，测试里的日期断言要一起改（`apps/auth/test/unit/legal-content.test.ts` 等，跑一次 `pnpm --dir apps/auth test` 找全）。已于 2026-12-29 22:11 上线。
 
 - **发布前**记下登录服务和网页当前运行的两个版本号，作为退回版本。
 - **迁移到换服务之间**旧服务照常工作，这几分钟里改的语言不加计数（见下）。
