@@ -389,7 +389,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **协议 V3.3（账号语言和秘书数据条款，`add-account-language`、`add-secretary-data-clauses`）**：两个 PR 都合进 `main` 后一起发，用 `release-all`，已于 2026-12-29 上线。
 
-**协议 V3.4（账号语言由博客和秘书共用，`add-shared-language`）**：用 `release-all`，作业先迁移数据库（加 `users.language_rev`，已有语言的账号补 1），再换登录服务，再发网页。`LEGAL_VERSION` 现为 `2026-12-29`。这个版本号当天上午发过 V3.3，owner 同意当天用 V3.4 盖掉，已同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做，有了真实用户以后，改协议文字必须换新的日期。过了零点才发布的话，先把它改成实际发布日并合进 `main`；改它时，测试里的日期断言要一起改（`apps/auth/test/unit/legal-content.test.ts` 等，跑一次 `pnpm --dir apps/auth test` 找全）。
+**协议 V3.4（账号语言由博客和秘书共用，`add-shared-language`）**：用 `release-all`，作业先迁移数据库（加 `users.language_rev`，已有语言的账号补 1），再换登录服务，再发网页。`LEGAL_VERSION` 现为 `2026-12-29`。这个版本号当天上午发过 V3.3，owner 同意当天用 V3.4 盖掉，已同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做，有了真实用户以后，改协议文字必须换新的日期。过了零点才发布的话，先把它改成实际发布日并合进 `main`；改它时，测试里的日期断言要一起改（`apps/auth/test/unit/legal-content.test.ts` 等，跑一次 `pnpm --dir apps/auth test` 找全）。已于 2026-12-29 22:11 上线。
 
 - **发布前**记下登录服务和网页当前运行的两个版本号，作为退回版本。
 - **迁移到换服务之间**旧服务照常工作，这几分钟里改的语言不加计数（见下）。
@@ -397,6 +397,8 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 - **退回**：`rollback-auth`、`rollback-web` 到记下的版本（命令见下）；数据库不回退，`language_rev` 留着。只退网页时，只是没有了保存语言后的续期和退出前的中止。
 - 退回旧登录服务期间各站的表现：访问令牌不带 `language`、`language_rev`，秘书和 App 按「旧版登录服务」处理，只用本地的语言；博客页面查 `GET /api/auth/signed-in`（404）和保存语言都没有跨域头，保存在预检就被浏览器拦下、POST 不会发出，页面只看到网络错误；`POST /api/auth/language/sync` 秘书服务器调用得 403，App 得 404；两版版本号相同，退回和重新发布都不会要求重新同意。
 - 退回期间、以及迁移到换服务之间改的语言不加计数，也不补：主页和博客读账号里的值，不受影响；「我的秘书」要等用户下次再点才跟上。没选过语言的账号在这期间选了的，读访问令牌的一方（「我的秘书」和 App）仍按没选过处理；主页和博客只看账号里的语言，非空就按选过处理。重新发布后不用做任何事，下一次保存起照常计数。
+
+**协议 V3.5（博客搜索的词怎样记录，`update-privacy-blog-search`）**：只用 `release-auth`，不用发网页，没有数据库迁移。`LEGAL_VERSION` 现为 `2026-12-31`，必须等于实际发布日：不是就先改它（连同测试里的日期断言）并合进 `main`。发布后如果退回上一版，网页上已同意新版的账号会被要求同意旧版，重新发布新版时再同意一次；App 续期不受影响。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 
