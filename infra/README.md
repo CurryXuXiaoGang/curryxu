@@ -158,7 +158,7 @@ infra/base.sh
 [10:00:00] 栈 curryxu-com-base 部署完成，监听器原有项未变
 ```
 
-部署后再用手机流量打开 `https://mysecretary.curryxu.com/health` 和 `https://blog.curryxu.com/healthz`，都应正常返回（之后的线上检查也会查这两个地址：博客不是 200 算失败，秘书不是 200 只打印「提示」）。
+部署后再用手机流量打开 `https://mysecretary.curryxu.com/health` 和 `https://blog.curryxu.com/healthz`，都应正常返回（之后的线上检查也会查这两个地址：博客不是 200 算失败，秘书不是 200 只打印「提示」；线上检查还会不带令牌 POST 博客的账号事件接口，不是 401 算失败）。
 
 失败时照它打印的提示做：
 
@@ -255,6 +255,7 @@ gh workflow run curryxu-com-release.yml --ref main -f action=smoke -f url=https:
 通过 第 11 次登录被限流（伪造 X-Forwarded-For 无效）
 通过 https://mysecretary.curryxu.com/health
 通过 https://blog.curryxu.com/healthz
+通过 https://blog.curryxu.com/api/v1/internal/account-events
 线上检查全部通过
 ```
 
@@ -408,7 +409,16 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 **协议 V3.7（博客的评论、点赞和多人写作，`update-privacy-blog-interactions`）**：和 V3.5、V3.6 同一天上线，用同一个版本号 `2026-12-31`，只用 `release-auth`，没有数据库迁移，不发网页。版本号不变，已经同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做。上线日不是 2026-12-31 时，先把 `LEGAL_VERSION` 改成实际日期并合进 `main`，测试里的日期断言一起改，历史版本里 V3.5、V3.6 的日期也要核对。博客的阅读量、点赞、收藏、评论、举报和邀请在本版上线以后才打开。
 
 - **退回到 V3.6**：版本号相同，不会要求任何人重新同意，只是正文回到 V3.6；退回前先关掉博客的阅读量、点赞、收藏、评论、举报和邀请。
-- **`add-blog-account-events`（注销时通知博客）**：要等博客的接收接口上线以后才能合并。
+- **`add-blog-account-events`（注销时通知博客）**：博客的接收接口已于 2026-12-31 20:37 上线；博客里存账号编号的功能要等本改动上线以后才打开（见下一段）。
+
+**注销时也通知博客（`add-blog-account-events`）**：博客的接收接口（`POST https://blog.curryxu.com/api/v1/internal/account-events`）已于 2026-12-31 20:37 上线（博客 `5f38ed01`）。博客要是退回到它之前的版本，博客那条通知会一直得 404，满 1 小时触发 `curryxu-com-account-event-stuck`。线上检查（`smoke`）不带令牌 POST 这个地址，应得 401。
+
+- 发布用 `release-all`（注销确认说明也改了，所以网页要一起发；不能只用 `release-auth`）。没有数据库迁移。
+- **前提**：博客里凡是存账号编号的功能（点赞、收藏、评论、举报、作者资料），都要等本改动上线以后才打开。所以发布前已经注销的账号不用补发。阅读量不存账号，不受影响。
+- **博客开放存账号的功能以后，出问题优先往前修，不要退回到不含本改动的版本。** 一定要退时：
+  - 先查登录库，结果是 0 才能退回：`SELECT count(*) FROM account_events WHERE target = 'blog';`（查这张表见 [apps/auth/README.md「注销通知」](../apps/auth/README.md#注销通知)）。不要靠卡住日志判断：事件满 1 小时才会记。旧版不看目标，会把剩下的博客通知发给秘书，秘书返回 2xx 后就删掉了。查完到旧版接管之前又有人注销的，这条检查挡不住。
+  - 退回期间注销的账号，旧版只给秘书写通知，博客收不到，**重新发布以后也不会自动补**。服务日志和事件表里都查不出是哪些账号（注销不记日志，事件送达后即删）。
+  - 只能人工对照：账号编号不复用、登录库的账号行只有注销会删，所以博客库里存着、登录库 `users` 表里查不到的编号，就是注销过的账号。这个办法没有演练过。
 
 **协议 V3.8（聊天时发给 DeepSeek 的内容，`update-privacy-chat-history`）**：和 V3.5、V3.6、V3.7 同一天上线，用同一个版本号 `2026-12-31`，只用 `release-auth`，没有数据库迁移，不发网页。版本号不变，已经同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做。上线日不是 2026-12-31 时，先把 `LEGAL_VERSION` 改成实际日期并合进 `main`，测试里的日期断言一起改，历史版本里 V3.5、V3.6、V3.7 的日期也要核对。
 

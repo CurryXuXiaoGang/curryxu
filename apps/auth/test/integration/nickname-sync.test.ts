@@ -231,17 +231,20 @@ describe('凭访问令牌修改昵称', () => {
     expect(await accounts()).toMatchObject(UNCHANGED)
   })
 
-  it('凭访问令牌修改昵称：令牌无效或只带 Cookie（受众为 mysecretary-events）', async () => {
-    const id = await insertUser()
-    const token = await testApp.app
-      .get(EventTokenService)
-      .sign({ id: '11111111-1111-4111-8111-111111111111', userId: id })
+  it.each(['mysecretary-events', 'blog-events'])(
+    '凭访问令牌修改昵称：令牌无效或只带 Cookie（受众为 %s）',
+    async (audience) => {
+      const id = await insertUser()
+      const token = await testApp.app
+        .get(EventTokenService)
+        .sign({ id: '11111111-1111-4111-8111-111111111111', userId: id }, audience)
 
-    const res = await sync(token, { nickname: '阿明' }).expect(401)
+      const res = await sync(token, { nickname: '阿明' }).expect(401)
 
-    expect(res.body).toEqual(TOKEN_INVALID)
-    expect(await accounts()).toMatchObject(UNCHANGED)
-  })
+      expect(res.body).toEqual(TOKEN_INVALID)
+      expect(await accounts()).toMatchObject(UNCHANGED)
+    },
+  )
 
   it.each([
     ['账号已注销', 'DELETE FROM users'],

@@ -175,17 +175,20 @@ describe('凭访问令牌保存账号语言', () => {
     expect(res.body).toEqual(TOKEN_INVALID)
   })
 
-  it('凭访问令牌保存账号语言：按顺序拒绝（注销通知令牌）', async () => {
-    const id = await insertUser({ language: 'en', rev: 1 })
-    const token = await testApp.app
-      .get(EventTokenService)
-      .sign({ id: '11111111-1111-4111-8111-111111111111', userId: id })
+  it.each(['mysecretary-events', 'blog-events'])(
+    '凭访问令牌保存账号语言：按顺序拒绝（注销通知令牌 %s）',
+    async (audience) => {
+      const id = await insertUser({ language: 'en', rev: 1 })
+      const token = await testApp.app
+        .get(EventTokenService)
+        .sign({ id: '11111111-1111-4111-8111-111111111111', userId: id }, audience)
 
-    const res = await sync(token, { language: 'zh' }).expect(401)
+      const res = await sync(token, { language: 'zh' }).expect(401)
 
-    expect(res.body).toEqual(TOKEN_INVALID)
-    expect(await accounts()).toEqual(UNCHANGED)
-  })
+      expect(res.body).toEqual(TOKEN_INVALID)
+      expect(await accounts()).toEqual(UNCHANGED)
+    },
+  )
 
   it('凭访问令牌保存账号语言：按顺序拒绝（先认证后校验）', async () => {
     const res = await sync('forged', { language: 'fr', ifRev: -1 }).expect(401)

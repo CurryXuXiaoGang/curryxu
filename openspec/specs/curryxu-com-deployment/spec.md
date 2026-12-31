@@ -120,7 +120,7 @@
 - **THEN** 该角色仍不能执行边界之外的动作，例如创建 IAM 用户
 
 ### Requirement: 线上检查在 GitHub Actions 里运行
-线上检查 MUST 能在 GitHub Actions 里不带 AWS 凭证手动运行，并可指定目标地址；本站与博客的任一项不符 MUST 以失败结束并指出项目与实际值。秘书的健康检查不符 MUST 只提示、不算失败。检查 MUST NOT 依赖秘书的域名解析。
+线上检查 MUST 能在 GitHub Actions 里不带 AWS 凭证手动运行，并可指定目标地址；本站与博客的任一项不符 MUST 以失败结束并指出项目与实际值。博客的项 MUST 含健康检查，以及不带令牌 POST 账号事件接口 `/api/v1/internal/account-events` 得 401。秘书的健康检查不符 MUST 只提示、不算失败。检查 MUST NOT 依赖秘书的域名解析。
 
 #### Scenario: 全部通过
 - **WHEN** 对健康的线上环境运行
@@ -135,6 +135,11 @@
 - **GIVEN** `mysecretary.curryxu.com` 无法解析，其余一切正常
 - **WHEN** 运行线上检查
 - **THEN** 输出一行含实际值的提示，并以成功结束
+
+#### Scenario: 博客没有账号事件接口
+- **GIVEN** 博客的账号事件接口返回 404
+- **WHEN** 运行线上检查
+- **THEN** 以失败结束，输出指出该地址与实际状态码
 
 ### Requirement: 故障告警发给 owner
 系统 MUST 在登录服务没有健康实例、接口 5xx 增多、注销通知长期送不到、发信退信率达到 5%、投诉率达到 0.1%，或共用数据库的剩余存储、连接数越过告警线时发邮件给 owner。

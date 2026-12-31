@@ -1,6 +1,6 @@
 # curryxu.com 登录接口约定
 
-2026-12-29 第 7 版（博客和秘书共用账号语言：新增 `GET /api/auth/signed-in`、`POST /api/auth/language/sync`，`POST /api/auth/language` 放行博客，访问令牌带 `language` 与 `language_rev`；对应 change `add-shared-language`，已于 2026-12-29 22:11 发布上线。第 6 版账号保存界面语言，对应 change `add-account-language`，已于 2026-12-29 发布上线。第 5 版增补昵称修改与账号资料，对应 change `update-account-page`，已于 2026-12-28 发布上线。第 4 版增补的两步验证，对应 change `add-two-step-verification`，已于 2026-12-28 发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
+2026-12-31 第 8 版（注销时也通知博客：第 10 节写明博客的接收地址和受众；对应 change `add-blog-account-events`，尚未发布。第 7 版博客和秘书共用账号语言：新增 `GET /api/auth/signed-in`、`POST /api/auth/language/sync`，`POST /api/auth/language` 放行博客，访问令牌带 `language` 与 `language_rev`；对应 change `add-shared-language`，已于 2026-12-29 22:11 发布上线。第 6 版账号保存界面语言，对应 change `add-account-language`，已于 2026-12-29 发布上线。第 5 版增补昵称修改与账号资料，对应 change `update-account-page`，已于 2026-12-28 发布上线。第 4 版增补的两步验证，对应 change `add-two-step-verification`，已于 2026-12-28 发布上线）。curryxu（登录服务和主页）、mysecretary、blog 三个项目都照这份做。主人审过规划后，由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
 
 ## 1. 分工
 
@@ -241,11 +241,16 @@
 ## 10. 注销
 
 - 登录服务在一个事务里删掉账号、会话、验证码和两步验证数据（密钥、恢复码），并记下要发的通知，然后返回成功。二次确认由调用的页面做。注销只认刷新令牌，不另要两步验证码。
-- 通知：`POST https://mysecretary.curryxu.com/api/internal/account-events`，头是 `Authorization: Bearer <登录服务签名的令牌>`，请求体为空。
-- 这个令牌和访问令牌一样用 RS256 签名、头里带 `kid`，公钥在同一个 JWKS。声明：`iss=https://curryxu.com`、`aud=mysecretary-events`、`sub`=用户编号、`jti`=事件编号、`type=account.deleted`，5 分钟过期。
-- 不是 2xx 就一直重试，每次重新签名，`jti` 不变；对方要能处理重复通知。
-- 通知接口拒绝 `aud=curryxu` 的令牌，普通接口拒绝 `aud=mysecretary-events` 的令牌。
-- 博客开始存个人数据时再加进来，`aud=blog-events`，地址是 `https://blog.curryxu.com/api/internal/account-events`。
+- 通知：秘书和博客各一条，事件编号不同。`POST`，头是 `Authorization: Bearer <登录服务签名的令牌>`，请求体为空。
+
+  | 接收方 | 地址 | 受众 `aud` |
+  |---|---|---|
+  | 秘书 | `https://mysecretary.curryxu.com/api/internal/account-events` | `mysecretary-events` |
+  | 博客 | `https://blog.curryxu.com/api/v1/internal/account-events` | `blog-events` |
+
+- 这个令牌和访问令牌一样用 RS256 签名、头里带 `kid`，公钥在同一个 JWKS。声明：`iss=https://curryxu.com`、`aud`（见上表）、`sub`=用户编号、`jti`=事件编号、`type=account.deleted`，5 分钟过期。
+- 不是 2xx 就一直重试，每次重新签名，`jti` 不变；对方要能处理重复通知。两条各自发送、各自重试，一边失败不影响另一边。
+- 通知接口只接受发给自己的受众，拒绝 `aud=curryxu` 的令牌；普通接口拒绝 `aud=mysecretary-events` 和 `aud=blog-events` 的令牌。
 
 ## 11. 错误、语言和限制
 

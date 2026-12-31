@@ -73,6 +73,7 @@ describe('App 确认新版协议：令牌校验', () => {
     ],
     ['改过载荷', `${header}.${encode({ ...CLAIMS, sub: '8' })}.${signature}`],
     ['受众是秘书事件', forge({ aud: 'mysecretary-events' })],
+    ['受众是博客事件', forge({ aud: 'blog-events' })],
     ['签发方不对', forge({ iss: 'https://evil.example' })],
     ['alg 为 none', forge({}, { alg: 'none' }, () => '')],
     [

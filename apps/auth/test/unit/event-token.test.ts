@@ -39,7 +39,7 @@ describe('通知令牌与访问令牌互不通用', () => {
     const service = new EventTokenService(jwt, keys, config, { now: () => now })
     const seconds = Math.floor(now.getTime() / 1000)
 
-    const first = await verify(await service.sign(event), now)
+    const first = await verify(await service.sign(event, 'mysecretary-events'), now)
 
     expect(first.header).toMatchObject({ alg: 'RS256', kid: keys.signing.kid })
     expect(first.claims).toStrictEqual({
@@ -53,10 +53,20 @@ describe('通知令牌与访问令牌互不通用', () => {
     })
 
     now = new Date(now.getTime() + 30_000)
-    const second = await verify(await service.sign(event), now)
+    const second = await verify(await service.sign(event, 'mysecretary-events'), now)
 
     expect(second.claims.jti).toBe(first.claims.jti)
     expect(second.claims.iat).toBe(first.claims.iat + 30)
     expect(second.claims.exp - second.claims.iat).toBe(300)
+  })
+
+  it('通知令牌与访问令牌互不通用：受众按目标给', async () => {
+    const now = new Date('2030-01-02T03:04:05.678Z')
+    const service = new EventTokenService(jwt, keys, config, { now: () => now })
+
+    const { claims } = await verify(await service.sign(event, 'blog-events'), now)
+
+    expect(claims).toMatchObject({ aud: 'blog-events', sub: '7', jti: event.id })
+    expect(claims.exp - claims.iat).toBe(300)
   })
 })

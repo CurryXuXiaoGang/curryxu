@@ -17,6 +17,7 @@ const NICKNAME = '小明同学'
 const PASSWORD = 'Passw0rd1'
 const TERMS = LEGAL_VERSION
 const URL = 'http://localhost:5173/api/internal/account-events'
+const BLOG_URL = 'http://localhost:3001/api/v1/internal/account-events'
 const HOUR_MS = 3600_000
 const DAY_MS = 24 * HOUR_MS
 const TABLES = [
@@ -27,7 +28,7 @@ const TABLES = [
   'account_events',
 ]
 const INSERT_EVENT = `INSERT INTO account_events (id, user_id, type, target, next_attempt_at)
-  VALUES ($1, $2, 'account.deleted', 'mysecretary', $3)`
+  VALUES ($1, $2, 'account.deleted', $4, $3)`
 
 let testApp: TestApp
 let dispatcher: AccountEventDispatcher
@@ -93,21 +94,35 @@ async function scanAfter(ms: number, app = testApp): Promise<void> {
   await app.app.get(AccountEventDispatcher).scan()
 }
 
-async function insertEvent(userId: string, nextAttemptAt: Date): Promise<string> {
+async function insertEvent(
+  userId: string,
+  nextAttemptAt: Date,
+  target = 'mysecretary',
+): Promise<string> {
   const id = randomUUID()
-  await testApp.dataSource.query(INSERT_EVENT, [id, userId, nextAttemptAt])
+  await testApp.dataSource.query(INSERT_EVENT, [id, userId, nextAttemptAt, target])
   return id
 }
 
 function eventRows() {
   return testApp.dataSource.query<{ id: string; user_id: string; attempts: number }[]>(
-    'SELECT id, user_id, attempts FROM account_events ORDER BY user_id',
+    'SELECT id, user_id, attempts FROM account_events ORDER BY user_id, target',
   )
 }
 
 function claims(token: string) {
   const payload = Buffer.from(token.split('.')[1], 'base64url').toString()
-  return JSON.parse(payload) as { jti: string; sub: string; iat: number }
+  return JSON.parse(payload) as { jti: string; sub: string; iat: number; aud: string }
+}
+
+function sentTo(url: string, app = testApp) {
+  return app.events.sent.filter((sent) => sent.url === url).map(({ token }) => claims(token))
+}
+
+function targetRows() {
+  return testApp.dataSource.query<{ target: string; attempts: number }[]>(
+    'SELECT target, attempts FROM account_events ORDER BY target',
+  )
 }
 
 async function tableTexts(): Promise<Record<string, string[]>> {
@@ -131,8 +146,8 @@ describe('注销通知不丢失', () => {
     await deleteRequest(token).expect(200)
 
     // 不推进时钟、不手动扫描
-    await vi.waitFor(() => expect(testApp.events.sent).toHaveLength(1))
-    expect(testApp.events.sent[0].url).toBe(URL)
+    await vi.waitFor(() => expect(testApp.events.sent).toHaveLength(2))
+    expect(testApp.events.sent.map(({ url }) => url).sort()).toEqual([BLOG_URL, URL].sort())
     expect(claims(testApp.events.sent[0].token).sub).toBe(userId)
     expect(trigger).toHaveBeenCalledTimes(1)
   })
@@ -146,7 +161,7 @@ describe('注销通知不丢失', () => {
     await deleteRequest(token).expect(200)
 
     await held.reached
-    expect(await eventRows()).toHaveLength(1)
+    expect(await eventRows()).toHaveLength(2)
     held.release()
     await dispatcher.scan()
     expect(await eventRows()).toEqual([])
@@ -155,15 +170,15 @@ describe('注销通知不丢失', () => {
   it('接口上线前注销的补送到', async () => {
     await deleteAccount()
     await scanAfter(3 * DAY_MS)
-    expect(testApp.events.sent).toHaveLength(2)
+    expect(testApp.events.sent).toHaveLength(4)
 
     testApp.events.result = { ok: true }
     await scanAfter(HOUR_MS)
 
-    expect(testApp.events.sent).toHaveLength(3)
+    expect(testApp.events.sent).toHaveLength(6)
     expect(await eventRows()).toEqual([])
     await scanAfter(HOUR_MS)
-    expect(testApp.events.sent).toHaveLength(3)
+    expect(testApp.events.sent).toHaveLength(6)
   })
 
   it.each([
@@ -172,17 +187,18 @@ describe('注销通知不丢失', () => {
   ])('重定向和超时算失败（%s）', async (_name, result) => {
     testApp.events.result = result
     await deleteAccount()
-    expect(testApp.events.sent).toHaveLength(1)
+    expect(testApp.events.sent).toHaveLength(2)
 
     await scanAfter(29_000)
-    expect(testApp.events.sent).toHaveLength(1)
+    expect(testApp.events.sent).toHaveLength(2)
     await scanAfter(1000)
 
-    expect(testApp.events.sent).toHaveLength(2)
-    const [first, second] = testApp.events.sent.map(({ token }) => claims(token))
-    expect(second.jti).toBe(first.jti)
-    expect(second.iat).toBeGreaterThan(first.iat)
-    expect(await eventRows()).toMatchObject([{ attempts: 2 }])
+    for (const url of [URL, BLOG_URL]) {
+      const [first, second] = sentTo(url)
+      expect(second.jti).toBe(first.jti)
+      expect(second.iat).toBeGreaterThan(first.iat)
+    }
+    expect(await eventRows()).toMatchObject([{ attempts: 2 }, { attempts: 2 }])
   })
 
   it('注销通知不丢失：被别人锁住的行跳过', async () => {
@@ -257,8 +273,8 @@ describe('注销通知不丢失', () => {
     let restarted: TestApp | undefined
     try {
       await deleteAccount(first)
-      expect(first.events.sent).toHaveLength(1)
-      const original = claims(first.events.sent[0].token).jti
+      expect(first.events.sent).toHaveLength(2)
+      const original = first.events.sent.map(({ token }) => claims(token).jti).sort()
       await first.close()
 
       const events = new FakeEventSender()
@@ -267,7 +283,7 @@ describe('注销通知不丢失', () => {
       // 新应用的时钟从真实时间起，31 秒足够越过 30 秒的退避
       await scanAfter(31_000, restarted)
 
-      expect(events.sent.map(({ token }) => claims(token).jti)).toEqual([original])
+      expect(events.sent.map(({ token }) => claims(token).jti).sort()).toEqual(original)
       expect(await restarted.dataSource.query('SELECT 1 FROM account_events')).toEqual([])
     } finally {
       await restarted?.close()
@@ -280,7 +296,12 @@ describe('注销通知不丢失', () => {
     const client = new Client({ ...connection, database: name })
     await client.connect()
     try {
-      await client.query(INSERT_EVENT, [randomUUID(), '101', new Date(Date.now() - 60_000)])
+      await client.query(INSERT_EVENT, [
+        randomUUID(),
+        '101',
+        new Date(Date.now() - 60_000),
+        'mysecretary',
+      ])
     } finally {
       await client.end()
     }
@@ -297,6 +318,63 @@ describe('注销通知不丢失', () => {
   })
 })
 
+describe('按目标发送账号事件', () => {
+  it('按目标发送账号事件：地址与受众', async () => {
+    testApp.events.result = { ok: true }
+    const userId = await deleteAccount()
+
+    const [secretary] = sentTo(URL)
+    const [blog] = sentTo(BLOG_URL)
+
+    expect(testApp.events.sent).toHaveLength(2)
+    expect(secretary).toMatchObject({ aud: 'mysecretary-events', sub: userId })
+    expect(blog).toMatchObject({ aud: 'blog-events', sub: userId })
+    expect(blog.jti).not.toBe(secretary.jti)
+  })
+
+  it('按目标发送账号事件：一边失败一边成功', async () => {
+    testApp.events.resultFor = { [URL]: { ok: true }, [BLOG_URL]: { ok: false, httpStatus: 500 } }
+    await deleteAccount()
+    expect(await targetRows()).toEqual([{ target: 'blog', attempts: 1 }])
+
+    await scanAfter(30_000)
+
+    expect(sentTo(URL)).toHaveLength(1)
+    const [first, second] = sentTo(BLOG_URL)
+    expect(second.jti).toBe(first.jti)
+  })
+
+  it('按目标发送账号事件：一边超时', async () => {
+    testApp.events.resultFor = {
+      [URL]: { ok: false, errorName: 'TimeoutError' },
+      [BLOG_URL]: { ok: true },
+    }
+
+    await deleteAccount()
+
+    expect(await targetRows()).toEqual([{ target: 'mysecretary', attempts: 1 }])
+    await scanAfter(30_000)
+    expect(sentTo(URL)).toHaveLength(2)
+    expect(sentTo(BLOG_URL)).toHaveLength(1)
+  })
+
+  it.each(['weibo', 'constructor'])('按目标发送账号事件：不认识的目标（%s）', async (target) => {
+    testApp.events.result = { ok: true }
+    const later = new Date(testApp.clock.now().getTime() + HOUR_MS)
+    await insertEvent('101', later, target)
+    const known = await insertEvent('102', later, 'blog')
+    const output = captureOutput()
+
+    await scanAfter(2 * HOUR_MS)
+
+    expect(testApp.events.sent.map(({ url }) => url)).toEqual([BLOG_URL])
+    expect(sentTo(BLOG_URL)[0].jti).toBe(known)
+    expect(await targetRows()).toEqual([{ target, attempts: 1 }])
+    // 插入时 created_at 取数据库时间，推进两小时后已算卡住
+    expect(output.text()).toContain('"errorName":"UnknownTarget"')
+  })
+})
+
 describe('通知送达后删除记录', () => {
   it('送达后不留记录', async () => {
     testApp.events.result = { ok: true }
@@ -310,7 +388,7 @@ describe('通知送达后删除记录', () => {
     await deleteRequest(token).expect(200)
     await dispatcher.scan()
 
-    expect(testApp.events.sent).toHaveLength(1)
+    expect(testApp.events.sent).toHaveLength(2)
     const texts = await tableTexts()
     expect(texts.account_events).toEqual([])
     for (const [table, rows] of Object.entries(texts)) {
@@ -329,8 +407,10 @@ describe('通知送达后删除记录', () => {
 
     const texts = await tableTexts()
 
-    expect(texts.account_events).toHaveLength(1)
-    expect(JSON.parse(texts.account_events[0])).toMatchObject({ user_id: Number(userId) })
+    expect(texts.account_events).toHaveLength(2)
+    for (const row of texts.account_events) {
+      expect(JSON.parse(row)).toMatchObject({ user_id: Number(userId) })
+    }
     expect(texts.users).toEqual([])
     expect(texts.auth_sessions).toEqual([])
     const all = Object.values(texts).flat().join('\n')
@@ -396,18 +476,15 @@ describe('通知长期失败可见', () => {
     await scanAfter(3601_000)
 
     const found = stuckLines(output.lines())
-    expect(found).toHaveLength(1)
-    const [row] = await eventRows()
-    expect(found[0]).toMatchObject({
-      level: 'error',
-      eventId: row.id,
-      target: 'mysecretary',
-      attempts: 2,
-      httpStatus: 404,
-    })
-    expect(found[0].ageSeconds).toBeGreaterThanOrEqual(3601)
-    expect(Object.keys(found[0])).not.toContain('userId')
-    expect(Object.values(found[0]).map(String)).not.toContain(userId)
+    expect(found.map(({ target }) => target).sort()).toEqual(['blog', 'mysecretary'])
+    const ids = (await eventRows()).map(({ id }) => id)
+    for (const entry of found) {
+      expect(entry).toMatchObject({ level: 'error', attempts: 2, httpStatus: 404 })
+      expect(ids).toContain(entry.eventId)
+      expect(entry.ageSeconds).toBeGreaterThanOrEqual(3601)
+      expect(Object.keys(entry)).not.toContain('userId')
+      expect(Object.values(entry).map(String)).not.toContain(userId)
+    }
     for (const secret of [...testApp.events.sent.map(({ token }) => token), EMAIL, NICKNAME]) {
       expect(output.text()).not.toContain(secret)
     }
@@ -431,11 +508,27 @@ describe('通知长期失败可见', () => {
       await scanAfter(3601_000)
 
       expect(output.text()).toContain('account_event_scan_failed')
-      expect(stuckLines(output.lines())).toMatchObject([{ attempts: 2, httpStatus: 404 }])
+      expect(stuckLines(output.lines())).toMatchObject([
+        { attempts: 2, httpStatus: 404 },
+        { attempts: 2, httpStatus: 404 },
+      ])
     } finally {
       vi.restoreAllMocks()
       await testApp.dataSource.query('DROP FUNCTION fail_mark() CASCADE')
     }
+  })
+
+  it('通知长期失败可见：只有博客卡住', async () => {
+    testApp.events.resultFor = { [URL]: { ok: true }, [BLOG_URL]: { ok: false, httpStatus: 500 } }
+    const userId = await deleteAccount()
+    const output = captureOutput()
+
+    await scanAfter(3601_000)
+
+    expect(stuckLines(output.lines())).toMatchObject([{ target: 'blog', httpStatus: 500 }])
+    for (const line of output.lines()) expect(line).not.toContain(`"${userId}"`)
+    expect(output.text()).not.toMatch(/userId|user_id/)
+    for (const { token } of testApp.events.sent) expect(output.text()).not.toContain(token)
   })
 
   it('1 小时内不报', async () => {
@@ -444,7 +537,7 @@ describe('通知长期失败可见', () => {
 
     await scanAfter(31_000)
 
-    expect(testApp.events.sent).toHaveLength(2)
+    expect(testApp.events.sent).toHaveLength(4)
     expect(stuckLines(output.lines())).toEqual([])
   })
 })

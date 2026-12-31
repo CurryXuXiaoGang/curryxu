@@ -116,6 +116,14 @@ async function count(
   return rows.length
 }
 
+// 每个目标恰好一条，也就是各只对应一个事件编号
+async function eventTargets(): Promise<string[]> {
+  const rows = await testApp.dataSource.query<{ target: string }[]>(
+    'SELECT target FROM account_events ORDER BY target',
+  )
+  return rows.map(({ target }) => target)
+}
+
 function cookiesOf(res: { get(name: 'Set-Cookie'): string[] | undefined }): string[] {
   return [...(res.get('Set-Cookie') ?? [])].sort()
 }
@@ -140,7 +148,7 @@ describe('注销与并发操作', () => {
 
     expect(results.map((res) => res.status).sort()).toEqual([200, 401])
     expect(await count('users')).toBe(0)
-    expect(await count('account_events')).toBe(1)
+    expect(await eventTargets()).toEqual(['blog', 'mysecretary'])
   })
 
   it('注销时正在续期：续期先续上', async () => {
@@ -208,7 +216,7 @@ describe('注销与并发操作', () => {
     expect(await count('users')).toBe(0)
     expect(await count('auth_sessions')).toBe(0)
     expect(await count('auth_verification_codes')).toBe(0)
-    expect(await count('account_events')).toBe(1)
+    expect(await eventTargets()).toEqual(['blog', 'mysecretary'])
   })
 
   it('注销与并发操作：重置密码在先', async () => {

@@ -4,6 +4,7 @@
 SMOKE="$INFRA_DIR/smoke.sh"
 _SITE=https://curryxu.com
 _PREVIEW=https://d111.cloudfront.net
+_BLOG_EVENTS=https://blog.curryxu.com/api/v1/internal/account-events
 _NL=$'\r\n'
 _CSP="Content-Security-Policy: default-src 'none'"
 _SEC="Strict-Transport-Security: max-age=31536000${_NL}X-Content-Type-Options: nosniff${_NL}X-Frame-Options: DENY${_NL}referrer-policy: strict-origin-when-cross-origin"
@@ -33,6 +34,7 @@ _site_responses() {
   add_resp "curl *$1/api/auth/login" "$(_http 429 '' '{}')"
   set_resp 'curl *https://mysecretary.curryxu.com/health' "$(_http 200 '' ok)"
   set_resp 'curl *https://blog.curryxu.com/healthz' "$(_http 200 '' ok)"
+  set_resp "curl *$_BLOG_EVENTS" "$(_http 401 '' '{}')"
 }
 
 _live_responses() {
@@ -76,6 +78,19 @@ assert_contains "n=$(printf '%s\n' "$_logins" | grep -c .)" "n=11"
 assert_contains "n=$(printf '%s\n' "$_logins" | grep -oE 'X-Forwarded-For: [0-9.]+' | sort -u | grep -c .)" "n=11"
 assert_contains "n=$(printf '%s\n' "$_logins" | grep -cF 'Origin: https://curryxu.com')" "n=11"
 assert_output_lacks "$(_line_of '/api/auth/refresh')" 'Origin:'
+# 博客的账号事件接口：POST，不带任何令牌
+assert_contains "$OUT" "通过 $_BLOG_EVENTS"
+_events="$(_line_of "$_BLOG_EVENTS")"
+assert_contains "$_events" "--data"
+assert_output_lacks "$_events" 'Authorization'
+end_case
+
+begin_case "线上检查在 GitHub Actions 里运行 / 博客没有账号事件接口：得 404 判失败"
+fixture live _live_responses
+set_resp "curl *$_BLOG_EVENTS" "$(_http 404 '' 'not found')"
+run_cmd bash "$SMOKE"
+assert_exit "$RC" 1
+assert_contains "$OUT" "失败 ${_BLOG_EVENTS}：应为 401，实际 状态码 404"
 end_case
 
 begin_case "响应头缺失"
