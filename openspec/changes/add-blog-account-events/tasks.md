@@ -14,7 +14,11 @@
 
 - [x] 3.1 更新 `docs/contracts/login.md`、`docs/baseline/arch.md`、`infra/README.md`（Req: 按目标发送账号事件；Verify: 人读 diff，地址与受众和对照表一致）
 
+## 4. 线上检查
+
+- [x] 4.1 `infra/smoke.sh` 加博客账号事件接口一项（Req: 线上检查在 GitHub Actions 里运行；Verify: `bash infra/tests/run.sh smoke`，401 通过、404 失败）
+
 ## Workflow follow-up
 
-- 博客接收接口上线前分支不合并；之后接到最新 `main`、合并、`release-all`。隐私政策里只提秘书的两处已解决：协议 V3.7（`9e654d8`，2026-12-31 13:54 上线）正文和保存期限表都写明了博客的注销通知。
-- 主规格 `auth-service`、`sign-in-pages` 由归档同步。
+- 博客接收接口已于 2026-12-31 20:37 上线（博客 `5f38ed01`）；博客要是退回到它之前的版本，博客那条通知会一直得 404，满 1 小时报警。合并后 `release-all`。存账号编号的功能要等本改动上线以后才打开。隐私政策里只提秘书的两处已解决：协议 V3.7（`9e654d8`，2026-12-31 13:54 上线）正文和保存期限表都写明了博客的注销通知。
+- 主规格 `auth-service`、`sign-in-pages`、`curryxu-com-deployment` 由归档同步。

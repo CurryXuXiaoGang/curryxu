@@ -13,7 +13,7 @@
 | `lint`、`typecheck`（apps/auth、apps/home） | 退出码 0 |
 | `openspec validate add-blog-account-events --strict` | 通过 |
 
-未运行：`make check`（全量集成、构建、镜像检查、基础设施检查）和其余端到端。本机负载高，按任务要求交给 GitHub；分支还没推送，所以尚无结果。
+未运行：`make check`（全量集成、构建、镜像检查、基础设施检查）和其余端到端。本机负载高，按任务要求交给 GitHub；结果见下面「GitHub 检查」。
 
 改代码前的失败记录：单元 1 条失败（受众仍是秘书）；相关集成 4 个文件中 20 条失败（没有博客那条通知）；网页组件测试 2 条失败（旧文字）。「访问令牌拒收 blog-events」各条在改代码前就通过，现有校验本来就挡得住。端到端的新断言没有单独跑过改前的失败。
 
@@ -51,7 +51,38 @@
 | `lint`、`typecheck`（apps/auth、apps/home） | 退出码 0 |
 | `openspec validate add-blog-account-events --strict` | 通过 |
 
-集成和端到端改基后没有重跑，推送后由 GitHub 跑全部。
+集成和端到端改基后没有在本机重跑；GitHub 结果见下面「GitHub 检查」。
+
+### GitHub 检查
+
+PR 43，提交 `6168d4d2`（接最新 main 与收尾改动之前）：sdd-check 一项 `check`、ci 的 `check`、`e2e`（全量端到端，10 分 37 秒）、`security` 共 4 项全部通过（run `52924775860`、`52924775889`）。收尾提交推送后的结果以 PR 上的检查为准。
+
+### 收尾（博客接收接口上线后）
+
+时间：2026-12-31 ｜ `git merge origin/main`（`13e2a50`，含协议 V3.8），无冲突
+
+**线上检查加博客账号事件接口**：改代码前 `bash infra/tests/run.sh smoke` 17 通过、2 失败；改后 19 通过、0 失败。
+
+**两边真代码对令牌**（只在本机，临时脚本未提交）：发送方用本仓库编译出的 `loadKeys`、`EventTokenService`、`AccessTokenService`、`HttpAccountEventSender`；接收方用博客的 `app.main:create_app`（与其发布的 `5f38ed01` 同内容，只读），公钥由本机临时地址提供。
+
+| 发送的令牌 | 结果 |
+|---|---|
+| 受众 `blog-events` | `{ ok: true }`（同一事件重发仍是 `{ ok: true }`） |
+| 受众 `mysecretary-events` | `{ ok: false, httpStatus: 401 }` |
+| 访问令牌 | `{ ok: false, httpStatus: 401 }` |
+| 空令牌 | `{ ok: false, httpStatus: 401 }` |
+| 不带 `Authorization` 头 | 401 |
+
+这次没有验证博客清理数据本身（它现在没有要清理的数据），也没有连线上。
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/auth exec vitest run test/unit` | 19 文件、582 条通过 |
+| `lint`、`typecheck`（apps/auth、apps/home） | 退出码 0 |
+| `python -m unittest discover -s infra/tests` | 192 条通过（跳过 1） |
+| `bash infra/tests/run.sh`（排队锁） | 脚本测试 305 通过、0 失败 |
+| `bash -n`、`shellcheck --severity=warning`（与 `scripts/infra-check.sh` 同一批脚本） | 通过；本机没有 actionlint（本次没改工作流） |
+| `openspec validate --all --strict` | 11 项通过 |
 
 ## OpenSpec Verify
 
@@ -102,9 +133,8 @@
 
 ### 没有验证
 
-- 320 宽不溢出和端到端 `account.spec.ts`：按任务交给 GitHub，分支未推送，尚无结果；改基前实施记录为 22 条通过。
-- `make check`、其余集成与端到端：同上。
-- 博客接收接口、秘书端的注销说明：在别的仓库。
+- 320 宽不溢出和端到端 `account.spec.ts`、`make check`、其余集成与端到端：核对时分支未推送；之后已由 GitHub 跑过并通过，见「GitHub 检查」。
+- 秘书端的注销说明：在别的仓库。博客接收接口：核对时未看，之后的联调见「收尾」。
 - 实际滚动发布时的行为：按 `infra/cfn` 配置推断，没有演练。
 
 ## Baseline Compliance
@@ -121,4 +151,5 @@
 
 ## Human Acceptance
 
-待定。
+- owner 2026-12-31 在待办 151 看过并同意注销提示的文字。
+- owner 在待办 150 同意推送、开 PR，博客能接收通知且检查全过后合并并上线。

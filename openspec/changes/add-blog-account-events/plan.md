@@ -88,3 +88,16 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 | 1.1、1.2、1.3 | Task 1 |
 | 2.1 | Task 2 |
 | 3.1 | Task 3 |
+
+### Task 4: 线上检查（博客接收接口上线后追加）
+
+- OpenSpec tasks: 4.1
+- Proves: curryxu-com-deployment / 线上检查在 GitHub Actions 里运行 / 博客没有账号事件接口
+- Files: Modify `infra/smoke.sh`、`infra/README.md`；Test `infra/tests/smoke_test.sh`
+- RED：假 curl 对该地址回 404 应以失败结束；全部通过时应有该项输出、带 `--data`、不带 `Authorization`。
+- GREEN：`healthz` 之后 `fetch --data '' <地址>`、`expect_status 401`。
+- Verify：`bash infra/tests/run.sh smoke`。
+
+| tasks.md | Plan Task |
+|---|---|
+| 4.1 | Task 4 |

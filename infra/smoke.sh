@@ -199,6 +199,11 @@ main() {
   fetch "$url"
   expect_status "$url" 200
 
+  # 不带令牌应被拒。得 404 说明博客没有这个接口，注销通知会一直送不到
+  url=https://blog.curryxu.com/api/v1/internal/account-events
+  fetch --data '' "$url"
+  expect_status "$url" 401
+
   [ "$FAILED" -eq 0 ] || {
     echo "线上检查没有通过"
     exit 1
