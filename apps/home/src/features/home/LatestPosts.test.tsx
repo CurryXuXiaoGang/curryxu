@@ -60,6 +60,21 @@ describe('最近的文章列表', () => {
   })
 })
 
+describe('向博客取文章', () => {
+  it.each([
+    ['zh-CN', 'zh'],
+    ['en-US', 'en'],
+  ])('请求带界面语言：%s', async (preferred, lang) => {
+    const fetchSpy = blog(post(1))
+    open(preferred)
+    await screen.findByRole('link')
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `https://blog.curryxu.com/api/v1/posts?language=${lang}&page_size=3`,
+      expect.anything(),
+    )
+  })
+})
+
 describe('文章格子内容', () => {
   it('日期与链接：整格是一个链接，在当前标签页打开', async () => {
     blog(post(1))

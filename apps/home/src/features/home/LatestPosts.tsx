@@ -3,13 +3,18 @@ import { Delayed } from '../../components/Delayed'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { loadRecentPosts, PostsError, shanghaiDate, type Post } from '../../lib/blog-posts'
 import { origins } from '../../lib/config/origins'
-import { useI18n } from '../../lib/i18n'
+import { useI18n, type Lang } from '../../lib/i18n'
 import { content } from './content'
 import posts from './LatestPosts.module.css'
 import styles from './sections.module.css'
 
 /** 博客最近的 3 篇；null 是还在等。取不到和没有文章一样是空的，只在控制台留一条警告 */
-function useRecentPosts() {
+function useRecentPosts(lang: Lang) {
+  // 发请求时才读：语言不能进 load 的依赖，否则切换语言就会引出请求
+  const requested = useRef(lang)
+  useEffect(() => {
+    requested.current = lang
+  }, [lang])
   const [items, setItems] = useState<Post[] | null>(null)
   const current = useRef<AbortController | null>(null)
   // 依赖里没有语言：切换语言不再请求。重取时先留着旧内容
@@ -17,7 +22,7 @@ function useRecentPosts() {
     current.current?.abort()
     const controller = new AbortController()
     current.current = controller
-    loadRecentPosts(origins.blog, controller.signal).then(
+    loadRecentPosts(origins.blog, requested.current, controller.signal).then(
       (next) => {
         if (!controller.signal.aborted) setItems(next)
       },
@@ -79,8 +84,9 @@ function Skeleton() {
 }
 
 export function LatestPosts() {
-  const text = content[useI18n().lang]
-  const items = useRecentPosts()
+  const { lang } = useI18n()
+  const text = content[lang]
+  const items = useRecentPosts(lang)
   return (
     <section className={`container ${styles.section}`} aria-labelledby="posts-title">
       <div className={posts.head}>

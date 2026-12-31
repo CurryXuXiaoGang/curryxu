@@ -72,7 +72,9 @@ describe('主页不需要登录', () => {
     open()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fetchSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual([
-      'https://blog.curryxu.com/api/v1/posts?page_size=3',
+      // jsdom 的浏览器语言是英文；英文一篇都没有，再问中文
+      'https://blog.curryxu.com/api/v1/posts?language=en&page_size=3',
+      'https://blog.curryxu.com/api/v1/posts?language=zh&page_size=3',
     ])
   })
 })
