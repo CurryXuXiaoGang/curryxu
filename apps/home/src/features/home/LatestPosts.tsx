@@ -28,6 +28,8 @@ function useRecentPosts(lang: Lang) {
   const recorded = known[lang]
   const items = recorded ?? (held?.lang === lang ? held.items : null)
   const missing = recorded === undefined
+  // 记录在恢复时清空，这里拿到的都是确认过的
+  const other = known[lang === 'zh' ? 'en' : 'zh']
 
   const inFlight = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -38,7 +40,7 @@ function useRecentPosts(lang: Lang) {
       setRecords((current) => ({ ...current, known: { ...current.known, ...next } }))
       setHeld(null)
     }
-    loadRecentPosts(origins.blog, lang, controller.signal).then(
+    loadRecentPosts(origins.blog, lang, controller.signal, other).then(
       (next) => {
         if (controller.signal.aborted) return
         // 借来的就是另一种语言的列表，两种都空也一样：不用再问一次
@@ -54,7 +56,7 @@ function useRecentPosts(lang: Lang) {
       },
     )
     return () => controller.abort()
-  }, [lang, missing, round])
+  }, [lang, missing, round, other])
 
   const screen = useRef<Shown | null>(null)
   useLayoutEffect(() => {

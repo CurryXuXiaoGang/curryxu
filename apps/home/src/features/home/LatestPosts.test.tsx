@@ -512,6 +512,48 @@ describe('切换语言换文章', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('博客只有中文：切到英文直接用已取到的中文并注明，切回不再请求', async () => {
+    const calls = manual()
+    open()
+    calls[0].answer(zh(1))
+    await settle()
+    switchTo('en')
+    calls[1].answer()
+    await settle()
+    expect(shownTitles()).toEqual(['标题 1'])
+    expect(notes()).toEqual(['Written in Chinese'])
+    switchTo('zh')
+    await settle()
+    expect(shownTitles()).toEqual(['标题 1'])
+    expect(asked(calls)).toEqual(['zh', 'en'])
+  })
+
+  it('另一种语言之前没取到：本语言为空时照旧请求一次', async () => {
+    spyWarn()
+    const calls = manual()
+    open()
+    calls[0].fail()
+    await settle()
+    switchTo('en')
+    calls[1].answer()
+    await settle()
+    expect(asked(calls)).toEqual(['zh', 'en', 'zh'])
+  })
+
+  it('从后退缓存恢复后不复用恢复前取到的另一种语言', async () => {
+    const calls = manual()
+    open()
+    calls[0].answer(zh(1))
+    await settle()
+    await pageshow(true)
+    // 重取还没答复就切走
+    switchTo('en')
+    calls[2].answer()
+    await settle()
+    expect(shownTitles()).toEqual([])
+    expect(asked(calls)).toEqual(['zh', 'zh', 'en', 'zh'])
+  })
+
   it('账号语言在打开后才到：列表跟着换', async () => {
     const calls = manual()
     open()

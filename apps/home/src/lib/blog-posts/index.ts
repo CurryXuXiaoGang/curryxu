@@ -69,12 +69,14 @@ function toPost(item: unknown, blogOrigin: string): Post | null {
 
 /**
  * 最近的 3 篇，语言相同：优先 lang，一篇都没有时给另一种。
+ * known 是另一种语言已经取到的文章，有它就不为回退再请求
  * 取不到抛 PostsError；调用方取消时抛 signal 的原因
  */
 export async function loadRecentPosts(
   blogOrigin: string,
   lang: Lang,
   signal?: AbortSignal,
+  known: Post[] = [],
 ): Promise<Post[]> {
   // 两次请求共用：8 秒从第一条发出起算
   const controller = new AbortController()
@@ -118,6 +120,7 @@ export async function loadRecentPosts(
     if (own.length > 0) return own
     const borrowed = only(first, fallback)
     if (borrowed.length > 0) return borrowed
+    if (known.length > 0) return known
     return only(await request(fallback), fallback)
   } catch (error) {
     signal?.throwIfAborted()

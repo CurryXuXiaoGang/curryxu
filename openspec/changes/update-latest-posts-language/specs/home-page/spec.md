@@ -72,7 +72,7 @@
 - **THEN** 三个格子依次可见，第二个在滑动前露出一部分，页面本身没有横向滚动条
 
 ### Requirement: 向博客取文章
-打开主页时浏览器 MUST 请求 GET https://blog.curryxu.com/api/v1/posts?language=<界面语言 zh 或 en>&page_size=3（路径末尾无斜杠）；答复里一篇能列的都没有时，MUST 再以另一种语言请求一次，此外不再请求。请求 MUST NOT 带 Cookie 或自定义请求头，结果 MUST NOT 写入浏览器存储。格子链接 MUST 只指向 https://blog.curryxu.com/ 下的地址。
+打开主页时浏览器 MUST 请求 GET https://blog.curryxu.com/api/v1/posts?language=<界面语言 zh 或 en>&page_size=3（路径末尾无斜杠）；答复里一篇能列的都没有、且另一种语言这一次打开里还没取到过文章时，MUST 再以另一种语言请求一次；取到过的 MUST 直接用那份。此外不再请求。请求 MUST NOT 带 Cookie 或自定义请求头，结果 MUST NOT 写入浏览器存储。格子链接 MUST 只指向 https://blog.curryxu.com/ 下的地址。
 
 #### Scenario: 请求的样子
 - **GIVEN** 浏览器里有登录用的 Cookie，界面语言为中文，博客有中文文章
@@ -80,9 +80,14 @@
 - **THEN** 发往博客的请求只有 `GET /api/v1/posts?language=zh&page_size=3` 这一条，没有 Cookie 头，没有 OPTIONS 预检，页面的内容安全策略没有拦截它
 
 #### Scenario: 本语言为空时再请求一次
-- **GIVEN** 界面语言为英文，博客返回英文 0 篇
+- **GIVEN** 界面语言为英文，这次打开还没取到过中文文章，博客返回英文 0 篇
 - **WHEN** 访客打开 /
 - **THEN** 依次发出 `language=en` 与 `language=zh` 两条请求，之后没有第三条
+
+#### Scenario: 另一种语言已经取到过
+- **GIVEN** 博客只有中文文章，中文界面已列出
+- **WHEN** 访客点「English」，之后再点「中文」
+- **THEN** 发往博客的请求一共只有 `language=zh`、`language=en` 两条，英文界面列出那些中文文章并注明 `Written in Chinese`
 
 #### Scenario: 切换语言
 - **GIVEN** 主页已显示中文文章，这次打开还没看过英文，博客两种语言都有文章
