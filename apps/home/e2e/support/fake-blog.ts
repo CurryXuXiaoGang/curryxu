@@ -13,10 +13,13 @@ export type Reply = {
   cors?: boolean
 }
 
+/** 按请求里的 language 决定答什么 */
+export type Responder = Reply | ((language: string | null) => Reply)
+
 export type FakeBlog = {
   handle(req: IncomingMessage, res: ServerResponse): void
   requests: { method: string; url: string; headers: IncomingHttpHeaders }[]
-  respond(reply: Reply): void
+  respond(next: Responder): void
   reset(): void
 }
 
@@ -24,7 +27,7 @@ export type FakeBlog = {
 const ALLOWED_ORIGIN = 'https://curryxu.com'
 
 export function createFakeBlog(): FakeBlog {
-  let reply: Reply = {}
+  let reply: Responder = {}
   const requests: FakeBlog['requests'] = []
   const timers = new Set<NodeJS.Timeout>()
 
@@ -46,7 +49,8 @@ export function createFakeBlog(): FakeBlog {
     requests,
     handle(req, res) {
       requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers })
-      const answer = reply
+      const language = new URL(req.url ?? '', ALLOWED_ORIGIN).searchParams.get('language')
+      const answer = typeof reply === 'function' ? reply(language) : reply
       if (answer.hang) return
       if (!answer.delayMs) return send(req, res, answer)
       const timer = setTimeout(() => {

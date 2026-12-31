@@ -1,10 +1,35 @@
 import type { Page } from '@playwright/test'
-import type { Reply } from './support/fake-blog.ts'
+import type { FakeBlog, Reply } from './support/fake-blog.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ALICE, expectAccessible, recordOutput, signIn, swipe } from './support/pages.ts'
 import { post } from './support/posts.ts'
+import { proxyToFakeSite } from './support/webkit.ts'
 
 const WARNING = '最近的文章没取到'
+
+type Lang = 'zh' | 'en'
+
+const LOCALES: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US' }
+const NOTES = /^(Written in Chinese|英文文章)$/
+
+const english = (n: number, extra: Record<string, unknown> = {}) =>
+  post(n, {
+    title: `Sample post ${n}`,
+    summary: `Sample summary ${n}.`,
+    language: 'en',
+    ...extra,
+  })
+const chinese = (n: number) => post(n, { language: 'zh' })
+
+/** 请求哪种语言给哪种 */
+const byLanguage =
+  (lists: Partial<Record<Lang, unknown[]>>) =>
+  (language: string | null): Reply => ({ items: lists[language as Lang] ?? [] })
+
+const asked = (blog: FakeBlog) =>
+  blog.requests.map((r) => new URL(r.url, 'https://curryxu.com').searchParams.get('language'))
+
+const headings = (page: Page) => region(page).getByRole('heading', { level: 3 })
 
 const region = (page: Page) => page.getByRole('region', { name: /^(最近的文章|Latest posts)$/ })
 const items = (page: Page) => region(page).getByRole('listitem')
@@ -41,10 +66,14 @@ const contentWidth = (page: Page) =>
 /** 「关于我」标题到页面顶部的距离 */
 const aboutTop = (page: Page) =>
   page
-    .getByRole('heading', { level: 2, name: '关于我' })
+    .getByRole('heading', { level: 2, name: /^(关于我|About me)$/ })
     .evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
 
 test.use({ locale: 'zh-CN' })
+
+test.beforeEach(async ({ context, browserName }) => {
+  if (browserName === 'webkit') await proxyToFakeSite(context)
+})
 
 test.describe('最近的文章列表', () => {
   test('三篇：等宽等高并排，顺序一致', async ({ page, blog }) => {
@@ -97,7 +126,13 @@ test.describe('最近的文章列表', () => {
   test.describe('手机', () => {
     test.use({ viewport: { width: 375, height: 720 }, hasTouch: true })
 
-    test('手机左右滑动：第二格露出一部分，划得动，页面不横向滚动', async ({ page, blog }) => {
+    test('手机左右滑动：第二格露出一部分，划得动，页面不横向滚动', async ({
+      page,
+      blog,
+      browserName,
+    }) => {
+      // 划动手势靠 Chromium 的调试协议发出
+      test.skip(browserName === 'webkit')
       blog.respond({ items: [post(1), post(2), post(3)] })
       await page.goto('/')
       await expect(items(page)).toHaveCount(3)
@@ -114,7 +149,13 @@ test.describe('最近的文章列表', () => {
       await expectAccessible(page, '375px')
     })
 
-    test('手机上用 Tab 依次聚焦：格子滚进视口，焦点环不被裁掉', async ({ page, blog }) => {
+    test('手机上用 Tab 依次聚焦：格子滚进视口，焦点环不被裁掉', async ({
+      page,
+      blog,
+      browserName,
+    }) => {
+      // Safari 默认只有 Option+Tab 才停在链接上
+      const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
       blog.respond({ items: [post(1), post(2), post(3)] })
       await page.goto('/')
       await expect(items(page)).toHaveCount(3)
@@ -134,7 +175,7 @@ test.describe('最近的文章列表', () => {
             )
           })
         await expect.poll(clipped).toEqual([])
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tab)
       }
     })
   })
@@ -205,7 +246,7 @@ test.describe('向博客取文章', () => {
     await expect(cards(page)).toHaveCount(1)
 
     expect(blog.requests.map((r) => [r.method, r.url])).toEqual([
-      ['GET', '/api/v1/posts?page_size=3'],
+      ['GET', '/api/v1/posts?language=zh&page_size=3'],
     ])
     expect(blog.requests[0].headers).not.toHaveProperty('cookie')
     expect(output.filter((line) => line.includes('securitypolicyviolation'))).toEqual([])
@@ -214,17 +255,15 @@ test.describe('向博客取文章', () => {
     ).not.toContain('示例')
   })
 
-  test('切换语言：文章仍在，不再请求；英文页注明是中文', async ({ page, blog }) => {
-    blog.respond({ items: [post(1), post(2), post(3)] })
+  test('切换语言：换成英文文章，切回来不再请求', async ({ page, blog }) => {
+    blog.respond(byLanguage({ zh: [chinese(1)], en: [english(1), english(2)] }))
     await page.goto('/', { waitUntil: 'networkidle' })
-    await expect(cards(page)).toHaveCount(3)
-    await expect(page.getByText('Written in Chinese')).toHaveCount(0)
+    await expect(cards(page)).toHaveCount(1)
 
     await page.getByRole('button', { name: 'English' }).click()
-    await expect(region(page).getByText('Written in Chinese')).toBeVisible()
-    await expect(cards(page)).toHaveCount(3)
-    await expect(cards(page).first().getByRole('heading')).toHaveAttribute('lang', 'zh-CN')
-    expect(blog.requests).toHaveLength(1)
+    await expect(headings(page)).toHaveText(['Sample post 1', 'Sample post 2'])
+    await expect(region(page).getByText(NOTES)).toHaveCount(0)
+    expect(asked(blog)).toEqual(['zh', 'en'])
 
     // 关于我 / 英文内容与中文对应：文章原文之外没有汉字
     const text = await page.locator('body').evaluate((body) => {
@@ -233,6 +272,20 @@ test.describe('向博客取文章', () => {
       return copy.textContent!
     })
     expect(text.replace('中文', '').replaceAll('小刚AI搭子', '')).not.toMatch(/\p{Script=Han}/u)
+
+    await page.getByRole('button', { name: '中文' }).click()
+    await expect(headings(page)).toHaveText(['示例：第 1 篇文章的标题'])
+    expect(asked(blog)).toEqual(['zh', 'en'])
+  })
+
+  test('本语言为空时再请求一次：之后没有第三条', async ({ page, blog }) => {
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expectPlaceholder(page)
+    await page.getByRole('button', { name: 'English' }).click()
+    await expect(region(page)).toContainText('Posts coming soon')
+    await expect(region(page)).toContainText('The first one will show up here')
+    await expect(region(page).getByText(NOTES)).toHaveCount(0)
+    expect(asked(blog)).toEqual(['zh', 'en'])
   })
 
   test('指向别处的地址：按取不到处理', async ({ page, blog }) => {
@@ -242,6 +295,103 @@ test.describe('向博客取文章', () => {
     await expectPlaceholder(page)
     await expect(page.locator('a[href*="evil.test"]')).toHaveCount(0)
     expect(seen).toEqual([`${WARNING}：格式不对`])
+  })
+})
+
+for (const lang of ['zh', 'en'] as const) {
+  const other = lang === 'zh' ? 'en' : 'zh'
+
+  test.describe(`按界面语言列出：${lang}`, () => {
+    test.use({ locale: LOCALES[lang] })
+    const own = { zh: chinese, en: english }[lang]
+    const borrowed = { zh: chinese, en: english }[other]
+    const titles = {
+      zh: ['示例：第 1 篇文章的标题', '示例：第 2 篇文章的标题'],
+      en: ['Sample post 1', 'Sample post 2'],
+    }
+    const declared = { zh: 'zh-CN', en: 'en' }
+    const note = { zh: '英文文章', en: 'Written in Chinese' }[lang]
+
+    test('两种界面各列各的', async ({ page, blog }) => {
+      blog.respond(byLanguage({ zh: [chinese(1), chinese(2)], en: [english(1), english(2)] }))
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await expect(headings(page)).toHaveText(titles[lang])
+      for (const heading of await headings(page).all()) {
+        await expect(heading).toHaveAttribute('lang', declared[lang])
+      }
+      await expect(page.getByText(NOTES)).toHaveCount(0)
+      expect(asked(blog)).toEqual([lang])
+    })
+
+    test('没有本语言文章时列另一种：注明', async ({ page, blog }) => {
+      blog.respond(byLanguage({ [other]: [borrowed(1), borrowed(2)] }))
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await expect(headings(page)).toHaveText(titles[other])
+      await expect(headings(page).first()).toHaveAttribute('lang', declared[other])
+      await expect(region(page).getByText(note, { exact: true })).toBeVisible()
+      expect(asked(blog)).toEqual([lang, other])
+    })
+
+    test('答复里混着两种语言和不认识的语言：只列本语言', async ({ page, blog }) => {
+      const seen = warnings(page)
+      blog.respond({ items: [post(3, { language: 'ja' }), borrowed(2), own(1)] })
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await expect(headings(page)).toHaveText([titles[lang][0]])
+      await expect(page.getByText(NOTES)).toHaveCount(0)
+      expect(asked(blog)).toEqual([lang])
+      expect(seen).toEqual([])
+    })
+
+    // 主页可能比博客先上线：这时要和现在线上一样
+    test('旧博客接口：照列，只请求一次', async ({ page, blog }) => {
+      blog.respond({ items: [post(1), post(2), post(3)] })
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await expect(cards(page)).toHaveCount(3)
+      await expect(headings(page).first()).toHaveAttribute('lang', 'zh-CN')
+      await expect(page.getByText(NOTES)).toHaveCount(0 + (lang === 'en' ? 1 : 0))
+      if (lang === 'en') await expect(region(page).getByText('Written in Chinese')).toBeVisible()
+      expect(asked(blog)).toEqual([lang])
+    })
+  })
+}
+
+test.describe('切换语言换文章与等待', () => {
+  test('切过去再切回来：旧文章立即消失，之后出骨架', async ({ page, blog }) => {
+    blog.respond((language) =>
+      language === 'en' ? { items: [english(1)], delayMs: 3000 } : { items: [chinese(1)] },
+    )
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(cards(page)).toHaveCount(1)
+
+    await page.getByRole('button', { name: 'English' }).click()
+    await expect(cards(page)).toHaveCount(0)
+    await expect(skeletons(page)).toHaveCount(3)
+    await expect(headings(page)).toHaveText(['Sample post 1'], { timeout: 10_000 })
+
+    await page.getByRole('button', { name: '中文' }).click()
+    await expect(headings(page)).toHaveText(['示例：第 1 篇文章的标题'])
+    expect(asked(blog)).toEqual(['zh', 'en'])
+  })
+
+  test('两次都慢：从打开起 8 秒换成占位', async ({ page, blog }) => {
+    const seen = warnings(page)
+    blog.respond((language) => (language === 'zh' ? { delayMs: 5000 } : { hang: true }))
+    const start = Date.now()
+    await page.goto('/')
+    await expectPlaceholder(page, 15_000)
+    const elapsed = Date.now() - start
+    expect(elapsed).toBeGreaterThan(7500)
+    expect(elapsed).toBeLessThan(10_000)
+    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(seen).toEqual([`${WARNING}：超时`])
+  })
+
+  test('第二条请求失败：占位两句，只有一条警告', async ({ page, blog }) => {
+    const seen = warnings(page)
+    blog.respond((language) => (language === 'zh' ? {} : { status: 500 }))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expectPlaceholder(page)
+    expect(seen).toEqual([`${WARNING}：状态码 500`])
   })
 })
 
@@ -313,41 +463,64 @@ test.describe('还没有文章与取不到', () => {
 })
 
 test.describe('文章区高度不变', () => {
-  const STATES: [string, Reply, string][] = [
-    ['0 篇', {}, '文章即将上线'],
-    ['1 篇', { items: [post(1)] }, '示例：第 1 篇'],
-    [
-      '3 篇长文',
-      {
-        items: [1, 2, 3].map((n) =>
-          post(n, { title: '长'.repeat(100), summary: '摘'.repeat(500) }),
-        ),
-      },
-      '长长长',
-    ],
-    ['取不到', { status: 500 }, '文章即将上线'],
-  ]
+  for (const lang of ['zh', 'en'] as const) {
+    test.describe(lang, () => {
+      test.use({ locale: LOCALES[lang] })
+      const other = lang === 'zh' ? 'en' : 'zh'
+      const make = { zh: chinese, en: english }
+      const soon = { zh: '文章即将上线', en: 'Posts coming soon' }[lang]
+      const note = { zh: '英文文章', en: 'Written in Chinese' }[lang]
+      const long = {
+        zh: { title: '长'.repeat(100), summary: '摘'.repeat(500) },
+        en: { title: 'long '.repeat(40), summary: 'summary '.repeat(100) },
+      }
+      const own = (items: unknown[]) => byLanguage({ [lang]: items })
+      const STATES: [string, Parameters<FakeBlog['respond']>[0], string][] = [
+        ['0 篇', {}, soon],
+        ['1 篇', own([make[lang](1)]), '1'],
+        [
+          '3 篇长文',
+          own([1, 2, 3].map((n) => ({ ...make[lang](n), ...long[lang] }))),
+          long[lang].title.slice(0, 8),
+        ],
+        ['注明另一种语言', byLanguage({ [other]: [make[other](1)] }), note],
+        ['取不到', { status: 500 }, soon],
+      ]
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    for (const width of [320, 375, 768, 1024, 1280]) {
-      test(`五种情况下面的内容都不动：${width}px ${colorScheme}`, async ({ page, blog }) => {
-        await page.emulateMedia({ colorScheme })
-        await page.setViewportSize({ width, height: 800 })
-        const tops: Record<string, number> = {}
-        blog.respond({ hang: true })
-        await page.goto('/')
-        tops['等待'] = await aboutTop(page)
-        await expect(skeletons(page)).toHaveCount(3)
-        tops['骨架'] = await aboutTop(page)
-        for (const [name, reply, text] of STATES) {
-          blog.respond(reply)
-          await page.goto('/')
-          await expect(region(page)).toContainText(text)
-          tops[name] = await aboutTop(page)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        for (const width of [320, 375, 768, 1024, 1280]) {
+          test(`各种情况下面的内容都不动：${width}px ${colorScheme}`, async ({ page, blog }) => {
+            await page.emulateMedia({ colorScheme })
+            await page.setViewportSize({ width, height: 800 })
+            const tops: Record<string, number> = {}
+            blog.respond({ hang: true })
+            await page.goto('/')
+            tops['等待'] = await aboutTop(page)
+            await expect(skeletons(page)).toHaveCount(3)
+            tops['骨架'] = await aboutTop(page)
+            for (const [name, reply, text] of STATES) {
+              blog.respond(reply)
+              await page.goto('/')
+              await expect(region(page)).toContainText(text)
+              tops[name] = await aboutTop(page)
+            }
+            // 先用另一种语言打开，再切回来，目标语言的请求一直不答复
+            blog.respond((language) =>
+              language === other ? { items: [make[other](1)] } : { hang: true },
+            )
+            await page.evaluate((value) => sessionStorage.setItem('visitLang', value), other)
+            await page.goto('/')
+            await expect(cards(page)).toHaveCount(1)
+            await page.getByRole('button', { name: lang === 'zh' ? '中文' : 'English' }).click()
+            await expect(cards(page)).toHaveCount(0)
+            tops['切换语言等待'] = await aboutTop(page)
+            await expect(skeletons(page)).toHaveCount(3)
+            tops['切换语言骨架'] = await aboutTop(page)
+            expect(new Set(Object.values(tops)).size, JSON.stringify(tops)).toBe(1)
+          })
         }
-        expect(new Set(Object.values(tops)).size, JSON.stringify(tops)).toBe(1)
-      })
-    }
+      }
+    })
   }
 
   for (const width of [375, 1280]) {

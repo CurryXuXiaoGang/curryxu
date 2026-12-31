@@ -8,8 +8,8 @@ type HomeContent = {
   more: string
   findMeOn: string
   latestPosts: string
-  /** 文章只有中文，给别的界面语言的注明；空串不显示 */
-  postsNote: string
+  /** 列的是另一种语言的文章时的注明 */
+  otherLanguageNote: string
   comingSoon: string
   comingSoonHint: string
   aboutMe: string
@@ -34,7 +34,7 @@ export const content: Record<Lang, HomeContent> = {
     more: '更多介绍',
     findMeOn: '在这些平台找到我',
     latestPosts: '最近的文章',
-    postsNote: '',
+    otherLanguageNote: '英文文章',
     comingSoon: '文章即将上线',
     comingSoonHint: '第一篇写好后，会出现在这里',
     aboutMe: '关于我',
@@ -102,7 +102,7 @@ export const content: Record<Lang, HomeContent> = {
     more: 'More about me',
     findMeOn: 'Find me on',
     latestPosts: 'Latest posts',
-    postsNote: 'Written in Chinese',
+    otherLanguageNote: 'Written in Chinese',
     comingSoon: 'Posts coming soon',
     comingSoonHint: 'The first one will show up here',
     aboutMe: 'About me',

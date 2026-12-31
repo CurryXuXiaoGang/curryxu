@@ -24,7 +24,11 @@ export default defineConfig({
         },
       },
     },
-    // 只跑焦点相关的用例：WebKit 对 :focus-visible 的判断与 Chromium 不同
-    { name: 'webkit', testMatch: 'social-focus.spec.ts', use: { ...devices['Desktop Safari'] } },
+    // 只跑焦点与文章相关的用例：WebKit 对 :focus-visible 的判断与 Chromium 不同，手机读者多用 Safari
+    {
+      name: 'webkit',
+      testMatch: ['social-focus.spec.ts', 'posts.spec.ts'],
+      use: { ...devices['Desktop Safari'] },
+    },
   ],
 })
