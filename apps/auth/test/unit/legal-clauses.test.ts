@@ -411,55 +411,34 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.6）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.6)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.7）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.7)')
   })
 
-  // 一组一行，owner 不同意哪组就去掉哪行
-  it.each([
-    ['复盘建议', '让助手写复盘建议', 'have the assistant write review advice'],
-    ['按周练习', '让 AI 起草练习计划', 'have AI draft a practice plan'],
-    ['按周练习的试写结果', '插件试写的结果', 'plugin trial results'],
-    [
-      '设备上的记录',
-      'App 里排好的提醒和一些小记录在您的设备上怎样保存',
-      'reminders scheduled in the app, and some small records are kept on your device',
-    ],
-    [
-      '网页版充值',
-      '我的秘书网页版将可以充值',
-      'Top-ups will be available in the mysecretary web version',
-    ],
-    ['网页版语音输入和补上网页版', '语音输入、意见反馈、时区', 'Voice input, feedback, time zone'],
-  ])('隐私政策的主要变化：%s', (_, zh, en) => {
-    expect(update('privacy', 'zh')).toContain(zh)
-    expect(update('privacy', 'en')).toContain(en)
+  it('隐私政策的主要变化', () => {
+    contains(update('privacy', 'zh'), [
+      '博客将陆续可以点赞、收藏、评论和举报',
+      '受邀的作者可以写文章',
+      '注销账号时，博客也会收到通知',
+      '插件的内部编号',
+    ])
+    contains(update('privacy', 'en'), [
+      'on the blog you will gradually be able to like, save, comment on, and report posts',
+      'authors we invite will be able to write posts',
+      'the blog is also notified',
+      'internal number',
+    ])
   })
 
-  it.each([
-    [
-      '网页版充值',
-      '网页版开通付款后也使用支付宝',
-      'will also use Alipay once payment is available there',
-    ],
-    [
-      '复盘建议',
-      '用到的任务和目标数据会发送给 DeepSeek',
-      'write review advice is sent to DeepSeek',
-    ],
-    [
-      '按周练习',
-      'AI 起草的练习计划不构成医疗或健康建议',
-      'practice plans drafted by AI are not medical or health advice',
-    ],
-    [
-      '网页版语音输入和补上网页版',
-      '网页版的提醒、联网搜索、语音输入和意见反馈',
-      'reminders, web search, voice input, and feedback in the web version',
-    ],
-  ])('用户协议的主要变化：%s', (_, zh, en) => {
-    expect(update('terms', 'zh')).toContain(zh)
-    expect(update('terms', 'en')).toContain(en)
+  it('用户协议的主要变化', () => {
+    contains(update('terms', 'zh'), [
+      '评论规则、作者守则、文章和评论的权利归谁',
+      '《隐私政策》也有相应更新',
+    ])
+    contains(update('terms', 'en'), [
+      'the rules for comments and for authors',
+      'The Privacy Policy has been updated accordingly',
+    ])
   })
 })
 
@@ -605,29 +584,16 @@ describe('载明两个登录 Cookie：Cookie 里的内容和接收时机', () =>
 
 describe('载明注销与保存期限：注销说明', () => {
   it.each([
-    [
-      'zh',
-      [
-        '立即停用',
-        '三个站的个人数据',
-        '我的秘书的数据',
-        '在收到通知后清除',
-        '重试到成功',
-        '带有您的用户编号',
-      ],
-    ],
-    [
-      'en',
-      [
-        'stops working immediately',
-        'all three sites',
-        'mysecretary data',
-        'is cleared when it receives the notice',
-        'retried until it succeeds',
-        'with your user ID',
-      ],
-    ],
+    ['zh', ['立即停用', '三个站的个人数据', '重试到成功', '带有您的用户编号']],
+    ['en', ['stops working immediately', 'all three sites', 'with your user ID']],
   ] as const)('%s', (language, expected) => {
+    const cleared =
+      language === 'zh'
+        ? /我的秘书(和博客)?的数据.*收到通知后清除/
+        : /mysecretary.*data.*is cleared when (it|each) receives/
+    for (const clause of deletionClauses(language)) expect(clause).toMatch(cleared)
+    const retried = language === 'zh' ? /重试到成功/ : /retried until (it succeeds|they succeed)/
+    for (const clause of deletionClauses(language)) expect(clause).toMatch(retried)
     for (const clause of deletionClauses(language)) contains(clause, [...expected])
   })
 
@@ -657,10 +623,10 @@ describe('载明注销与保存期限：注销说明', () => {
 
 describe('载明注销与保存期限：注销通知里的用户编号', () => {
   it.each([
-    ['zh', '用户编号会保留到通知送达，送达后立即删除', '注销通知记录（只含用户编号）'],
+    ['zh', '用户编号会保留到通知都送达，每一条送达后立即删除', '注销通知记录（只含用户编号）'],
     [
       'en',
-      'your user ID is kept until that notice is delivered',
+      'your user ID is kept until every notice is delivered',
       'Account deletion notice record (user ID only)',
     ],
   ] as const)('%s', (language, statement, record) => {
@@ -881,10 +847,18 @@ const blogCookie = (language: Language) =>
 
 describe('载明博客的数据处理：博客说明', () => {
   it.each([
-    ['zh', ['阅读博客不需要登录', '先更新本政策'], '博客目前不收集个人数据'],
+    [
+      'zh',
+      ['阅读博客不需要登录', '写文章需要登录', '还没开放的功能不收集对应的信息'],
+      '博客目前不收集个人数据',
+    ],
     [
       'en',
-      ['you do not need to log in to read the blog', 'update this Policy first'],
+      [
+        'you do not need to log in to read the blog',
+        'require you to log in',
+        'does not collect the information described for it',
+      ],
       'blog currently collects no personal data',
     ],
   ] as const)('%s', (language, expected, forbidden) => {
@@ -907,8 +881,9 @@ describe('载明博客的数据处理：写作后台读取登录标记', () => {
     [
       'zh',
       [
-        '看文章时，博客不读取它',
-        '打开写作后台或在那里操作时，博客会读取它',
+        '博客的服务器生成文章页面时不读取它',
+        '用来认出您的账号',
+        '打开写作后台或在那里操作时，博客也会读取它',
         '是不是博客作者、是否通过了两步验证',
         '博客不保存它',
       ],
@@ -916,9 +891,10 @@ describe('载明博客的数据处理：写作后台读取登录标记', () => {
     [
       'en',
       [
-        'When you read posts, the blog does not read it',
+        "does not read it when producing a post's page",
+        'to recognize your account',
         'writing dashboard',
-        'whether you are the blog author and whether you passed two-step verification',
+        'whether you are a blog author and whether you passed two-step verification',
         'The blog does not store it',
       ],
     ],
@@ -1359,8 +1335,8 @@ const purposes = privacyItem('（三）安全、运维', '(3) Security, operatio
 const legalBases = privacyItem('（四）法律依据', '(4) Legal bases')
 const transfers = privacyItem('（二）跨境传输', '(2) International transfers')
 const publication = privacyItem(
-  '（二）意见反馈和错误日志会公开',
-  '(2) Feedback and error logs are made public',
+  '（二）博客上的评论和文章会公开',
+  '(2) Comments and posts on the blog are public',
 )
 const selfService = privacyItem('（八）自助途径', '(8) Self-service')
 const githubRow = recipientRow('GitHub', 'GitHub')
@@ -2061,5 +2037,454 @@ describe('载明设备上的记录：App 里排好的提醒', () => {
         'reminders already scheduled may stay on your phone and keep appearing',
       ],
     )
+  })
+})
+
+// 以下是 V3.7 的新增断言
+const starting = (type: LegalDocumentType, language: Language, start: string) =>
+  only(
+    paragraphs(html(type, language)).filter((p) => p.startsWith(start)),
+    start,
+  )
+
+type Where = readonly [LegalDocumentType, Language, string, readonly string[]]
+const startingContains = (items: readonly Where[]) => {
+  for (const [type, language, start, expected] of items) {
+    contains(starting(type, language, start), [...expected])
+  }
+}
+const rowsContain = (language: Language, items: readonly (readonly [string, string])[]) => {
+  for (const [first, expected] of items) {
+    expect(row(retention(language), first)).toContain(expected)
+  }
+}
+
+describe('载明博客互动的数据', () => {
+  it('阅读量', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        '阅读量：',
+        [
+          '停留约5秒',
+          '摘要，只放在内存里',
+          '不记录谁看了什么',
+          '不使用 Cookie 和浏览器存储',
+          '分别保留30天和14天',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        'View counts:',
+        [
+          'stay for about 5 seconds',
+          'held only in memory',
+          'does not record who read what',
+          'no cookies or browser storage',
+          '30 and 14 days respectively',
+        ],
+      ],
+    ])
+  })
+
+  it('读者数据和评论草稿', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        '点赞、收藏、评论和举报：',
+        [
+          '账号编号、昵称和昵称修改过的次数',
+          '评论发出后不能修改',
+          '博客不保存您的邮箱',
+          '当前标签页里',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        'Likes, saved posts, comments, and reports:',
+        [
+          'your account number, your nickname, and how many times it has been changed',
+          'Comments cannot be edited once posted',
+          'The blog does not store your email',
+          'current browser tab',
+        ],
+      ],
+    ])
+  })
+
+  it('保存期限', () => {
+    rowsContain('zh', [
+      ['博客的读者资料', '解除禁止或注销账号'],
+      ['博客的点赞和收藏', '注销账号'],
+      ['博客的评论', '评论已删除'],
+      ['对评论的举报', '注销账号'],
+      ['阅读量', '长期保留'],
+      ['博客收到的注销标记', '至少1天'],
+    ])
+    rowsContain('en', [
+      ['Blog reader record', 'until the bar is lifted'],
+      ['Likes and saved posts on the blog', 'delete your account'],
+      ['Comments on the blog', 'Comment deleted'],
+      ['Reports of comments', 'delete your data or your account'],
+      ['View counts', 'kept long-term'],
+      ['Account deletion marker received by the blog', 'at least 1 day'],
+    ])
+  })
+
+  it('用途、接收方和自助途径', () => {
+    expect(row(table(html('privacy', 'zh'), '产品'), '博客')).toContain('陆续开放')
+    expect(row(table(html('privacy', 'en'), 'Product'), 'blog')).toContain('being opened gradually')
+    expect(row(recipients('zh'), '亚马逊云科技')).toContain('博客的点赞、收藏、评论、举报')
+    expect(row(recipients('en'), 'Amazon Web Services')).toContain(
+      'likes, saved posts, comments, reports, author records',
+    )
+    startingContains([
+      ['privacy', 'zh', '（八）日志和网络信息', ['按 IP 地址或您的账号编号限流']],
+      ['privacy', 'zh', '（十五）', ['您在博客写的评论、文章和上传的图片除外']],
+      ['privacy', 'zh', '（一）提供服务', ['统计文章的阅读量']],
+      ['privacy', 'zh', '（三）安全', ['审核博客上的评论和处理举报']],
+      ['privacy', 'zh', '（四）法律依据', ['审核评论和处理举报']],
+      ['privacy', 'zh', '（一）存储地点', ['博客的数据库、博客的图片']],
+      [
+        'privacy',
+        'zh',
+        '（八）自助途径',
+        ['blog.curryxu.com/me', '对文章的举报按第三条的期限删除'],
+      ],
+      ['privacy', 'en', '(8) Logs and network information', ['by your account number']],
+      ['privacy', 'en', '(15)', ['the comments and posts you write']],
+      ['privacy', 'en', '(1) Providing the service', ['counting views of posts']],
+      ['privacy', 'en', '(3) Security', ['reviewing comments and handling reports']],
+      ['privacy', 'en', '(4) Legal bases', ['reviewing comments and handling reports']],
+      ['privacy', 'en', '(1) Storage location', ['blog databases, images on the blog']],
+      [
+        'privacy',
+        'en',
+        '(8) Self-service',
+        ['blog.curryxu.com/me', 'reports of posts are deleted'],
+      ],
+    ])
+  })
+})
+
+describe('载明博客内容谁能看到', () => {
+  const zh = '（二）博客上的评论和文章会公开'
+  const en = '(2) Comments and posts on the blog are public'
+
+  it('评论和数量公开', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        zh,
+        [
+          '评论正文、昵称、评论时间',
+          '阅读量也公开',
+          '下次在博客点赞、收藏、评论或举报时更新',
+          '收不回这些副本',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        en,
+        [
+          'the text of your comments, your nickname, when you commented',
+          'the next time you like, save, comment, or report',
+          'cannot recall those copies',
+        ],
+      ],
+    ])
+  })
+
+  it('不公开的部分', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        zh,
+        [
+          '只有您自己和审核的人能看到',
+          '看不到您的邮箱，也看不到是谁举报的',
+          '提醒邮件，里面不含举报的内容和您的账号信息',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        en,
+        [
+          'only by you and the reviewers',
+          'not your email or who made a report',
+          'neither the report nor your account information',
+        ],
+      ],
+    ])
+  })
+})
+
+describe('载明博客作者的数据', () => {
+  it('作者段落', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        '博客作者：',
+        [
+          '两步验证',
+          '去掉拍摄地点',
+          '账号编号和邮箱不公开',
+          '浏览器里留一份备份',
+          '已注销的作者',
+          '请在注销前先退出写作',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        'Blog authors:',
+        [
+          'two-step verification',
+          'where a photo was taken is removed',
+          'not made public',
+          'backed up in your browser',
+          'Former author',
+          'stop being an author before you delete your account',
+        ],
+      ],
+    ])
+  })
+
+  it('停用以后和删除后的记录', () => {
+    startingContains([
+      ['privacy', 'zh', '博客作者：', ['停用您的作者资格后', '退出写作并选择删除']],
+      ['privacy', 'en', 'Blog authors:', ['withdraw your author status']],
+    ])
+    rowsContain('zh', [
+      ['博客的作者资料', '退出写作或注销账号'],
+      ['邀请作者的链接', '到期后删除'],
+      ['博客的文章和草稿', '不能单独删除'],
+      ['上传到博客的图片', '30天内可以恢复'],
+      ['草稿、文章和图片删除后留下的记录', '长期保留'],
+      ['对文章的举报和处理结果', '180天'],
+      ['文章的下架记录', '一起删除'],
+    ])
+    rowsContain('en', [
+      ['Blog author record', 'stop being an author or delete your account'],
+      ['Author invitation links', 'Deleted after expiry'],
+      ['Blog posts and drafts', 'cannot be deleted on their own'],
+      ['Images uploaded to the blog', 'within 30 days'],
+      ['Records that remain after drafts, posts, and images are deleted', 'Kept long-term'],
+      ['Reports of posts and how they were handled', '180 days'],
+      ['Takedown records of posts', 'Deleted when the content'],
+    ])
+  })
+})
+
+describe('载明评论规则和作者守则', () => {
+  it('评论规则和违规措施', () => {
+    startingContains([
+      [
+        'terms',
+        'zh',
+        '（三）在博客评论时',
+        ['经审核通过后才公开', '含网址的评论也一样', '自动隐藏'],
+      ],
+      [
+        'terms',
+        'en',
+        '(3) When commenting',
+        ['only after approval', 'containing a web address', 'hidden automatically'],
+      ],
+      ['terms', 'zh', '（三）您严重违反', ['禁止在博客评论、下架文章、停用作者资格']],
+      ['terms', 'en', '(3) If you seriously violate', ['bar you from commenting on the blog']],
+      ['terms', 'zh', '（五）博客上由受邀作者', ['不代表我们']],
+      ['terms', 'en', '(5) Articles written', ['do not represent ours']],
+    ])
+  })
+
+  it('作者守则', () => {
+    startingContains([
+      [
+        'terms',
+        'zh',
+        '（四）作者守则',
+        ['原创的或您有权使用', '文章发布前不经我们审核', '不能重新发布', 'support@curryxu.com'],
+      ],
+      [
+        'terms',
+        'en',
+        '(4) Author guidelines',
+        [
+          'your own or that you have the right to use them',
+          'not reviewed by us before they are published',
+          'cannot publish it again',
+        ],
+      ],
+      ['terms', 'zh', '（三）博客：', ['受邀的作者']],
+      ['terms', 'zh', '（一）本服务包括', ['这些功能陆续开放']],
+      ['terms', 'zh', '（一）为向您提供本服务', ['您在博客的点赞']],
+      ['terms', 'en', '(3) Blog:', ['authors we invite']],
+      ['terms', 'en', '(1) The Service includes', ['opened gradually']],
+      ['terms', 'en', '(1) To provide the Service', ['your likes, saved posts']],
+    ])
+  })
+})
+
+describe('载明作者文章的权利', () => {
+  it('授权范围', () => {
+    startingContains([
+      [
+        'terms',
+        'zh',
+        '（四）作者在博客写的文章',
+        ['著作权归作者', '除此之外我们不使用它们，也不转让给别人', '站点地图'],
+      ],
+      [
+        'terms',
+        'en',
+        '(4) Copyright',
+        [
+          'belongs to the author',
+          'we will not use them for anything else or transfer them to anyone else',
+          'sitemap',
+        ],
+      ],
+      ['terms', 'zh', '（二）您输入的内容', ['您删除后，我们停止展示']],
+      ['terms', 'en', '(2) The content you enter', ['once you delete them, we stop showing them']],
+    ])
+  })
+
+  it('退出和注销', () => {
+    startingContains([
+      [
+        'terms',
+        'zh',
+        '（四）作者在博客写的文章',
+        [
+          '下线或删除后，我们停止展示',
+          '上述授权继续有效',
+          '没有先退出写作就注销账号的，我们删除全部文章和图片',
+        ],
+      ],
+      [
+        'terms',
+        'en',
+        '(4) Copyright',
+        [
+          'we stop showing it',
+          'this authorization continues',
+          'we delete all your articles and images',
+        ],
+      ],
+    ])
+  })
+})
+
+describe('载明博客的数据处理：旧说法不再出现', () => {
+  it('四份正文', () => {
+    for (const doc of all('zh')) {
+      lacks(doc, [
+        '没有评论，也不要求您填写任何内容',
+        '博客的服务器没有保存读者的账号数据',
+        '以后博客增加评论等功能时，我们会先更新本政策',
+      ])
+    }
+    for (const doc of all('en')) {
+      lacks(doc, [
+        'there are no comments',
+        'holds no account data about its readers',
+        'update this Policy first',
+      ])
+    }
+  })
+})
+
+describe('载明注销与保存期限：博客的数据和作者图片', () => {
+  it('两份文件的注销段落', () => {
+    for (const clause of deletionClauses('zh')) {
+      contains(clause, [
+        '我们开始向博客发送注销通知以后',
+        '评论已删除',
+        '博客作者的图片文件在删除约30天后清除',
+      ])
+    }
+    for (const clause of deletionClauses('en')) {
+      contains(clause, [
+        'once we start sending account deletion notices to the blog',
+        'Comment deleted',
+        'image files of blog authors are removed about 30 days after deletion',
+      ])
+    }
+    expect(deletionClauses('zh')[0]).toContain('第一条第（二）项和第（十一）项')
+    expect(deletionClauses('en')[0]).toContain('Sections 1(2) and 1(11)')
+    rowsContain('zh', [['数据库备份', '您自己删除的']])
+    rowsContain('en', [['Database backups', 'data you delete yourself']])
+  })
+})
+
+describe('载明插件记录与健康信息：插件的内部编号', () => {
+  it.each([
+    ['zh', '插件的内部编号、名称', '插件的内部编号', 'DeepSeek'],
+    ['en', 'its internal number, name', 'their internal numbers', 'DeepSeek'],
+  ] as const)('%s', (language, clause, inRow, name) => {
+    contains(html('privacy', language), [clause])
+    expect(row(recipients(language), name)).toContain(inRow)
+  })
+})
+
+describe('载明博客作者的数据：下架停用日志、保留文章、停用权限和删除后的记录', () => {
+  it('下架和停用的日志、保留文章时的评论、停用后的权限', () => {
+    startingContains([
+      [
+        'privacy',
+        'zh',
+        '博客作者：',
+        [
+          '下架文章和停用作者时，服务日志只记内部编号和做了什么，不记您的账号编号和文章内容',
+          '选择保留的，您自己在这些文章下写的评论会删除，被回复过的只留一句「评论已删除」',
+          '您不能再写作、上传和审核评论',
+        ],
+      ],
+      [
+        'privacy',
+        'en',
+        'Blog authors:',
+        [
+          "When a post is taken down or an author's status is withdrawn, the service logs record only an internal number and what was done, not your account number or what the post says",
+          'if you choose to keep them, the comments you wrote on those posts are deleted, and for a comment that has replies only the words "Comment deleted" remain',
+          'you can no longer write, upload, or review comments',
+        ],
+      ],
+    ])
+  })
+
+  it('主页地址单独保留和删除后的记录', () => {
+    rowsContain('zh', [
+      ['博客的作者资料', '其中主页地址会单独长期保留，只用来防止别人冒用，不再对应您的账号'],
+      [
+        '草稿、文章和图片删除后留下的记录',
+        '时间、状态、发布过的文章用过的地址，图片还有尺寸、大小和文件格式',
+      ],
+      ['草稿、文章和图片删除后留下的记录', '这些记录只标明内容已删除，不再对应您的账号'],
+    ])
+    rowsContain('en', [
+      [
+        'Blog author record',
+        'the page address is kept on its own long-term, only so that nobody else can use it to pose as you, and is no longer linked to your account',
+      ],
+      [
+        'Records that remain after drafts, posts, and images are deleted',
+        'times, status, addresses used by published posts, and the dimensions, size, and file format of images',
+      ],
+      [
+        'Records that remain after drafts, posts, and images are deleted',
+        'these records only show that the content was deleted and are no longer linked to your account',
+      ],
+    ])
   })
 })

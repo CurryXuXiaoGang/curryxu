@@ -53,6 +53,16 @@
 - **AND** 保存期限表中文有作者资料、邀请链接、文章和草稿、图片、删除后留下的记录、文章举报、下架记录七行，图片行含「30天内可以恢复」，文章举报行含「180天」
 - **AND** 英文含 `withdraw your author status`、`within 30 days`、`180 days`
 
+#### Scenario: 下架停用日志、保留文章和停用以后
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项的作者段
+- **THEN** 中文含「服务日志只记内部编号和做了什么，不记您的账号编号和文章内容」「您自己在这些文章下写的评论会删除」「不能再写作、上传和审核评论」
+- **AND** 英文含 `the service logs record only an internal number and what was done`、`the comments you wrote on those posts are deleted`、`you can no longer write, upload, or review comments`
+
+#### Scenario: 主页地址和删除后的记录
+- **WHEN** 读取两种语言隐私政策的保存期限表
+- **THEN** 作者资料行中文含「主页地址会单独长期保留，只用来防止别人冒用，不再对应您的账号」，英文含 `the page address is kept on its own long-term`
+- **AND** 删除后留下的记录行中文含「状态」「文件格式」「只标明内容已删除」，英文含 `status`、`file format`、`only show that the content was deleted`
+
 ### Requirement: 载明评论规则和作者守则
 两种语言的用户协议 MUST 载明博客和作者的定义、评论规则、作者守则、下架与停用、对博客违规账号可采取的措施，以及博客内容不代表运营者和侵权反映渠道。
 
