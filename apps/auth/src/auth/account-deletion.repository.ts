@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
+import { EVENT_TARGETS } from '../account-events/event-targets'
 import type { Clock } from '../clock'
 import { AccountEvent } from '../entities/account-event.entity'
 
@@ -31,16 +32,19 @@ export class AccountDeletionRepository {
       await manager.query('DELETE FROM auth_verification_codes WHERE email = $1', [users[0].email])
       // 会话随账号级联删除
       await manager.query('DELETE FROM users WHERE id = $1', [userId])
-      await manager.insert(AccountEvent, {
-        id: randomUUID(),
-        userId,
-        type: 'account.deleted',
-        target: 'mysecretary',
-        attempts: 0,
-        nextAttemptAt: now,
-        createdAt: now,
-        updatedAt: now,
-      })
+      await manager.insert(
+        AccountEvent,
+        Object.keys(EVENT_TARGETS).map((target) => ({
+          id: randomUUID(),
+          userId,
+          type: 'account.deleted',
+          target,
+          attempts: 0,
+          nextAttemptAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
       return true
     })
   }

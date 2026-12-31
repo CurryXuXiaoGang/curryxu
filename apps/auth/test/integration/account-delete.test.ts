@@ -164,21 +164,22 @@ describe('注销账号', () => {
     expect(await codePurposes(OTHER)).toEqual(['reset_password'])
     expect(await codePurposes(EMAIL)).toEqual([])
     const events = await testApp.dataSource.query<Record<string, unknown>[]>(
-      'SELECT * FROM account_events',
+      'SELECT * FROM account_events ORDER BY target',
     )
     const now = testApp.clock.now()
-    expect(events).toEqual([
-      {
+    expect(events).toEqual(
+      ['blog', 'mysecretary'].map((target) => ({
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         user_id: userId,
         type: 'account.deleted',
-        target: 'mysecretary',
+        target,
         attempts: 0,
         next_attempt_at: now,
         created_at: now,
         updated_at: now,
-      },
-    ])
+      })),
+    )
+    expect(events[0].id).not.toBe(events[1].id)
   })
 
   it('注销账号：删除中途失败', async () => {

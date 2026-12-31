@@ -1,6 +1,6 @@
 # 架构基线（arch.md）
 
-> 维护人：curry ｜ 版本：v1.8（2026-12-29，owner 已同意 §7 CORS 的改动：待办 116，e2713）｜ 作用于：design、tasks、plan、apply、verify
+> 维护人：curry ｜ 版本：v1.9（2026-12-31，注销通知也发给博客：`add-blog-account-events`。v1.8：2026-12-29，owner 已同意 §7 CORS 的改动：待办 116，e2713）｜ 作用于：design、tasks、plan、apply、verify
 >
 > 技术栈：React + PostgreSQL + AWS；登录服务用 Node（NestJS）。本文件写**每一份设计都必须满足的技术约束**，不写具体的功能实现。版本号于 2026-12 对照 npm、PyPI、endoflife.date 与 AWS 文档核对。引用时写到章节或条款编号，例如「arch.md §3」。遗留事项见文末。
 
@@ -232,5 +232,5 @@ proposal 的 Impact 在 sdd-standard §3.1 与 prod.md §7 的清单之外，还
 - **AI 供应商**：未定，由第一个使用 AI 的 change 决定（Amazon Bedrock 或第三方 API），并需同时考虑 prod.md 的合规遗留事项。
 - **微信视频号发布能力**：能否由程序发布，需要先核实官方是否开放（BR-10）。核实前，不得为它开 change。
 - **合规**：见 prod.md 的遗留事项。
-- **账号注销与数据导出的对接**：BR-8 要求注销后 30 天内删除个人数据。注销通知的格式见 `docs/contracts/login.md` §10；本仓库的功能开始保存个人数据时接入该通知，本站如何导出与删除由那个 change 决定。
+- **账号注销与数据导出的对接**：BR-8 要求注销后 30 天内删除个人数据。注销通知发给秘书和博客，地址、受众和格式见 `docs/contracts/login.md` §10；本仓库的功能开始保存个人数据时接入该通知，本站如何导出与删除由那个 change 决定。
 - **作者角色与 TOTP**：§7 的作者账号由谁认证、TOTP 由谁提供，由首个需要作者后台的 change 决定。

@@ -14,6 +14,7 @@ import { logFailure } from '../logging'
 import { EventTokenService } from '../tokens/event-token.service'
 import { AccountEventSender, type SendResult } from './account-event-sender'
 import { AccountEventRepository } from './account-event.repository'
+import { findEventTarget } from './event-targets'
 import { retryDelaySeconds } from './retry-delay'
 import { logStuck } from './stuck-log'
 
@@ -22,7 +23,6 @@ const CONNECT_POLL_MS = 100
 // 须远大于发送超时，发送中的事件才不会被下一次扫描再领走
 const LEASE_MS = 60_000
 const BATCH_SIZE = 20
-const EVENTS_PATH = '/api/internal/account-events'
 
 @Injectable()
 export class AccountEventDispatcher implements OnApplicationBootstrap, OnModuleDestroy {
@@ -93,9 +93,12 @@ export class AccountEventDispatcher implements OnApplicationBootstrap, OnModuleD
   }
 
   private async send(event: AccountEvent): Promise<SendResult> {
+    const target = findEventTarget(event.target)
+    // 不签令牌也不发：不知道该交给谁
+    if (!target) return { ok: false, errorName: 'UnknownTarget' }
     try {
-      const token = await this.tokens.sign(event)
-      return await this.sender.send(this.config.secretaryOrigin + EVENTS_PATH, token)
+      const token = await this.tokens.sign(event, target.audience)
+      return await this.sender.send(this.config[target.origin] + target.path, token)
     } catch (error) {
       return { ok: false, errorName: error instanceof Error ? error.name : 'Error' }
     }

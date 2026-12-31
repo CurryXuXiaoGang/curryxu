@@ -70,7 +70,7 @@ export const en: Messages = {
   deleteAccount: 'Delete account',
   deleteConfirmTitle: 'Delete your account?',
   deleteConfirmBody:
-    'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary. This cannot be undone. Top-up orders and credit records are kept anonymously.',
+    'This account is shared by curryxu.com, mysecretary and the blog. It is disabled as soon as you delete it, and your personal data on all three sites is erased, including your chats, tasks and calendar in mysecretary, and your likes, saved posts and comments on the blog. If you are a blog author, all your posts and images are deleted too; to keep your posts, stop being an author on the blog first. This cannot be undone. Top-up orders and credit records are kept anonymously.',
   cancel: 'Cancel',
   deleteConfirm: 'Delete account',
   deleting: 'Deleting…',

@@ -408,7 +408,13 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 **协议 V3.7（博客的评论、点赞和多人写作，`update-privacy-blog-interactions`）**：和 V3.5、V3.6 同一天上线，用同一个版本号 `2026-12-31`，只用 `release-auth`，没有数据库迁移，不发网页。版本号不变，已经同意过的账号不会被要求重新同意；只因为现在没有真实用户才这样做。上线日不是 2026-12-31 时，先把 `LEGAL_VERSION` 改成实际日期并合进 `main`，测试里的日期断言一起改，历史版本里 V3.5、V3.6 的日期也要核对。博客的阅读量、点赞、收藏、评论、举报和邀请在本版上线以后才打开。
 
 - **退回到 V3.6**：版本号相同，不会要求任何人重新同意，只是正文回到 V3.6；退回前先关掉博客的阅读量、点赞、收藏、评论、举报和邀请。
-- **`add-blog-account-events`（注销时通知博客）**：要等博客的接收接口上线以后才能合并。
+- **`add-blog-account-events`（注销时通知博客）**：博客的接收接口上线以前不能合并（见下一段）。
+
+**注销时也通知博客（`add-blog-account-events`）**：博客的接收接口（`POST https://blog.curryxu.com/api/v1/internal/account-events`）上线前，这个分支**先不合并**。合并以后任何一次 `release-auth` 或 `release-all` 都会把本改动带上线，那时博客那条通知一直得 404，满 1 小时触发 `curryxu-com-account-event-stuck`。
+
+- 顺序：博客接收接口上线 → 合并（先把分支接到最新的 `main`）→ `release-all`（注销确认说明也改了，所以网页要一起发；不能只用 `release-auth`）。没有数据库迁移。
+- 发布前已经注销的账号不补发：博客那时还没存过读者数据。
+- 退回到不含本改动的版本前，先确认没有积压的博客通知（日志里没有 `target` 为 `blog` 的 `account_event_stuck`）：旧版不看目标，会把它发给秘书，秘书返回 2xx 后就删掉了。
 
 登录服务发布顺序：构建推镜像 → 迁移数据库 → 更新服务。任一步失败即停，可重跑：
 

@@ -169,19 +169,22 @@ describe('App 确认新版协议', () => {
 })
 
 describe('通知令牌与访问令牌互不通用', () => {
-  it('通知令牌与访问令牌互不通用：事件令牌不能当访问令牌', async () => {
-    await insertUser()
-    const [user] = await testApp.dataSource.query<{ id: string }[]>(
-      'SELECT id FROM users WHERE email = $1',
-      [EMAIL],
-    )
-    const token = await testApp.app
-      .get(EventTokenService)
-      .sign({ id: '11111111-1111-4111-8111-111111111111', userId: user.id })
+  it.each(['mysecretary-events', 'blog-events'])(
+    '通知令牌与访问令牌互不通用：事件令牌不能当访问令牌（%s）',
+    async (audience) => {
+      await insertUser()
+      const [user] = await testApp.dataSource.query<{ id: string }[]>(
+        'SELECT id FROM users WHERE email = $1',
+        [EMAIL],
+      )
+      const token = await testApp.app
+        .get(EventTokenService)
+        .sign({ id: '11111111-1111-4111-8111-111111111111', userId: user.id }, audience)
 
-    const res = await agree(`Bearer ${token}`).expect(401)
+      const res = await agree(`Bearer ${token}`).expect(401)
 
-    expect(res.body).toEqual(TOKEN_INVALID)
-    expect(await consent()).toEqual(UNCHANGED)
-  })
+      expect(res.body).toEqual(TOKEN_INVALID)
+      expect(await consent()).toEqual(UNCHANGED)
+    },
+  )
 })
