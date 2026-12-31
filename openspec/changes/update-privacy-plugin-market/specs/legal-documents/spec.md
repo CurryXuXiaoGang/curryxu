@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: 载明有道云笔记的数据
-两种语言的隐私政策 MUST 载明连接有道云笔记时保存什么、保存多久、什么内容发给网易有道和 DeepSeek，以及删除插件和注销不删什么；用户协议 MUST 载明用户同意加密保存所填密钥并按操作发送需要的内容。
+两种语言的隐私政策 MUST 载明连接有道云笔记时保存什么、保存多久、什么内容发给网易和 DeepSeek，以及删除插件和注销不删什么；用户协议 MUST 载明用户同意加密保存所填密钥并按操作发送需要的内容。
 
 #### Scenario: 有道云笔记存什么和存多久
 - **WHEN** 读取两种语言隐私政策第一条第（十）项第 5 点、保存期限表和安全措施段落
@@ -12,19 +12,24 @@
 - **AND** 安全措施段落中文含「有道云笔记和外部服务的密钥加密保存」，英文含 `the keys for Youdao Note and external services are stored encrypted`
 
 #### Scenario: 有道云笔记发给谁和删不掉什么
-- **WHEN** 读取两种语言隐私政策第一条第（十）项第 5 点、网易有道行、跨境传输段落和用户协议第六条第（三）款
+- **WHEN** 读取两种语言隐私政策第一条第（十）项第 5 点、网易行、跨境传输段落和用户协议第六条第（三）款
 - **THEN** 第 5 点中文含「前200字」「前4000字」「发送给 DeepSeek 用于回复」「注销账号都不会删除它」，英文含 `first 200 characters`、`first 4,000 characters`、`sent to DeepSeek`、`neither uninstalling the plugin nor deleting your account removes it`
-- **AND** 网易有道行中文含「您的密钥」「搜索的词」「中国境内」，英文含 `Your key`、`search words`、`Mainland China`
+- **AND** 网易行中文含「您的密钥」「搜索的词」「中国境内」，英文含 `Your key`、`search words`、`Mainland China`
 - **AND** 跨境传输段落中文含「笔记内容和搜索的词会发送给有道」，英文含 `your notes and search words are sent to Youdao`
 - **AND** 协议中文含「连接有道云笔记，或者接入、安装外部服务，即同意」，英文含 `By connecting Youdao Note, or connecting or installing an external service, you consent`
+- **AND** 第 5 点中文含「查到的笔记的编号、标题」「要读的那一篇的编号和前4000字」，英文含 `the note numbers, titles`、`the number and the first 4,000 characters`
+- **AND** 网易行中文含「运营方为杭州网易竹邮科技有限公司」，英文含 `operated by Hangzhou NetEase Bamboo Mail Technology Co., Ltd.`；协议含「飞书、网易、您接入的外部服务」和 `Feishu, NetEase, external services you connect`；中文四份不含「网易有道」，英文不含 `NetEase Youdao`
 
 ### Requirement: 载明外部服务的数据
 两种语言的隐私政策 MUST 载明接入外部服务时保存什么、保存多久、什么内容发给该服务和 DeepSeek、什么不发送；用户协议 MUST 载明外部服务由第三方运营、改数据的功能直接执行。
 
 #### Scenario: 外部服务存什么和存多久
 - **WHEN** 读取两种语言隐私政策第一条第（十）项第 6 点和保存期限表
-- **THEN** 第 6 点中文含「我们保存它的地址、连接方式」「加密保存您填的密钥」「试的内容和结果我们不保存」「卸载时只删除密钥」，英文含 `We store its address, how to connect to it`、`we store the key you enter in encrypted form`、`we do not store what you try or the result`、`uninstalling it deletes only the key`
-- **AND** 设置行中文含「保存到您删除该插件（从市场装的，卸载时删除）或注销账号」，英文含 `Kept until you delete the plugin (for one installed from the market, until you uninstall it) or delete your account`
+- **THEN** 第 6 点中文含「我们保存它的地址、连接方式」「加密保存您填的密钥」「试的内容和结果我们不保存」「卸载时删除密钥和停用记录」，英文含 `We store its address, how to connect to it`、`we store the key you enter in encrypted form`、`we do not store what you try or the result`、`uninstalling it deletes the key and the record of functions switched off`
+- **AND** 设置行中文含「保存到您删除该插件或注销账号」「其中停用的功能，卸载时就会删除」并以它结尾，英文含 `Kept until you delete the plugin or delete your account`，并以 `the record of functions switched off is deleted when you uninstall it` 结尾
+- **AND** 第一条第（十）项第 7 点中文不含「停用记录」，英文不含 `switched off`
+- **AND** 密钥行中文含「对方不再接受它时也会删除」，英文含 `also deleted when the other side no longer accepts it`
+- **AND** 第 6 点中文含「卸载时删除密钥和停用记录，其他设置保留到您删除插件」，英文含 `and the other settings are kept until you delete the plugin`
 
 #### Scenario: 外部服务发给谁和不发什么
 - **WHEN** 读取两种语言隐私政策第一条第（十）项第 6 点、外部服务行、DeepSeek 行和跨境传输段落
@@ -37,6 +42,7 @@
 - **WHEN** 读取两种语言用户协议第三条第（七）款
 - **THEN** 中文含「外部服务由第三方运营」「不再向您确认」「「试一次」也会真的改」
 - **AND** 英文含 `External services are run by third parties`、`without asking you to confirm`、`"Try it" really makes the change too`
+- **AND** 用户协议第三条第（一）款中文含「外部服务每次使用和试用按 AI 的用量扣点」，英文含 `external services charging points by AI usage each time you use or try one`
 
 ### Requirement: 载明复盘归类的数据
 两种语言的隐私政策 MUST 载明复盘里 AI 归类保存什么、保存多久、发给 DeepSeek 什么和不发什么；用户协议 MUST 载明同意把归类用到的任务和目标数据发给 DeepSeek。
@@ -45,11 +51,13 @@
 - **WHEN** 读取两种语言隐私政策第一条第（四）项和保存期限表聊天消息一行
 - **THEN** 第（四）项中文含「每件事归到哪一类、哪一小类」「按事情名字的摘要保存，不另存名字」「心理状况、家庭情况」，英文含 `the category and subcategory of each`、`stored under a digest of the task name`、`state of mind, family life`
 - **AND** 聊天消息行中文含「归类结果」「保存到您注销账号」，英文含 `review advice and categories`、`delete your account`
+- **AND** 第（四）项中文含「摘要不能直接读出名字，但简短的名字可能被猜出来」，聊天消息行含「单独删掉一个任务时，它的归类结果不会跟着删」；英文含 `but a short name could be guessed`、`Deleting a single task does not delete its category`
 
 #### Scenario: 归类发给谁和不发什么
 - **WHEN** 读取两种语言隐私政策第二条第（一）项和 DeepSeek 行
 - **THEN** 第二条（一）中文含「您在复盘里点「AI 归类」时」「不含日期、备注和聊天内容」，英文含 `when you select "AI sort" in the review`、`but no dates, notes, or chat content`
 - **AND** DeepSeek 行中文含「给做完的事归类时，只有您正在看的那一期里」，英文含 `for sorting finished tasks, only the names of finished tasks in the period you are viewing`
+- **AND** 用户协议第四条第（六）款中文含「心理状况、家庭情况、财务状况」，英文含 `state of mind, family, financial status`
 
 ### Requirement: 载明插件市场的数据
 两种语言的隐私政策 MUST 载明申请上架时保存什么、各保存多久、下架和注销后留下什么、装别人插件时记录怎样保存和什么发给作者填的地址、反映问题保存什么。
@@ -59,6 +67,7 @@
 - **THEN** 第 7 点中文含「另外保存一份送审的内容」「不含您填的密钥和您记下的内容」「送审的内容当即删除」「只是从市场撤下」「没有人在用的整条删除」，英文含 `store a separate copy of what you submit`、`not any key you entered or anything you recorded`、`deleted at once`、`only removes it from the market`、`deleted entirely`
 - **AND** 送审内容行中文含「撤回或者没通过审核时删除」，上架内容行含「保存到您注销账号」，反映问题行含「保存到我们处理完或您注销账号」
 - **AND** 英文对应三行含 `Deleted when you withdraw it or it is rejected`、`Kept until you delete your account`、`Kept until we have handled them or you delete your account`
+- **AND** 送审内容行中文含「插件的名字、图标、没通过的原因和您的用户编号保存到您注销账号」，英文含 `The plugin's name and icon, the reason for a rejection, and your user ID are kept until you delete your account`
 
 #### Scenario: 装别人的插件时发给谁
 - **WHEN** 读取两种语言隐私政策第一条第（十）项第 7 点和第四条 DeepSeek 行
@@ -94,7 +103,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 载明接收方与所在地
-两种语言的隐私政策 MUST 用表格列出亚马逊云科技、DeepSeek、飞书、Tavily、支付宝、Apple、GitHub、腾讯（QQ 邮箱）、网易有道、外部服务，每行含处理目的、涉及的数据和所在地；MUST 写明 DeepSeek 在中国境内处理、数据存储在新加坡。
+两种语言的隐私政策 MUST 用表格列出亚马逊云科技、DeepSeek、飞书、Tavily、支付宝、Apple、GitHub、腾讯（QQ 邮箱）、网易（有道云笔记）、外部服务，每行含处理目的、涉及的数据和所在地；MUST 写明 DeepSeek 在中国境内处理、数据存储在新加坡。
 
 #### Scenario: 接收方表完整
 - **WHEN** 读取中文和英文隐私政策的接收方表
@@ -151,6 +160,7 @@
 - **AND** 「插件」条中文含「自建插件、您接入的外部服务和从市场装的插件，都不记名称和您记下的内容」，英文含 `external services you connected, and plugins installed from the market` 和 `we do not record the plugin's name or what you recorded in it`
 - **AND** 「充值、点数和反馈」条中文含「下单、付款和退款的套餐和金额」，英文含 `the package and amount of each order, payment, and refund`
 - **AND** 结尾段中文含「仍能对回您的账号」「这个开关默认打开」「关闭后停止记录并删除已有的使用记录」「不受这个开关控制」，英文含 `we can still link it back to your account`、`The switch is on by default`、`existing usage records are deleted`、`is not controlled by this switch`
+- **AND** 「插件」条中文含「用外部服务时，还记这次是查东西还是改东西」，英文含 `when an external service is used, we also record whether it was to look something up or to change something`
 
 #### Scenario: 查询单个账号留下的记录
 - **WHEN** 读取两种语言第一条第（十四）项的结尾段
@@ -211,3 +221,23 @@
 - **THEN** 中文含「本次更新（V3.10）的主要变化」，英文含 `Main changes in this update (V3.10)`
 - **AND** 中文含「「有道云笔记」、接入外部服务和插件市场的规则」「上架插件的要求、审核和下架」「插件的权利归谁」
 - **AND** 英文含 `Youdao Note, connecting external services, and the plugin market`、`the requirements for listing a plugin, review and takedown`、`who holds the rights in a plugin`
+
+### Requirement: 载明插件记录与健康信息
+两种语言的隐私政策 MUST 载明自建插件保存插件定义、记录和每日卡片，记录和练习计划可能含热量、睡眠、体重、身体状况等健康信息，哪些内容发给 DeepSeek，卸载与删除的区别；MUST 载明照计划生成的任务在卸载或删除插件后保留。用户协议 MUST 就健康信息取得单独同意。
+
+#### Scenario: 自建插件与健康信息
+- **WHEN** 读取中文和英文两份文件
+- **THEN** 隐私政策含「热量、睡眠、体重、身体状况」「记下的内容和练习计划由您决定」「最多50条记录」，英文含 `calories, sleep, weight, or physical condition`、`what your practice plans say`、`up to 50 records`
+- **AND** 协议含「单独同意」或 `separately consent`
+
+#### Scenario: 聊天和试写时发送的内容
+- **WHEN** 读取中文和英文隐私政策
+- **THEN** 中文含「插件的内部编号、名称」「开始练习时说的话和本事说明会随每次聊天发送给 DeepSeek」「试写结果我们的服务器不保存」
+- **AND** 英文含 `its internal number, name`、`the phrase that starts a practice plan`、`sent to DeepSeek with every chat message`、`the trial result is not stored on our servers`
+- **AND** DeepSeek 行中文含「插件的内部编号」，英文含 `their internal numbers`
+- **AND** 中文不含「试写结果不保存」，英文不含 `trial result is not saved`
+
+#### Scenario: 卸载后保留的部分
+- **WHEN** 读取隐私政策的插件部分
+- **THEN** 写明自建插件卸载后定义保留
+- **AND** 第 2 点中文含「以及带练习计划的自建插件和市场插件」「排期信息（例如说好的日子和时间、已经排到哪一天）」「卸载或删除插件后仍然保留」，英文含 `self-built plugins and market plugins with a practice plan`、`scheduling details (for example, the days and time you agreed on and how far practice has been scheduled)`、`remain after you uninstall or delete the plugin`

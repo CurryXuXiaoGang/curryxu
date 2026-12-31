@@ -16,7 +16,7 @@
 
 ### Modified Capabilities
 
-- `legal-documents`：加六条需求，改五条。
+- `legal-documents`：加六条需求，改六条。
 
 ## Impact
 

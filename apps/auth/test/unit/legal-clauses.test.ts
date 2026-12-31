@@ -109,7 +109,7 @@ describe('载明接收方与所在地：接收方表完整', () => {
         '支付宝',
         'Apple',
         'GitHub',
-        '网易有道',
+        '网易',
         '外部服务',
       ],
     ],
@@ -124,7 +124,7 @@ describe('载明接收方与所在地：接收方表完整', () => {
         'Alipay',
         'Apple',
         'GitHub',
-        'NetEase Youdao',
+        'NetEase',
         'External services',
       ],
     ],
@@ -1879,9 +1879,9 @@ describe('载明插件记录与健康信息：照计划生成的任务', () => {
   it('第一条（十）第 2 点', () => {
     bilingual(
       privacyItem('2. 目标计划类插件', '2. Goal-plan plugins'),
-      ['以及带练习计划的自建插件', '排期信息（例如说好的日子和时间、已经排到哪一天）'],
+      ['以及带练习计划的自建插件和市场插件', '排期信息（例如说好的日子和时间、已经排到哪一天）'],
       [
-        'self-built plugins with a practice plan',
+        'self-built plugins and market plugins with a practice plan',
         'scheduling details (for example, the days and time you agreed on and how far practice has been scheduled)',
       ],
     )
@@ -2701,12 +2701,8 @@ describe('载明有道云笔记的数据', () => {
       'sent to DeepSeek',
       'neither uninstalling the plugin nor deleting your account removes it',
     ])
-    contains(row(recipients('zh'), '网易有道'), ['您的密钥', '搜索的词', '中国境内'])
-    contains(row(recipients('en'), 'NetEase Youdao'), [
-      'Your key',
-      'search words',
-      'Mainland China',
-    ])
+    contains(row(recipients('zh'), '网易'), ['您的密钥', '搜索的词', '中国境内'])
+    contains(row(recipients('en'), 'NetEase'), ['Your key', 'search words', 'Mainland China'])
     contains(paragraph(html('privacy', 'zh'), '（二）跨境传输'), ['笔记内容和搜索的词会发送给有道'])
     contains(paragraph(html('privacy', 'en'), '(2) International transfers'), [
       'your notes and search words are sent to Youdao',
@@ -2726,19 +2722,17 @@ describe('载明外部服务的数据', () => {
       '我们保存它的地址、连接方式',
       '加密保存您填的密钥',
       '试的内容和结果我们不保存',
-      '卸载时只删除密钥',
+      '卸载时删除密钥和停用记录',
     ])
     contains(starting('privacy', 'en', '6. External services you connect yourself'), [
       'We store its address, how to connect to it',
       'we store the key you enter in encrypted form',
       'we do not store what you try or the result',
-      'uninstalling it deletes only the key',
+      'uninstalling it deletes the key and the record of functions switched off',
     ])
-    contains(row(retention('zh'), '您接入的外部服务的设置'), [
-      '保存到您删除该插件（从市场装的，卸载时删除）或注销账号',
-    ])
+    contains(row(retention('zh'), '您接入的外部服务的设置'), ['保存到您删除该插件或注销账号'])
     contains(row(retention('en'), 'Settings of external services you connected'), [
-      'Kept until you delete the plugin (for one installed from the market, until you uninstall it) or delete your account',
+      'Kept until you delete the plugin or delete your account',
     ])
   })
 
@@ -2935,6 +2929,128 @@ describe('载明插件市场的规则和插件权利', () => {
       '(but not the prompts)',
       'we will not use them for anything else or transfer them to anyone else',
       'we delete the prompts and descriptions you wrote',
+    ])
+  })
+})
+
+// 以下是 V3.10 补的十处
+describe('载明插件记录与健康信息：照市场插件的计划排好的任务', () => {
+  it('卸载以后还在', () => {
+    contains(html('privacy', 'zh'), ['以及带练习计划的自建插件和市场插件：照计划生成'])
+    contains(html('privacy', 'en'), ['self-built plugins and market plugins with a practice plan:'])
+  })
+})
+
+describe('载明有道云笔记的数据：笔记的编号', () => {
+  it('发给 DeepSeek 的还有编号', () => {
+    contains(starting('privacy', 'zh', '5.「有道云笔记」'), [
+      '查到的笔记的编号、标题',
+      '要读的那一篇的编号和前4000字',
+    ])
+    contains(starting('privacy', 'en', '5. Youdao Note:'), [
+      'the note numbers, titles',
+      'the number and the first 4,000 characters',
+    ])
+  })
+})
+
+describe('载明插件市场的数据：撤回或没通过以后', () => {
+  it('还保存名字、图标、原因和用户编号', () => {
+    expect(row(retention('zh'), '申请上架的插件：送审的内容')).toContain(
+      '插件的名字、图标、没通过的原因和您的用户编号保存到您注销账号',
+    )
+    expect(row(retention('en'), 'Plugins submitted to the market: what you submitted')).toContain(
+      "The plugin's name and icon, the reason for a rejection, and your user ID are kept until you delete your account",
+    )
+  })
+})
+
+describe('载明外部服务的数据：对方不再接受密钥', () => {
+  it('密钥也会删除', () => {
+    expect(row(retention('zh'), '有道云笔记的密钥')).toContain('对方不再接受它时也会删除')
+    expect(row(retention('en'), 'Your Youdao Note key')).toContain(
+      'also deleted when the other side no longer accepts it',
+    )
+  })
+})
+
+describe('载明复盘归类的数据：摘要和单独删任务', () => {
+  it('摘要可能被猜出来，单独删任务时分类还在', () => {
+    contains(paragraph(html('privacy', 'zh'), '（四）我的秘书的服务内容信息'), [
+      '摘要不能直接读出名字，但简短的名字可能被猜出来',
+    ])
+    contains(paragraph(html('privacy', 'en'), '(4) mysecretary service content'), [
+      'the digest cannot be read back directly, but a short name could be guessed',
+    ])
+    expect(row(retention('zh'), '聊天消息')).toContain('单独删掉一个任务时，它的归类结果不会跟着删')
+    expect(row(retention('en'), 'Chat messages')).toContain(
+      'Deleting a single task does not delete its category',
+    )
+  })
+})
+
+describe('载明有道云笔记的数据：运营公司', () => {
+  it('接收方表和协议里的称呼', () => {
+    expect(row(recipients('zh'), '网易')).toContain('运营方为杭州网易竹邮科技有限公司')
+    expect(row(recipients('en'), 'NetEase')).toContain(
+      'operated by Hangzhou NetEase Bamboo Mail Technology Co., Ltd.',
+    )
+    contains(html('terms', 'zh'), ['飞书、网易、您接入的外部服务'])
+    contains(html('terms', 'en'), ['Feishu, NetEase, external services you connect'])
+    for (const doc of all('zh')) lacks(doc, ['网易有道'])
+    for (const doc of all('en')) lacks(doc, ['NetEase Youdao'])
+  })
+})
+
+describe('载明外部服务的数据：扣点', () => {
+  it('协议写明按 AI 的用量扣点', () => {
+    contains(starting('terms', 'zh', '（一）本服务包括'), [
+      '外部服务每次使用和试用按 AI 的用量扣点',
+    ])
+    contains(starting('terms', 'en', '(1) The Service includes'), [
+      'external services charging points by AI usage each time you use or try one',
+    ])
+  })
+})
+
+describe('载明复盘归类的数据：协议里的敏感信息', () => {
+  it('举例和隐私政策一致', () => {
+    contains(starting('terms', 'zh', '（六）如您输入或记录的内容'), [
+      '心理状况、家庭情况、财务状况',
+    ])
+    contains(starting('terms', 'en', '(6) If the content'), [
+      'state of mind, family, financial status',
+    ])
+  })
+})
+
+describe('载明外部服务的数据：卸载时的停用记录', () => {
+  it('和密钥一起删除', () => {
+    contains(starting('privacy', 'zh', '6. 您自己接入的外部服务'), [
+      '卸载时删除密钥和停用记录，其他设置保留到您删除插件',
+    ])
+    contains(starting('privacy', 'en', '6. External services you connect yourself'), [
+      'uninstalling it deletes the key and the record of functions switched off, and the other settings are kept until you delete the plugin',
+    ])
+    expect(row(retention('zh'), '您接入的外部服务的设置')).toMatch(
+      /其中停用的功能，卸载时就会删除$/,
+    )
+    expect(row(retention('en'), 'Settings of external services you connected')).toMatch(
+      /the record of functions switched off is deleted when you uninstall it$/,
+    )
+  })
+
+  it('从市场装的不记停用记录', () => {
+    expect(starting('privacy', 'zh', '7. 插件市场')).not.toContain('停用记录')
+    expect(starting('privacy', 'en', '7. Plugin market:')).not.toContain('switched off')
+  })
+})
+
+describe('载明使用记录：用外部服务时记查还是改', () => {
+  it('插件条', () => {
+    contains(starting('privacy', 'zh', '4. 插件：'), ['用外部服务时，还记这次是查东西还是改东西'])
+    contains(starting('privacy', 'en', '4. Plugins:'), [
+      'when an external service is used, we also record whether it was to look something up or to change something',
     ])
   })
 })

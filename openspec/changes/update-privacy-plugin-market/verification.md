@@ -20,3 +20,17 @@
 `make check`、集成测试、端到端测试和构建没有运行。
 
 实施由一个工作者完成，没有派子代理，没有任务级评审（design.md D7）。OpenSpec Verify 和 Baseline Compliance 还没有做。
+
+### 补齐十处（待 owner 批准）
+
+2027-01-01，叠在上面几个提交之上的单独一个提交；去掉它就回到上面的状态。其中第 9 处后来改短过一次：从市场装的外部服务不记停用记录。
+
+| 命令 | 结果 |
+|---|---|
+| 换正文前（不含这十处的 V3.10 正文）：`vitest run test/unit/legal-clauses.test.ts test/unit/legal-content.test.ts` | 13 failed / 289 passed（共 302）：新增的 11 条和改过的 2 条 |
+| 第 9 处改短前的正文上跑同一命令 | 2 failed / 300 passed：设置行和第 7 点两条 |
+| 换正文后同一命令 | 302 passed |
+| 四份正文与 `.superpowers/input/after-ten/` 做 `cmp` | 逐字相同 |
+| 登录服务 `vitest run test/unit` | 退出码 0，19 个文件，607 passed |
+| 登录服务 `eslint .`、`prettier --check .`、`tsc --noEmit` | 都是退出码 0 |
+| `openspec validate update-privacy-plugin-market --strict` | 通过 |
