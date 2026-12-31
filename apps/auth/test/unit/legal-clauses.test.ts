@@ -216,8 +216,15 @@ describe('保留日历语音和反馈的披露', () => {
   })
 
   it.each([
-    ['zh', ['随时在系统设置里关闭麦克风权限，关闭后不影响文字聊天']],
-    ['en', ['turn off microphone permission', 'does not affect text chat']],
+    ['zh', ['随时在系统设置里关闭麦克风权限（网页版是在浏览器设置里），关闭后不影响文字聊天']],
+    [
+      'en',
+      [
+        'turn off microphone permission',
+        'in your browser settings for the web version',
+        'does not affect text chat',
+      ],
+    ],
   ] as const)('麦克风权限可关闭：%s', (language, expected) => {
     contains(html('privacy', language), [...expected])
   })
@@ -350,12 +357,12 @@ describe('载明不出售和不跟踪', () => {
 
 describe('载明点数退款和支付渠道：赠送点数和支付渠道', () => {
   it.each([
-    ['zh', ['不可退款，也不计入可退款金额', '可用的支付渠道和价格以 App 内充值页展示为准']],
+    ['zh', ['不可退款，也不计入可退款金额', '可用的支付渠道和价格以 App 或网页版的充值页展示为准']],
     [
       'en',
       [
         'not refundable and do not count toward the refundable amount',
-        'as shown on the in-app top-up page',
+        'as shown on the top-up page in the app or the web version',
       ],
     ],
   ] as const)('%s', (language, expected) => {
@@ -403,41 +410,56 @@ describe('载明当前版本的主要变化', () => {
       language === 'zh' ? '本次更新（' : 'Main changes in this update',
     )
 
+  it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
+    expect(update(type, 'zh')).toContain('本次更新（V3.6）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.6)')
+  })
+
+  // 一组一行，owner 不同意哪组就去掉哪行
   it.each([
+    ['复盘建议', '让助手写复盘建议', 'have the assistant write review advice'],
+    ['按周练习', '让 AI 起草练习计划', 'have AI draft a practice plan'],
+    ['按周练习的试写结果', '插件试写的结果', 'plugin trial results'],
     [
-      'zh',
-      [
-        '本次更新（V3.5）的主要变化',
-        '博客将提供搜索功能',
-        '记在访问日志里，保留30天',
-        '记录的是网址，不只是路径',
-      ],
+      '设备上的记录',
+      'App 里排好的提醒和一些小记录在您的设备上怎样保存',
+      'reminders scheduled in the app, and some small records are kept on your device',
     ],
     [
-      'en',
-      [
-        'Main changes in this update (V3.5)',
-        'the blog will have a search feature',
-        'recorded in the access logs, which are kept for 30 days',
-        'record the web address, not only the path',
-      ],
+      '网页版充值',
+      '我的秘书网页版将可以充值',
+      'Top-ups will be available in the mysecretary web version',
     ],
-  ] as const)('隐私政策的主要变化：%s', (language, expected) => {
-    contains(update('privacy', language), [...expected])
+    ['网页版语音输入和补上网页版', '语音输入、意见反馈、时区', 'Voice input, feedback, time zone'],
+  ])('隐私政策的主要变化：%s', (_, zh, en) => {
+    expect(update('privacy', 'zh')).toContain(zh)
+    expect(update('privacy', 'en')).toContain(en)
   })
 
   it.each([
-    ['zh', ['本次更新（V3.5）的主要变化', '博客搜索的词怎样记录', '本协议的其他内容没有变化']],
     [
-      'en',
-      [
-        'Main changes in this update (V3.5)',
-        'how the words you search for on the blog are recorded',
-        'nothing else in these Terms has changed',
-      ],
+      '网页版充值',
+      '网页版开通付款后也使用支付宝',
+      'will also use Alipay once payment is available there',
     ],
-  ] as const)('用户协议的主要变化：%s', (language, expected) => {
-    contains(update('terms', language), [...expected])
+    [
+      '复盘建议',
+      '用到的任务和目标数据会发送给 DeepSeek',
+      'write review advice is sent to DeepSeek',
+    ],
+    [
+      '按周练习',
+      'AI 起草的练习计划不构成医疗或健康建议',
+      'practice plans drafted by AI are not medical or health advice',
+    ],
+    [
+      '网页版语音输入和补上网页版',
+      '网页版的提醒、联网搜索、语音输入和意见反馈',
+      'reminders, web search, voice input, and feedback in the web version',
+    ],
+  ])('用户协议的主要变化：%s', (_, zh, en) => {
+    expect(update('terms', 'zh')).toContain(zh)
+    expect(update('terms', 'en')).toContain(en)
   })
 })
 
@@ -784,8 +806,20 @@ describe('载明飞书笔记的数据：不声称断开即撤销授权', () => {
 
 describe('载明插件记录与健康信息：自建插件与健康信息', () => {
   it.each([
-    ['zh', ['热量、睡眠、体重', '最多50条记录'], '单独同意'],
-    ['en', ['calories, sleep, or weight', 'up to 50 records'], 'separately consent'],
+    [
+      'zh',
+      ['热量、睡眠、体重、身体状况', '记下的内容和练习计划由您决定', '最多50条记录'],
+      '单独同意',
+    ],
+    [
+      'en',
+      [
+        'calories, sleep, weight, or physical condition',
+        'what your practice plans say',
+        'up to 50 records',
+      ],
+      'separately consent',
+    ],
   ] as const)('%s', (language, expected, consent) => {
     contains(html('privacy', language), [...expected])
     expect(html('terms', language)).toContain(consent)
@@ -794,8 +828,15 @@ describe('载明插件记录与健康信息：自建插件与健康信息', () =
 
 describe('载明插件记录与健康信息：聊天和试写时发送的内容', () => {
   it.each([
-    ['zh', ['随每次聊天发送给 DeepSeek', '试写结果不保存']],
-    ['en', ['sent to DeepSeek with every chat message', 'trial result is not saved']],
+    ['zh', ['开始练习时说的话和本事说明会随每次聊天发送给 DeepSeek', '试写结果我们的服务器不保存']],
+    [
+      'en',
+      [
+        'the phrase that starts a practice plan',
+        'sent to DeepSeek with every chat message',
+        'the trial result is not stored on our servers',
+      ],
+    ],
   ] as const)('%s', (language, expected) => {
     contains(html('privacy', language), [...expected])
   })
@@ -806,12 +847,12 @@ describe('载明插件记录与健康信息：卸载后保留的部分', () => {
     [
       'zh',
       ['4. 自建插件', '卸载自建插件时删除它的记录和每日卡片，插件本身的定义保留'],
-      ['2. 目标计划类插件', '卸载插件后仍然保留'],
+      ['2. 目标计划类插件', '卸载或删除插件后仍然保留'],
     ],
     [
       'en',
       ['4. Self-built plugins', 'keeps the plugin definition'],
-      ['2. Goal-plan plugins', 'remain after you uninstall the plugin'],
+      ['2. Goal-plan plugins', 'remain after you uninstall or delete the plugin'],
     ],
   ] as const)('%s', (language, selfBuilt, goalPlan) => {
     for (const [marker, expected] of [selfBuilt, goalPlan]) {
@@ -1516,5 +1557,509 @@ describe('载明使用记录：用途、依据、权利和接收方', () => {
     ['一（十五）', notCollected, '功能和用途直接相关', 'features and purposes above'],
   ] as const)('%s', (_, locate, zh, en) => {
     bilingual(locate, [zh], [en])
+  })
+})
+
+// 以下是 V3.6 的新增断言，按组分开：去掉一组只删它的 describe
+const termsItem =
+  (zh: string, en: string): Locate =>
+  (language) =>
+    paragraph(html('terms', language), language === 'zh' ? zh : en)
+
+function gone(type: LegalDocumentType, zh: string[], en: string[]) {
+  lacks(html(type, 'zh'), zh)
+  lacks(html(type, 'en'), en)
+}
+
+const serviceContent = privacyItem(
+  '（四）我的秘书的服务内容信息',
+  '(4) mysecretary service content',
+)
+const providing = privacyItem('（一）提供服务', '(1) Providing the service')
+const deepseekRow = recipientRow('DeepSeek', 'DeepSeek')
+const voiceItem = privacyItem('（九）语音信息', '(9) Voice information')
+const feedbackItem = privacyItem('（七）意见反馈：', '(7) Feedback:')
+const settingsItem = privacyItem('（三）我的秘书的设置信息', '(3) mysecretary settings')
+const orderItem = privacyItem('（五）点数和订单信息', '(5) Points and order information')
+const selfBuiltItem = privacyItem('4. 自建插件：', '4. Self-built plugins:')
+
+describe('载明复盘建议的数据：保存的内容和期限', () => {
+  it('第一条（四）', () => {
+    bilingual(
+      serviceContent,
+      ['目标达成了还是没做到，以及您说的没做到的原因；您让助手写的复盘建议'],
+      [
+        'whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write',
+      ],
+    )
+  })
+
+  it.each([
+    ['保存期限表', retentionRow('聊天消息', 'Chat messages')],
+    ['亚马逊云科技行', awsRow],
+  ] as const)('%s', (_, locate) => {
+    bilingual(locate, ['复盘建议'], ['review advice'])
+  })
+})
+
+describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
+  it('第二条（一）', () => {
+    bilingual(
+      providing,
+      [
+        '聊天里查到的和您正在看的页面上的任务和目标',
+        '您在复盘页让助手写建议时',
+        '不含聊天内容、习惯文字、昵称和秘书名字',
+        '还会发送那个月到期的目标',
+      ],
+      [
+        'the tasks and goals looked up in chat or shown on the page you are viewing',
+        'when you ask the assistant to write advice on the review page',
+        'but not your chat content, habits, nickname, or assistant name',
+      ],
+    )
+  })
+
+  it('DeepSeek 行', () => {
+    bilingual(
+      deepseekRow,
+      ['在您要求时写复盘建议', '任务（含目标的结果和没做到的原因）', '写复盘建议时只有'],
+      [
+        'writing review advice when you ask for it',
+        'including the results of goals and the reasons for missed ones',
+        'for writing review advice, only',
+      ],
+    )
+  })
+
+  it('跨境传输', () => {
+    bilingual(
+      transfers,
+      ['写复盘建议用到的任务和目标数据'],
+      ['the task and goal data used to write review advice'],
+    )
+    gone(
+      'privacy',
+      ['聊天内容、必要上下文和您交给', '聊天内容、任务以及必要的上下文'],
+      [
+        'chat content, necessary context, and plugin content',
+        'Chat content, tasks, and necessary context',
+      ],
+    )
+  })
+})
+
+describe('载明复盘建议的数据：协议里的同意', () => {
+  it('第六条（二）', () => {
+    bilingual(
+      termsItem('（二）您在此明确同意', '(2) You hereby expressly consent'),
+      ['您让助手写复盘建议时用到的任务和目标数据'],
+      ['the task and goal data used when you ask the assistant to write review advice'],
+    )
+    gone('terms', ['必要的上下文、聊天里查到的飞书笔记'], ['necessary context, Feishu notes'])
+  })
+})
+
+describe('载明网页版充值的数据：标签页里的临时记录', () => {
+  it('第一条（二）', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '这一笔的支付订单号、有没有从支付宝返回，和您的用户编号',
+        '没有结果的，关闭这个标签页后删除',
+      ],
+      [
+        'the payment order number, whether you have come back from Alipay, and your user ID in the current browser tab',
+        'if there is no result, they are deleted when you close the tab',
+      ],
+    )
+  })
+})
+
+describe('载明网页版充值的数据：订单信息和交给支付宝的内容', () => {
+  it('第一条（五）', () => {
+    bilingual(
+      orderItem,
+      [
+        '记录是在 App 还是网页版下的单',
+        '打码后的支付宝账号、支付宝用户编号',
+        '不保存',
+        '不含您的用户编号、昵称和邮箱',
+      ],
+      [
+        'whether the order was placed in the app or the web version',
+        'masked Alipay account, Alipay user ID',
+        'do not store them',
+        'it does not include your user ID, nickname, or email address',
+      ],
+    )
+  })
+})
+
+describe('载明网页版充值的数据：支付宝和 Apple 行', () => {
+  it('接收方表', () => {
+    bilingual(
+      recipientRow('支付宝', 'Alipay'),
+      ['网页版开通付款后也包括网页版'],
+      ['and the web version once payment is available there'],
+    )
+    bilingual(
+      recipientRow('Apple', 'Apple'),
+      ['目前 iOS App 内未开放充值'],
+      ['not currently available in the iOS app'],
+    )
+    gone(
+      'privacy',
+      ['对账和退款（Android）', '目前 iOS 未开放充值'],
+      ['point top-ups (Android)', 'not currently available on iOS'],
+    )
+  })
+})
+
+describe('载明访问日志记录网址：支付返回的网址', () => {
+  it('第一条（八）', () => {
+    bilingual(
+      logsAndLimits,
+      [
+        '支付订单号、交易号、支付金额和支付宝的签名',
+        '这些网址同样记在访问日志里',
+        '只用来在登录后回到充值页',
+      ],
+      [
+        "the payment order number, transaction number, payment amount, Alipay's signature",
+        'recorded in the access logs as well',
+        'only so that you can return to the top-up page after logging in',
+      ],
+    )
+  })
+})
+
+describe('载明点数退款和支付渠道：网页版的付款渠道和公示', () => {
+  it.each([
+    [
+      '（一）点数机制',
+      '(1) Points mechanism',
+      '按照 App 或网页版公示的计费口径',
+      'published in the app or the web version',
+    ],
+    [
+      '（二）赠送点数',
+      '(2) Bonus points',
+      '以 App 或网页版公示为准',
+      'published in the app or the web version',
+    ],
+    [
+      '（三）充值：',
+      '(3) Top-ups:',
+      '网页版开通付款后，也使用支付宝',
+      'also Alipay in the web version once payment is available there',
+    ],
+    [
+      '（五）退款：',
+      '(5) Refunds:',
+      '以 App 或网页版公示为准',
+      'published in the app or the web version',
+    ],
+  ])('%s', (zhMarker, enMarker, zh, en) => {
+    bilingual(termsItem(zhMarker, enMarker), [zh], [en])
+  })
+
+  it('不含只写 App 的旧说法', () => {
+    gone(
+      'terms',
+      ['按照 App 内公示', '以 App 内公示为准', 'App 内充值页'],
+      ['published in the app.', 'in-app top-up page'],
+    )
+  })
+})
+
+describe('载明练习计划的数据：起草和使用计划', () => {
+  it('第一条（十）第 4 点', () => {
+    bilingual(
+      selfBuiltItem,
+      [
+        '让 AI 起草练习计划时',
+        '我们的服务器不保存这段话',
+        '起草的计划在您保存插件以后才存到服务器',
+        '照计划排练习时，计划内容会发送给 DeepSeek',
+      ],
+      [
+        'When you have AI draft a practice plan',
+        'is not stored on our servers',
+        'only after you save the plugin',
+        'the plan is sent to DeepSeek',
+      ],
+    )
+    gone(
+      'privacy',
+      ['记录项目、提示词和您写好的内容', '热量、睡眠、体重这类'],
+      ['prompts, and content you wrote', 'calories, sleep, or weight'],
+    )
+  })
+
+  it('DeepSeek 行', () => {
+    bilingual(
+      deepseekRow,
+      ['在您要求时起草练习计划', '起草计划时写的话', '开始练习时说的话'],
+      [
+        'drafting practice plans when you ask for it',
+        'write to have a plan drafted',
+        'the phrases that start practice plans',
+      ],
+    )
+  })
+})
+
+describe('载明练习计划的数据：浏览器里暂存的草稿', () => {
+  it('第一条（二）', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '包括试写时填的内容和写出来的结果、起草练习计划时写的话和起草好的计划',
+        '都没有的，关闭这个标签页后删除',
+      ],
+      [
+        'including what you entered for a trial and its result, what you wrote to have a practice plan drafted, and the drafted plan',
+        'otherwise it is deleted when you close the tab',
+      ],
+    )
+  })
+})
+
+describe('载明练习计划的数据：协议的健康提示', () => {
+  it('第四条（六）', () => {
+    bilingual(
+      termsItem('（六）自建插件', '(6) In self-built plugins'),
+      ['提示词和练习计划', 'AI 起草的练习计划，仅供个人参考，不构成医疗或健康建议'],
+      [
+        'prompts, and practice plans yourself',
+        'practice plans drafted by AI are for personal reference only and are not medical or health advice',
+      ],
+    )
+    gone(
+      'terms',
+      ['记录项目和提示词。', '仅供个人记录参考'],
+      ['record fields and prompts yourself', 'for personal record keeping only'],
+    )
+  })
+})
+
+describe('载明插件记录与健康信息：照计划生成的任务', () => {
+  it('第一条（十）第 2 点', () => {
+    bilingual(
+      privacyItem('2. 目标计划类插件', '2. Goal-plan plugins'),
+      ['以及带练习计划的自建插件', '排期信息（例如说好的日子和时间、已经排到哪一天）'],
+      [
+        'self-built plugins with a practice plan',
+        'scheduling details (for example, the days and time you agreed on and how far practice has been scheduled)',
+      ],
+    )
+    gone(
+      'privacy',
+      ['按您的回答生成', '卸载插件后仍然保留'],
+      ['from your answers', 'remain after you uninstall the plugin'],
+    )
+  })
+})
+
+describe('保留日历语音和反馈的披露：语音输入的方式', () => {
+  it('第一条（九）', () => {
+    bilingual(
+      voiceItem,
+      ['您使用语音输入时', '网页版里从点一下开始'],
+      ['when you use voice input', 'from the tap that starts recording'],
+    )
+  })
+
+  it.each([
+    ['第二条（一）', providing],
+    ['亚马逊云科技行', awsRow],
+    ['协议第六条（八）', termsItem('（八）语音输入', '(8) Voice input')],
+  ] as const)('%s', (_, locate) => {
+    bilingual(locate, ['语音输入'], ['voice input'])
+  })
+
+  it('第五条（八）的浏览器权限', () => {
+    bilingual(
+      selfService,
+      ['网页版是在浏览器设置里关闭通知和麦克风权限'],
+      ['notification and microphone permissions in your browser settings'],
+    )
+  })
+
+  it.each(['terms', 'privacy'] as const)('不含旧说法：%s', (type) => {
+    gone(
+      type,
+      ['使用按住说话', '您按住说话时', '按住说话时的实时音频'],
+      ['press-and-hold', 'press and hold to speak'],
+    )
+  })
+})
+
+describe('保留日历语音和反馈的披露：反馈的入口和内容', () => {
+  it.each([
+    ['第一条（七）', feedbackItem],
+    ['第四条（二）', publication],
+    ['协议第六条（七）', termsItem('（七）意见反馈：', '(7) Feedback:')],
+  ] as const)('%s', (_, locate) => {
+    bilingual(
+      locate,
+      ['App 的「我的」页或网页版的「设置」里提交'],
+      ['of the app or in Settings in the web version'],
+    )
+  })
+
+  it('从 App 提交的才带平台和版本号', () => {
+    bilingual(
+      feedbackItem,
+      ['从 App 提交的，还有 App 平台和版本号'],
+      ['when you submit from the app, also the app platform and version number'],
+    )
+  })
+
+  it.each(['terms', 'privacy'] as const)('不含旧说法：%s', (type) => {
+    gone(type, ['您在「我的」页提交'], ['on the "Me" page is'])
+  })
+})
+
+describe('载明昵称两处共用：网页版的修改位置', () => {
+  it('第一条（三）', () => {
+    bilingual(
+      settingsItem,
+      ['账号页面、App 的“我的”页或网页版的“设置”里修改'],
+      ['account page, on the "Me" page of the app, or in Settings in the web version'],
+    )
+    gone('privacy', ['账号页面或“我的”页面修改'], ['account page or the "Me" page'])
+  })
+})
+
+describe('载明网页版的功能和设置位置：提醒和联网搜索', () => {
+  it('协议第四条（一）', () => {
+    bilingual(
+      termsItem('（一）本服务包括', '(1) The Service includes'),
+      ['网页版在电脑上打开网页期间，由浏览器弹出通知'],
+      ['in the web version, browser notifications on a computer while the page is open'],
+    )
+  })
+
+  it('协议第四条（三）', () => {
+    bilingual(
+      termsItem('（三）联网搜索是可选功能', '(3) Web search is an optional feature'),
+      ['App 版本或网页版为准', '搜索时 App 或网页版里显示的点数'],
+      [
+        'the app version or web version you use',
+        'in the app or the web version at the time of the search',
+      ],
+    )
+  })
+
+  it('不含旧说法', () => {
+    gone(
+      'terms',
+      ['Android 上为本地通知', '使用的 App 版本为准', '按 App 内公示的点数'],
+      [
+        'local notifications on Android',
+        'depends on the app version you use',
+        'points as shown in the app.',
+      ],
+    )
+  })
+})
+
+describe('载明网页版的功能和设置位置：时区和习惯文字', () => {
+  it('时区', () => {
+    bilingual(
+      settingsItem,
+      ['时区由 App 或网页版自动同步'],
+      ['synced automatically by the app or the web version'],
+    )
+  })
+
+  it('习惯文字', () => {
+    bilingual(
+      selfService,
+      ['网页版的「设置」里查看并清除助手记住的习惯文字'],
+      ['in Settings in the web version'],
+    )
+  })
+
+  it('不含旧说法', () => {
+    gone(
+      'privacy',
+      ['时区由 App 自动同步', '我的秘书「我的」页查看'],
+      ['synced automatically by the app.', 'remembers on the "Me" page of mysecretary'],
+    )
+  })
+})
+
+describe('载明插件记录与健康信息：试写结果的旧说法不再出现', () => {
+  it('隐私政策', () => {
+    gone('privacy', ['试写结果不保存'], ['trial result is not saved'])
+  })
+})
+
+describe('载明网页版充值的数据：支付宝行的信息种类', () => {
+  it('接收方表', () => {
+    bilingual(
+      recipientRow('支付宝', 'Alipay'),
+      [
+        '固定的商品名称、付款期限、完成付款需要的技术信息',
+        '退款请求号和固定的退款原因',
+        '支付宝还会从您的浏览器得到 IP 地址、浏览器信息',
+      ],
+      [
+        'a fixed product name, the payment deadline, and the technical details needed for the payment',
+        'the refund request number and a fixed refund reason',
+        'Alipay also gets your IP address, browser information',
+      ],
+    )
+  })
+})
+
+describe('载明设备上的记录：记了什么', () => {
+  it('第一条（二）', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '今天是否问候过您、每日卡片是否显示过、您在 App 里选择的头像、提醒和朗读的开关、网页版已经弹过的提醒',
+        '有的带有您的用户编号',
+      ],
+      [
+        'whether you have been greeted today, whether the daily cards have been shown, the avatars you chose in the app, the switches for reminders and reading aloud, and which reminders have already appeared in the web version',
+        'some of these include your user ID',
+      ],
+    )
+  })
+})
+
+describe('载明设备上的记录：退出和注销以后', () => {
+  it('第一条（二）', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '退出登录、注销账号后仍保留，直到您清除网站数据或卸载 App（手机系统自带的备份里可能还有一份）',
+      ],
+      [
+        "They remain after you log out or delete your account, until you clear the site data or uninstall the app (your phone system's own backup may also hold a copy)",
+      ],
+    )
+  })
+})
+
+describe('载明设备上的记录：App 里排好的提醒', () => {
+  it('第一条（二）', () => {
+    bilingual(
+      deviceStorage,
+      [
+        '任务标题、插件名称和提醒文字会交给您的手机系统',
+        '您在 App 里退出登录、注销账号时清除',
+        '已经排好的提醒可能还会留在手机上并继续弹出',
+      ],
+      [
+        'task titles, plugin names, and reminder text are handed to your phone system',
+        'cleared when you log out or delete your account in the app',
+        'reminders already scheduled may stay on your phone and keep appearing',
+      ],
+    )
   })
 })
