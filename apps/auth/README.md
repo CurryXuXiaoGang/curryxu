@@ -130,7 +130,14 @@ curryxu.com 的账号与令牌服务（NestJS + TypeORM + PostgreSQL）。接口
 
 ## 注销通知
 
-账号注销后，登录服务把 `account_events` 表里的待发事件发到秘书的 `AUTH_SECRETARY_ORIGIN` + `/api/internal/account-events`。
+账号注销时，登录服务给秘书和博客各记一条事件，再把 `account_events` 表里的待发事件按 `target` 发出：
+
+| `target`      | 地址                                                     | 令牌受众             |
+| ------------- | -------------------------------------------------------- | -------------------- |
+| `mysecretary` | `AUTH_SECRETARY_ORIGIN` + `/api/internal/account-events` | `mysecretary-events` |
+| `blog`        | `AUTH_BLOG_ORIGIN` + `/api/v1/internal/account-events`   | `blog-events`        |
+
+不认识的 `target` 不发送，按失败处理。两条各自发送、各自重试。
 
 - 每 10 秒扫描一次到期事件；服务启动（数据库连上后）和注销成功后立即扫描一次。
 - 单次发送超时 5 秒，只有 2xx 算送达，不跟随重定向。
