@@ -43,13 +43,13 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: `cp .superpowers/input/after/*.html apps/auth/src/legal/content/`
 - Verify: 同 RED 命令全过；`for f in .superpowers/input/after/*.html; do cmp "$f" "apps/auth/src/legal/content/$(basename "$f")"; done` 无输出；`pnpm --dir apps/auth exec vitest run test/unit`、`pnpm --dir apps/auth lint`、`pnpm --dir apps/auth typecheck` 退出码 0
 
-- [ ] **Step 1: 写测试**
-- [ ] **Step 2: 确认失败并记下条数**
-- [ ] **Step 3: 换正文**
-- [ ] **Step 4: 确认通过、`cmp`**
-- [ ] **Step 5: 提交** `feat(auth): 协议 V3.7 写明博客的互动和多人写作`
-- [ ] **Step 6: 加 `infra/README.md` 的 V3.7 一段**
-- [ ] **Step 7: 全部检查，写 verification.md，单独提交**
+- [x] **Step 1: 写测试**
+- [x] **Step 2: 确认失败并记下条数**
+- [x] **Step 3: 换正文**
+- [x] **Step 4: 确认通过、`cmp`**
+- [x] **Step 5: 提交** `feat(auth): 协议 V3.7 写明博客的互动和多人写作`
+- [x] **Step 6: 加 `infra/README.md` 的 V3.7 一段**
+- [x] **Step 7: 全部检查，写 verification.md，单独提交**
 
 ## Coverage: tasks.md → Plan Task
 
