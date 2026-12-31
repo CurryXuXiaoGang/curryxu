@@ -411,36 +411,34 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.8）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.8)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.9）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.9)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '最近的聊天记录',
-      '联网搜索的结果和扣的点数',
-      '每条消息的时间',
-      '上滑直接发送',
-      '读屏功能',
+      '只定目标、不拆成任务',
+      '按周、月、季、年复盘',
+      '您正在看的那一期',
+      '读屏等辅助功能',
+      '博客的注销标记和阅读量，补上了同时保存的时间',
     ])
     contains(update('privacy', 'en'), [
-      'recent chat history',
-      'web search results and the points charged',
-      'the time of each message',
-      'swipe up to send directly',
-      'screen reader',
+      'set goals without splitting them into tasks',
+      'review by week, month, quarter, or year',
+      'about the period you are viewing',
+      'a screen reader or another accessibility feature',
+      'the times stored with account deletion markers and view counts',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '还有哪些内容会发送给 DeepSeek',
-      '语音输入的新操作',
+      '新的目标和复盘功能保存什么、把哪些内容发送给 DeepSeek',
       '本协议的其他内容没有变化',
     ])
     contains(update('terms', 'en'), [
-      'what else is sent to DeepSeek',
-      'new ways to use voice input',
+      'what the new goal and review features in mysecretary store and what they send to DeepSeek',
       'nothing else in these Terms has changed',
     ])
   })
@@ -1450,8 +1448,11 @@ describe('载明使用记录：记什么和怎么关', () => {
     [
       '任务和日历条',
       usageTasks,
-      ['勾选完成时比计划早或晚几天'],
-      ['how many days early or late you marked it complete'],
+      ['勾选完成时比计划早或晚几天', '任务是年、季、月、周还是日的'],
+      [
+        'how many days early or late you marked it complete',
+        'whether a task is for a year, quarter, month, week, or day',
+      ],
     ],
     [
       '插件条',
@@ -1567,9 +1568,11 @@ describe('载明复盘建议的数据：保存的内容和期限', () => {
   it('第一条（四）', () => {
     bilingual(
       serviceContent,
-      ['目标达成了还是没做到，以及您说的没做到的原因；您让助手写的复盘建议'],
       [
-        'whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write',
+        '目标要不要拆成任务，任务归到哪个目标；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议',
+      ],
+      [
+        'whether a goal is to be split into tasks, and which goal a task belongs to; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write',
       ],
     )
   })
@@ -1590,12 +1593,21 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
         '聊天里查到的和您正在看的页面上的任务和目标',
         '您在复盘页让助手写建议时',
         '不含聊天内容、习惯文字、昵称和秘书名字',
-        '还会发送那个月到期的目标',
+        '包括目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因',
+        '您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数',
+        '您正在看的那一期延期最多的任务的标题和次数',
+        '那一期到期的目标和结果',
+        '还会发送您正在看的那一期到期的目标',
       ],
       [
         'the tasks and goals looked up in chat or shown on the page you are viewing',
         'when you ask the assistant to write advice on the review page',
         'but not your chat content, habits, nickname, or assistant name',
+        'including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones',
+        'in the period you are viewing (a week, month, quarter, or year) and in the period before it',
+        'the most postponed tasks in the period you are viewing',
+        'the goals due in that period and their results',
+        'when you chat on the review page, the goals due in the period you are viewing',
       ],
     )
   })
@@ -1603,11 +1615,18 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
   it('DeepSeek 行', () => {
     bilingual(
       deepseekRow,
-      ['在您要求时写复盘建议', '任务（含目标的结果和没做到的原因）', '写复盘建议时只有'],
+      [
+        '在您要求时写复盘建议',
+        '任务（含目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因）',
+        '写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期',
+        '另外附带您正在看的那一期到期的目标',
+      ],
       [
         'writing review advice when you ask for it',
-        'including the results of goals and the reasons for missed ones',
+        'tasks (including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones)',
         'for writing review advice, only',
+        'in the period you are viewing (a week, month, quarter, or year) and in the period before it',
+        'also the goals due in the period you are viewing',
       ],
     )
   })
@@ -1626,6 +1645,13 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
         'Chat content, tasks, and necessary context',
       ],
     )
+  })
+})
+
+describe('载明复盘建议的数据：旧说法不再出现', () => {
+  it('四份正文', () => {
+    for (const doc of all('zh')) lacks(doc, ['那个月', '前一个月'])
+    for (const doc of all('en')) lacks(doc, ['that month', 'the month before'])
   })
 })
 
@@ -2073,6 +2099,7 @@ describe('载明博客互动的数据', () => {
         [
           '停留约5秒',
           '摘要，只放在内存里',
+          '以及第一次和最近一次计数的时间',
           '不记录谁看了什么',
           '不使用 Cookie 和浏览器存储',
           '分别保留30天和14天',
@@ -2085,6 +2112,7 @@ describe('载明博客互动的数据', () => {
         [
           'stay for about 5 seconds',
           'held only in memory',
+          'plus the times of the first and latest counted views',
           'does not record who read what',
           'no cookies or browser storage',
           '30 and 14 days respectively',
@@ -2127,6 +2155,8 @@ describe('载明博客互动的数据', () => {
       ['博客的评论', '评论已删除'],
       ['对评论的举报', '注销账号'],
       ['阅读量', '长期保留'],
+      ['阅读量', '以及第一次和最近一次计数的时间'],
+      ['博客收到的注销标记', '只含账号编号和收到通知的时间'],
       ['博客收到的注销标记', '至少1天'],
     ])
     rowsContain('en', [
@@ -2135,8 +2165,15 @@ describe('载明博客互动的数据', () => {
       ['Comments on the blog', 'Comment deleted'],
       ['Reports of comments', 'delete your data or your account'],
       ['View counts', 'kept long-term'],
+      ['View counts', 'plus the times of the first and latest counted views'],
+      [
+        'Account deletion marker received by the blog',
+        'only the account number and the time the notice was received',
+      ],
       ['Account deletion marker received by the blog', 'at least 1 day'],
     ])
+    for (const doc of all('zh')) lacks(doc, ['只含账号编号）'])
+    for (const doc of all('en')) lacks(doc, ['(account number only)'])
   })
 
   it('用途、接收方和自助途径', () => {
@@ -2557,12 +2594,18 @@ describe('保留日历语音和反馈的披露：读屏录音和上滑发送', (
     )
 
   it.each([
-    ['zh', ['App 支持读屏操作以后', '从您操作一次麦克风按钮开始，到再操作一次或录音自动停止为止']],
+    [
+      'zh',
+      [
+        'App 支持读屏操作以后',
+        '您用手机的读屏等辅助功能操作麦克风按钮时，从操作一次开始，到再操作一次或录音自动停止为止',
+      ],
+    ],
     [
       'en',
       [
         'once voice input in the app supports screen readers',
-        'from when you activate the microphone button until you activate it again or recording stops by itself',
+        "if you use the microphone button with your phone's screen reader or another accessibility feature, from when you activate it until you activate it again or recording stops by itself",
       ],
     ],
   ] as const)('开着读屏功能时的录音：%s', (language, expected) => {

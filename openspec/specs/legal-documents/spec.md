@@ -142,8 +142,8 @@
 
 #### Scenario: 开着读屏功能时的录音
 - **WHEN** 读取两种语言隐私政策第一条第（九）项
-- **THEN** 中文含「App 支持读屏操作以后」「从您操作一次麦克风按钮开始，到再操作一次或录音自动停止为止」
-- **AND** 英文含 `once voice input in the app supports screen readers`、`from when you activate the microphone button until you activate it again or recording stops by itself`
+- **THEN** 中文含「App 支持读屏操作以后」「您用手机的读屏等辅助功能操作麦克风按钮时，从操作一次开始，到再操作一次或录音自动停止为止」
+- **AND** 英文含 `once voice input in the app supports screen readers`、`if you use the microphone button with your phone's screen reader or another accessibility feature, from when you activate it until you activate it again or recording stops by itself`
 
 #### Scenario: 发送以后才保存和上滑发送
 - **WHEN** 读取两种语言隐私政策第一条第（九）项
@@ -489,7 +489,7 @@
 - **THEN** 开头段中文含「开关时起」「这次使用的会话编号和先后顺序」「使用记录里没有您写的任何内容」，英文含 `once mysecretary offers the "Usage statistics" switch`、`an identifier and sequence number for that session of use`、`contain nothing you have written`
 - **AND** 「打开和浏览」条中文含「会在您登录后记到您的账号里」，英文含 `added to your account's records after you log in`
 - **AND** 「聊天」条中文含「消息长短属于哪一档」，英文含 `which length range the message falls in`
-- **AND** 「任务和日历」条中文含「勾选完成时比计划早或晚几天」，英文含 `how many days early or late you marked it complete`
+- **AND** 「任务和日历」条中文含「勾选完成时比计划早或晚几天」「任务是年、季、月、周还是日的」，英文含 `how many days early or late you marked it complete`、`whether a task is for a year, quarter, month, week, or day`
 - **AND** 「插件」条中文含「自建插件不记名称和您记下的内容」，英文含 `we do not record the plugin's name or what you recorded in it`
 - **AND** 「充值、点数和反馈」条中文含「下单、付款和退款的套餐和金额」，英文含 `the package and amount of each order, payment, and refund`
 - **AND** 结尾段中文含「仍能对回您的账号」「这个开关默认打开」「关闭后停止记录并删除已有的使用记录」「不受这个开关控制」，英文含 `we can still link it back to your account`、`The switch is on by default`、`existing usage records are deleted`、`is not controlled by this switch`
@@ -518,15 +518,15 @@
 
 #### Scenario: 隐私政策的主要变化
 - **WHEN** 读取两种语言隐私政策的本次更新
-- **THEN** 中文含「本次更新（V3.8）的主要变化」，英文含 `Main changes in this update (V3.8)`
-- **AND** 中文含「最近的聊天记录」「联网搜索的结果和扣的点数」「每条消息的时间」「上滑直接发送」「读屏功能」
-- **AND** 英文含 `recent chat history`、`web search results and the points charged`、`the time of each message`、`swipe up to send directly`、`screen reader`
+- **THEN** 中文含「本次更新（V3.9）的主要变化」，英文含 `Main changes in this update (V3.9)`
+- **AND** 中文含「只定目标、不拆成任务」「按周、月、季、年复盘」「您正在看的那一期」「读屏等辅助功能」「博客的注销标记和阅读量，补上了同时保存的时间」
+- **AND** 英文含 `set goals without splitting them into tasks`、`review by week, month, quarter, or year`、`about the period you are viewing`、`a screen reader or another accessibility feature`、`the times stored with account deletion markers and view counts`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
-- **THEN** 中文含「本次更新（V3.8）的主要变化」，英文含 `Main changes in this update (V3.8)`
-- **AND** 中文含「还有哪些内容会发送给 DeepSeek」「语音输入的新操作」「本协议的其他内容没有变化」
-- **AND** 英文含 `what else is sent to DeepSeek`、`new ways to use voice input`、`nothing else in these Terms has changed`
+- **THEN** 中文含「本次更新（V3.9）的主要变化」，英文含 `Main changes in this update (V3.9)`
+- **AND** 中文含「新的目标和复盘功能保存什么、把哪些内容发送给 DeepSeek」「本协议的其他内容没有变化」
+- **AND** 英文含 `what the new goal and review features in mysecretary store and what they send to DeepSeek`、`nothing else in these Terms has changed`
 
 ### Requirement: 载明账号语言的保存和共用
 两种语言的隐私政策 MUST 载明账号保存用户登录后选过的界面语言和它的更新计数、哪些地方共用它、从何时起共用、设备上记住什么、日志里记什么。
@@ -565,25 +565,30 @@
 - **AND** 英文含 `the payment order number, transaction number, payment amount, Alipay's signature`、`recorded in the access logs as well`、`only so that you can return to the top-up page after logging in`
 
 ### Requirement: 载明复盘建议的数据
-两种语言的隐私政策 MUST 载明保存目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
+两种语言的隐私政策 MUST 载明保存目标要不要拆成任务、任务归到哪个目标、目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么（按周、月、季或年复盘时是正在看的那一期）、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
 
 #### Scenario: 保存的内容和期限
 - **WHEN** 读取两种语言隐私政策第一条第（四）项、保存期限表和亚马逊云科技行
-- **THEN** 中文第（四）项含「目标达成了还是没做到，以及您说的没做到的原因；您让助手写的复盘建议」
-- **AND** 英文第（四）项含 `whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
+- **THEN** 中文第（四）项含「目标要不要拆成任务，任务归到哪个目标；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议」
+- **AND** 英文第（四）项含 `whether a goal is to be split into tasks, and which goal a task belongs to; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
 - **AND** 保存期限表聊天消息一行和亚马逊云科技行，中文含「复盘建议」，英文含 `review advice`
 
 #### Scenario: 发送给 DeepSeek 的内容
 - **WHEN** 读取两种语言隐私政策第二条（一）、DeepSeek 行和跨境传输段落
-- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「还会发送那个月到期的目标」
-- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`
-- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标的结果和没做到的原因）」「写复盘建议时只有」，英文含 `writing review advice when you ask for it`、`including the results of goals and the reasons for missed ones`、`for writing review advice, only`
+- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「包括目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因」「您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数」「您正在看的那一期延期最多的任务的标题和次数」「那一期到期的目标和结果」「还会发送您正在看的那一期到期的目标」
+- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`、`including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`the most postponed tasks in the period you are viewing`、`the goals due in that period and their results`、`when you chat on the review page, the goals due in the period you are viewing`
+- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因）」「写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期」「另外附带您正在看的那一期到期的目标」，英文含 `writing review advice when you ask for it`、`tasks (including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones)`、`for writing review advice, only`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`also the goals due in the period you are viewing`
 - **AND** 跨境传输段落中文含「写复盘建议用到的任务和目标数据」，英文含 `the task and goal data used to write review advice`
 
 #### Scenario: 协议里的同意
 - **WHEN** 读取两种语言用户协议第六条（二）
 - **THEN** 中文含「您让助手写复盘建议时用到的任务和目标数据」
 - **AND** 英文含 `the task and goal data used when you ask the assistant to write review advice`
+
+#### Scenario: 旧说法不再出现
+- **WHEN** 读取四份正文
+- **THEN** 中文都不含「那个月」「前一个月」
+- **AND** 英文都不含 `that month`、`the month before`
 
 ### Requirement: 载明网页版充值的数据
 两种语言的隐私政策 MUST 载明网页版充值时浏览器标签页里临时保存什么和何时删除、订单记录下单平台、支付宝付款结果里的付款人信息只核对不保存、交给支付宝什么和不交什么，并 MUST 在接收方表里写明网页版开通付款后也使用支付宝。
@@ -663,8 +668,8 @@
 
 #### Scenario: 阅读量
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项
-- **THEN** 「阅读量」段中文含「停留约5秒」「摘要，只放在内存里」「不记录谁看了什么」「不使用 Cookie 和浏览器存储」「分别保留30天和14天」
-- **AND** 英文含 `stay for about 5 seconds`、`held only in memory`、`does not record who read what`、`no cookies or browser storage`、`30 and 14 days respectively`
+- **THEN** 「阅读量」段中文含「停留约5秒」「摘要，只放在内存里」「以及第一次和最近一次计数的时间」「不记录谁看了什么」「不使用 Cookie 和浏览器存储」「分别保留30天和14天」
+- **AND** 英文含 `stay for about 5 seconds`、`held only in memory`、`plus the times of the first and latest counted views`、`does not record who read what`、`no cookies or browser storage`、`30 and 14 days respectively`
 
 #### Scenario: 读者数据和评论草稿
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的互动段
@@ -673,8 +678,9 @@
 
 #### Scenario: 保存期限
 - **WHEN** 读取两种语言隐私政策的保存期限表
-- **THEN** 中文有读者资料、点赞和收藏、评论、评论举报、阅读量、注销标记六行，评论行含「评论已删除」，注销标记行含「至少1天」
-- **AND** 英文对应六行含 `Comment deleted`、`at least 1 day`
+- **THEN** 中文有读者资料、点赞和收藏、评论、评论举报、阅读量、注销标记六行，评论行含「评论已删除」，阅读量行含「以及第一次和最近一次计数的时间」，注销标记行含「只含账号编号和收到通知的时间」「至少1天」
+- **AND** 英文对应六行含 `Comment deleted`、`plus the times of the first and latest counted views`、`only the account number and the time the notice was received`、`at least 1 day`
+- **AND** 中文四份正文都不含「只含账号编号）」，英文都不含 `(account number only)`
 
 #### Scenario: 用途、接收方和自助途径
 - **WHEN** 读取两种语言隐私政策
