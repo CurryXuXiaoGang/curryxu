@@ -411,33 +411,37 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.7）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.7)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.8）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.8)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '博客将陆续可以点赞、收藏、评论和举报',
-      '受邀的作者可以写文章',
-      '注销账号时，博客也会收到通知',
-      '插件的内部编号',
+      '最近的聊天记录',
+      '联网搜索的结果和扣的点数',
+      '每条消息的时间',
+      '上滑直接发送',
+      '读屏功能',
     ])
     contains(update('privacy', 'en'), [
-      'on the blog you will gradually be able to like, save, comment on, and report posts',
-      'authors we invite will be able to write posts',
-      'the blog is also notified',
-      'internal number',
+      'recent chat history',
+      'web search results and the points charged',
+      'the time of each message',
+      'swipe up to send directly',
+      'screen reader',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '评论规则、作者守则、文章和评论的权利归谁',
-      '《隐私政策》也有相应更新',
+      '还有哪些内容会发送给 DeepSeek',
+      '语音输入的新操作',
+      '本协议的其他内容没有变化',
     ])
     contains(update('terms', 'en'), [
-      'the rules for comments and for authors',
-      'The Privacy Policy has been updated accordingly',
+      'what else is sent to DeepSeek',
+      'new ways to use voice input',
+      'nothing else in these Terms has changed',
     ])
   })
 })
@@ -2486,5 +2490,105 @@ describe('载明博客作者的数据：下架停用日志、保留文章、停�
         'these records only show that the content was deleted and are no longer linked to your account',
       ],
     ])
+  })
+})
+
+// 以下是 V3.8 的新增断言
+const deepSeekRow = (language: Language) => row(recipients(language), 'DeepSeek')
+
+describe('载明聊天时发给 DeepSeek 的内容', () => {
+  it.each([
+    [
+      'zh',
+      [
+        '包括最近的聊天记录',
+        '不是当天发的消息会注明发送日期',
+        '那一轮新建、修改、删除了几条任务，以及后来有没有撤销',
+      ],
+    ],
+    [
+      'en',
+      [
+        'including recent chat history',
+        'messages from earlier days are marked with the date they were sent',
+        'how many tasks were created, changed, or deleted in that turn and whether this was later undone',
+      ],
+    ],
+  ] as const)('最近的聊天记录：%s', (language, expected) => {
+    contains(providing(language), [...expected])
+    contains(deepSeekRow(language), [...expected])
+  })
+
+  it.each([
+    [
+      'zh',
+      '搜索结果和扣的点数（或者点数不够）会发送给 DeepSeek 用于回复',
+      '联网搜索的结果和扣的点数（或者点数不够）',
+    ],
+    [
+      'en',
+      'the search results and the points charged (or the fact that you have too few points) are sent to DeepSeek so it can reply',
+      'web search results and the points charged (or the fact that you have too few points)',
+    ],
+  ] as const)('联网搜索的结果和点数：%s', (language, inProviding, inRow) => {
+    contains(providing(language), [inProviding])
+    contains(deepSeekRow(language), [inRow])
+  })
+})
+
+describe('载明消息时间和输入方式', () => {
+  it.each([
+    ['zh', '（四）我的秘书的服务内容信息', '每条消息的时间，以及您的消息是打字还是语音输入的'],
+    [
+      'en',
+      '(4) mysecretary service content',
+      'the time of each message, and whether you typed or spoke it',
+    ],
+  ] as const)('%s', (language, marker, expected) => {
+    contains(paragraph(html('privacy', language), marker), [expected])
+  })
+})
+
+describe('保留日历语音和反馈的披露：读屏录音和上滑发送', () => {
+  const voice = (language: Language) =>
+    paragraph(
+      html('privacy', language),
+      language === 'zh' ? '（九）语音信息' : '(9) Voice information',
+    )
+
+  it.each([
+    ['zh', ['App 支持读屏操作以后', '从您操作一次麦克风按钮开始，到再操作一次或录音自动停止为止']],
+    [
+      'en',
+      [
+        'once voice input in the app supports screen readers',
+        'from when you activate the microphone button until you activate it again or recording stops by itself',
+      ],
+    ],
+  ] as const)('开着读屏功能时的录音：%s', (language, expected) => {
+    contains(voice(language), [...expected])
+  })
+
+  it.each([
+    [
+      'zh',
+      [
+        '您发送后才作为聊天内容保存',
+        'App 支持上滑发送以后，您按住说话，上滑再松开，识别完就直接发送',
+      ],
+      '您点击发送后才作为聊天内容保存',
+    ],
+    [
+      'en',
+      [
+        'saved as chat content only after you send it',
+        'once the app supports swiping up to send',
+        'the text is sent as soon as recognition finishes',
+      ],
+      'only after you tap send',
+    ],
+  ] as const)('发送以后才保存和上滑发送：%s', (language, expected, gone) => {
+    contains(voice(language), [...expected])
+    for (const doc of all(language)) lacks(doc, [gone])
   })
 })
