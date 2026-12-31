@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react'
 import { Delayed } from '../../components/Delayed'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { loadRecentPosts, PostsError, shanghaiDate, type Post } from '../../lib/blog-posts'
@@ -8,39 +8,64 @@ import { content } from './content'
 import posts from './LatestPosts.module.css'
 import styles from './sections.module.css'
 
-/** 博客最近的 3 篇；null 是还在等。取不到和没有文章一样是空的，只在控制台留一条警告 */
+type Shown = { lang: Lang; items: Post[] }
+
+/**
+ * 当前界面语言要列的文章；null 是还在等。取不到和没有文章一样是空的，只在控制台留一条警告。
+ * 结果按界面语言记着，只活在组件里
+ */
 function useRecentPosts(lang: Lang) {
-  // 发请求时才读：语言不能进 load 的依赖，否则切换语言就会引出请求
-  const requested = useRef(lang)
+  // round 每从后退缓存恢复一次加一：在途的请求也要重发
+  const [{ round, known }, setRecords] = useState<{
+    round: number
+    known: Partial<Record<Lang, Post[]>>
+  }>({ round: 0, known: {} })
+  // 恢复前屏幕上的内容，留到新答复为止。不放进记录：它没有经过确认
+  const [held, setHeld] = useState<Shown | null>(null)
+  // 渲染时直接丢：语言一换，切回来也不能再拿出来
+  if (held && held.lang !== lang) setHeld(null)
+
+  const recorded = known[lang]
+  const items = recorded ?? (held?.lang === lang ? held.items : null)
+  const missing = recorded === undefined
+
   useEffect(() => {
-    requested.current = lang
-  }, [lang])
-  const [items, setItems] = useState<Post[] | null>(null)
-  const current = useRef<AbortController | null>(null)
-  // 依赖里没有语言：切换语言不再请求。重取时先留着旧内容
-  const load = useCallback(() => {
-    current.current?.abort()
+    if (!missing) return
     const controller = new AbortController()
-    current.current = controller
-    loadRecentPosts(origins.blog, requested.current, controller.signal).then(
+    const record = (next: Partial<Record<Lang, Post[]>>) => {
+      setRecords((current) => ({ ...current, known: { ...current.known, ...next } }))
+      setHeld(null)
+    }
+    loadRecentPosts(origins.blog, lang, controller.signal).then(
       (next) => {
-        if (!controller.signal.aborted) setItems(next)
+        if (controller.signal.aborted) return
+        // 借来的就是另一种语言的列表，两种都空也一样：不用再问一次
+        const both = next.length === 0 || next[0].language !== lang
+        record(both ? { zh: next, en: next } : { [lang]: next })
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
         // 只写原因类别
         const reason = error instanceof PostsError ? error.reason : '网络或被拦'
         console.warn(`最近的文章没取到：${reason}`)
-        setItems([])
+        record({ [lang]: [] })
       },
     )
+    return () => controller.abort()
+  }, [lang, missing, round])
+
+  const screen = useRef<Shown | null>(null)
+  useLayoutEffect(() => {
+    screen.current = items && { lang, items }
+  }, [lang, items])
+  // 从后退缓存恢复时不会重新加载，下线的文章要重新确认。
+  // 这里不读界面语言：此刻它可能还没换成恢复后的。捕获阶段，赶在语言恢复之前记下屏幕内容
+  const restore = useCallback(() => {
+    setHeld(screen.current)
+    setRecords((current) => ({ round: current.round + 1, known: {} }))
   }, [])
-  useEffect(() => {
-    load()
-    return () => current.current?.abort()
-  }, [load])
-  // 从后退缓存恢复时不会重新加载，下线的文章要重新确认
-  useBackCacheRestore(load)
+  useBackCacheRestore(restore, true)
+
   return items
 }
 
@@ -54,14 +79,15 @@ function reveal({ currentTarget }: FocusEvent<HTMLAnchorElement>) {
 }
 
 function PostCard({ post }: { post: Post }) {
+  const htmlLang = post.language === 'zh' ? 'zh-CN' : 'en'
   return (
     <li className={posts.item}>
       <a className={posts.cardLink} href={post.url} onFocus={reveal}>
-        <h3 className={posts.title} lang="zh-CN">
+        <h3 className={posts.title} lang={htmlLang}>
           {post.title}
         </h3>
         {post.summary !== '' && (
-          <p className={posts.summary} lang="zh-CN">
+          <p className={posts.summary} lang={htmlLang}>
             {post.summary}
           </p>
         )}
@@ -93,12 +119,14 @@ export function LatestPosts() {
         <h2 id="posts-title" className={styles.sectionTitle}>
           {text.latestPosts}
         </h2>
-        {/* 各种状态都在，答复到达时不跳 */}
-        {text.postsNote !== '' && <p className={posts.note}>{text.postsNote}</p>}
+        {items !== null && items.length > 0 && items[0].language !== lang && (
+          <p className={posts.note}>{text.otherLanguageNote}</p>
+        )}
       </div>
       <div className={posts.slot}>
+        {/* key：每种语言的等待各自从头计 1 秒 */}
         {items === null && (
-          <Delayed>
+          <Delayed key={lang}>
             <Skeleton />
           </Delayed>
         )}

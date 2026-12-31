@@ -1,6 +1,5 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { StrictMode } from 'react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../lib/i18n'
 import { SwitchLang } from '../../lib/i18n/testing'
@@ -25,6 +24,7 @@ function open(preferred = 'zh-CN') {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue([preferred])
   return render(
     <I18nProvider>
+      <SwitchLang to="zh" />
       <SwitchLang to="en" />
       <LatestPosts />
     </I18nProvider>,
@@ -35,6 +35,8 @@ const region = (name = '最近的文章') => within(screen.getByRole('region', {
 const cards = () => region().findAllByRole('link')
 
 afterEach(() => {
+  sessionStorage.clear()
+  localStorage.clear()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -223,14 +225,20 @@ const pageshow = (persisted: boolean) =>
 
 /** 每次请求都停着，由用例决定何时、给什么 */
 function manual() {
-  const calls: { signal: AbortSignal; answer(...items: object[]): void; fail(): void }[] = []
+  const calls: {
+    url: string
+    signal: AbortSignal
+    answer(...items: object[]): void
+    fail(): void
+  }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(
-      (_: string, init: RequestInit) =>
+      (url: string, init: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
           init.signal!.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))
           calls.push({
+            url,
             signal: init.signal!,
             answer: (...items) => resolve(Response.json({ items })),
             fail: () => reject(new TypeError('Failed to fetch')),
@@ -306,50 +314,249 @@ describe('下线文章从首页消失', () => {
   })
 })
 
-describe('英文界面的文章', () => {
-  it('英文页：标题旁注明中文，原文声明为 zh-CN', async () => {
-    blog(post(1))
-    open('en-US')
-    const posts = region('Latest posts')
-    expect(await posts.findByRole('heading', { level: 3, name: '标题 1' })).toHaveAttribute(
-      'lang',
-      'zh-CN',
+const en = (n: number) => post(n, { title: `Title ${n}`, summary: `Summary ${n}`, language: 'en' })
+const zh = (n: number) => post(n, { language: 'zh' })
+
+/** 按请求带的语言答复 */
+function bilingual(lists: { zh?: object[]; en?: object[] }) {
+  const fetchSpy = vi.fn(async (url: string) => {
+    const lang = new URL(url).searchParams.get('language') as 'zh' | 'en'
+    return Response.json({ items: lists[lang] ?? [] })
+  })
+  vi.stubGlobal('fetch', fetchSpy)
+  return fetchSpy
+}
+
+// fireEvent 而不是 userEvent：假计时器下后者会卡住
+const switchTo = (lang: 'zh' | 'en') =>
+  fireEvent.click(screen.getByRole('button', { name: `切换到 ${lang}` }))
+const asked = (calls: { url: string }[]) =>
+  calls.map((call) => new URL(call.url).searchParams.get('language'))
+/** 页面上现有的文章标题；区块名跟着界面语言变 */
+const shownTitles = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+const notes = () =>
+  screen.queryAllByText(/^(Written in Chinese|英文文章)$/).map((n) => n.textContent)
+
+describe('文章按界面语言列出', () => {
+  it.each([
+    ['zh-CN', '最近的文章', '标题 1', 'zh-CN'],
+    ['en-US', 'Latest posts', 'Title 1', 'en'],
+  ])('两种界面各列各的：%s', async (preferred, name, title, htmlLang) => {
+    bilingual({ zh: [zh(1)], en: [en(1)] })
+    open(preferred)
+    const heading = await region(name).findByRole('heading', { level: 3 })
+    expect(heading).toHaveTextContent(title)
+    expect(heading).toHaveAttribute('lang', htmlLang)
+    expect(region(name).getByText(/^(摘要|Summary) 1$/)).toHaveAttribute('lang', htmlLang)
+    expect(notes()).toEqual([])
+    expect(region(name).getByRole('heading', { level: 2 })).toHaveTextContent(
+      new RegExp(`^${name}$`),
     )
-    expect(posts.getByText('摘要 1')).toHaveAttribute('lang', 'zh-CN')
-    expect(posts.getByText('Written in Chinese')).toBeInTheDocument()
-    expect(posts.getByRole('heading', { level: 2 })).toHaveTextContent(/^Latest posts$/)
   })
+})
 
-  it('英文页的注明在等待时就在', () => {
-    silent()
+describe('没有本语言文章时列另一种', () => {
+  it('英文界面只有中文文章：注明 Written in Chinese', async () => {
+    bilingual({ zh: [zh(1), zh(2), zh(3)] })
     open('en-US')
-    expect(screen.getByText('Written in Chinese')).toBeInTheDocument()
+    expect(await screen.findByText('Written in Chinese')).toBeInTheDocument()
+    expect(shownTitles()).toEqual(['标题 1', '标题 2', '标题 3'])
+    for (const heading of screen.getAllByRole('heading', { level: 3 })) {
+      expect(heading).toHaveAttribute('lang', 'zh-CN')
+    }
   })
 
-  it('中文页没有这句', async () => {
-    blog(post(1))
+  it('中文界面只有英文文章：注明「英文文章」', async () => {
+    bilingual({ en: [en(1)] })
     open()
-    await cards()
-    expect(screen.queryByText('Written in Chinese')).toBeNull()
+    expect(await screen.findByText('英文文章')).toBeInTheDocument()
+    expect(shownTitles()).toEqual(['Title 1'])
+    expect(screen.getByRole('heading', { level: 3 })).toHaveAttribute('lang', 'en')
   })
 
-  it('切换语言不再请求，文章仍在', async () => {
-    const fetchSpy = blog(post(1))
-    open()
-    await cards()
-    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
-    expect(screen.getByText('Written in Chinese')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: '标题 1' })).toBeInTheDocument()
+  it.each([
+    ['zh-CN', []],
+    ['en-US', ['Written in Chinese']],
+  ])('旧博客接口：%s 只请求一次', async (preferred, expected) => {
+    const fetchSpy = blog(post(1), post(2), post(3))
+    open(preferred)
+    await screen.findAllByRole('link')
+    await settle()
+    expect(shownTitles()).toEqual(['标题 1', '标题 2', '标题 3'])
+    expect(notes()).toEqual(expected)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('请求还在路上时切换语言：不重发，结果不丢', async () => {
+  it.each(['zh-CN', 'en-US'])('等待、0 篇、取不到没有注明：%s', async (preferred) => {
+    spyWarn()
+    const calls = manual()
+    open(preferred)
+    expect(notes()).toEqual([])
+    calls[0].answer()
+    await settle()
+    calls[1].answer()
+    await settle()
+    expect(screen.getByText(/^(文章即将上线|Posts coming soon)$/)).toBeInTheDocument()
+    expect(notes()).toEqual([])
+    await pageshow(true)
+    calls[2].fail()
+    await settle()
+    expect(notes()).toEqual([])
+  })
+})
+
+describe('切换语言换文章', () => {
+  it('切过去再切回来：旧文章立即消失，1 秒后出骨架；切回来不再请求', async () => {
+    vi.useFakeTimers()
     const calls = manual()
     open()
-    await userEvent.click(screen.getByRole('button', { name: '切换到 en' }))
-    expect(calls).toHaveLength(1)
-    calls[0].answer(post(1))
+    calls[0].answer(zh(1))
+    await tick(1500)
+
+    switchTo('en')
+    expect(shownTitles()).toEqual([])
+    await tick(999)
+    expect(skeletons()).toHaveLength(0)
+    await tick(1)
+    expect(skeletons()).toHaveLength(3)
+    calls[1].answer(en(1))
+    await tick(0)
+    expect(shownTitles()).toEqual(['Title 1'])
+
+    switchTo('zh')
+    expect(shownTitles()).toEqual(['标题 1'])
+    switchTo('en')
+    expect(shownTitles()).toEqual(['Title 1'])
+    expect(asked(calls)).toEqual(['zh', 'en'])
+  })
+
+  it('等待中切换语言：新语言的等待从头计 1 秒', async () => {
+    vi.useFakeTimers()
+    manual()
+    open()
+    await tick(1500)
+    expect(skeletons()).toHaveLength(3)
+    switchTo('en')
+    await tick(999)
+    expect(skeletons()).toHaveLength(0)
+    await tick(1)
+    expect(skeletons()).toHaveLength(3)
+  })
+
+  it('马上切回来：英文请求取消，晚到的答复不盖掉中文列表，没有警告', async () => {
+    const warn = spyWarn()
+    const calls = manual()
+    open()
+    calls[0].answer(zh(1))
     await settle()
-    expect(screen.getByRole('heading', { level: 3, name: '标题 1' })).toBeInTheDocument()
+    switchTo('en')
+    switchTo('zh')
+    expect(calls[1].signal.aborted).toBe(true)
+    calls[1].answer(en(1))
+    await settle()
+    expect(shownTitles()).toEqual(['标题 1'])
+    expect(asked(calls)).toEqual(['zh', 'en'])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('回退结果记给两种语言：切到中文不再请求', async () => {
+    const fetchSpy = bilingual({ zh: [zh(1)] })
+    open('en-US')
+    await screen.findByText('Written in Chinese')
+    switchTo('zh')
+    await settle()
+    expect(shownTitles()).toEqual(['标题 1'])
+    expect(notes()).toEqual([])
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('两种都空记给两种语言：切换不再请求', async () => {
+    const fetchSpy = blog()
+    open()
+    await screen.findByText('文章即将上线')
+    switchTo('en')
+    expect(screen.getByText('Posts coming soon')).toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('失败后切回来不重试', async () => {
+    const warn = spyWarn()
+    const calls = manual()
+    open()
+    calls[0].fail()
+    await settle()
+    switchTo('en')
+    calls[1].answer(en(1))
+    await settle()
+    switchTo('zh')
+    await settle()
+    expect(screen.getByText('文章即将上线')).toBeInTheDocument()
+    expect(asked(calls)).toEqual(['zh', 'en'])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('账号语言在打开后才到：列表跟着换', async () => {
+    const calls = manual()
+    open()
+    // 登录用户的账号语言经 I18nProvider 换界面语言，与点按钮走同一个 lang
+    switchTo('en')
+    expect(calls[0].signal.aborted).toBe(true)
+    calls[1].answer(en(1))
+    await settle()
+    expect(shownTitles()).toEqual(['Title 1'])
+  })
+})
+
+describe('下线文章从首页消失 / 恢复后的另一种语言', () => {
+  /** 两种语言都看过，停在中文 */
+  async function bothSeen() {
+    const calls = manual()
+    open()
+    calls[0].answer(zh(1))
+    await settle()
+    switchTo('en')
+    calls[1].answer(en(1), en(2))
+    await settle()
+    switchTo('zh')
+    return calls
+  }
+
+  it('返回后再切换语言：重新请求，下线的不出现', async () => {
+    const calls = await bothSeen()
+    await pageshow(true)
+    calls[2].answer(zh(1))
+    await settle()
+    switchTo('en')
+    expect(shownTitles()).toEqual([])
+    expect(asked(calls)).toEqual(['zh', 'en', 'zh', 'en'])
+    calls[3].answer(en(1))
+    await settle()
+    expect(shownTitles()).toEqual(['Title 1'])
+  })
+
+  it('恢复后答复前切走再切回：不出现恢复前的标题', async () => {
+    const calls = await bothSeen()
+    await pageshow(true)
+    expect(shownTitles()).toEqual(['标题 1'])
+    switchTo('en')
+    expect(shownTitles()).toEqual([])
+    switchTo('zh')
+    expect(shownTitles()).toEqual([])
+    expect(asked(calls)).toEqual(['zh', 'en', 'zh', 'en', 'zh'])
+  })
+
+  it('恢复时语言也变了：旧标题不在，也不拿没确认的另一种', async () => {
+    const calls = await bothSeen()
+    // 别的页面里改过语言
+    sessionStorage.setItem('visitLang', 'en')
+    await pageshow(true)
+    expect(screen.getByRole('region', { name: 'Latest posts' })).toBeInTheDocument()
+    expect(shownTitles()).toEqual([])
+    const last = calls.at(-1)!
+    expect(asked([last])).toEqual(['en'])
+    expect(last.signal.aborted).toBe(false)
+    last.answer(en(2))
+    await settle()
+    expect(shownTitles()).toEqual(['Title 2'])
   })
 })
