@@ -15,6 +15,7 @@
 | `pnpm --dir apps/auth exec tsc --noEmit` | 退出码 0 |
 | `apps/home`：`vitest run src/features/legal src/features/sign-in/TermsConfirm.test.tsx src/features/sign-in/RegisterPage.test.tsx src/components/Footer.test.tsx` | 退出码 0，6 个文件，124 passed |
 | `openspec validate update-privacy-chat-history --strict` | 通过 |
+| 手册测试 `python -m unittest test_readme`（infra/tests，Python 3.10） | 14 个通过 |
 
 `make check`、集成测试、端到端测试和构建没有运行。
 
