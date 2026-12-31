@@ -305,6 +305,23 @@ describe('下线文章从首页消失', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('恢复时在途的请求立刻取消：渲染前到达的旧答复不算数', async () => {
+    const calls = manual()
+    open()
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+      // React 还没重新渲染：这时到达的答复也不能记下
+      expect(calls[0].signal.aborted).toBe(true)
+      calls[0].answer(post(1))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(titles()).toEqual([])
+    expect(calls).toHaveLength(2)
+    calls[1].answer(post(2))
+    await settle()
+    expect(titles()).toEqual(['标题 2'])
+  })
+
   it('离开页面时取消重取', async () => {
     const calls = manual()
     const view = open()

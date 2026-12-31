@@ -29,9 +29,11 @@ function useRecentPosts(lang: Lang) {
   const items = recorded ?? (held?.lang === lang ? held.items : null)
   const missing = recorded === undefined
 
+  const inFlight = useRef<AbortController | null>(null)
   useEffect(() => {
     if (!missing) return
     const controller = new AbortController()
+    inFlight.current = controller
     const record = (next: Partial<Record<Lang, Post[]>>) => {
       setRecords((current) => ({ ...current, known: { ...current.known, ...next } }))
       setHeld(null)
@@ -59,8 +61,11 @@ function useRecentPosts(lang: Lang) {
     screen.current = items && { lang, items }
   }, [lang, items])
   // 从后退缓存恢复时不会重新加载，下线的文章要重新确认。
-  // 这里不读界面语言：此刻它可能还没换成恢复后的。捕获阶段，赶在语言恢复之前记下屏幕内容
+  // 站内跳转回来后，语言恢复的监听排在这个前面，所以不靠先后：两个监听之间不会重新渲染，
+  // 这里也不读界面语言
   const restore = useCallback(() => {
+    // 不能等 effect 清理：渲染前到达的旧答复会盖在清空后的记录上
+    inFlight.current?.abort()
     setHeld(screen.current)
     setRecords((current) => ({ round: current.round + 1, known: {} }))
   }, [])
