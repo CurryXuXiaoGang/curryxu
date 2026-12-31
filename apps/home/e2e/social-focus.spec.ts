@@ -1,48 +1,11 @@
-import { request } from 'node:https'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { SITE_PORT } from './support/port.ts'
+import { proxyToFakeSite } from './support/webkit.ts'
 
 // Chromium 与 WebKit 对 :focus-visible 的判断不一样，这个文件两个浏览器都跑
 
-// WebKit 不认 host-resolver-rules：拦下请求转给本机假站点，其他域名一律掐掉
 test.beforeEach(async ({ context, browserName }) => {
-  if (browserName !== 'webkit') return
-  await context.route('**/*', async (route) => {
-    const url = new URL(route.request().url())
-    if (url.hostname !== 'curryxu.com') return route.abort()
-    const response = await new Promise<{ status: number; type: string; body: Buffer }>(
-      (resolve, reject) => {
-        request(
-          {
-            host: '127.0.0.1',
-            port: SITE_PORT,
-            path: url.pathname + url.search,
-            headers: { host: url.hostname },
-            rejectUnauthorized: false,
-          },
-          (res) => {
-            const chunks: Buffer[] = []
-            res.on('data', (chunk) => chunks.push(chunk))
-            res.on('end', () =>
-              resolve({
-                status: res.statusCode!,
-                type: res.headers['content-type'] ?? '',
-                body: Buffer.concat(chunks),
-              }),
-            )
-          },
-        )
-          .on('error', reject)
-          .end()
-      },
-    )
-    await route.fulfill({
-      status: response.status,
-      contentType: response.type,
-      body: response.body,
-    })
-  })
+  if (browserName === 'webkit') await proxyToFakeSite(context)
 })
 
 const region = (page: Page) => page.getByRole('region', { name: '在这些平台找到我' })

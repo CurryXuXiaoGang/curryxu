@@ -3,6 +3,7 @@ import type { Reply } from './support/fake-blog.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ALICE, expectAccessible, recordOutput, signIn, swipe } from './support/pages.ts'
 import { post } from './support/posts.ts'
+import { proxyToFakeSite } from './support/webkit.ts'
 
 const WARNING = '最近的文章没取到'
 
@@ -45,6 +46,10 @@ const aboutTop = (page: Page) =>
     .evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
 
 test.use({ locale: 'zh-CN' })
+
+test.beforeEach(async ({ context, browserName }) => {
+  if (browserName === 'webkit') await proxyToFakeSite(context)
+})
 
 test.describe('最近的文章列表', () => {
   test('三篇：等宽等高并排，顺序一致', async ({ page, blog }) => {
@@ -97,7 +102,13 @@ test.describe('最近的文章列表', () => {
   test.describe('手机', () => {
     test.use({ viewport: { width: 375, height: 720 }, hasTouch: true })
 
-    test('手机左右滑动：第二格露出一部分，划得动，页面不横向滚动', async ({ page, blog }) => {
+    test('手机左右滑动：第二格露出一部分，划得动，页面不横向滚动', async ({
+      page,
+      blog,
+      browserName,
+    }) => {
+      // 划动手势靠 Chromium 的调试协议发出
+      test.skip(browserName === 'webkit')
       blog.respond({ items: [post(1), post(2), post(3)] })
       await page.goto('/')
       await expect(items(page)).toHaveCount(3)
@@ -114,7 +125,13 @@ test.describe('最近的文章列表', () => {
       await expectAccessible(page, '375px')
     })
 
-    test('手机上用 Tab 依次聚焦：格子滚进视口，焦点环不被裁掉', async ({ page, blog }) => {
+    test('手机上用 Tab 依次聚焦：格子滚进视口，焦点环不被裁掉', async ({
+      page,
+      blog,
+      browserName,
+    }) => {
+      // Safari 默认只有 Option+Tab 才停在链接上
+      const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
       blog.respond({ items: [post(1), post(2), post(3)] })
       await page.goto('/')
       await expect(items(page)).toHaveCount(3)
@@ -134,7 +151,7 @@ test.describe('最近的文章列表', () => {
             )
           })
         await expect.poll(clipped).toEqual([])
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tab)
       }
     })
   })
