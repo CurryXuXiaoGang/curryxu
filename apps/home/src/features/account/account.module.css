@@ -183,14 +183,10 @@
 
 .tileIcon {
   --icon-size: calc(var(--space-12) - var(--space-1));
-  display: grid;
   flex: none;
-  place-items: center;
   width: var(--icon-size);
   height: var(--icon-size);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
-  font-weight: 600;
 }
 
 .tileTitle,
