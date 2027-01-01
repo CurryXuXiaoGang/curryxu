@@ -82,6 +82,7 @@ function Secretary({ block, onRetry }: { block: UserDetail['secretary']; onRetry
       <div className={`${styles.grid} ${styles.pair}`} data-pair>
         <BarList
           title={text.actions}
+          note={text.appOnly}
           rows={block.actions.map(({ label, count }) => ({ label, value: count }))}
           unit="次"
           empty={text.noActions}

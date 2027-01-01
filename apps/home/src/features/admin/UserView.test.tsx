@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
+// 路由里这页是懒加载的：先载进来，机器忙的时候第一个用例不会等超时
+import '.'
 import { detail, item, list, MISSING, ok, serve, TODO, usage, type Reply } from './testApi'
 
 const ID = '9000001'
@@ -55,6 +57,7 @@ describe('一个用户页给出习惯和操作记录', () => {
     // 和样图一样，常做的事和使用习惯排在一组里（宽屏并排）
     expect(actions.closest('[data-pair]')).toContainElement(section('使用习惯'))
     expect(within(actions).getAllByRole('listitem')[0]).toHaveTextContent('聊天64 次')
+    expect(actions).toHaveTextContent('看复盘、语音输入只有手机 App 有记录，网页上用的不算。')
     expect(pairs(section('使用习惯'))).toEqual([
       '常用时间=7 点、8 点、21 点',
       '用什么打开=安卓 App 12 次、iOS App 0 次、网页 3 次',

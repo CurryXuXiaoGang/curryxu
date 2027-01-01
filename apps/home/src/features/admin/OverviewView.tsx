@@ -113,6 +113,7 @@ function Report({ data, onRetry }: { data: Overview; onRetry: () => void }) {
         {secretary.status === 'ok' && (
           <BarList
             title={text.topActions}
+            note={text.appOnly}
             rows={secretary.actions.map(({ label, users }) => ({ label, value: users }))}
             unit="人"
             empty={text.noActions}

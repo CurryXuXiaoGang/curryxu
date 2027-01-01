@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
+// 路由里这页是懒加载的：先载进来，机器忙的时候第一个用例不会等超时
+import '.'
 import { MFA, MISSING, ok, serve, TODO, type Reply } from './testApi'
 
 const DAY = 86_400_000
@@ -83,6 +85,9 @@ describe('概况页给出全体数字', () => {
     expect(kpi('秘书第 7 天还在用')).toBe('秘书第 7 天还在用4 / 6这 30 天第一次用的人')
     expect(kpi('博客阅读')).toBe('博客阅读60这 30 天')
     for (const title of TITLES) expect(card(title)).toBeInTheDocument()
+    expect(card(TITLES[2])).toHaveTextContent(
+      '看复盘、语音输入只有手机 App 有记录，网页上用的不算。',
+    )
     expect(screen.queryByText(/开始记/)).toBeNull()
   })
 

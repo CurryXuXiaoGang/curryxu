@@ -215,7 +215,7 @@ function defaultHtml(kind: LegalKind, lang: Lang) {
 
 /** 一份全新的状态；reset 就是换一份新的。 */
 /** 总后台的统计样例（约定 §2.1）；没配时按两个站都没接上回 */
-export type Stats = { overview: (days: number) => object; users: object; user: object }
+export type Stats = { overview: (days: number) => object; users: object; user: object | null }
 
 export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   const users = new Map<string, User>()
@@ -237,7 +237,8 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       from: '2026-12-02',
       to: '2026-12-31',
       users: { total: 0, new: 0 },
-      ...todo,
+      secretary: { status: 'not_ready' },
+      blog: { status: 'not_ready' },
     }),
     users: {
       items: [],
@@ -247,7 +248,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       secretaryStatus: 'not_ready',
       blogStatus: 'not_ready',
     },
-    user: { statusCode: 404, message: 'Not Found' },
+    user: null,
   }
 
   const timestamp = () => new Date(now()).toISOString()
@@ -629,7 +630,12 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     adminOverview: (token: string | undefined, days: number) =>
       asOwner(token, () => stats.overview(days)),
     adminUsers: (token: string | undefined) => asOwner(token, () => stats.users),
-    adminUser: (token: string | undefined) => asOwner(token, () => stats.user),
+    // 没配样例时和真服务一样：没有这个账号
+    adminUser(token: string | undefined) {
+      const reply = asOwner(token, () => stats.user ?? {})
+      if (reply.status !== 200 || stats.user) return reply
+      return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
+    },
 
     setStats(value: Stats) {
       stats = value

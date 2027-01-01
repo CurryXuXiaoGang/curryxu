@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
+// 路由里这页是懒加载的：先载进来，机器忙的时候第一个用例不会等超时
+import '.'
 import { detail, item, list, MFA, MISSING, ok, serve, TODO, type Reply } from './testApi'
 
 // 编的编号：查它有没有漏到网址、历史记录和存储里

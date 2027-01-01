@@ -13,15 +13,18 @@ export function BarList({
   rows,
   unit,
   empty,
+  note,
 }: {
   title: string
   rows: Bar[]
   unit: string
   empty: string
+  note?: string
 }) {
   const max = Math.max(1, ...rows.map((row) => row.value))
   return (
     <ChartCard title={title}>
+      {note && <p className={styles.muted}>{note}</p>}
       {rows.length === 0 ? (
         <p className={styles.muted}>{empty}</p>
       ) : (
