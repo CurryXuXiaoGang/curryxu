@@ -12,9 +12,9 @@
 
 ## 批准记录
 
-正文待 owner 批准：owner 还没看过这一版原文。批准前不推送、不归档；owner 要改字就换一份改后全文，测试跟着改。
+2027-01-01 owner 已批准正文。原话：四个功能的原文「可以，都照这样写」；后来补的 10 处「可以，都加上」；合并和发布「可以，合并并发布」。
 
-其后又按核对结果补了 10 处（改后全文在 `.superpowers/input/after-ten/`，清单在同目录的 `v310-ten-additions.md`），这 10 处也待 owner 批准。它们单独一个提交；owner 不同意就去掉这个提交。
+补的 10 处是按核对结果加的（改后全文在 `.superpowers/input/after-ten/`，清单在同目录的 `v310-ten-additions.md`），单独一个提交。批准的正文是 `after-ten/` 那一份。
 
 ## Decisions
 

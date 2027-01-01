@@ -15,7 +15,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - 「绿灯 = `make check` 通过。」本机跑登录服务全部单元测试、lint、类型检查、格式检查、`apps/home` 协议测试和手册测试（任务书要求）；跑测试类命令时排锁，一个一个跑。
 - 「每个 Scenario 至少由一个自动化测试证明，测试名包含 Requirement 或 Scenario 的名称。」（arch.md §5）
 - 「`strict` 打开；禁止 `any`」（arch.md §4）。不加依赖。
-- 正文取 `.superpowers/input/after/`，逐字相同，不自己改；发现问题停下来报告。
+- 正文取 `.superpowers/input/after-ten/`（owner 批准的那一份），逐字相同，不自己改；发现问题停下来报告。
 - `LEGAL_VERSION` 仍是 `2027-01-01`。不改 `apps/home` 代码。
 - 仓库公开：不写账号号码、本机路径、邮箱、密钥、没修的弱点，不对条款做法律判断。
 - 不推送、不归档。
@@ -40,7 +40,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
   - Modify: `infra/README.md`
 - Interfaces: Consumes 测试文件已有的取段落、取表格行的辅助函数；Produces 无
 - RED: `pnpm --dir apps/auth exec vitest run test/unit/legal-clauses.test.ts test/unit/legal-content.test.ts`，只有 V3.10 的新断言和改过的断言失败
-- GREEN: `cp .superpowers/input/after/*.html apps/auth/src/legal/content/`
+- GREEN: `cp .superpowers/input/after-ten/*.html apps/auth/src/legal/content/`
 - Verify: 同 RED 命令全过；`cmp` 四份无输出；`pnpm --dir apps/auth exec vitest run test/unit`、`lint`、`typecheck` 退出码 0
 
 - [x] **Step 1: 写测试**
