@@ -114,8 +114,8 @@
 
 #### Scenario: 用户文章的审核和后台能看到什么
 - **WHEN** 读取两种语言隐私政策第四条（二）
-- **THEN** 中文含「审核的人只有我们」「公开之前，只有您自己和我们能看到您提交的内容和里面的图片」「提交的时间、您开始写作的日期、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间」「后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片」「没通过或下架的原因，只有您自己和我们能看到」
-- **AND** 英文含 `are reviewed only by us`、`only you and we can see what you submitted and the images in it`、`the date you started writing`、`The admin pages do not show your email or account number`、`Only you and we can see why something was not approved or was taken down`
+- **THEN** 中文含「审核的人只有我们」「公开之前，只有您自己和我们能看到您提交的内容和里面的图片」「您的笔名、主页地址和开始写作的日期（您开始写作以后就能看到）、提交的时间、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间」「后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片」「没通过或下架的原因，只有您自己和我们能看到」
+- **AND** 英文含 `are reviewed only by us`、`only you and we can see what you submitted and the images in it`、`your pen name, page address, and the date you started writing (from the time you start writing)`、`The admin pages do not show your email or account number`、`Only you and we can see why something was not approved or was taken down`
 
 #### Scenario: 提醒邮件里没有什么
 - **WHEN** 读取两种语言隐私政策第四条（二）
@@ -145,8 +145,8 @@
 - **WHEN** 读取两种语言隐私政策
 - **THEN** 中文作者段含「我们停用您的作者资格，或者暂停所有人的写作时」「单独留下您的账号编号和停用的时间」
 - **AND** 保存期限表中文有作者资料、停用记录、文章和草稿、图片、删除后留下的记录、审核记录六行，图片行含「30天内可以恢复」
-- **AND** 停用记录行含「退出写作不会删除它」，审核记录行含「没通过或下架的原因只留最近一次」，文章和草稿行含「包括等待审核和没通过审核的文章」
-- **AND** 英文含 `withdraw your author status or pause writing`、`we separately keep your account number`、`within 30 days`、`stopping being an author does not delete it`、`only the latest reason`、`waiting for review or were not approved`
+- **AND** 停用记录行含「退出写作不会删除它」，审核记录行含「等待审核的，保存到您撤回提交、下线文章或者审核通过；没通过或下架的，保存到您再次提交、放弃修改或者删除草稿，原因只留最近一次；您退出写作或注销账号时，都会删除」，文章和草稿行含「包括等待审核和没通过审核的文章」
+- **AND** 英文含 `withdraw your author status or pause writing`、`we separately keep your account number`、`within 30 days`、`stopping being an author does not delete it`、`While waiting for review: kept until you withdraw the submission, unpublish the post, or it is approved; if not approved or taken down: kept until you submit again, discard the changes, or delete the draft, with only the latest reason kept; all are deleted when you stop being an author or delete your account`、`waiting for review or were not approved`
 
 #### Scenario: 下架停用日志、保留文章和停用以后
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的作者段
