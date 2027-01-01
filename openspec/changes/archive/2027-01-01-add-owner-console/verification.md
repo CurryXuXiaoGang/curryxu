@@ -34,7 +34,7 @@
 | ci / security | 通过 | 19 秒 |
 | sdd-check / check | 通过 | 11 秒 |
 
-之后本分支合入同一个 `main`（`404d948`），和 GitHub 测过的内容相比只多了本文件。
+之后本分支合入同一个 `main`（`404d948`），和 GitHub 测过的内容相比只多了本文件。合入以后没有重跑 /openspec-verify-change：带进来的只有协议正文、协议测试、部署手册和另一个 change 的归档，没有碰后台的代码。
 
 ### Scenario → 测试
 
