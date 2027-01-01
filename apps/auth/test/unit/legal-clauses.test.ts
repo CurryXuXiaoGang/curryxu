@@ -110,6 +110,7 @@ describe('载明接收方与所在地：接收方表完整', () => {
         'Apple',
         'GitHub',
         '网易',
+        '印象笔记',
         '外部服务',
       ],
     ],
@@ -125,10 +126,11 @@ describe('载明接收方与所在地：接收方表完整', () => {
         'Apple',
         'GitHub',
         'NetEase',
+        'Yinxiang Biji',
         'External services',
       ],
     ],
-  ] as const)('十个接收方各占一行且四格非空：%s', (language, names) => {
+  ] as const)('十一个接收方各占一行且四格非空：%s', (language, names) => {
     const rows = recipients(language)
     expect(rows).toHaveLength(names.length)
     for (const name of names) row(rows, name)
@@ -427,35 +429,35 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.12）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.12)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.13）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.13)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '只有我们能打开、要通过两步验证的管理页面',
-      '同一个账号在三个站的部分情况放在一起看',
-      '看得到什么、看不到什么',
-      '全站每天的阅读总数',
+      '能连接「印象笔记」（国内版）',
+      '发送给印象笔记的运营方，在中国境内处理',
+      '加密保存您填的令牌，断开连接、卸载插件或注销账号时删除',
+      '这个插件开放之前，不收集也不发送这些信息',
     ])
     contains(update('privacy', 'en'), [
-      'a site management page that only we can open, after two-step verification',
-      'some information about one account on all three sites can be seen together',
-      'what can and cannot be seen there',
-      'a total number of views for the whole site for each day',
+      'able to connect to Yinxiang Biji',
+      'sent to the operator of Yinxiang Biji and processed in mainland China',
+      'delete it when you disconnect, uninstall the plugin, or delete your account',
+      'Until this plugin opens, none of this information is collected or sent',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '我们将在一个管理页面上看到什么',
-      '博客将记全站每天的阅读总数',
-      '本协议的其他内容没有变化',
+      '插件里加上「印象笔记」',
+      '须遵守它的服务条款',
+      '即同意我们加密保存您填的令牌',
     ])
     contains(update('terms', 'en'), [
-      'what we will see on a site management page',
-      'a total number of views for the whole site for each day',
-      'nothing else in these Terms has changed',
+      'Yinxiang Biji is added to the plugins',
+      'subject to its terms of service',
+      'by connecting it, you consent that we store the token',
     ])
   })
 })
@@ -2758,10 +2760,10 @@ describe('载明有道云笔记的数据', () => {
       'your notes and search words are sent to Youdao',
     ])
     contains(starting('terms', 'zh', '（三）您连接飞书即同意'), [
-      '连接有道云笔记，或者接入、安装外部服务，即同意',
+      '连接有道云笔记、印象笔记，或者接入、安装外部服务，即同意',
     ])
     contains(starting('terms', 'en', '(3) By connecting Feishu'), [
-      'By connecting Youdao Note, or connecting or installing an external service, you consent',
+      'By connecting Youdao Note or Yinxiang Biji, or connecting or installing an external service, you consent',
     ])
   })
 })
@@ -3045,8 +3047,8 @@ describe('载明有道云笔记的数据：运营公司', () => {
     expect(row(recipients('en'), 'NetEase')).toContain(
       'operated by Hangzhou NetEase Bamboo Mail Technology Co., Ltd.',
     )
-    contains(html('terms', 'zh'), ['飞书、网易、您接入的外部服务'])
-    contains(html('terms', 'en'), ['Feishu, NetEase, external services you connect'])
+    contains(html('terms', 'zh'), ['飞书、网易、印象笔记、您接入的外部服务'])
+    contains(html('terms', 'en'), ['Feishu, NetEase, Yinxiang Biji, external services you connect'])
     for (const doc of all('zh')) lacks(doc, ['网易有道'])
     for (const doc of all('en')) lacks(doc, ['NetEase Youdao'])
   })
@@ -3238,9 +3240,10 @@ describe('载明有道云笔记的数据：选文件夹', () => {
     contains(row(retention('zh'), '您选的有道云笔记文件夹'), [
       '保存到您选回默认、断开连接、卸载插件或注销账号',
     ])
-    contains(row(retention('en'), 'The Youdao Note folder you chose'), [
-      'Kept until you switch back to the default',
-    ])
+    contains(
+      row(retention('en'), 'The Youdao Note folder and the Yinxiang Biji notebook you chose'),
+      ['Kept until you switch back to the default'],
+    )
   })
 
   it('发给网易什么', () => {
@@ -3396,5 +3399,124 @@ describe('载明博客内容谁能看到：博客后台和管理页面是两回�
         'admin pages are separate from the site management page described in Section 2(3), which does show your partly hidden email address',
       ],
     )
+  })
+})
+
+// 以下是 V3.13 的新增断言
+describe('载明印象笔记插件', () => {
+  const item = (language: Language) =>
+    starting('privacy', language, language === 'zh' ? '8.「印象笔记」' : '8. Yinxiang Biji')
+
+  it('运营方和发给它什么', () => {
+    contains(row(recipients('zh'), '印象笔记'), [
+      '运营方为北京印象笔记科技有限公司',
+      'app.yinxiang.com',
+      '您的令牌',
+      '笔记（标题和内容）',
+      '搜索的词',
+      '要读的笔记的编号',
+      '您选的笔记本的编号',
+      '从哪一天算起',
+      '不含您在本服务的用户编号、昵称和邮箱',
+      '中国境内',
+    ])
+    contains(row(recipients('en'), 'Yinxiang Biji'), [
+      'operated by Beijing Yinxiang Biji Technology Co., Ltd.',
+      'app.yinxiang.com',
+      'Your token',
+      'title and content',
+      'search words',
+      'the number of the note to read',
+      'the number of the notebook you chose',
+      'the date to start from',
+      'not your user number, nickname, or email',
+      'Mainland China',
+    ])
+  })
+
+  it('发给 DeepSeek 什么', () => {
+    contains(item('zh'), [
+      '查到的笔记的编号、标题、每条内容的前200字和时间（最多10条）',
+      '要读的那一篇的编号、标题和前4000字',
+      '发送给 DeepSeek 用于回复',
+    ])
+    contains(item('en'), [
+      'the note numbers, titles, the first 200 characters of each note, and the times (at most 10 notes)',
+      'the number, title, and first 4,000 characters',
+      'sent to DeepSeek',
+    ])
+    expect(row(recipients('zh'), 'DeepSeek')).toContain(
+      '聊天里查到的飞书笔记、有道云笔记和印象笔记',
+    )
+    expect(row(recipients('en'), 'DeepSeek')).toContain(
+      'Feishu, Youdao, and Yinxiang Biji notes looked up in chat',
+    )
+  })
+
+  it('令牌怎样保存、何时删除和撤销', () => {
+    contains(item('zh'), [
+      '连得上才加密保存',
+      '同时保存您同意连接的时间',
+      '断开连接、卸载插件或注销账号时，我们删除保存的令牌和您选的笔记本',
+      '不会通知印象笔记作废令牌',
+      '会一次撤销您以前生成的全部令牌',
+    ])
+    contains(item('en'), [
+      'store it in encrypted form only if the connection works',
+      'store when you agreed to connect',
+      'we delete the stored token and the notebook you chose',
+      'do not tell Yinxiang Biji to cancel the token',
+      'revokes all the tokens you generated before',
+    ])
+    contains(row(retention('zh'), '有道云笔记的密钥'), [
+      '印象笔记的令牌',
+      '对方不再接受它时也会删除',
+    ])
+    contains(row(retention('en'), 'Your Youdao Note key'), [
+      'your Yinxiang Biji token',
+      'no longer accepts it',
+    ])
+    expect(paragraph(html('privacy', 'zh'), '（五）安全措施')).toContain('印象笔记令牌')
+    expect(paragraph(html('privacy', 'en'), '(5) Security measures')).toContain(
+      'Yinxiang Biji tokens',
+    )
+  })
+
+  it('不做什么和删不掉什么', () => {
+    contains(item('zh'), [
+      '只支持国内版',
+      '我们不修改、不移动、不删除您的印象笔记',
+      '不读取笔记里的图片和附件',
+      '卸载插件或注销账号都不会删除它',
+    ])
+    contains(item('en'), [
+      'the China edition of Evernote only',
+      'We do not change, move, or delete your Yinxiang Biji notes',
+      'do not read images or attachments',
+      'neither uninstalling the plugin nor deleting your account removes it',
+    ])
+  })
+
+  it('在哪里处理和协议里的同意', () => {
+    expect(paragraph(html('privacy', 'zh'), '（二）跨境传输')).toContain(
+      '发送给印象笔记，在中国境内处理',
+    )
+    expect(paragraph(html('privacy', 'en'), '(2) International transfers')).toContain(
+      'sent to Yinxiang Biji and processed in mainland China',
+    )
+    contains(paragraph(html('terms', 'zh'), '「有道云笔记」和「印象笔记」也一样'), [
+      '须遵守它们的服务条款',
+    ])
+    contains(paragraph(html('terms', 'en'), 'The same applies to Youdao Note and Yinxiang Biji'), [
+      'subject to their terms of service',
+    ])
+    contains(starting('terms', 'zh', '（三）您连接飞书即同意'), [
+      '连接有道云笔记、印象笔记',
+      '加密保存您填的密钥或令牌',
+    ])
+    contains(starting('terms', 'en', '(3) By connecting Feishu'), [
+      'By connecting Youdao Note or Yinxiang Biji',
+      'the key or token you enter in encrypted form',
+    ])
   })
 })
