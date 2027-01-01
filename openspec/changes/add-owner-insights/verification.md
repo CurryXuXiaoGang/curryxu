@@ -89,6 +89,8 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 | CRITICAL | tasks.md 4.2（`make check`、`make e2e`）未勾 | 已解决：GitHub 上 `c93a59fb` 四项全过，已勾 |
 | SUGGESTION | 浏览器字号放大到 200% 没有自动化用例（design.md §10） | 已改：`ce483a83` 补用例，并修掉一处横向溢出 |
 
+追记（归档前，本会话，不是重新运行 verify）：上表唯一的 CRITICAL 是 4.2 未勾，现已解决，未解决的 CRITICAL 为 0。核对之后改过的代码只有 200% 字号那一处样式和它的用例。
+
 ## 代码评审
 
 2027-01-01，commit `c93a59f`，另一个新上下文只读子代理评审整个 diff，分两轮（第一轮漏看的图表、样式与测试文件在第二轮补看；`apps/auth/src/database.ts` 和 `e2e/support/admin-stats.ts` 没有单独打开）。结论：严重 0，一般 0，轻微 1，其余是注记。
