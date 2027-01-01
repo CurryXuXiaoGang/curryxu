@@ -382,6 +382,14 @@ gh workflow run curryxu-com-release.yml --ref main -f action=<release-all、rele
 
 **登录服务依赖密钥 `curryxu-com/auth` 里的 `AUTH_TOTP_KEY`**（2026-12-28 已经补上），**不能改也不能删**。缺了它新任务起不来：部署断路器回到旧版，发布以失败结束，但 `release-*` 这次的数据库迁移已经跑过。
 
+**站长后台（`curryxu.com/admin`）** 认的账号由仓库 secret `AUTH_OWNER_ACCOUNT_ID` 指定，`release-*` 和 `rollback-auth` 都把它传给登录服务；没填时后台对所有人是「页面不存在」，其他功能不受影响。上线前做三步（Agent 改仓库设置前须问 owner）：
+
+1. 查到站长的账号编号（站长登录后打开 `https://curryxu.com/api/auth/session`，里面的 `user.id`）。
+2. 【GitHub】`gh secret set AUTH_OWNER_ACCOUNT_ID`（会提示输入值，避免进命令历史；编号不写进仓库）。
+3. 站长在账号页确认两步验证已开启。
+
+只想关掉后台：删掉这个 secret 后重新发布。填了不是正整数的值时新任务起不来，断路器回到旧版。
+
 每日 AI 新闻已经上线（2026-12-29，网页版本 `612f5490`），上线步骤与记录见 `openspec/changes/archive/2026-12-29-add-ai-news-page/` 的 verification.md。
 
 版本必须等于远端 `main` 当前提交；要回到旧版本用回滚。发布作业先跑 `make check`，发布后自动跑线上检查（`url` 必填：域名记录已指向本站时填 `https://curryxu.com`，还没指向时（首次部署或重建）填默认域名）。
