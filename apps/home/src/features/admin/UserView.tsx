@@ -79,26 +79,30 @@ function Secretary({ block, onRetry }: { block: UserDetail['secretary']; onRetry
   const { commonHours, platforms, inputs, plugins } = block
   return (
     <>
-      <div className={styles.block}>
+      <div className={`${styles.grid} ${styles.pair}`} data-pair>
         <BarList
           title={text.actions}
           rows={block.actions.map(({ label, count }) => ({ label, value: count }))}
           unit="次"
           empty={text.noActions}
         />
+        <Card title={text.habits}>
+          <Facts
+            rows={[
+              [text.commonHours, commonHours.map(text.hour).join('、') || text.noHours],
+              [
+                text.platforms,
+                text.platformCounts(platforms.android, platforms.ios, platforms.web),
+              ],
+              [text.inputs, text.inputCounts(inputs.text, inputs.voice)],
+              [text.daysPerWeek, text.days(block.daysPerWeek)],
+              [text.installed, text.plugins(plugins.builtin, plugins.others) || text.noPlugins],
+            ]}
+          />
+        </Card>
       </div>
-      <Card title={text.habits}>
-        <Facts
-          rows={[
-            [text.commonHours, commonHours.map(text.hour).join('、') || text.noHours],
-            [text.platforms, text.platformCounts(platforms.android, platforms.ios, platforms.web)],
-            [text.inputs, text.inputCounts(inputs.text, inputs.voice)],
-            [text.daysPerWeek, text.days(block.daysPerWeek)],
-            [text.installed, text.plugins(plugins.builtin, plugins.others) || text.noPlugins],
-          ]}
-        />
-      </Card>
       <Steps steps={block.steps} truncated={block.stepsTruncated} />
+      <p className={styles.box}>{text.userNote}</p>
     </>
   )
 }

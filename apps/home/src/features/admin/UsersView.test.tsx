@@ -46,6 +46,8 @@ describe('后台分三个标签', () => {
   it.each([
     ['#users/0', '/api/auth/admin/users?page=1'],
     ['#users/abc', '/api/auth/admin/users?page=1'],
+    // 登录服务最多收 6 位
+    ['#users/1000000', '/api/auth/admin/users?page=1'],
   ])('手改片段 %s 回第 1 页', async (hash, url) => {
     const calls = serve({ todo: TODO, users: ok(list([lin])) })
     open(`/admin${hash}`)
@@ -110,6 +112,11 @@ describe('用户页列出每个人的概要', () => {
     expect(cells(await row('阿明'))[3]).toBe('没有使用记录')
     expect(cells(await row('Luna'))[3]).toBe('查不到')
     expect(screen.getByText('一共 4 人')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        '点名字看这个人的使用习惯。关掉「使用数据统计」的人，秘书一栏只写「已关闭」。',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '用户名单' })).toHaveAttribute('tabindex', '0')
     expect(screen.queryByRole('link', { name: '下一页' })).toBeNull()
   })
@@ -280,6 +287,19 @@ describe('账号编号不进网址日志和浏览器存储', () => {
     expect(document.body.textContent).toBe('')
     await screen.findByRole('heading', { level: 1, name: '小林' })
     expect(calls.filter((c) => c.url.endsWith('/user'))).toHaveLength(2)
+  })
+
+  it('从后退缓存回到名单：旧名单不再拿出来', async () => {
+    serve({ todo: TODO, users: [ok(list([lin])), new Promise<Reply>(() => {})] })
+    open()
+    await row('小林')
+
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    })
+
+    await screen.findByRole('link', { name: /^用户/ })
+    expect(screen.queryByRole('button', { name: '小林' })).toBeNull()
   })
 
   it('昵称里的标签原样当文字', async () => {

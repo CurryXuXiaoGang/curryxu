@@ -49,7 +49,11 @@ describe('一个用户页给出习惯和操作记录', () => {
     expect(screen.getByText('2026-12-05 注册，最近登录 2026-12-31')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '← 所有用户' })).toHaveAttribute('href', '/admin#users')
 
+    const note = '只有「做了什么」，没有「写了什么」：看不到聊天内容、任务名字和笔记。'
+    expect(screen.getByText(note)).toBeInTheDocument()
     const actions = section('最常做什么（近 30 天次数）')
+    // 和样图一样，常做的事和使用习惯排在一组里（宽屏并排）
+    expect(actions.closest('[data-pair]')).toContainElement(section('使用习惯'))
     expect(within(actions).getAllByRole('listitem')[0]).toHaveTextContent('聊天64 次')
     expect(pairs(section('使用习惯'))).toEqual([
       '常用时间=7 点、8 点、21 点',

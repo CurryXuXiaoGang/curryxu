@@ -178,8 +178,13 @@
   width: auto;
 }
 
-.block {
+/* 并排的两张卡，间距由格子给 */
+.pair {
   margin-bottom: var(--space-4);
+}
+
+.pair > * {
+  margin-bottom: 0;
 }
 
 .scroll {

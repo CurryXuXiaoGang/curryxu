@@ -28,7 +28,7 @@ function parseHash(hash: string) {
   if (hash === '#overview') return { tab: 'overview' as const, page: 1 }
   const users = /^#users(?:\/(.*))?$/.exec(hash)
   if (!users) return { tab: 'todo' as const, page: 1 }
-  const page = /^[1-9]\d{0,6}$/.test(users[1] ?? '') ? Number(users[1]) : 1
+  const page = /^[1-9]\d{0,5}$/.test(users[1] ?? '') ? Number(users[1]) : 1
   return { tab: 'users' as const, page }
 }
 
@@ -78,6 +78,7 @@ export function AdminPage() {
   useBackCacheRestore(
     useCallback(() => {
       setResult(null)
+      setUserList(null)
       load()
     }, [load]),
   )

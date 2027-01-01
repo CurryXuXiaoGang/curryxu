@@ -163,6 +163,7 @@ export function UsersView({
         </section>
       )}
       {total > 0 && <p className={styles.note}>{text.total(total)}</p>}
+      {items.length > 0 && <p className={styles.box}>{text.usersNote}</p>}
       {pages > 1 && items.length > 0 && (
         <nav className={styles.pager} aria-label={text.pagination}>
           {shown > 1 && <Link to={pageLink(shown - 1)}>{text.prev}</Link>}

@@ -86,6 +86,8 @@ export const text = {
   publishedAt: '发布时间',
   pendingAt: '等审核的提交时间',
   none: '没有',
+  usersNote: '点名字看这个人的使用习惯。关掉「使用数据统计」的人，秘书一栏只写「已关闭」。',
+  userNote: '只有「做了什么」，没有「写了什么」：看不到聊天内容、任务名字和笔记。',
   range: '时间范围',
   recent: (n: number) => `近 ${n} 天`,
   lastDays: (n: number) => `这 ${n} 天`,
