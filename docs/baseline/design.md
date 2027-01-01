@@ -1,6 +1,6 @@
 # 设计基线（design.md）
 
-> 维护人：curry ｜ 版本：v1.5（2027-01-01：新增格子图颜色 `heat-1`…`heat-4`，`add-owner-insights`）｜ 作用于：涉及界面的 specs、design、apply、verify
+> 维护人：curry ｜ 版本：v1.6（2027-01-01：后台铺满屏幕，新增令牌 `container-max-admin`，`update-owner-console-layout`）｜ 作用于：涉及界面的 specs、design、apply、verify
 >
 > 注意：这里是项目级设计规范，不是 OpenSpec change 里的 design.md（技术设计）。引用时请写完整路径。
 >
@@ -29,7 +29,7 @@
 | 排版 | `font-body`、`font-mono`、`text-xs` 到 `text-2xl`、`text-reading`、`text-hero`、`text-hero-phone`、`text-page-title`、`text-page-title-phone`、`text-section-phone`、`leading-body`、`leading-reading`、`leading-tight`、`leading-snug` |
 | 间距与形状 | `space-1` 到 `space-12`、`radius-sm`、`radius-md`、`radius-lg`、`radius-pill` |
 | 交互 | `focus-ring`、`motion-fast`、`motion-base`、`ease-standard` |
-| 布局 | `container-max`、`container-gutter-*`、`section-y-*` |
+| 布局 | `container-max`、`container-max-admin`、`container-gutter-*`、`section-y-*` |
 | 控件 | `control-height` |
 
 **新增颜色的规则**：先对所有底色算对比度（§2.4），达标后才能进入令牌表。半透明颜色必须先叠加到底色上再算。
@@ -66,8 +66,8 @@
 | 按钮悬停与按下态 | 无 | accent-hover / accent-active：浅色加深，深色提亮 | 网页交互需要；文字对比度全部 ≥ 4.5 |
 | 格子图四档 | 无此令牌 | `heat-1`…`heat-4`：同一色相由浅到深（深色下由暗到亮） | 单色表示多少，照后台样图 |
 | 控件高度 | 主按钮 52px | control-height（3.25rem = 52px），统一主按钮与输入框 | 并排输入框与按钮需对齐 |
-| 首页底色 | 无此令牌 | bg-showcase：浅色 #FFFFFF / 深色 #0F1011，只用于 curryxu.com 主页与下载页（含页眉、页脚、展开的菜单） | 照 owner 选定的样图 |
-| 首页与下载页大字号 | 无此令牌 | text-hero 5.25rem（84px）、text-hero-phone 2.625rem（42px）、text-page-title 3.5rem（56px）、text-page-title-phone 2.25rem（36px）、text-section-phone 1.625rem（26px）；`-phone` 用于视口 < 768px | 照 owner 选定的样图 |
+| 首页底色 | 无此令牌 | bg-showcase：浅色 #FFFFFF / 深色 #0F1011，只用于 curryxu.com 主页、下载页与后台（含页眉、页脚、展开的菜单） | 照 owner 选定的样图 |
+| 首页、下载页与后台大字号 | 无此令牌 | text-hero 5.25rem（84px）、text-hero-phone 2.625rem（42px）、text-page-title 3.5rem（56px）、text-page-title-phone 2.25rem（36px）、text-section-phone 1.625rem（26px）；`-phone` 用于视口 < 768px | 照 owner 选定的样图 |
 
 **完整取值表**（十六进制大写；浅色为默认，深色跟随系统偏好；来源列的「App」表示取 App 原值，「改动：…」对应上方改动列表的同名行）：
 
@@ -145,16 +145,16 @@
 | 元信息（日期等） | `text-sm` | 13px | 1.5 |
 | 角标、指示符 | `text-xs` | 11px | 1.5 |
 | 首页大标题（curryxu.com） | `text-hero`，< 768px 用 `text-hero-phone` | 84px / 42px | `leading-tight`（1.2） |
-| 下载页标题 | `text-page-title`，< 768px 用 `text-page-title-phone` | 56px / 36px | `leading-tight`（1.2） |
+| 下载页标题与后台页面标题 | `text-page-title`，< 768px 用 `text-page-title-phone` | 56px / 36px | `leading-tight`（1.2） |
 | 首页区块标题 | `text-2xl`，< 768px 用 `text-section-phone` | 32px / 26px | `leading-tight`（1.2） |
 
 字重只用 400 与 600。`html` 保持 `1rem`，界面字号设在 `body`，使 rem 仍以浏览器根字号为准。
 
 ## 4. 间距、宽度、形状
 - **间距尺度**（4px 基数）：4、8、12、16、20、24、32、48。
-- **容器**：最大 `1200px`；边距桌面 24px、平板 16px、手机 12px。
+- **容器**：最大 `1200px`；边距桌面 24px、平板 16px、手机 12px。例外：后台（/admin，含它的页眉和页脚）最大 `2400px`（`container-max-admin`，只用于后台；owner 2027-01-01）。
 - **阅读栏**：文章正文宽度 `42rem`（约 672px，17px 字号下一行约 39 个汉字），居中。
-- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框、首页、下载页与账号页的方格、面板；`radius-pill`（999px）用于胶囊形控件。
+- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框、首页、下载页、账号页与后台的方格、面板；`radius-pill`（999px）用于胶囊形控件。
 - **层级**：零阴影零渐变。层级靠 `border` 与 `surface` 系列背景表达，悬停底用 `surface-warm`。
 - **工具页用同一套令牌，只是更紧凑**：区块纵向间距取 `space-8` 到 `space-12`，不使用内容站的 `section-y-*`。
 

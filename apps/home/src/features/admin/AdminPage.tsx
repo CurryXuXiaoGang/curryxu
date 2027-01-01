@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Shell } from '../../app/Shell'
 import form from '../../components/form/form.module.css'
@@ -100,6 +100,15 @@ export function AdminPage() {
     document.title = known ? text.pageTitle : 'curryxu'
   }, [result, known])
 
+  // 铺满屏幕：页眉、内容、页脚的宽度上限一起换掉
+  useLayoutEffect(() => {
+    if (!known) return
+    document.documentElement.dataset.wide = ''
+    return () => {
+      delete document.documentElement.dataset.wide
+    }
+  }, [known])
+
   const retry = () => {
     expectChange()
     load()
@@ -159,7 +168,7 @@ export function AdminPage() {
                 )}
               </div>
               {!detail && (
-                <h1 ref={heading} tabIndex={-1} className={styles.srOnly}>
+                <h1 ref={heading} tabIndex={-1} className={styles.title}>
                   {TABS.find((item) => item.tab === tab)!.label}
                   {tab === 'todo' && total > 0 && <span className={styles.count}>{total}</span>}
                 </h1>
@@ -190,8 +199,8 @@ export function AdminPage() {
                 ))}
             </>
           ) : (
-            <>
-              <h1 ref={heading} tabIndex={-1}>
+            <div className={styles.intro}>
+              <h1 ref={heading} tabIndex={-1} className={styles.title}>
                 {text.mfaTitle}
               </h1>
               <p>{text.mfaBody}</p>
@@ -201,7 +210,7 @@ export function AdminPage() {
               >
                 {text.mfaLink}
               </a>
-            </>
+            </div>
           )}
         </div>
       </Shell>

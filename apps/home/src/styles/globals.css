@@ -115,6 +115,22 @@ main {
   padding-block: var(--space-8);
 }
 
+/* 后台铺满屏幕：只有它显示时放宽上限，内容少时页脚沉到屏幕底 */
+html[data-wide] {
+  --container-max: var(--container-max-admin);
+}
+
+html[data-wide] #root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+html[data-wide] main {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
 /* 主页与下载页：换底色；正文不限宽，各区块自己套 .container */
 html[data-page='showcase'] {
   background-color: var(--bg-showcase);

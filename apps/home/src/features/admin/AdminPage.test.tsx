@@ -395,7 +395,7 @@ describe('后台和主页用同一个页眉和页脚', () => {
   it('电脑与手机：账号和浏览器都是英文，页眉仍是中文且没有语言按钮', async () => {
     sessionReply = ENGLISH_ACCOUNT
     serve(owner())
-    open('en-US')
+    const router = open('en-US')
 
     const header = within(await screen.findByRole('banner'))
     // 会话答复到了、账号语言记下以后再看
@@ -407,6 +407,10 @@ describe('后台和主页用同一个页眉和页脚', () => {
     expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(document.documentElement).toHaveAttribute('data-page', 'showcase')
+    expect(document.documentElement).toHaveAttribute('data-wide')
+
+    await act(() => router.navigate('/'))
+    expect(document.documentElement).not.toHaveAttribute('data-wide')
   })
 
   it('两步验证提示也有页眉和页脚', async () => {
@@ -415,6 +419,7 @@ describe('后台和主页用同一个页眉和页脚', () => {
 
     await screen.findByRole('heading', { name: '需要两步验证' })
     for (const part of chrome()) expect(part).not.toBeNull()
+    expect(document.documentElement).toHaveAttribute('data-wide')
   })
 
   it.each([
@@ -427,6 +432,7 @@ describe('后台和主页用同一个页眉和页脚', () => {
     await screen.findByRole('heading', { name: title })
     expect(chrome()).toEqual([null, null, null])
     expect(document.documentElement).not.toHaveAttribute('data-page')
+    expect(document.documentElement).not.toHaveAttribute('data-wide')
   })
 
   it('身份确认之前与别人：回复到达前没有页眉', async () => {
@@ -445,5 +451,6 @@ describe('后台和主页用同一个页眉和页脚', () => {
 
     await screen.findByRole('heading', { name: '暂时打不开' })
     expect(chrome()).toEqual([null, null, null])
+    expect(document.documentElement).not.toHaveAttribute('data-wide')
   })
 })

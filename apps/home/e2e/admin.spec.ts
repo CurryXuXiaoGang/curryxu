@@ -343,8 +343,9 @@ function clippedText(page: Page) {
   })
 }
 
-test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
+test('浏览器字号放大到 200%：四页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  auth.setTodo(TODO)
   auth.setStats(STATS)
   await openStats(page, auth)
   await page.addInitScript(() => {
@@ -358,7 +359,11 @@ test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉
     expect.soft(await clippedText(page), `200% ${name} 被裁掉的文字`).toEqual([])
   }
 
-  await page.goto('/admin#overview')
+  await page.goto('/admin')
+  await expect(page.getByText(LONG)).toBeVisible()
+  await check('要我做的')
+
+  await page.getByRole('link', { name: '概况' }).click()
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
   await check('概况')
 
@@ -420,4 +425,81 @@ test('身份确认之前与别人：没有页眉、页脚和跳到正文链接',
   await page.goto('/admin')
   await expect(heading(page, '暂时打不开')).toBeVisible()
   expect(await chromeCount(page)).toEqual([0, 0, 0])
+})
+
+const box = async (target: Locator) => (await target.boundingBox())!
+
+for (const width of [1440, 1920]) {
+  test(`后台铺满屏幕：${width}px 四个页面左右只留页边距，与页眉对齐`, async ({ page, auth }) => {
+    await page.setViewportSize({ width, height: 900 })
+    auth.setStats(STATS)
+    auth.setTodo(TODO)
+    await openStats(page, auth)
+
+    const check = async (name: string) => {
+      const title = page.getByRole('heading', { level: 1 })
+      await expect(title).toBeVisible()
+      const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
+      // 页眉最右边的是导航里的账号入口
+      const account = await box(page.getByRole('banner').getByRole('link', { name: '账号' }))
+      const tabs = await box(page.getByRole('navigation', { name: '后台的页面' }).locator('..'))
+      expect.soft(site.x, `${name} 站名左边`).toBe(24)
+      expect.soft(tabs.x, `${name} 内容左边`).toBe(24)
+      expect.soft(tabs.x + tabs.width, `${name} 内容右边`).toBe(width - 24)
+      expect.soft(account.x + account.width, `${name} 页眉右边`).toBeCloseTo(width - 24, 0)
+      return title
+    }
+    const leftOf = async (title: Locator) => (await box(title)).x
+
+    await page.goto('/admin')
+    expect(await leftOf(await check('要我做的'))).toBe(24)
+    // 清单和其他入口并排
+    const waiting = await box(section(page, '等我处理'))
+    const others = await box(section(page, '其他入口'))
+    expect(others.y).toBe(waiting.y)
+    expect(others.x).toBeGreaterThan(width / 2)
+
+    await page.getByRole('link', { name: '概况' }).click()
+    await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+    expect(await leftOf(await check('概况'))).toBe(24)
+    const tops = await page
+      .locator('main dl > div')
+      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top))
+    expect(tops).toHaveLength(4)
+    expect(new Set(tops).size).toBe(1)
+    const first = await box(section(page, '秘书：每天多少人用'))
+    const second = await box(section(page, '博客：每天多少次阅读'))
+    expect(second.y).toBe(first.y)
+
+    await page.getByRole('link', { name: '用户', exact: true }).click()
+    await expect(page.getByRole('button', { name: '小林' })).toBeVisible()
+    expect(await leftOf(await check('用户'))).toBe(24)
+    const table = await box(page.getByRole('table'))
+    expect(table.width).toBeGreaterThan(width - 150)
+
+    await page.getByRole('button', { name: '小林' }).click()
+    await expect(heading(page, '小林')).toBeVisible()
+    expect(await leftOf(await check('一个用户'))).toBe(24)
+    const columns = await Promise.all(
+      ['使用习惯', '最近 7 天做了什么', '博客'].map((name) => box(section(page, name))),
+    )
+    expect(columns[1].x).toBeGreaterThan(columns[0].x)
+    expect(columns[2].x).toBeGreaterThan(columns[1].x)
+  })
+}
+
+test('其他页面的宽度不变：离开后台后上限回到原样', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  auth.setTodo(TODO)
+  await openStats(page, auth)
+  await page.goto('/admin')
+  await expect(heading(page, /要我做的/)).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-wide')
+
+  // 站内跳转：不整页重载
+  await page.getByRole('banner').getByRole('link', { name: 'curryxu' }).click()
+  await expect(page).toHaveURL('https://curryxu.com/')
+  await expect(page.locator('html')).not.toHaveAttribute('data-wide')
+  const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
+  expect(site.x).toBe((1440 - 1200) / 2 + 24)
 })

@@ -246,6 +246,7 @@ describe('令牌', () => {
       'ease-standard',
       // 布局
       'container-max',
+      'container-max-admin',
       'container-gutter-desktop',
       'container-gutter-tablet',
       'container-gutter-phone',

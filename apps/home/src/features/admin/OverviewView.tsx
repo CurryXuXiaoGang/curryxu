@@ -92,7 +92,7 @@ function Report({ data, onRetry }: { data: Overview; onRetry: () => void }) {
           </div>
         ))}
       </dl>
-      <div className={styles.grid}>
+      <div className={styles.charts}>
         {secretary.status === 'ok' && (
           <LineChart
             title={text.dailyUsers}
@@ -128,7 +128,7 @@ function Report({ data, onRetry }: { data: Overview; onRetry: () => void }) {
           />
         )}
         {secretary.status === 'ok' && (
-          <div className={styles.wide}>
+          <div className={styles.heatCell}>
             <HeatMap title={text.hours} cells={secretary.hours} empty={text.noActions} />
           </div>
         )}
@@ -167,12 +167,12 @@ export function OverviewView({
         </Delayed>
       )}
       {result?.kind === 'unreachable' && (
-        <>
+        <div className={styles.intro}>
           <p>{text.unreachable}</p>
           <button type="button" className={form.secondaryButton} onClick={reload}>
             {text.retry}
           </button>
-        </>
+        </div>
       )}
       {result?.kind === 'ok' && <Report data={result.data} onRetry={reload} />}
     </>
