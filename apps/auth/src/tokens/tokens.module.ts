@@ -5,6 +5,7 @@ import { AccessTokenService } from './access-token.service'
 import { EventTokenService } from './event-token.service'
 import { JwksController } from './jwks.controller'
 import { KEY_SET, loadKeys } from './keys'
+import { OwnerTokenService } from './owner-token.service'
 
 @Module({
   imports: [JwtModule.register({})],
@@ -13,7 +14,8 @@ import { KEY_SET, loadKeys } from './keys'
     { provide: KEY_SET, useFactory: loadKeys, inject: [AUTH_CONFIG] },
     AccessTokenService,
     EventTokenService,
+    OwnerTokenService,
   ],
-  exports: [AccessTokenService, EventTokenService],
+  exports: [AccessTokenService, EventTokenService, OwnerTokenService],
 })
 export class TokensModule {}

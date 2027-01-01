@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Response } from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { LEGAL_VERSION } from '../../src/legal/legal.service'
+import { SITE_TARGETS } from '../../src/admin/site-targets'
 import { AccessTokenService } from '../../src/tokens/access-token.service'
+import { OwnerTokenService } from '../../src/tokens/owner-token.service'
 import { startTestApp, type TestApp } from './harness'
 
 const OWNER = '1000001'
@@ -195,4 +197,32 @@ describe('站点所有者由部署配置指定', () => {
       await app.close()
     }
   })
+})
+
+describe('问子站的令牌不能当本站的任何令牌用', () => {
+  it.each(Object.values(SITE_TARGETS).map((target) => target.audience))(
+    '%s：当访问令牌是 401，当会话 Cookie 是 404',
+    async (audience) => {
+      await insertUser(testApp, OWNER)
+      const token = await testApp.app.get(OwnerTokenService).sign(OWNER, audience)
+
+      await testApp.http
+        .post('/api/auth/nickname/sync')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ nickname: '改过的', ifRev: 0 })
+        .expect(401)
+      await testApp.http
+        .post('/api/auth/language/sync')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ language: 'en', ifRev: 0 })
+        .expect(401)
+      await expectMissing({ Cookie: cookie(token), Authorization: `Bearer ${token}` })
+
+      const rows = await testApp.dataSource.query<object[]>(
+        'SELECT nickname, language FROM users WHERE id = $1',
+        [OWNER],
+      )
+      expect(rows).toEqual([{ nickname: null, language: null }])
+    },
+  )
 })
