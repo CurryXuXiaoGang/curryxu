@@ -292,3 +292,71 @@ test('名单：长昵称不把别的列挤出去', async ({ page, auth }) => {
   const frame = await region.boundingBox()
   expect(second!.x).toBeLessThan(frame!.x + frame!.width - 24)
 })
+
+/** 被裁掉的文字：超出了某个不可滚动的祖先框或页面左右边缘。只给读屏的内容不算 */
+function clippedText(page: Page) {
+  return page.evaluate(() => {
+    const found: string[] = []
+    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement!
+      const text = node.textContent!.trim()
+      if (!text || !el.checkVisibility() || getComputedStyle(el).clipPath === 'inset(50%)') continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()]
+      // 能横向滚动的框里，超出的部分滚过去就看得到
+      let scrolls = false
+      for (let box: Element | null = el; box && !scrolls; box = box.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(box)
+        scrolls = overflowX === 'auto' || overflowX === 'scroll'
+        if (scrolls) break
+        const frame = box.getBoundingClientRect()
+        const page = box === document.documentElement
+        const left = page ? 0 : frame.left
+        const right = page ? box.clientWidth : frame.right
+        const hidesX = page || overflowX !== 'visible'
+        const hidesY = !page && overflowY !== 'visible'
+        if (
+          rects.some(
+            (r) =>
+              (hidesX && (r.left < left - 1 || r.right > right + 1)) ||
+              (hidesY && (r.top < frame.top - 2 || r.bottom > frame.bottom + 2)),
+          )
+        ) {
+          found.push(text.slice(0, 30))
+          break
+        }
+      }
+    }
+    return found
+  })
+}
+
+test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '32px'
+    })
+  })
+  const check = async (name: string) => {
+    await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+    await expectAccessible(page, `200% ${name}`)
+    expect.soft(await clippedText(page), `200% ${name} 被裁掉的文字`).toEqual([])
+  }
+
+  await page.goto('/admin#overview')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+  await check('概况')
+
+  await page.getByRole('link', { name: '用户' }).click()
+  await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
+  await check('名单')
+
+  await page.getByRole('button', { name: '小林' }).click()
+  await expect(heading(page, '小林')).toBeVisible()
+  await check('一个人')
+})

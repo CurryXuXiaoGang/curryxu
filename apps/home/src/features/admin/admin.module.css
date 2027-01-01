@@ -273,7 +273,7 @@
 
 .facts dd {
   flex: 1;
-  min-width: 12rem;
+  min-width: min(100%, 12rem);
   margin: 0;
   overflow-wrap: anywhere;
   /* 几个时间各占一行 */
