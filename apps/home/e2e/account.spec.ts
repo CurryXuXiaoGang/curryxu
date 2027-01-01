@@ -335,6 +335,7 @@ const COPY = {
     remove: '注销账号',
     removeTitle: '确认注销账号',
     removeBlog: '想保留文章，请先在博客退出写作',
+    removePlugin: '您上架到「我的秘书」插件市场的插件也会停用，已经装了的人不能再使用。',
     turnOn: '开启',
     next: '下一步',
     saved: '我已保存',
@@ -350,6 +351,8 @@ const COPY = {
     remove: 'Delete account',
     removeTitle: 'Delete your account?',
     removeBlog: 'stop being an author on the blog first',
+    removePlugin:
+      'Plugins you listed in the mysecretary plugin market stop working too, and people who installed them can no longer use them.',
     turnOn: 'Turn on',
     next: 'Next',
     saved: 'I have saved them',
@@ -415,6 +418,7 @@ for (const [locale, copy] of Object.entries(COPY)) {
         await expectSound(page, '注销确认')
         const panel = page.getByRole('region', { name: copy.removeTitle })
         await expect(panel).toContainText(copy.removeBlog)
+        await expect(panel).toContainText(copy.removePlugin)
         const widths = await panel.evaluate((node) => ({
           page: document.documentElement.scrollWidth,
           overflow: node.scrollWidth - node.clientWidth,
