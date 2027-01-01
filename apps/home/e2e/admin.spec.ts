@@ -116,13 +116,23 @@ test('后台连不上时如实说明，重试后显示清单', async ({ page, au
   await expect(heading(page, /要我做的/)).toBeVisible()
 })
 
-test('主页与账号页没有指向后台的链接', async ({ page, auth }) => {
-  auth.seedUser(OWNER)
-  await signInWithCode(page)
+test('后台不进导航与搜索：普通用户的主页与账号页没有指向后台的链接', async ({ page, auth }) => {
+  auth.seedUser(ALICE)
+  await signIn(page)
   for (const path of ['/', '/account']) {
     await page.goto(path, { waitUntil: 'networkidle' })
     await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
   }
+})
+
+test('后台不进导航与搜索：所有者只有账号页那一个', async ({ page, auth }) => {
+  auth.seedUser(OWNER)
+  await signInWithCode(page)
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
+  await page.goto('/account', { waitUntil: 'networkidle' })
+  await expect(page.locator('a[href*="/admin"]')).toHaveCount(1)
+  await expect(page.locator('a[href*="/admin"]')).toHaveText('管理后台')
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {

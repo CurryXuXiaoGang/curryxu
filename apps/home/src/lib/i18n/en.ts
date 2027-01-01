@@ -66,6 +66,7 @@ export const en: Messages = {
     'If that email is registered, a code has been sent. Please check your email (it may be in the spam folder).',
   backToSignIn: 'Back to sign in',
   account: 'Account',
+  admin: 'Admin',
   changePassword: 'Change password',
   deleteAccount: 'Delete account',
   deleteConfirmTitle: 'Delete your account?',

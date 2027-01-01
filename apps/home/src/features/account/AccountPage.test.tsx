@@ -353,6 +353,34 @@ describe('账号页的站点入口', () => {
   })
 })
 
+describe('账号页给所有者一个进后台的按钮', () => {
+  const session = (extra: object) => ({
+    'auth/session': [ok({ status: 'active', user, totpEnabled: true, mfa: false, ...extra })],
+  })
+
+  it.each([
+    ['zh-CN', '管理后台', '退出登录'],
+    ['en-US', 'Admin', 'Sign out'],
+  ])('所有者点进后台（%s）：「%s」在退出按钮上方', async (language, name, out) => {
+    open(session({ owner: true }), language)
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', '/admin')
+    expect(link).toHaveClass(form.secondaryButton)
+    expect(link).not.toHaveAttribute('aria-disabled')
+    expect(link.compareDocumentPosition(screen.getByRole('button', { name: out }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('别人：没有指向后台的链接和字样，也没有请求后台接口', async () => {
+    const { fetch } = open(session({}))
+    await signOut()
+    expect(document.querySelector('a[href*="/admin"]')).toBeNull()
+    expect(document.body).not.toHaveTextContent('管理后台')
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('admin'))).toEqual([])
+  })
+})
+
 describe('账号页缺少数据时的显示', () => {
   it('账号页缺少数据时的显示 / 旧版认证服务：不显示日期和两步验证，其余可用', async () => {
     const { sent } = open({ 'auth/session': [ok({ status: 'active', user })] })

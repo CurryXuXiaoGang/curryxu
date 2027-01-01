@@ -318,6 +318,49 @@ describe('站点所有者由部署配置指定', () => {
   })
 })
 
+describe('会话查询标出站点所有者', () => {
+  async function sessionBody(token: string | undefined, app = testApp) {
+    const request = app.http.get('/api/auth/session')
+    const res = await (token === undefined ? request : request.set('Cookie', cookie(token))).expect(
+      200,
+    )
+    return res.body as Record<string, unknown>
+  }
+
+  it.each([
+    ['过了两步验证', true, LEGAL_VERSION],
+    ['没过两步验证', false, LEGAL_VERSION],
+    ['需要同意协议', true, '2026-01-01'],
+  ])('所有者（%s）：owner 为 true', async (_name, mfa, terms) => {
+    const token = await sessionFor(OWNER, { mfa })
+    await testApp.dataSource.query('UPDATE users SET terms_version = $1 WHERE id = $2', [
+      terms,
+      OWNER,
+    ])
+    expect(await sessionBody(token)).toMatchObject({ owner: true, mfa })
+  })
+
+  it('别人与没有配置：普通用户的回复里没有 owner', async () => {
+    const body = await sessionBody(await sessionFor(OTHER))
+    expect(Object.keys(body)).toEqual(['status', 'user', 'totpEnabled', 'mfa'])
+  })
+
+  it('别人与没有配置：没登录的回复里没有 owner', async () => {
+    expect(await sessionBody(undefined)).toStrictEqual({ status: 'anonymous' })
+  })
+
+  it('别人与没有配置：部署时没有指定所有者', async () => {
+    const app = await startTestApp()
+    try {
+      const body = await sessionBody(await sessionFor(OWNER, {}, app), app)
+      expect(body.status).toBe('active')
+      expect(body).not.toHaveProperty('owner')
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 describe('问子站的令牌不能当本站的任何令牌用', () => {
   it.each(Object.values(SITE_TARGETS).map((target) => target.audience))(
     '%s：当访问令牌是 401，当会话 Cookie 是 404',

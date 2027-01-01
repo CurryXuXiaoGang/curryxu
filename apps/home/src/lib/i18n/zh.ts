@@ -62,6 +62,7 @@ export const zh = {
   codeSentIfRegistered: '如果该邮箱已注册，验证码已发送，请查收邮件（可能在垃圾邮件里）',
   backToSignIn: '返回登录',
   account: '账号',
+  admin: '管理后台',
   changePassword: '修改密码',
   deleteAccount: '注销账号',
   deleteConfirmTitle: '确认注销账号',

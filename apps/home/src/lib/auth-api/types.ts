@@ -32,6 +32,8 @@ export type Session =
       totpEnabled?: boolean
       /** 本会话是否通过两步验证 */
       mfa: boolean
+      /** 账号是否是站点所有者：只有所有者的回复里有 */
+      owner?: true
     }
 export type TotpStatus = { enabled: boolean; recoveryCodesLeft: number }
 export type TotpSetup = { secret: string; otpauthUri: string }
