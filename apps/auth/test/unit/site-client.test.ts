@@ -126,3 +126,46 @@ describe('向子站取数', () => {
     expect(result).toEqual({ ok: false, errorName: 'ECONNREFUSED' })
   })
 })
+
+describe('带正文问子站', () => {
+  function post(next: Handler, timeoutMs = 2000) {
+    seen.length = 0
+    handler = next
+    return new HttpSiteClient(timeoutMs).post(`${base}/users`, 'the-token', { ids: ['1', '2'] })
+  }
+
+  it('POST，JSON 正文，带的头和 GET 一样多一个 Content-Type', async () => {
+    let body = ''
+    const result = await post((req, res) => {
+      req.on('data', (chunk) => (body += chunk))
+      req.on('end', () => res.end('{"users":{}}'))
+    })
+    expect(result).toEqual({ ok: true, body: { users: {} } })
+    const [req] = seen
+    expect(req.method).toBe('POST')
+    expect(req.url).toBe('/users')
+    expect(req.headers['content-type']).toBe('application/json')
+    expect(req.headers.authorization).toBe('Bearer the-token')
+    expect(req.headers['accept-language']).toBe('zh-CN')
+    expect(req.headers.cookie).toBeUndefined()
+    expect(JSON.parse(body)).toEqual({ ids: ['1', '2'] })
+  })
+
+  it('302 不跟随', async () => {
+    const result = await post((_req, res) => {
+      res.writeHead(302, { Location: '/elsewhere' })
+      res.end()
+    })
+    expect(result).toEqual({ ok: false, httpStatus: 302 })
+    expect(seen.map((req) => req.url)).toEqual(['/users'])
+  })
+
+  it('超过 1 MB', async () => {
+    const big = JSON.stringify({ a: 'x'.repeat(MB) })
+    expect(await post(reply(200, big))).toEqual({ ok: false, errorName: 'ReplyTooLarge' })
+  })
+
+  it('超时', async () => {
+    expect(await post(() => {}, 100)).toEqual({ ok: false, errorName: 'TimeoutError' })
+  })
+})
