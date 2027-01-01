@@ -28,6 +28,8 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 | `playwright test admin.spec.ts --project=chromium`（含构建与体积检查） | 16/16 通过；首屏 JS 125046 B，上限 153600 B；后台单独一块，gzip 10.91 kB |
 | `openspec validate add-owner-insights --strict` | valid |
 
+之后的 `ebe2cbc` 只改了一句说明和样例步骤：先看到两条用例失败，改后同一组页面用例 465/465、`admin.spec.ts` 16/16、lint 与类型检查通过。
+
 **没在本机跑**：整套 `make check`、`make e2e`（任务要求推到 GitHub 跑），所以 tasks.md 的 4.2 没勾。
 
 ### 途中发现并修掉的
