@@ -38,7 +38,7 @@ describe('后台分三个标签', () => {
     open('/admin#users/2')
 
     await row('小林')
-    expect(tab(/^用户/)).toHaveAttribute('aria-current', 'page')
+    expect(tab(/^用户$/)).toHaveAttribute('aria-current', 'page')
     expect(tab(/^要我做的/)).not.toHaveAttribute('aria-current')
     expect(tab(/^概况/)).toHaveAttribute('href', '/admin#overview')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('用户')
@@ -72,7 +72,7 @@ describe('后台分三个标签', () => {
     open('/admin')
     await screen.findByText('没有要处理的事')
 
-    await userEvent.click(tab(/^用户/))
+    await userEvent.click(tab(/^用户$/))
 
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /要我做的/ })).toBeNull()
@@ -189,7 +189,7 @@ describe('用户页列出每个人的概要', () => {
   it('慢的时候超过 1 秒才写正在读取', async () => {
     serve({ todo: TODO, users: 'hang' })
     open()
-    await screen.findByRole('link', { name: /^用户/ })
+    await screen.findByRole('link', { name: '用户' })
     expect(screen.queryByText('正在读取')).toBeNull()
     expect(await screen.findByText('正在读取', {}, { timeout: 2000 })).toBeInTheDocument()
   })
@@ -300,7 +300,7 @@ describe('账号编号不进网址日志和浏览器存储', () => {
       window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     })
 
-    await screen.findByRole('link', { name: /^用户/ })
+    await screen.findByRole('link', { name: '用户' })
     expect(screen.queryByRole('button', { name: '小林' })).toBeNull()
   })
 

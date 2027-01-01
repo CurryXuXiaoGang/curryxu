@@ -201,7 +201,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const summary of await page.locator('summary').all()) await summary.click()
     await expectAccessible(page, `概况 ${colorScheme}`)
 
-    await page.getByRole('link', { name: '用户' }).click()
+    await page.getByRole('link', { name: '用户', exact: true }).click()
     await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
     await expectAccessible(page, `名单 ${colorScheme}`)
 
@@ -362,11 +362,62 @@ test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
   await check('概况')
 
-  await page.getByRole('link', { name: '用户' }).click()
+  await page.getByRole('link', { name: '用户', exact: true }).click()
   await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
   await check('名单')
 
   await page.getByRole('button', { name: '小林' }).click()
   await expect(heading(page, '小林')).toBeVisible()
   await check('一个人')
+})
+
+/** 页眉、页脚、跳到正文链接各有几个 */
+async function chromeCount(page: Page) {
+  return [
+    await page.getByRole('banner').count(),
+    await page.getByRole('contentinfo').count(),
+    await page.getByRole('link', { name: '跳到正文' }).count(),
+  ]
+}
+
+for (const width of [390, 1440]) {
+  test(`后台和主页用同一个页眉和页脚：账号和浏览器是英文时仍是中文（${width}px）`, async ({
+    page,
+    auth,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    auth.seedUser({ ...OWNER, language: 'en' })
+    auth.setTodo(TODO)
+    await signInWithCode(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'languages', { get: () => ['en-US'] })
+    })
+    await page.goto('/admin', { waitUntil: 'networkidle' })
+
+    const header = page.getByRole('banner')
+    if (width < 768) await header.getByRole('button', { name: '菜单' }).click()
+    for (const name of ['博客', '我的秘书', '每日 AI 新闻', '账号']) {
+      await expect(header.getByRole('link', { name }).first()).toBeVisible()
+    }
+    await expect(header.getByRole('button', { name: /English|中文/ })).toHaveCount(0)
+    await expect(page.getByRole('contentinfo')).toContainText('回到顶部')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expectAccessible(page, `页眉页脚 ${width}`)
+  })
+}
+
+test('身份确认之前与别人：没有页眉、页脚和跳到正文链接', async ({ page, auth }) => {
+  auth.fault('auth/admin/todo', { status: 200, delayMs: 3000 })
+  await page.goto('/admin')
+  await expect.poll(() => auth.requests.some((r) => r.op === 'auth/admin/todo')).toBe(true)
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
+  await expect(heading(page, '页面不存在')).toBeVisible()
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
+
+  auth.seedUser(OWNER)
+  await signInWithCode(page)
+  auth.fault('auth/admin/todo', { status: 503 })
+  await page.goto('/admin')
+  await expect(heading(page, '暂时打不开')).toBeVisible()
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
 })

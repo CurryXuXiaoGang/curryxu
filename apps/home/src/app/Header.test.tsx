@@ -106,6 +106,22 @@ describe('顶部导航', () => {
   })
 })
 
+describe('后台和主页用同一个页眉和页脚', () => {
+  it('语言固定为中文：浏览器是英文也用中文，没有语言按钮', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    render(
+      <I18nProvider fixed="zh">
+        <Shell>
+          <p>正文</p>
+        </Shell>
+      </I18nProvider>,
+    )
+    expect(header().getByRole('link', { name: '博客' })).toBeInTheDocument()
+    expect(header().queryByRole('button', { name: /English|中文/ })).toBeNull()
+    expect(document.documentElement.lang).toBe('zh-CN')
+  })
+})
+
 describe('下载入口', () => {
   const openDownload = async () => {
     open()

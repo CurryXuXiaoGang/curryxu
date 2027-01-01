@@ -32,6 +32,8 @@ export type { MessageKey, Messages } from './zh'
 type I18n = {
   lang: Lang
   t: Messages
+  /** 这一页的语言是固定的：不给切换 */
+  fixed: boolean
   setLang(lang: Lang): void
   /** 发会话查询时调用，拿到的函数在答复到达时调用 */
   beginSessionQuery(): (result: Result<Session>) => void
@@ -46,8 +48,11 @@ const I18nContext = createContext<I18n | null>(null)
 
 const htmlLang = (lang: Lang) => (lang === 'zh' ? 'zh-CN' : 'en')
 
-/** 这次访问点的优先，其次本机记着的账号语言，再次浏览器语言；同时设置 <html lang> */
-export function I18nProvider({ children }: { children: ReactNode }) {
+/**
+ * 这次访问点的优先，其次本机记着的账号语言，再次浏览器语言；同时设置 <html lang>。
+ * fixed：只固定这一页的显示语言，账号语言照别的页一样记
+ */
+export function I18nProvider({ children, fixed }: { children: ReactNode; fixed?: Lang }) {
   const [lang, setState] = useState<Lang>(() => {
     dropLegacyLang()
     return readVisitLang() ?? readAccountLang() ?? detectLang(navigator)
@@ -128,13 +133,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     if (stored) setState(stored)
   }, [dropUnresolved])
   useBackCacheRestore(restoreLang, true)
+  const shown = fixed ?? lang
   useLayoutEffect(() => {
-    document.documentElement.lang = htmlLang(lang)
-  }, [lang])
+    document.documentElement.lang = htmlLang(shown)
+  }, [shown])
   const i18n = useMemo<I18n>(
     () => ({
-      lang,
-      t: DICTIONARIES[lang],
+      lang: shown,
+      t: DICTIONARIES[shown],
+      fixed: fixed !== undefined,
       beginSessionQuery,
       forgetAccount,
       tieVisit,
@@ -149,7 +156,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         setState(next)
       },
     }),
-    [lang, beginSessionQuery, forgetAccount, saveToAccount, setVisit, tieVisit],
+    [shown, fixed, beginSessionQuery, forgetAccount, saveToAccount, setVisit, tieVisit],
   )
   return <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
 }

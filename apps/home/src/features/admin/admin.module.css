@@ -381,3 +381,8 @@
     width: 100%;
   }
 }
+
+/* 后台外壳里的正文：外壳的 main 没有内距，自己给上下 */
+.console {
+  padding-block: var(--space-8) var(--space-12);
+}

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { Shell } from '../../app/Shell'
 import form from '../../components/form/form.module.css'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { useViewFocus } from '../../components/useViewFocus'
 import { createAdminApi, type TodoResult } from '../../lib/admin-api/client'
 import type { UserList } from '../../lib/admin-api/types'
 import { origins } from '../../lib/config/origins'
+import { I18nProvider } from '../../lib/i18n'
 import { withNext } from '../../lib/next-url'
 import styles from './admin.module.css'
 import { NotFoundView } from './NotFoundView'
@@ -121,77 +123,88 @@ export function AdminPage() {
 
   const total = result.kind === 'ok' ? todoTotal(result.todo) : 0
 
+  // 页眉和页脚只在确认是所有者以后出现：别人看到的还是裸页
   return (
-    <main className={styles.page}>
-      <p className={styles.crumb}>{text.crumb}</p>
-      {result.kind === 'ok' ? (
-        <>
-          <div className={styles.tabs}>
-            <nav className={styles.tabList} aria-label={text.tabs}>
-              {TABS.map((item) => (
-                <Link
-                  key={item.tab}
-                  to={{ pathname: '/admin', hash: item.hash }}
-                  className={styles.tabLink}
-                  aria-current={item.tab === tab ? 'page' : undefined}
-                  onClick={() => setGone(false)}
-                >
-                  {item.label}
-                  {item.tab === 'todo' && total > 0 && (
-                    <span className={styles.badge}>{total}</span>
-                  )}
-                </Link>
-              ))}
-            </nav>
-            {tab === 'todo' && (
-              <button
-                type="button"
-                className={`${form.secondaryButton} ${styles.refresh}`}
-                onClick={load}
+    <I18nProvider fixed="zh">
+      <Shell variant="showcase">
+        <div className={`container ${styles.console}`}>
+          <p className={styles.crumb}>{text.crumb}</p>
+          {result.kind === 'ok' ? (
+            <>
+              <div className={styles.tabs}>
+                <nav className={styles.tabList} aria-label={text.tabs}>
+                  {TABS.map((item) => (
+                    <Link
+                      key={item.tab}
+                      to={{ pathname: '/admin', hash: item.hash }}
+                      className={styles.tabLink}
+                      aria-current={item.tab === tab ? 'page' : undefined}
+                      onClick={() => setGone(false)}
+                    >
+                      {item.label}
+                      {item.tab === 'todo' && total > 0 && (
+                        <span className={styles.badge}>{total}</span>
+                      )}
+                    </Link>
+                  ))}
+                </nav>
+                {tab === 'todo' && (
+                  <button
+                    type="button"
+                    className={`${form.secondaryButton} ${styles.refresh}`}
+                    onClick={load}
+                  >
+                    {text.refresh}
+                  </button>
+                )}
+              </div>
+              {!detail && (
+                <h1 ref={heading} tabIndex={-1} className={styles.srOnly}>
+                  {TABS.find((item) => item.tab === tab)!.label}
+                  {tab === 'todo' && total > 0 && <span className={styles.count}>{total}</span>}
+                </h1>
+              )}
+              {tab === 'todo' && <TodoList todo={result.todo} onRetry={retry} />}
+              {tab === 'overview' && <OverviewView load={api.overview} onLost={lose} />}
+              {tab === 'users' &&
+                (detail ? (
+                  <UserView
+                    key={detail}
+                    id={detail}
+                    load={api.user}
+                    onGone={leaveGone}
+                    onLost={lose}
+                  />
+                ) : (
+                  <UsersView
+                    key={page}
+                    page={page}
+                    load={api.users}
+                    cached={userList}
+                    returnTo={selected}
+                    notice={gone ? text.gone : null}
+                    onOpen={open}
+                    onLoaded={setUserList}
+                    onLost={lose}
+                  />
+                ))}
+            </>
+          ) : (
+            <>
+              <h1 ref={heading} tabIndex={-1}>
+                {text.mfaTitle}
+              </h1>
+              <p>{text.mfaBody}</p>
+              <a
+                className={form.primaryButton}
+                href={withNext('/login?mfa=1', `${origins.home}/admin`)}
               >
-                {text.refresh}
-              </button>
-            )}
-          </div>
-          {!detail && (
-            <h1 ref={heading} tabIndex={-1} className={styles.srOnly}>
-              {TABS.find((item) => item.tab === tab)!.label}
-              {tab === 'todo' && total > 0 && <span className={styles.count}>{total}</span>}
-            </h1>
+                {text.mfaLink}
+              </a>
+            </>
           )}
-          {tab === 'todo' && <TodoList todo={result.todo} onRetry={retry} />}
-          {tab === 'overview' && <OverviewView load={api.overview} onLost={lose} />}
-          {tab === 'users' &&
-            (detail ? (
-              <UserView key={detail} id={detail} load={api.user} onGone={leaveGone} onLost={lose} />
-            ) : (
-              <UsersView
-                key={page}
-                page={page}
-                load={api.users}
-                cached={userList}
-                returnTo={selected}
-                notice={gone ? text.gone : null}
-                onOpen={open}
-                onLoaded={setUserList}
-                onLost={lose}
-              />
-            ))}
-        </>
-      ) : (
-        <>
-          <h1 ref={heading} tabIndex={-1}>
-            {text.mfaTitle}
-          </h1>
-          <p>{text.mfaBody}</p>
-          <a
-            className={form.primaryButton}
-            href={withNext('/login?mfa=1', `${origins.home}/admin`)}
-          >
-            {text.mfaLink}
-          </a>
-        </>
-      )}
-    </main>
+        </div>
+      </Shell>
+    </I18nProvider>
   )
 }

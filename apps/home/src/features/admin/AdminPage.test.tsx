@@ -47,19 +47,48 @@ const DOWN: Reply = { status: 503, body: {} }
 
 const response = ({ status, body }: Reply) => new Response(JSON.stringify(body), { status })
 
-/** 每次请求按顺序回复，用完后重复最后一个；返回 fetch 的替身 */
+const ANONYMOUS: Reply = { status: 200, body: { status: 'anonymous' } }
+/** 账号语言是英文的所有者 */
+const ENGLISH_ACCOUNT: Reply = {
+  status: 200,
+  body: {
+    status: 'active',
+    owner: true,
+    user: {
+      id: '1',
+      email: 'al***@example.com',
+      nickname: '小艾',
+      language: 'en',
+      createdAt: AT,
+      passwordUpdatedAt: null,
+      termsAgreedAt: null,
+      termsVersion: '2026-12-25',
+      totpEnabled: true,
+    },
+  },
+}
+
+const isSessionQuery = (url: unknown) => String(url).endsWith('/auth/session')
+
+/** 页眉的会话查询单独回 */
+let sessionReply = ANONYMOUS
+
+/** 每次请求按顺序回复，用完后重复最后一个；返回只记后台请求的替身 */
 function serve(...replies: Reply[]) {
-  const fetch = vi.fn<typeof globalThis.fetch>(() =>
+  const admin = vi.fn(() =>
     Promise.resolve(response(replies.length > 1 ? replies.shift()! : replies[0])),
   )
-  vi.stubGlobal('fetch', fetch)
-  return fetch
+  vi.stubGlobal('fetch', (url: string) =>
+    isSessionQuery(url) ? Promise.resolve(response(sessionReply)) : admin(),
+  )
+  return admin
 }
 
 /** 手动决定每个请求什么时候回复 */
 function hold() {
   const pending: ((reply: Reply) => void)[] = []
-  vi.stubGlobal('fetch', () => {
+  vi.stubGlobal('fetch', (url: string) => {
+    if (isSessionQuery(url)) return Promise.resolve(response(sessionReply))
     return new Promise<Response>((resolve) => pending.push((r) => resolve(response(r))))
   })
   return pending
@@ -81,6 +110,9 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.title = ''
+  sessionReply = ANONYMOUS
+  localStorage.clear()
+  sessionStorage.clear()
 })
 
 describe('别人打开后台页面看到页面不存在', () => {
@@ -125,8 +157,9 @@ describe('所有者没过两步验证时提示去开启', () => {
       'href',
       '/login?mfa=1&next=https%3A%2F%2Fcurryxu.com%2Fadmin',
     )
-    expect(screen.getAllByRole('link')).toHaveLength(1)
-    expect(screen.queryByRole('list')).toBeNull()
+    const main = within(screen.getByRole('main'))
+    expect(main.getAllByRole('link')).toHaveLength(1)
+    expect(main.queryByRole('list')).toBeNull()
   })
 })
 
@@ -161,7 +194,6 @@ describe('要我做的列出等待处理的事', () => {
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(document.title).toBe('后台 - curryxu')
     expect(screen.getByText('curryxu.com / 后台')).toBeInTheDocument()
-    expect(screen.queryByRole('banner')).toBeNull()
   })
 
   it('只改简介、更新、没填作者名', async () => {
@@ -350,5 +382,68 @@ describe('后台不进导航与搜索', () => {
 
     await act(() => router.navigate('/'))
     expect(robots()).toBeUndefined()
+  })
+})
+
+const chrome = () => [
+  screen.queryByRole('banner'),
+  screen.queryByRole('contentinfo'),
+  screen.queryByRole('link', { name: '跳到正文' }),
+]
+
+describe('后台和主页用同一个页眉和页脚', () => {
+  it('电脑与手机：账号和浏览器都是英文，页眉仍是中文且没有语言按钮', async () => {
+    sessionReply = ENGLISH_ACCOUNT
+    serve(owner())
+    open('en-US')
+
+    const header = within(await screen.findByRole('banner'))
+    // 会话答复到了、账号语言记下以后再看
+    await waitFor(() => expect(header.getByRole('link', { name: '账号' })).toBeInTheDocument())
+    expect(header.getByRole('link', { name: '博客' })).toBeInTheDocument()
+    expect(header.getByRole('button', { name: '下载' })).toBeInTheDocument()
+    expect(header.queryByRole('button', { name: /English|中文/ })).toBeNull()
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('回到顶部')
+    expect(screen.getByRole('link', { name: '跳到正文' })).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(document.documentElement).toHaveAttribute('data-page', 'showcase')
+  })
+
+  it('两步验证提示也有页眉和页脚', async () => {
+    serve(NO_MFA)
+    open()
+
+    await screen.findByRole('heading', { name: '需要两步验证' })
+    for (const part of chrome()) expect(part).not.toBeNull()
+  })
+
+  it.each([
+    ['别人', STRANGER, '页面不存在'],
+    ['连不上', DOWN, '暂时打不开'],
+  ])('身份确认之前与别人：%s没有页眉', async (_name, reply, title) => {
+    serve(reply)
+    open()
+
+    await screen.findByRole('heading', { name: title })
+    expect(chrome()).toEqual([null, null, null])
+    expect(document.documentElement).not.toHaveAttribute('data-page')
+  })
+
+  it('身份确认之前与别人：回复到达前没有页眉', async () => {
+    const pending = hold()
+    open()
+    await waitFor(() => expect(pending).toHaveLength(1))
+
+    expect(chrome()).toEqual([null, null, null])
+  })
+
+  it('清单看过以后刷新失败：页眉收起', async () => {
+    serve(owner(), DOWN)
+    open()
+
+    await userEvent.click(await screen.findByRole('button', { name: '刷新' }))
+
+    await screen.findByRole('heading', { name: '暂时打不开' })
+    expect(chrome()).toEqual([null, null, null])
   })
 })
