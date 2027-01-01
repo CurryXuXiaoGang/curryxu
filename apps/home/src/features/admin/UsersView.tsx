@@ -81,12 +81,12 @@ export function UsersView({
   }
   if (result.kind === 'unreachable') {
     return (
-      <>
+      <div className={styles.intro}>
         <p>{text.unreachable}</p>
         <button type="button" className={form.secondaryButton} onClick={reload}>
           {text.retry}
         </button>
-      </>
+      </div>
     )
   }
   if (result.kind !== 'ok') return null

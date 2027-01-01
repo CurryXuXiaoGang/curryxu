@@ -104,8 +104,13 @@ export class AuthController {
   async session(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = isApp(req) ? undefined : readCookie(req, 'cx_refresh')
     const result = await this.auth.sessionStatus(token)
-    if (result.status === 'anonymous' && token) clearSessionCookies(res, this.config)
-    return result
+    if (result.status === 'anonymous') {
+      if (token) clearSessionCookies(res, this.config)
+      return result
+    }
+    // 只给账号页决定要不要显示后台入口，后台接口另由 OwnerGuard 把关
+    if (result.user.id !== this.config.ownerAccountId) return result
+    return { ...result, owner: true }
   }
 
   // 博客每开一页问一次：不接 res，保证这里写不了也清不掉 Cookie

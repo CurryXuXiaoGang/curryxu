@@ -1,7 +1,20 @@
 /* 外观照 owner 看过的样图；只用令牌（设计基线 §2.1） */
 
+/* 确认身份以前的裸页 */
 .page {
   max-width: 48rem;
+}
+
+/* 说明、提示和整页的按钮不跟着屏幕变宽 */
+.intro {
+  max-width: 42rem;
+}
+
+/* 每个页面看得见的大标题 */
+.title {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-page-title-phone);
+  overflow-wrap: anywhere;
 }
 
 .crumb {
@@ -69,16 +82,30 @@
 }
 
 .card {
+  min-width: 0;
   margin-bottom: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background-color: var(--surface);
 }
 
 .cardTitle {
   margin: 0;
-  font-size: var(--text-base);
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
+/* 清单与侧栏 */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-6);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
 }
 
 .list {
@@ -145,6 +172,7 @@
 }
 
 .box {
+  max-width: 42rem;
   padding-left: var(--space-3);
   border-left: 3px solid var(--accent);
   color: var(--fg-2);
@@ -163,9 +191,13 @@
 /* 读屏念成「要我做的 4」 */
 .count {
   display: inline-block;
+  margin-left: var(--space-3);
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .state {
+  max-width: 42rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -176,15 +208,6 @@
 
 .state .action {
   width: auto;
-}
-
-/* 并排的两张卡，间距由格子给 */
-.pair {
-  margin-bottom: var(--space-4);
-}
-
-.pair > * {
-  margin-bottom: 0;
 }
 
 .scroll {
@@ -240,10 +263,44 @@
   overflow-wrap: anywhere;
 }
 
-.name {
-  margin: 0;
-  font-size: var(--text-xl);
-  overflow-wrap: anywhere;
+/* 一个用户：昵称、邮箱、注册时间 */
+.identity {
+  margin-bottom: var(--space-6);
+}
+
+.identity .title {
+  margin-bottom: var(--space-2);
+}
+
+.identity p {
+  margin: 0 0 var(--space-1);
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.profile > * {
+  margin-bottom: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.stack > * {
+  margin-bottom: 0;
+}
+
+/* 最后一张补齐到列底，几列下沿对齐 */
+.stack > :last-child {
+  flex: 1;
 }
 
 .pager {
@@ -341,9 +398,9 @@
 }
 
 .kpis div {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background-color: var(--surface);
 }
 
@@ -361,15 +418,21 @@
   line-height: var(--leading-snug);
 }
 
-.grid {
+/* 格子图的框：在图表格子里占多列 */
+.charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
-.wide {
-  grid-column: 1 / -1;
+.heatCell {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+
+.heatCell > * {
+  flex: 1;
 }
 
 @media (max-width: 520px) {
@@ -379,5 +442,117 @@
 
   .row .action {
     width: 100%;
+  }
+}
+
+/* 后台外壳里的正文：外壳的 main 没有内距，自己给上下 */
+.console {
+  padding-block: var(--space-8) var(--space-12);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--text-page-title);
+  }
+
+  .card {
+    margin-bottom: var(--space-6);
+    padding: var(--space-8);
+  }
+
+  .columns,
+  .profile,
+  .charts,
+  .stack {
+    gap: var(--space-6);
+  }
+
+  .side .card,
+  .columns > .card,
+  .profile > *,
+  .stack > * {
+    margin-bottom: 0;
+  }
+
+  .columns {
+    row-gap: var(--space-6);
+  }
+
+  .side {
+    gap: var(--space-6);
+  }
+
+  .profile {
+    margin-bottom: var(--space-6);
+  }
+
+  .kpis {
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
+  }
+
+  .kpis div {
+    padding: var(--space-6);
+  }
+
+  .charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .heatCell {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  /* 左列是常做什么与使用习惯，右列是时间线和博客 */
+  .profile {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  /* 两列时左列比右列短得多：不拉高，免得最后一张卡大半是空的 */
+  .profile > .stack {
+    grid-row: span 2;
+    align-self: start;
+  }
+
+  /* 六列按比例分，不由最长的那一格决定 */
+  .table th,
+  .table td {
+    width: 15%;
+    padding-block: var(--space-3);
+  }
+
+  .table th:first-child {
+    width: 25%;
+  }
+
+  .table tbody th {
+    max-width: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .charts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .heatCell {
+    grid-column: span 2;
+  }
+
+  .profile {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .profile > .stack {
+    grid-row: auto;
+    align-self: stretch;
   }
 }

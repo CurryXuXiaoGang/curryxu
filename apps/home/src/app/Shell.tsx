@@ -9,7 +9,7 @@ export function Shell({
 }: {
   children: ReactNode
   skipLabel?: string
-  /** showcase：主页与下载页，换底色、带页脚，正文不限宽，各区块自己套 .container */
+  /** showcase：主页、下载页与后台，换底色、带页脚，正文不限宽，各区块自己套 .container */
   variant?: 'default' | 'showcase'
 }) {
   useLayoutEffect(() => {

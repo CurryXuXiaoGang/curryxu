@@ -79,7 +79,7 @@ function Secretary({ block, onRetry }: { block: UserDetail['secretary']; onRetry
   const { commonHours, platforms, inputs, plugins } = block
   return (
     <>
-      <div className={`${styles.grid} ${styles.pair}`} data-pair>
+      <div className={styles.stack} data-pair>
         <BarList
           title={text.actions}
           note={text.appOnly}
@@ -103,7 +103,6 @@ function Secretary({ block, onRetry }: { block: UserDetail['secretary']; onRetry
         </Card>
       </div>
       <Steps steps={block.steps} truncated={block.stepsTruncated} />
-      <p className={styles.box}>{text.userNote}</p>
     </>
   )
 }
@@ -164,15 +163,15 @@ export function UserView({
 
   if (result?.kind === 'unreachable') {
     return (
-      <>
+      <div className={styles.intro}>
         {back}
-        <h1 ref={heading} tabIndex={-1}>
+        <h1 ref={heading} tabIndex={-1} className={styles.title}>
           {text.unreachable}
         </h1>
         <button type="button" className={form.secondaryButton} onClick={reload}>
           {text.retry}
         </button>
-      </>
+      </div>
     )
   }
   if (result?.kind !== 'ok') {
@@ -190,8 +189,8 @@ export function UserView({
   return (
     <>
       {back}
-      <div className={styles.card}>
-        <h1 ref={heading} tabIndex={-1} className={styles.name}>
+      <div className={styles.identity}>
+        <h1 ref={heading} tabIndex={-1} className={styles.title}>
           {user.nickname ?? text.noNickname}
         </h1>
         <p className={styles.email}>{user.email}</p>
@@ -199,8 +198,14 @@ export function UserView({
           {text.registered(day(user.createdAt), user.lastSeenAt && day(user.lastSeenAt))}
         </p>
       </div>
-      <Secretary block={secretary} onRetry={reload} />
-      <Blog block={blog} onRetry={reload} />
+      {/* 顺序即画面顺序：宽屏时分列 */}
+      <div className={styles.profile}>
+        <Secretary block={secretary} onRetry={reload} />
+        <Blog block={blog} onRetry={reload} />
+      </div>
+      {secretary.status === 'ok' && secretary.usage === 'on' && (
+        <p className={styles.box}>{text.userNote}</p>
+      )}
     </>
   )
 }

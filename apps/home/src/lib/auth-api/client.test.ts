@@ -263,6 +263,23 @@ describe('登录时输入验证码：接口客户端', () => {
   })
 })
 
+describe('会话查询标出站点所有者：解析', () => {
+  const user = { id: '10001', email: 'alice@example.com', nickname: null }
+
+  it.each([
+    [{ owner: true }, true],
+    [{}, undefined],
+    [{ owner: false }, undefined],
+    [{ owner: 'true' }, undefined],
+  ])('%o 解析出的 owner 是 %s', async (extra, expected) => {
+    const { api } = setup(() => json(200, { status: 'active', user, ...extra }))
+    const result = await api.session()
+    if (!result.ok || result.value.status === 'anonymous') throw new Error('应该已登录')
+    expect(result.value.owner).toBe(expected)
+    expect('owner' in result.value).toBe(expected !== undefined)
+  })
+})
+
 describe('账号页缺少数据时的显示：账号资料解析', () => {
   const base = { id: '10001', email: 'alice@example.com', nickname: null }
   async function userFrom(extra: object) {

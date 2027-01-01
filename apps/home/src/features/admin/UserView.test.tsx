@@ -162,7 +162,7 @@ describe('关掉使用统计的人秘书部分只写已关闭', () => {
     for (const name of ['使用习惯', '最近 7 天做了什么', '最常做什么（近 30 天次数）']) {
       expect(screen.queryByRole('heading', { name })).toBeNull()
     }
-    expect(screen.queryByText(/每日 AI 新闻/)).toBeNull()
+    expect(within(screen.getByRole('main')).queryByText(/每日 AI 新闻/)).toBeNull()
     expect(section('博客')).toBeInTheDocument()
   })
 })

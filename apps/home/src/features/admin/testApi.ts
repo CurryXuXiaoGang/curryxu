@@ -21,6 +21,8 @@ export const TODO = ok({
 export function serve(routes: Partial<Record<'todo' | 'overview' | 'users' | 'user', Route>>) {
   const calls: { url: string; body?: unknown }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    // 页眉的会话查询：不算后台请求
+    if (url.endsWith('/auth/session')) return new Response('{"status":"anonymous"}')
     calls.push(init?.body ? { url, body: JSON.parse(init.body as string) } : { url })
     const name = url.split('?')[0].split('/').pop() as keyof typeof routes
     const route = routes[name] ?? MISSING

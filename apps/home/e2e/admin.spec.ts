@@ -116,13 +116,23 @@ test('后台连不上时如实说明，重试后显示清单', async ({ page, au
   await expect(heading(page, /要我做的/)).toBeVisible()
 })
 
-test('主页与账号页没有指向后台的链接', async ({ page, auth }) => {
-  auth.seedUser(OWNER)
-  await signInWithCode(page)
+test('后台不进导航与搜索：普通用户的主页与账号页没有指向后台的链接', async ({ page, auth }) => {
+  auth.seedUser(ALICE)
+  await signIn(page)
   for (const path of ['/', '/account']) {
     await page.goto(path, { waitUntil: 'networkidle' })
     await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
   }
+})
+
+test('后台不进导航与搜索：所有者只有账号页那一个', async ({ page, auth }) => {
+  auth.seedUser(OWNER)
+  await signInWithCode(page)
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
+  await page.goto('/account', { waitUntil: 'networkidle' })
+  await expect(page.locator('a[href*="/admin"]')).toHaveCount(1)
+  await expect(page.locator('a[href*="/admin"]')).toHaveText('管理后台')
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -191,7 +201,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const summary of await page.locator('summary').all()) await summary.click()
     await expectAccessible(page, `概况 ${colorScheme}`)
 
-    await page.getByRole('link', { name: '用户' }).click()
+    await page.getByRole('link', { name: '用户', exact: true }).click()
     await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
     await expectAccessible(page, `名单 ${colorScheme}`)
 
@@ -333,8 +343,9 @@ function clippedText(page: Page) {
   })
 }
 
-test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
+test('浏览器字号放大到 200%：四页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  auth.setTodo(TODO)
   auth.setStats(STATS)
   await openStats(page, auth)
   await page.addInitScript(() => {
@@ -348,15 +359,194 @@ test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉
     expect.soft(await clippedText(page), `200% ${name} 被裁掉的文字`).toEqual([])
   }
 
-  await page.goto('/admin#overview')
+  await page.goto('/admin')
+  await expect(page.getByText(LONG)).toBeVisible()
+  await check('要我做的')
+
+  await page.getByRole('link', { name: '概况' }).click()
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
   await check('概况')
 
-  await page.getByRole('link', { name: '用户' }).click()
+  await page.getByRole('link', { name: '用户', exact: true }).click()
   await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
   await check('名单')
 
   await page.getByRole('button', { name: '小林' }).click()
   await expect(heading(page, '小林')).toBeVisible()
   await check('一个人')
+})
+
+/** 页眉、页脚、跳到正文链接各有几个 */
+async function chromeCount(page: Page) {
+  return [
+    await page.getByRole('banner').count(),
+    await page.getByRole('contentinfo').count(),
+    await page.getByRole('link', { name: '跳到正文' }).count(),
+  ]
+}
+
+for (const width of [390, 1440]) {
+  test(`后台和主页用同一个页眉和页脚：账号和浏览器是英文时仍是中文（${width}px）`, async ({
+    page,
+    auth,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    auth.seedUser({ ...OWNER, language: 'en' })
+    auth.setTodo(TODO)
+    await signInWithCode(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'languages', { get: () => ['en-US'] })
+    })
+    await page.goto('/admin', { waitUntil: 'networkidle' })
+
+    const header = page.getByRole('banner')
+    if (width < 768) await header.getByRole('button', { name: '菜单' }).click()
+    for (const name of ['博客', '我的秘书', '每日 AI 新闻', '账号']) {
+      await expect(header.getByRole('link', { name }).first()).toBeVisible()
+    }
+    await expect(header.getByRole('button', { name: /English|中文/ })).toHaveCount(0)
+    await expect(page.getByRole('contentinfo')).toContainText('回到顶部')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expectAccessible(page, `页眉页脚 ${width}`)
+  })
+}
+
+test('身份确认之前与别人：没有页眉、页脚和跳到正文链接', async ({ page, auth }) => {
+  auth.fault('auth/admin/todo', { status: 200, delayMs: 3000 })
+  await page.goto('/admin')
+  await expect.poll(() => auth.requests.some((r) => r.op === 'auth/admin/todo')).toBe(true)
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
+  await expect(heading(page, '页面不存在')).toBeVisible()
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
+
+  auth.seedUser(OWNER)
+  await signInWithCode(page)
+  auth.fault('auth/admin/todo', { status: 503 })
+  await page.goto('/admin')
+  await expect(heading(page, '暂时打不开')).toBeVisible()
+  expect(await chromeCount(page)).toEqual([0, 0, 0])
+})
+
+const box = async (target: Locator) => (await target.boundingBox())!
+
+for (const width of [1440, 1920]) {
+  test(`后台铺满屏幕：${width}px 四个页面左右只留页边距，与页眉对齐`, async ({ page, auth }) => {
+    await page.setViewportSize({ width, height: 900 })
+    auth.setStats(STATS)
+    auth.setTodo(TODO)
+    await openStats(page, auth)
+
+    const check = async (name: string) => {
+      const title = page.getByRole('heading', { level: 1 })
+      await expect(title).toBeVisible()
+      const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
+      // 页眉最右边的是导航里的账号入口
+      const account = await box(page.getByRole('banner').getByRole('link', { name: '账号' }))
+      const tabs = await box(page.getByRole('navigation', { name: '后台的页面' }).locator('..'))
+      expect.soft(site.x, `${name} 站名左边`).toBe(24)
+      expect.soft(tabs.x, `${name} 内容左边`).toBe(24)
+      expect.soft(tabs.x + tabs.width, `${name} 内容右边`).toBe(width - 24)
+      expect.soft(account.x + account.width, `${name} 页眉右边`).toBeCloseTo(width - 24, 0)
+      return title
+    }
+    const leftOf = async (title: Locator) => (await box(title)).x
+
+    await page.goto('/admin')
+    expect(await leftOf(await check('要我做的'))).toBe(24)
+    // 清单和其他入口并排
+    const waiting = await box(section(page, '等我处理'))
+    const others = await box(section(page, '其他入口'))
+    expect(others.y).toBe(waiting.y)
+    expect(others.x).toBeGreaterThan(width / 2)
+
+    await page.getByRole('link', { name: '概况' }).click()
+    await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+    expect(await leftOf(await check('概况'))).toBe(24)
+    const tops = await page
+      .locator('main dl > div')
+      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top))
+    expect(tops).toHaveLength(4)
+    expect(new Set(tops).size).toBe(1)
+    const first = await box(section(page, '秘书：每天多少人用'))
+    const second = await box(section(page, '博客：每天多少次阅读'))
+    expect(second.y).toBe(first.y)
+
+    await page.getByRole('link', { name: '用户', exact: true }).click()
+    await expect(page.getByRole('button', { name: '小林' })).toBeVisible()
+    expect(await leftOf(await check('用户'))).toBe(24)
+    const table = await box(page.getByRole('table'))
+    expect(table.width).toBeGreaterThan(width - 150)
+
+    await page.getByRole('button', { name: '小林' }).click()
+    await expect(heading(page, '小林')).toBeVisible()
+    expect(await leftOf(await check('一个用户'))).toBe(24)
+    const columns = await Promise.all(
+      ['使用习惯', '最近 7 天做了什么', '博客'].map((name) => box(section(page, name))),
+    )
+    expect(columns[1].x).toBeGreaterThan(columns[0].x)
+    expect(columns[2].x).toBeGreaterThan(columns[1].x)
+  })
+}
+
+test('其他页面的宽度不变：离开后台后上限回到原样', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  auth.setTodo(TODO)
+  await openStats(page, auth)
+  await page.goto('/admin')
+  await expect(heading(page, /要我做的/)).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-wide')
+
+  // 页眉的链接会整页重载，标记自然没了；用站内跳转才验得到离开时撤掉
+  await page.evaluate(() => {
+    document.body.dataset.sameDocument = ''
+    history.pushState(null, '', '/')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await expect(page).toHaveURL('https://curryxu.com/')
+  await expect(page.locator('html')).not.toHaveAttribute('data-wide')
+  await expect(page.locator('body')).toHaveAttribute('data-same-document')
+  const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
+  expect(site.x).toBe((1440 - 1200) / 2 + 24)
+})
+
+test('跳到正文与回到顶部：留在原来的标签、页码和人', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  const skip = page.getByRole('link', { name: '跳到正文' })
+  const toTop = page.getByRole('contentinfo').getByRole('link', { name: '回到顶部' })
+  const scrollY = () => page.evaluate(() => window.scrollY)
+
+  const check = async (title: string) => {
+    await expect(heading(page, title)).toBeVisible()
+    const url = page.url()
+
+    await skip.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(url)
+    await expect(heading(page, title)).toBeVisible()
+    await expect(page.getByRole('main')).toBeFocused()
+
+    await toTop.scrollIntoViewIfNeeded()
+    expect(await scrollY()).toBeGreaterThan(0)
+    await toTop.click()
+    await expect.poll(scrollY).toBe(0)
+    await expect(page).toHaveURL(url)
+    await expect(heading(page, title)).toBeVisible()
+    // 和回到页面开头一样：下一个 Tab 从第一个链接起
+    await page.keyboard.press('Tab')
+    await expect(skip).toBeFocused()
+  }
+
+  await page.goto('/admin#overview')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+  await check('概况')
+
+  await page.goto('/admin#users')
+  await expect(page.getByRole('button', { name: '小林' })).toBeVisible()
+  await check('用户')
+
+  await page.getByRole('button', { name: '小林' }).click()
+  await expect(section(page, '使用习惯')).toBeVisible()
+  await check('小林')
 })

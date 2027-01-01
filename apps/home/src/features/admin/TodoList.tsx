@@ -114,7 +114,7 @@ export function TodoList({ todo, onRetry }: { todo: Todo; onRetry: () => void })
   const noComments = todo.blog.status !== 'ok' || todo.blog.commentsTotal === undefined
 
   return (
-    <>
+    <div className={styles.columns}>
       <section className={styles.card}>
         <h2 className={styles.cardTitle}>{text.waiting}</h2>
         {hasRows && (
@@ -161,28 +161,30 @@ export function TodoList({ todo, onRetry }: { todo: Todo; onRetry: () => void })
         ))}
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>{text.others}</h2>
-        <div className={styles.row}>
-          <div className={styles.what}>
-            <strong>{text.comments}</strong>
-            <span className={styles.note}>
-              {noComments ? text.commentsLater : text.commentsNow}
-            </span>
+      <div className={styles.side}>
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>{text.others}</h2>
+          <div className={styles.row}>
+            <div className={styles.what}>
+              <strong>{text.comments}</strong>
+              <span className={styles.note}>
+                {noComments ? text.commentsLater : text.commentsNow}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className={styles.row}>
-          <div className={styles.what}>
-            <strong>{text.feedback}</strong>
-            <span className={styles.note}>{text.feedbackNote}</span>
+          <div className={styles.row}>
+            <div className={styles.what}>
+              <strong>{text.feedback}</strong>
+              <span className={styles.note}>{text.feedbackNote}</span>
+            </div>
+            <a className={`${form.secondaryButton} ${styles.action}`} href={FEEDBACK}>
+              {text.open}
+            </a>
           </div>
-          <a className={`${form.secondaryButton} ${styles.action}`} href={FEEDBACK}>
-            {text.open}
-          </a>
-        </div>
-      </section>
+        </section>
 
-      <p className={styles.box}>{text.note}</p>
-    </>
+        <p className={styles.box}>{text.note}</p>
+      </div>
+    </div>
   )
 }

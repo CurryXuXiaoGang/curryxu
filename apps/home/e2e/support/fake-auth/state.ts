@@ -534,6 +534,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
         },
         totpEnabled: session.user.recoveryCodes !== null,
         mfa: session.mfa,
+        ...(session.user.id === ownerId && { owner: true as const }),
       }
     },
 

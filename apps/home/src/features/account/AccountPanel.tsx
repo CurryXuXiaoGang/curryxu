@@ -20,6 +20,7 @@ export function AccountPanel({
   user,
   status,
   totpEnabled,
+  owner,
   loginHref,
 }: {
   api: AuthApi
@@ -27,6 +28,8 @@ export function AccountPanel({
   status: 'active' | 'terms_required'
   /** undefined：登录服务还不支持两步验证 */
   totpEnabled?: boolean
+  /** 站点所有者：多一个进后台的按钮 */
+  owner?: boolean
   loginHref: string
 }) {
   const { t, forgetAccount } = useI18n()
@@ -97,6 +100,11 @@ export function AccountPanel({
           />
         )}
         <div ref={signOutActions} className={`${form.actions} ${styles.signOut}`}>
+          {owner && (
+            <a href="/admin" className={form.secondaryButton} {...leaveGuard(codesUnsaved)}>
+              {t.admin}
+            </a>
+          )}
           {signOutFailed && <FormAlert tone="danger">{t.signOutFailed}</FormAlert>}
           <button
             type="button"

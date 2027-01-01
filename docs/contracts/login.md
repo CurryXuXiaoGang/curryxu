@@ -24,7 +24,7 @@
 | `POST /api/auth/refresh` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | App：`accessToken`、`refreshToken`。网页：`success`，发新的 `cx_access` |
 | `POST /api/auth/logout` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | `success`，令牌无效也算成功。网页会清掉两个 Cookie |
 | `POST /api/auth/account/delete` | App、curryxu.com、秘书网页 | 刷新令牌 | App 传 `refreshToken` | `success`。网页会清掉两个 Cookie |
-| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`、`language`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。不延长会话 |
+| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`、`language`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。账号是部署时指定的站点所有者时另带 `owner: true`，其他情况没有这个字段；它只用来决定账号页是否显示后台入口，不用于后台接口的准入。不延长会话 |
 | `GET /api/auth/signed-in` | 博客的页面 | `cx_refresh` | 无 | `signedIn`、`language`（见 3.2） |
 | `POST /api/auth/terms/agree` | 只给 curryxu.com 的页面 | `cx_refresh` | `version` | `success` |
 | `POST /api/auth/nickname` | 只给 curryxu.com 的页面 | `cx_refresh` | `nickname` | `nickname`、`nicknameRev`（见 3.2） |

@@ -378,6 +378,22 @@ describe('账号页的登录和安全 / 恢复码未确认时', () => {
     },
   )
 
+  it('账号页给所有者一个进后台的按钮 / 恢复码还没保存：「管理后台」停用且不离开', async () => {
+    open({
+      ...totp,
+      'auth/session': [ok({ status: 'active', user, totpEnabled: false, owner: true })],
+      'auth/totp/enable': [enabled],
+    })
+    await showCodes()
+    await screen.findByRole('heading', { name: '保存恢复码' })
+    const link = screen.getByRole('link', { name: '管理后台' })
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    // fireEvent 在默认动作被取消时返回 false
+    expect(fireEvent.click(link)).toBe(false)
+    await click('我已保存')
+    expect(link).not.toHaveAttribute('aria-disabled')
+  })
+
   it('账号页的登录和安全 / 恢复码未确认时：改昵称的入口不可用，确认保存后恢复', async () => {
     open({ ...totp, 'auth/totp/enable': [enabled] })
     await showCodes()
