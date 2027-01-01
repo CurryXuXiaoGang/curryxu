@@ -223,6 +223,11 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   let sentAt: number[] = []
   let termsVersion = DEFAULT_TERMS_VERSION
   let nextId = 10001
+  let ownerId: string | null = null
+  let todo: object = {
+    secretary: { status: 'not_ready' },
+    blog: { status: 'not_ready' },
+  }
 
   const timestamp = () => new Date(now()).toISOString()
 
@@ -349,6 +354,8 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       createdAt?: string
       passwordUpdatedAt?: string
       language?: Lang
+      /** 站点所有者：只有这个账号看得到总后台 */
+      owner?: boolean
     }) {
       const { email, password, nickname = null, termsVersion: agreed = termsVersion } = u
       const user = addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
@@ -356,6 +363,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       user.passwordUpdatedAt = u.passwordUpdatedAt ?? null
       user.language = u.language ?? null
       if (u.totp) issueRecoveryCodes(user)
+      if (u.owner) ownerId = user.id
     },
 
     codeFor(email: string, purpose: Purpose): string {
@@ -580,6 +588,28 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
 
     totpRegenerate(token: string | undefined, body: Record<string, unknown>) {
       return issueRecoveryCodes(checkManage(token, body, { totpOnly: true }))
+    },
+
+    /** 总后台的清单（docs/contracts/owner-console.md）：不是所有者一律 404 */
+    adminTodo(token: string | undefined): { status: number; body: object } {
+      const session = findSession(token)
+      if (!session || session.user.id !== ownerId) {
+        return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
+      }
+      if (!session.mfa) {
+        const body = { statusCode: 403, message: '请求格式不正确', mfaRequired: true }
+        return { status: 403, body }
+      }
+      return { status: 200, body: todo }
+    },
+
+    setTodo(value: object) {
+      todo = value
+    },
+
+    /** 会话还在，但本次登录不再算通过两步验证 */
+    forgetSecondFactor() {
+      for (const session of sessions.values()) session.mfa = false
     },
 
     legalVersions: () => ({ termsVersion, privacyVersion: termsVersion }),
