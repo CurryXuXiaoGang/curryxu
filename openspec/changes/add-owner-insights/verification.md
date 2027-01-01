@@ -30,7 +30,15 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 
 之后的 `ebe2cbc` 只改了一句说明和样例步骤：先看到两条用例失败，改后同一组页面用例 465/465、`admin.spec.ts` 16/16、lint 与类型检查通过。
 
-**没在本机跑**：整套 `make check`、`make e2e`（任务要求推到 GitHub 跑），所以 tasks.md 的 4.2 没勾。
+整套 `make check`、`make e2e` 没在本机跑，见下一节。
+
+### GitHub 整套检查
+
+头 `c93a59fb`：四项检查全部通过，包括整套 `make check` 和 `make e2e`（协调者报告，本会话没有看运行记录）。tasks.md 4.2 据此勾选。
+
+### 之后的修正：200% 字号
+
+`ce483a83` 加了 `admin.spec.ts`「浏览器字号放大到 200%」（根字号 32px、宽 390px；概况、名单、一个用户三页不横向滚动、文字不被裁掉）。改样式前失败：一个用户页横向多出 23px，「每日 AI 新闻，另外 2 个插件」被裁。原因是说明列表的值一栏 `min-width: 12rem`，改为 `min(100%, 12rem)`。改后这一条通过，320px 与长昵称用例仍通过，lint、类型检查、prettier 通过。本机只跑了这些；这个提交没有经过 GitHub 整套检查。
 
 ### 途中发现并修掉的
 
@@ -78,8 +86,8 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 
 | 级别 | 内容 | 处理 |
 |---|---|---|
-| CRITICAL | tasks.md 4.2（`make check`、`make e2e`）未勾 | 待定：协调者推到 GitHub 跑，通过后再勾；归档前必须完成 |
-| SUGGESTION | 浏览器字号放大到 200% 没有自动化用例（design.md §10） | 不改：字号走 rem 令牌；这一项没有验证过，留给上线后目视 |
+| CRITICAL | tasks.md 4.2（`make check`、`make e2e`）未勾 | 已解决：GitHub 上 `c93a59fb` 四项全过，已勾 |
+| SUGGESTION | 浏览器字号放大到 200% 没有自动化用例（design.md §10） | 已改：`ce483a83` 补用例，并修掉一处横向溢出 |
 
 ## 代码评审
 
@@ -101,7 +109,7 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 
 | 基线条款 | 证据 | 结论 |
 |---|---|---|
-| arch §2 整套检查 | 只跑了相关部分 | 待 GitHub 结果（4.2） |
+| arch §2 整套检查 | GitHub 上 `c93a59fb` 四项全过 | 符合 |
 | arch §3 分层、SQL 位置、个人数据按编号查 | `admin.repository.ts` | 符合 |
 | arch §3 分页 `page` 与 `page_size` | 只有 `page`，固定 50 | 偏离 D14，协调者决定 |
 | arch §4 日志 | `site-block.service.ts` 只记事件名、站名、原因 | 符合 |
@@ -115,7 +123,7 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 | design §6 加载占位 | `Delayed` | 符合 |
 | design §7、§8 键盘、axe、320px | `admin.spec.ts` | 符合 |
 | design §9 文案与日期 | `text.ts`、`format.ts` | 符合 |
-| design §10 200% 字号 | 无用例 | 未验证 |
+| design §10 200% 字号 | `admin.spec.ts` 用例 | 符合（修正后） |
 
 ## Human Acceptance
 

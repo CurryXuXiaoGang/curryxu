@@ -21,7 +21,7 @@
 ## 4. 端到端与收口
 
 - [x] 4.1 假登录服务加三个接口，写端到端与无障碍用例（Req: 后台分三个标签；Verify: make e2e）
-- [ ] 4.2 跑全量检查（Req: 统计接口只给过了两步验证的站点所有者；Verify: make check 与 make e2e 通过）
+- [x] 4.2 跑全量检查（Req: 统计接口只给过了两步验证的站点所有者；Verify: make check 与 make e2e 通过）
 
 ## Workflow follow-up
 
