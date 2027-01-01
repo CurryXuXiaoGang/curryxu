@@ -98,7 +98,21 @@ describe('载明运营者与产品名：不出现旧称呼和占位信息', () =
 
 describe('载明接收方与所在地：接收方表完整', () => {
   it.each([
-    ['zh', ['亚马逊云科技', '腾讯', 'DeepSeek', '飞书', 'Tavily', '支付宝', 'Apple', 'GitHub']],
+    [
+      'zh',
+      [
+        '亚马逊云科技',
+        '腾讯',
+        'DeepSeek',
+        '飞书',
+        'Tavily',
+        '支付宝',
+        'Apple',
+        'GitHub',
+        '网易',
+        '外部服务',
+      ],
+    ],
     [
       'en',
       [
@@ -110,9 +124,11 @@ describe('载明接收方与所在地：接收方表完整', () => {
         'Alipay',
         'Apple',
         'GitHub',
+        'NetEase',
+        'External services',
       ],
     ],
-  ] as const)('八个接收方各占一行且四格非空：%s', (language, names) => {
+  ] as const)('十个接收方各占一行且四格非空：%s', (language, names) => {
     const rows = recipients(language)
     expect(rows).toHaveLength(names.length)
     for (const name of names) row(rows, name)
@@ -411,35 +427,37 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.9）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.9)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.10）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.10)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '只定目标、不拆成任务',
-      '按周、月、季、年复盘',
-      '您正在看的那一期',
-      '读屏等辅助功能',
-      '博客的注销标记和阅读量，补上了同时保存的时间',
+      '连接有道云笔记',
+      '接入您自己填的外部服务',
+      '在复盘里让 AI 给做完的事归类',
+      '开放插件市场',
+      '别人能看到什么',
     ])
     contains(update('privacy', 'en'), [
-      'set goals without splitting them into tasks',
-      'review by week, month, quarter, or year',
-      'about the period you are viewing',
-      'a screen reader or another accessibility feature',
-      'the times stored with account deletion markers and view counts',
+      'connect Youdao Note',
+      'connect external services you enter yourself',
+      'have AI sort finished tasks into categories',
+      'a plugin market will open',
+      'what others can see',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '新的目标和复盘功能保存什么、把哪些内容发送给 DeepSeek',
-      '本协议的其他内容没有变化',
+      '「有道云笔记」、接入外部服务和插件市场的规则',
+      '上架插件的要求、审核和下架',
+      '插件的权利归谁',
     ])
     contains(update('terms', 'en'), [
-      'what the new goal and review features in mysecretary store and what they send to DeepSeek',
-      'nothing else in these Terms has changed',
+      'Youdao Note, connecting external services, and the plugin market',
+      'the requirements for listing a plugin, review and takedown',
+      'who holds the rights in a plugin',
     ])
   })
 })
@@ -675,7 +693,7 @@ describe('载明注销与保存期限：会话、发信记录、每日卡片和�
         ['登录会话记录', '失效后在每天一次的清理中删除'],
         ['发送验证码邮件的时间记录', '发送验证码邮件的时间记录'],
         ['聊天消息', '夜间排期运行记录'],
-        ['自建插件的记录和每日卡片内容', '每日卡片内容：保存到您卸载或删除插件'],
+        ['自建插件和市场插件的记录和每日卡片内容', '每日卡片内容：保存到您卸载或删除插件'],
       ],
     ],
     [
@@ -685,7 +703,7 @@ describe('载明注销与保存期限：会话、发信记录、每日卡片和�
         ['Records of when verification emails were sent', 'when verification emails were sent'],
         ['Chat messages', 'nightly scheduling run records'],
         [
-          'Records and daily card content of self-built plugins',
+          'Records and daily card content of self-built plugins and market plugins',
           'daily card content: kept until you uninstall or delete the plugin',
         ],
       ],
@@ -1395,8 +1413,10 @@ describe('载明客户端错误信息：暂存与限流', () => {
   it('日志和限流', () => {
     bilingual(
       logsAndLimits,
-      ['重置密码和发送错误信息还会按 IP 地址限流'],
-      ['and sending error information are also rate-limited by IP address'],
+      ['重置密码、给插件填密钥、添加外部服务和发送错误信息还会按 IP 地址限流'],
+      [
+        'resetting passwords, entering a key for a plugin, adding an external service, and sending error information are also rate-limited by IP address',
+      ],
     )
   })
 })
@@ -1457,8 +1477,11 @@ describe('载明使用记录：记什么和怎么关', () => {
     [
       '插件条',
       usagePlugins,
-      ['自建插件不记名称和您记下的内容'],
-      ["we do not record the plugin's name or what you recorded in it"],
+      ['自建插件、您接入的外部服务和从市场装的插件，都不记名称和您记下的内容'],
+      [
+        'external services you connected, and plugins installed from the market',
+        "we do not record the plugin's name or what you recorded in it",
+      ],
     ],
     [
       '充值点数和反馈条',
@@ -1622,7 +1645,7 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
         '另外附带您正在看的那一期到期的目标',
       ],
       [
-        'writing review advice when you ask for it',
+        'writing review advice and sorting finished tasks into categories when you ask for it',
         'tasks (including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones)',
         'for writing review advice, only',
         'in the period you are viewing (a week, month, quarter, or year) and in the period before it',
@@ -1659,8 +1682,10 @@ describe('载明复盘建议的数据：协议里的同意', () => {
   it('第六条（二）', () => {
     bilingual(
       termsItem('（二）您在此明确同意', '(2) You hereby expressly consent'),
-      ['您让助手写复盘建议时用到的任务和目标数据'],
-      ['the task and goal data used when you ask the assistant to write review advice'],
+      ['您让助手写复盘建议或给做完的事归类时用到的任务和目标数据'],
+      [
+        'the task and goal data used when you ask the assistant to write review advice or sort finished tasks',
+      ],
     )
     gone('terms', ['必要的上下文、聊天里查到的飞书笔记'], ['necessary context, Feishu notes'])
   })
@@ -1854,9 +1879,9 @@ describe('载明插件记录与健康信息：照计划生成的任务', () => {
   it('第一条（十）第 2 点', () => {
     bilingual(
       privacyItem('2. 目标计划类插件', '2. Goal-plan plugins'),
-      ['以及带练习计划的自建插件', '排期信息（例如说好的日子和时间、已经排到哪一天）'],
+      ['以及带练习计划的自建插件和市场插件', '排期信息（例如说好的日子和时间、已经排到哪一天）'],
       [
-        'self-built plugins with a practice plan',
+        'self-built plugins and market plugins with a practice plan',
         'scheduling details (for example, the days and time you agreed on and how far practice has been scheduled)',
       ],
     )
@@ -2633,5 +2658,399 @@ describe('保留日历语音和反馈的披露：读屏录音和上滑发送', (
   ] as const)('发送以后才保存和上滑发送：%s', (language, expected, gone) => {
     contains(voice(language), [...expected])
     for (const doc of all(language)) lacks(doc, [gone])
+  })
+})
+
+// 以下是 V3.10 的新增断言
+describe('载明有道云笔记的数据', () => {
+  it('有道云笔记存什么和存多久', () => {
+    contains(starting('privacy', 'zh', '5.「有道云笔记」'), [
+      '连得上才加密保存',
+      '同时保存您同意连接的时间',
+      '聊天里的笔记卡片可能带有笔记全文',
+    ])
+    contains(starting('privacy', 'en', '5. Youdao Note:'), [
+      'store it in encrypted form only if the connection works',
+      'store when you agreed to connect',
+      'may carry the full text of a note',
+    ])
+    contains(row(retention('zh'), '有道云笔记的密钥'), [
+      '保存到您断开连接、卸载或删除插件，或注销账号',
+    ])
+    contains(row(retention('en'), 'Your Youdao Note key'), [
+      'Kept until you disconnect, uninstall or delete the plugin, or delete your account',
+    ])
+    contains(paragraph(html('privacy', 'zh'), '（五）安全措施'), [
+      '有道云笔记和外部服务的密钥加密保存',
+    ])
+    contains(paragraph(html('privacy', 'en'), '(5) Security measures'), [
+      'the keys for Youdao Note and external services are stored encrypted',
+    ])
+  })
+
+  it('有道云笔记发给谁和删不掉什么', () => {
+    contains(starting('privacy', 'zh', '5.「有道云笔记」'), [
+      '前200字',
+      '前4000字',
+      '发送给 DeepSeek 用于回复',
+      '注销账号都不会删除它',
+    ])
+    contains(starting('privacy', 'en', '5. Youdao Note:'), [
+      'first 200 characters',
+      'first 4,000 characters',
+      'sent to DeepSeek',
+      'neither uninstalling the plugin nor deleting your account removes it',
+    ])
+    contains(row(recipients('zh'), '网易'), ['您的密钥', '搜索的词', '中国境内'])
+    contains(row(recipients('en'), 'NetEase'), ['Your key', 'search words', 'Mainland China'])
+    contains(paragraph(html('privacy', 'zh'), '（二）跨境传输'), ['笔记内容和搜索的词会发送给有道'])
+    contains(paragraph(html('privacy', 'en'), '(2) International transfers'), [
+      'your notes and search words are sent to Youdao',
+    ])
+    contains(starting('terms', 'zh', '（三）您连接飞书即同意'), [
+      '连接有道云笔记，或者接入、安装外部服务，即同意',
+    ])
+    contains(starting('terms', 'en', '(3) By connecting Feishu'), [
+      'By connecting Youdao Note, or connecting or installing an external service, you consent',
+    ])
+  })
+})
+
+describe('载明外部服务的数据', () => {
+  it('外部服务存什么和存多久', () => {
+    contains(starting('privacy', 'zh', '6. 您自己接入的外部服务'), [
+      '我们保存它的地址、连接方式',
+      '加密保存您填的密钥',
+      '试的内容和结果我们不保存',
+      '卸载时删除密钥和停用记录',
+    ])
+    contains(starting('privacy', 'en', '6. External services you connect yourself'), [
+      'We store its address, how to connect to it',
+      'we store the key you enter in encrypted form',
+      'we do not store what you try or the result',
+      'uninstalling it deletes the key and the record of functions switched off',
+    ])
+    contains(row(retention('zh'), '您接入的外部服务的设置'), ['保存到您删除该插件或注销账号'])
+    contains(row(retention('en'), 'Settings of external services you connected'), [
+      'Kept until you delete the plugin or delete your account',
+    ])
+  })
+
+  it('外部服务发给谁和不发什么', () => {
+    contains(starting('privacy', 'zh', '6. 您自己接入的外部服务'), [
+      '发给对方的是您填的密钥',
+      '请只接入您信任的服务',
+    ])
+    contains(starting('privacy', 'en', '6. External services you connect yourself'), [
+      'what is sent to the service is the key you entered',
+      'connect only services you trust',
+    ])
+    contains(row(recipients('zh'), '外部服务'), [
+      '不发送您的邮箱、昵称、用户编号、任务和聊天记录',
+      '由该服务决定',
+    ])
+    contains(row(recipients('en'), 'External services'), [
+      'your email, nickname, user ID, tasks, and chat history are not sent',
+      'Depends on the service',
+    ])
+    contains(row(recipients('zh'), 'DeepSeek'), ['装有外部服务时，每次聊天附带它的内部编号和名字'])
+    contains(row(recipients('en'), 'DeepSeek'), [
+      'while external services are installed, their internal numbers and names with every chat message',
+    ])
+    contains(paragraph(html('privacy', 'zh'), '（二）跨境传输'), ['在它所在的国家或地区处理'])
+    contains(paragraph(html('privacy', 'en'), '(2) International transfers'), [
+      'processed in the country or region where it operates',
+    ])
+  })
+
+  it('协议里的外部服务规则', () => {
+    contains(starting('terms', 'zh', '（七）您可以接入外部服务'), [
+      '外部服务由第三方运营',
+      '不再向您确认',
+      '「试一次」也会真的改',
+    ])
+    contains(starting('terms', 'en', '(7) You can connect external services'), [
+      'External services are run by third parties',
+      'without asking you to confirm',
+      '"Try it" really makes the change too',
+    ])
+  })
+})
+
+describe('载明复盘归类的数据', () => {
+  it('归类存什么和存多久', () => {
+    contains(paragraph(html('privacy', 'zh'), '（四）我的秘书的服务内容信息'), [
+      '每件事归到哪一类、哪一小类',
+      '按事情名字的摘要保存，不另存名字',
+      '心理状况、家庭情况',
+    ])
+    contains(paragraph(html('privacy', 'en'), '(4) mysecretary service content'), [
+      'the category and subcategory of each',
+      'stored under a digest of the task name',
+      'state of mind, family life',
+    ])
+    contains(row(retention('zh'), '聊天消息'), ['归类结果', '保存到您注销账号'])
+    contains(row(retention('en'), 'Chat messages'), [
+      'review advice and categories',
+      'delete your account',
+    ])
+  })
+
+  it('归类发给谁和不发什么', () => {
+    contains(providing('zh'), ['您在复盘里点「AI 归类」时', '不含日期、备注和聊天内容'])
+    contains(providing('en'), [
+      'when you select "AI sort" in the review',
+      'but no dates, notes, or chat content',
+    ])
+    contains(row(recipients('zh'), 'DeepSeek'), ['给做完的事归类时，只有您正在看的那一期里'])
+    contains(row(recipients('en'), 'DeepSeek'), [
+      'for sorting finished tasks, only the names of finished tasks in the period you are viewing',
+    ])
+  })
+})
+
+describe('载明插件市场的数据', () => {
+  it('上架存什么和存多久', () => {
+    contains(starting('privacy', 'zh', '7. 插件市场'), [
+      '另外保存一份送审的内容',
+      '不含您填的密钥和您记下的内容',
+      '送审的内容当即删除',
+      '只是从市场撤下',
+      '没有人在用的整条删除',
+    ])
+    contains(starting('privacy', 'en', '7. Plugin market:'), [
+      'store a separate copy of what you submit',
+      'not any key you entered or anything you recorded',
+      'deleted at once',
+      'only removes it from the market',
+      'deleted entirely',
+    ])
+    contains(row(retention('zh'), '申请上架的插件：送审的内容'), ['撤回或者没通过审核时删除'])
+    contains(row(retention('en'), 'Plugins submitted to the market: what you submitted'), [
+      'Deleted when you withdraw it or it is rejected',
+    ])
+    contains(row(retention('zh'), '申请上架的插件：上架的内容'), ['保存到您注销账号'])
+    contains(row(retention('en'), 'Plugins submitted to the market: listed content'), [
+      'Kept until you delete your account',
+    ])
+    contains(row(retention('zh'), '您对市场插件反映的问题'), ['保存到我们处理完或您注销账号'])
+    contains(row(retention('en'), 'Problems you reported about market plugins'), [
+      'Kept until we have handled them or you delete your account',
+    ])
+  })
+
+  it('装别人的插件时发给谁', () => {
+    contains(starting('privacy', 'zh', '7. 插件市场'), [
+      '作者看不到是谁装的、记了什么',
+      '会发到作者填的那个地址',
+      '作者就能看到这些',
+      '最多200字',
+    ])
+    contains(starting('privacy', 'en', '7. Plugin market:'), [
+      'the author cannot see who installed it or what was recorded',
+      'are sent to the address the author entered',
+      'the author can see them',
+      'up to 200 characters',
+    ])
+    contains(row(recipients('zh'), 'DeepSeek'), ['自建插件和市场插件的提示词'])
+    contains(row(recipients('en'), 'DeepSeek'), [
+      'prompts, material, practice plans, and records of self-built plugins and market plugins',
+    ])
+  })
+})
+
+describe('载明插件市场里别人能看到什么', () => {
+  it('别人能看到的内容', () => {
+    contains(paragraph(html('privacy', 'zh'), '插件市场里的内容别人也能看到'), [
+      '名字、图标、简介和您填的作者名',
+      '例句和什么时候用',
+      '记录项目',
+      '它的域名、功能的名字和说明',
+      '能看到送审的全部内容，包括提示词和外部服务的完整地址',
+    ])
+    contains(
+      paragraph(html('privacy', 'en'), 'What is in the plugin market can also be seen by others'),
+      [
+        'the name, icon, short description, and author name',
+        'its example sentences and when it is used',
+        'record fields',
+        'its domain name and the names and descriptions of its functions',
+        'including prompts and the full address of an external service',
+      ],
+    )
+  })
+
+  it('别人看不到的内容', () => {
+    contains(paragraph(html('privacy', 'zh'), '插件市场里的内容别人也能看到'), [
+      '页面上不显示您写给 AI 的提示词',
+      '看不到您的邮箱、昵称、密钥和您自己的记录',
+      '发给那个服务的密钥和内容除外',
+      '页面上不显示是谁写的',
+    ])
+    contains(
+      paragraph(html('privacy', 'en'), 'What is in the plugin market can also be seen by others'),
+      [
+        'The pages do not show the prompts you wrote for AI',
+        'neither authors nor others get your email, nickname, key, or your own records from us',
+        'the exception is the key and content sent to an external service you install',
+        'the page does not show who wrote them',
+      ],
+    )
+  })
+})
+
+describe('载明插件市场的规则和插件权利', () => {
+  it('上架要求和审核', () => {
+    contains(starting('terms', 'zh', '（八）插件市场里的插件'), ['审核只看内容是否合适'])
+    contains(starting('terms', 'en', '(8) Plugins in the plugin market'), [
+      'The review only looks at whether the content is appropriate',
+    ])
+    contains(starting('terms', 'zh', '（五）您申请把插件放进插件市场时'), [
+      '不含广告、违法内容、他人的个人信息',
+      '作者名不能冒充他人或官方',
+      '发邮件到 support@curryxu.com 申诉',
+    ])
+    contains(starting('terms', 'en', '(5) When you apply to list a plugin'), [
+      "no advertising, unlawful content, other people's personal information",
+      'must not impersonate anyone',
+      'appeal by emailing support@curryxu.com',
+    ])
+  })
+
+  it('权利归属和注销以后', () => {
+    contains(starting('terms', 'zh', '（五）您上架的插件，权利归您'), [
+      '权利归您',
+      '写给使用者看的内容（不含提示词）',
+      '除此之外我们不使用它，也不转让给别人',
+      '我们删除您写的提示词和说明',
+    ])
+    contains(starting('terms', 'en', '(5) You keep the rights in plugins you list'), [
+      'You keep the rights in plugins you list',
+      '(but not the prompts)',
+      'we will not use them for anything else or transfer them to anyone else',
+      'we delete the prompts and descriptions you wrote',
+    ])
+  })
+})
+
+// 以下是 V3.10 补的十处
+describe('载明插件记录与健康信息：照市场插件的计划排好的任务', () => {
+  it('卸载以后还在', () => {
+    contains(html('privacy', 'zh'), ['以及带练习计划的自建插件和市场插件：照计划生成'])
+    contains(html('privacy', 'en'), ['self-built plugins and market plugins with a practice plan:'])
+  })
+})
+
+describe('载明有道云笔记的数据：笔记的编号', () => {
+  it('发给 DeepSeek 的还有编号', () => {
+    contains(starting('privacy', 'zh', '5.「有道云笔记」'), [
+      '查到的笔记的编号、标题',
+      '要读的那一篇的编号和前4000字',
+    ])
+    contains(starting('privacy', 'en', '5. Youdao Note:'), [
+      'the note numbers, titles',
+      'the number and the first 4,000 characters',
+    ])
+  })
+})
+
+describe('载明插件市场的数据：撤回或没通过以后', () => {
+  it('还保存名字、图标、原因和用户编号', () => {
+    expect(row(retention('zh'), '申请上架的插件：送审的内容')).toContain(
+      '插件的名字、图标、没通过的原因和您的用户编号保存到您注销账号',
+    )
+    expect(row(retention('en'), 'Plugins submitted to the market: what you submitted')).toContain(
+      "The plugin's name and icon, the reason for a rejection, and your user ID are kept until you delete your account",
+    )
+  })
+})
+
+describe('载明外部服务的数据：对方不再接受密钥', () => {
+  it('密钥也会删除', () => {
+    expect(row(retention('zh'), '有道云笔记的密钥')).toContain('对方不再接受它时也会删除')
+    expect(row(retention('en'), 'Your Youdao Note key')).toContain(
+      'also deleted when the other side no longer accepts it',
+    )
+  })
+})
+
+describe('载明复盘归类的数据：摘要和单独删任务', () => {
+  it('摘要可能被猜出来，单独删任务时分类还在', () => {
+    contains(paragraph(html('privacy', 'zh'), '（四）我的秘书的服务内容信息'), [
+      '摘要不能直接读出名字，但简短的名字可能被猜出来',
+    ])
+    contains(paragraph(html('privacy', 'en'), '(4) mysecretary service content'), [
+      'the digest cannot be read back directly, but a short name could be guessed',
+    ])
+    expect(row(retention('zh'), '聊天消息')).toContain('单独删掉一个任务时，它的归类结果不会跟着删')
+    expect(row(retention('en'), 'Chat messages')).toContain(
+      'Deleting a single task does not delete its category',
+    )
+  })
+})
+
+describe('载明有道云笔记的数据：运营公司', () => {
+  it('接收方表和协议里的称呼', () => {
+    expect(row(recipients('zh'), '网易')).toContain('运营方为杭州网易竹邮科技有限公司')
+    expect(row(recipients('en'), 'NetEase')).toContain(
+      'operated by Hangzhou NetEase Bamboo Mail Technology Co., Ltd.',
+    )
+    contains(html('terms', 'zh'), ['飞书、网易、您接入的外部服务'])
+    contains(html('terms', 'en'), ['Feishu, NetEase, external services you connect'])
+    for (const doc of all('zh')) lacks(doc, ['网易有道'])
+    for (const doc of all('en')) lacks(doc, ['NetEase Youdao'])
+  })
+})
+
+describe('载明外部服务的数据：扣点', () => {
+  it('协议写明按 AI 的用量扣点', () => {
+    contains(starting('terms', 'zh', '（一）本服务包括'), [
+      '外部服务每次使用和试用按 AI 的用量扣点',
+    ])
+    contains(starting('terms', 'en', '(1) The Service includes'), [
+      'external services charging points by AI usage each time you use or try one',
+    ])
+  })
+})
+
+describe('载明复盘归类的数据：协议里的敏感信息', () => {
+  it('举例和隐私政策一致', () => {
+    contains(starting('terms', 'zh', '（六）如您输入或记录的内容'), [
+      '心理状况、家庭情况、财务状况',
+    ])
+    contains(starting('terms', 'en', '(6) If the content'), [
+      'state of mind, family, financial status',
+    ])
+  })
+})
+
+describe('载明外部服务的数据：卸载时的停用记录', () => {
+  it('和密钥一起删除', () => {
+    contains(starting('privacy', 'zh', '6. 您自己接入的外部服务'), [
+      '卸载时删除密钥和停用记录，其他设置保留到您删除插件',
+    ])
+    contains(starting('privacy', 'en', '6. External services you connect yourself'), [
+      'uninstalling it deletes the key and the record of functions switched off, and the other settings are kept until you delete the plugin',
+    ])
+    expect(row(retention('zh'), '您接入的外部服务的设置')).toMatch(
+      /其中停用的功能，卸载时就会删除$/,
+    )
+    expect(row(retention('en'), 'Settings of external services you connected')).toMatch(
+      /the record of functions switched off is deleted when you uninstall it$/,
+    )
+  })
+
+  it('从市场装的不记停用记录', () => {
+    expect(starting('privacy', 'zh', '7. 插件市场')).not.toContain('停用记录')
+    expect(starting('privacy', 'en', '7. Plugin market:')).not.toContain('switched off')
+  })
+})
+
+describe('载明使用记录：用外部服务时记查还是改', () => {
+  it('插件条', () => {
+    contains(starting('privacy', 'zh', '4. 插件：'), ['用外部服务时，还记这次是查东西还是改东西'])
+    contains(starting('privacy', 'en', '4. Plugins:'), [
+      'when an external service is used, we also record whether it was to look something up or to change something',
+    ])
   })
 })
