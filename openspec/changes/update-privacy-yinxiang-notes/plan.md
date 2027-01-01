@@ -40,13 +40,13 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: `cp .superpowers/input/after/*.html apps/auth/src/legal/content/`，改 `LEGAL_VERSION`
 - Verify: 同 RED 命令全过；`cmp` 四份无输出；全部单元测试、lint、typecheck、format 退出码 0
 
-- [ ] **Step 1: 写测试**
-- [ ] **Step 2: 确认失败并记下条数**
-- [ ] **Step 3: 换正文、改日期**
-- [ ] **Step 4: 确认通过、`cmp`**
-- [ ] **Step 5: 提交** `feat(auth): 协议 V3.13 写清楚印象笔记插件`
-- [ ] **Step 6: 改 `infra/README.md`**
-- [ ] **Step 7: 全部检查，写 verification.md，单独提交**
+- [x] **Step 1: 写测试**
+- [x] **Step 2: 确认失败并记下条数**
+- [x] **Step 3: 换正文、改日期**
+- [x] **Step 4: 确认通过、`cmp`**
+- [x] **Step 5: 提交** `feat(auth): 协议 V3.13 写清楚印象笔记插件`
+- [x] **Step 6: 改 `infra/README.md`**
+- [x] **Step 7: 全部检查，写 verification.md，单独提交**
 
 ## Coverage: tasks.md → Plan Task
 
