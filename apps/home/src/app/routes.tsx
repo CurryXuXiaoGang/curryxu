@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { HomePage } from '../features/home'
 import { ForgotPasswordPage, LoginPage, RegisterPage } from '../features/sign-in'
 import type { MessageKey } from '../lib/i18n'
+import { AdminError } from './AdminError'
 import { LocalizedShell } from './LocalizedShell'
 import { LocalizedError, ShowcaseError } from './RouteError'
 
@@ -21,6 +22,11 @@ const AccountPage = lazy(() =>
 
 const NewsPage = lazy(() =>
   import('../features/daily-news').then((module) => ({ default: module.NewsPage })),
+)
+
+// 懒加载：只有站长用得到
+const AdminPage = lazy(() =>
+  import('../features/admin').then((module) => ({ default: module.AdminPage })),
 )
 
 const legal = (kind: 'terms' | 'privacy') => (
@@ -96,6 +102,16 @@ export const routes = [
         <ShowcaseError title="secretary" />
       </LocalizedShell>
     ),
+  },
+  // 不套 LocalizedShell：页眉和页脚会让别人看出这不是一个 404
+  {
+    path: '/admin',
+    element: (
+      <Suspense>
+        <AdminPage />
+      </Suspense>
+    ),
+    errorElement: <AdminError />,
   },
   ...localized.map(({ path, title, element, error = 'serviceUnavailable' }) => ({
     path,
