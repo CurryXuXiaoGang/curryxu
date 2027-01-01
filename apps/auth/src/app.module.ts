@@ -1,6 +1,7 @@
 import { type DynamicModule, Global, Module, type Type } from '@nestjs/common'
 import { ScheduleModule } from '@nestjs/schedule'
 import type { AccountEventSender } from './account-events/account-event-sender'
+import { AdminModule } from './admin/admin.module'
 import { AccountEventsModule } from './account-events/account-events.module'
 import { AuthModule } from './auth/auth.module'
 import { CLOCK, type Clock } from './clock'
@@ -47,6 +48,7 @@ export class AppModule {
         AccountEventsModule.forRoot(eventSender),
         AuthModule,
         LegalModule,
+        AdminModule,
         TokensModule,
         ...extraModules,
       ],
