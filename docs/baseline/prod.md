@@ -37,6 +37,7 @@ proposal 的 capability 名称优先取自这里；一个 capability 对应 `ope
 | 账号 | `sign-in-pages` | 三站通用的登录、注册、找回密码、账号、协议页面与登录跳转 |
 | 账号 | `auth-service` | 账号、会话、令牌 |
 | 账号 | `legal-documents` | 协议查询 |
+| 账号 | `owner-console` | 只有站点所有者看得到的总后台：三站待处理事项的汇总（`add-owner-console`） |
 | 内容站 | `post-content` | 文章的内容与发布状态：标题、slug、摘要、正文、草稿 / 已发布 / 下线、发布时间 |
 | 内容站 | `post-authoring` | 作者写作：编辑、预览、发布、修改、下线 |
 | 内容站 | `post-reading` | 文章页的阅读体验：Markdown 渲染、代码高亮、阅读辅助信息 |

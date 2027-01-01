@@ -400,3 +400,24 @@ describe('启动时校验密钥与配置', () => {
     }, 20_000)
   })
 })
+
+describe('站长账号编号', () => {
+  it.each([undefined, '', '   '])('没配（%j）时照常启动，没有站长', (value) => {
+    expect(
+      loadConfig({ ...production, AUTH_OWNER_ACCOUNT_ID: value }).ownerAccountId,
+    ).toBeUndefined()
+  })
+
+  it('正整数去掉首尾空白后生效', () => {
+    expect(loadConfig({ ...production, AUTH_OWNER_ACCOUNT_ID: ' 12\n' }).ownerAccountId).toBe('12')
+  })
+
+  it.each(['abc', '0', '-1', '012', '1.5', '1,2', '1 2', '１２', '12345678901234567890'])(
+    '写错（%j）时拒绝启动，只报变量名',
+    (value) => {
+      const error = failure({ ...production, AUTH_OWNER_ACCOUNT_ID: value })
+      expect(error.variables).toEqual(['AUTH_OWNER_ACCOUNT_ID'])
+      expect(error.message).toBe('配置不合格：AUTH_OWNER_ACCOUNT_ID')
+    },
+  )
+})

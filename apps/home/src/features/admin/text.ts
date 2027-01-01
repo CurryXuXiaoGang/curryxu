@@ -1,0 +1,41 @@
+// 后台只做中文（owner-console / 要我做的列出等待处理的事）
+export const text = {
+  crumb: 'curryxu.com / 后台',
+  pageTitle: '后台 - curryxu',
+  todo: '要我做的',
+  waiting: '等我处理',
+  nothing: '没有要处理的事',
+  refresh: '刷新',
+  retry: '重试',
+  reload: '重新载入',
+  unreachable: '暂时打不开',
+  unavailable: '读不出来',
+  notReady: '还没接上',
+  secretary: '我的秘书',
+  blog: '博客',
+  review: '去审核',
+  look: '去看看',
+  open: '打开',
+  more: (n: number) => `还有 ${n} 条`,
+  post: '博客文章',
+  profile: '博客笔名',
+  comment: '博客评论',
+  plugin: '插件上架',
+  report: '插件问题',
+  others: '其他入口',
+  comments: '评论审核',
+  commentsLater: '博客开放评论以后才有',
+  commentsNow: '有新评论时列在上面',
+  feedback: '用户反馈和程序错误',
+  feedbackNote: '照旧在 GitHub 上看',
+  note: '点「去审核」会打开博客或秘书自己的审核页。这里只做汇总，处理完回来点「刷新」，那一条就没了。',
+  mfaTitle: '需要两步验证',
+  mfaBody: '后台只给开启并通过两步验证的账号使用。',
+  mfaLink: '去完成两步验证',
+}
+
+// 和边缘生成的 404 页一字不差（edge/viewer-request.js）
+export const notFoundText = {
+  zh: { lang: 'zh-CN', title: '页面不存在', home: '回到主页' },
+  en: { lang: 'en', title: 'Page not found', home: 'Back to home' },
+}

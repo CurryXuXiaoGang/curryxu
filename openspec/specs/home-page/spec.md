@@ -20,7 +20,7 @@ curryxu.com 的公开主页：任何人不登录就能打开，展示个人介�
 - **THEN** 页面主体和页脚文字与未登录时逐字相同，页眉只有账号入口由「登录」变为「账号」，整页没有出现昵称或邮箱
 
 ### Requirement: 地址可直接打开
-/news、/download、/login、/register、/forgot-password、/account、/legal/terms、/legal/privacy MUST 在直接输入地址或刷新时显示对应页面，响应状态码为 200；其他不存在的页面地址 MUST 返回状态码 404，按浏览器首选语言说明页面不存在并给出回主页的链接。
+/news、/download、/login、/register、/forgot-password、/account、/legal/terms、/legal/privacy、/admin MUST 在直接输入地址或刷新时显示对应页面，响应状态码为 200（/admin 对所有者以外的人显示页面不存在的内容，见 owner-console）；其他不存在的页面地址 MUST 返回状态码 404，按浏览器首选语言说明页面不存在并给出回主页的链接。
 
 #### Scenario: 直接打开和刷新登录页
 - **GIVEN** 浏览器没有打开过本站
@@ -41,6 +41,11 @@ curryxu.com 的公开主页：任何人不登录就能打开，展示个人介�
 - **GIVEN** 浏览器没有打开过本站，已发布 2026-12-27
 - **WHEN** 访客直接访问 /news?date=2026-12-27，再按刷新
 - **THEN** 两次响应状态码都是 200，页面显示该日早报
+
+#### Scenario: 直接打开后台地址
+- **GIVEN** 浏览器没有打开过本站，没有登录
+- **WHEN** 访客直接访问 /admin
+- **THEN** 响应状态码是 200，页面只显示「页面不存在」和指向 / 的链接
 
 ### Requirement: 外观与小屏可访问
 主页、下载页与 404 页 MUST 按系统外观偏好显示浅色或深色，不提供手动切换；主页与下载页的底色（含页眉、页脚）浅色为 #FFFFFF、深色为 #0F1011，其上的方格与面板为 #F3F4F5、#232427；两种外观下文字对比度 MUST ≥ 4.5:1，320px 宽视口下 MUST NOT 出现横向滚动条，全部链接与按钮 MUST 能只用键盘操作并显示焦点环。

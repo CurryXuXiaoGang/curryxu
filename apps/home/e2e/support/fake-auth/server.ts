@@ -89,6 +89,7 @@ export function createFakeAuth(o: {
       const stale = token && body.status === 'anonymous'
       return { status: 200, body, cookies: stale ? cleared : undefined }
     },
+    'auth/admin/todo': ({ state, token }) => state.adminTodo(token),
     'auth/totp': ({ state, token }) => ({ status: 200, body: state.totpStatus(token) }),
     'legal/version': ({ state }) => ({ status: 200, body: state.legalVersions() }),
     'legal/terms': legal('terms'),
@@ -312,6 +313,8 @@ export function createFakeAuth(o: {
     seedUser: (user: Parameters<State['seedUser']>[0]) => state.seedUser(user),
     codeFor: (...args: Parameters<State['codeFor']>) => state.codeFor(...args),
     setTermsVersion: (version: string) => state.setTermsVersion(version),
+    setTodo: (todo: object) => state.setTodo(todo),
+    forgetSecondFactor: () => state.forgetSecondFactor(),
     setLegalHtml: (kind: LegalKind, html: string) => state.setLegalHtml(kind, html),
     /** 让接下来 times 次请求出故障，缺省 1 次 */
     fault(op: string, fault: Fault, times = 1) {

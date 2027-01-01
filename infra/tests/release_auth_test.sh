@@ -235,3 +235,22 @@ for _script in "$RELEASE_AUTH" "$ROLLBACK_AUTH"; do
 done
 assert_not_called 'aws '
 end_case
+
+for _script in "$RELEASE_AUTH" "$ROLLBACK_AUTH"; do
+  begin_case "$(basename "$_script") 把站长编号传给 app 栈，输出里不出现"
+  auth_fixture
+  _image_present
+  run_cmd env AUTH_OWNER_ACCOUNT_ID=424242 bash "$_script" "$_TAG"
+  assert_exit "$RC" 0
+  assert_called 'OwnerAccountId=424242'
+  assert_output_lacks "$OUT" 424242
+  end_case
+
+  begin_case "$(basename "$_script") 没有站长编号时传空值，把原来的清掉"
+  auth_fixture
+  _image_present
+  run_cmd env -u AUTH_OWNER_ACCOUNT_ID bash "$_script" "$_TAG"
+  assert_exit "$RC" 0
+  assert_called 'OwnerAccountId= --cli-connect-timeout'
+  end_case
+done

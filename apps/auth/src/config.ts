@@ -27,6 +27,8 @@ export interface AuthConfig {
   originSecrets: string[]
   /** 加密验证器密钥用，64 位十六进制 */
   totpKey: string
+  /** 后台只给这个账号；没配时后台对所有人关着 */
+  ownerAccountId?: string
 }
 
 // 只带变量名：错误会进日志，值里可能有密钥
@@ -40,6 +42,7 @@ export class ConfigError extends Error {
 const PRODUCTION_COOKIE_DOMAIN = 'curryxu.com'
 const MIN_SECRET_LENGTH = 32
 const TOTP_KEY = /^[0-9a-f]{64}$/i
+const ACCOUNT_ID = /^[1-9]\d{0,18}$/
 const PEM_BLOCK = /-----BEGIN [^-]+-----[^-]+-----END [^-]+-----/g
 const PUBLIC_KEY_HEADER = '-----BEGIN PUBLIC KEY-----'
 const MIN_RSA_BITS = 2048
@@ -175,6 +178,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
     invalid.push('AUTH_SIGNING_PRIVATE_KEY')
   }
 
+  const ownerAccountId = optional(env, 'AUTH_OWNER_ACCOUNT_ID')?.trim()
+  if (ownerAccountId !== undefined && !ACCOUNT_ID.test(ownerAccountId)) {
+    invalid.push('AUTH_OWNER_ACCOUNT_ID')
+  }
+
   const config: AuthConfig = {
     appEnv,
     port: integer(env, 'PORT', 4000, { min: 0, max: 65535 }, invalid),
@@ -198,6 +206,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AuthConfig {
     codeHmacSecret: hmac ?? randomBytes(32).toString('hex'),
     originSecrets,
     totpKey: totpKey ?? randomBytes(32).toString('hex'),
+    ownerAccountId,
   }
   if (invalid.length) throw new ConfigError(invalid)
   return config
