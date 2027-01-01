@@ -28,10 +28,24 @@ export class HttpSiteClient extends SiteClient {
     super()
   }
 
-  async get(url: string, token: string): Promise<SiteReply> {
+  get(url: string, token: string): Promise<SiteReply> {
+    return this.send(url, token)
+  }
+
+  post(url: string, token: string, body: unknown): Promise<SiteReply> {
+    return this.send(url, token, JSON.stringify(body))
+  }
+
+  private async send(url: string, token: string, body?: string): Promise<SiteReply> {
     try {
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'zh-CN' },
+        method: body === undefined ? 'GET' : 'POST',
+        body,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Accept-Language': 'zh-CN',
+          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        },
         // 跟随重定向会把令牌交给别的地址
         redirect: 'manual',
         // 超时同时管读正文

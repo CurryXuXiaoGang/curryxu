@@ -302,6 +302,8 @@ CREATE TABLE users (
 
 `nickname_rev`、`language`、`language_rev` 由登录服务自己迁移添加，带默认值或可空，搬账号脚本不用写它们。
 
+站长后台的用户名单按注册时间翻页，登录服务自己给 `users` 加索引 `idx_users_created_at (created_at, id)`，不改列。
+
 两步验证不改 `users`，只新增 `user_totp`、`totp_recovery_codes` 两张表和 `auth_sessions.mfa_at` 列，由登录服务自己迁移。
 
 ## 13. 上线顺序
