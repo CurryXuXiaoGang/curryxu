@@ -31,6 +31,8 @@ const json = (body: unknown) => replies(body)
 const urls = (fetchSpy: { mock: { calls: unknown[][] } }) =>
   fetchSpy.mock.calls.map((call) => call[0])
 const address = (lang: string) => `${BLOG}/api/v1/posts?language=${lang}&page_size=3`
+const ownerAddress = (lang: string) =>
+  `${BLOG}/api/v1/posts?author=curry&language=${lang}&page_size=3`
 
 /** 一直不给结果，直到请求的 signal 被中止 */
 const aborted = (signal: AbortSignal) =>
@@ -55,7 +57,7 @@ describe('向博客取文章', () => {
     await loadRecentPosts(BLOG, 'zh')
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     const [url, init] = fetchSpy.mock.calls[0]
-    expect(url).toBe('https://blog.curryxu.com/api/v1/posts?language=zh&page_size=3')
+    expect(url).toBe('https://blog.curryxu.com/api/v1/posts?author=curry&language=zh&page_size=3')
     expect(Object.keys(init).sort()).toEqual(['cache', 'credentials', 'redirect', 'signal'])
     expect(init).toMatchObject({ credentials: 'omit', cache: 'no-cache', redirect: 'error' })
   })
@@ -77,6 +79,7 @@ describe('向博客取文章', () => {
       url: `${BLOG}/posts/p1/`,
       publishedAt: '2026-12-27T17:30:00Z',
       language: 'zh',
+      byOwner: false,
     })
   })
 
@@ -95,7 +98,7 @@ describe('文章按界面语言列出', () => {
   it('混着两种语言：只要界面语言的，不用另一种补足', async () => {
     const fetchSpy = json({ items: [zh(1), en(2), zh(3)] })
     await expect(listed('en')).resolves.toEqual([['标题 2', 'en']])
-    expect(urls(fetchSpy)).toEqual([address('en')])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en')])
   })
 
   it('先筛后取 3 篇', async () => {
@@ -141,19 +144,19 @@ describe('没有本语言文章时列另一种', () => {
       ['标题 1', 'zh'],
       ['标题 2', 'zh'],
     ])
-    expect(urls(fetchSpy)).toEqual([address('en')])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en')])
   })
 
   it('本语言为空时再请求一次，只取另一种', async () => {
     const fetchSpy = replies({ items: [] }, { items: [en(9), zh(1)] })
     await expect(listed('en')).resolves.toEqual([['标题 1', 'zh']])
-    expect(urls(fetchSpy)).toEqual([address('en'), address('zh')])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en'), ownerAddress('zh')])
   })
 
   it('中文界面只有英文文章', async () => {
     const fetchSpy = replies({ items: [] }, { items: [en(1)] })
     await expect(listed('zh')).resolves.toEqual([['标题 1', 'en']])
-    expect(urls(fetchSpy)).toEqual([address('zh'), address('en')])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('zh'), ownerAddress('en')])
   })
 
   it('全是不认识的语言：也再请求一次', async () => {
@@ -162,10 +165,104 @@ describe('没有本语言文章时列另一种', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
-  it('两种都没有：空列表，请求恰好两次', async () => {
+  it('两种都没有：带作者和不带作者各取两种，请求恰好四次', async () => {
     const fetchSpy = json({ items: [], page: 1, pageSize: 3, total: 0 })
     await expect(listed('zh')).resolves.toEqual([])
-    expect(urls(fetchSpy)).toEqual([address('zh'), address('en')])
+    expect(urls(fetchSpy)).toEqual([
+      ownerAddress('zh'),
+      ownerAddress('en'),
+      address('zh'),
+      address('en'),
+    ])
+  })
+})
+
+const by = (handle: string | null) => ({ author: { name: '某人', handle } })
+const own = (n: number, language = 'zh') => post(n, { language, ...by('curry') })
+/** 作者资料关着：带作者条件的一律是空的 */
+function switchedOff(lists: { zh?: object[]; en?: object[] }) {
+  const fetchSpy = vi.fn(async (url: string) => {
+    const query = new URL(url).searchParams
+    const items = query.has('author') ? [] : lists[query.get('language') as 'zh' | 'en']
+    return Response.json({ items: items ?? [] })
+  })
+  vi.stubGlobal('fetch', fetchSpy)
+  return fetchSpy
+}
+
+describe('最近的文章列表', () => {
+  it('别人的文章不出现：含已退出写作的，其余字段也不校验', async () => {
+    const fetchSpy = json({
+      items: [
+        post(1, by('bob')),
+        own(2),
+        post(3, by('')),
+        post(4, by(null)),
+        post(5, { ...by('bob'), url: 'https://evil.test/a' }),
+        own(6),
+      ],
+    })
+    const posts = await loadRecentPosts(BLOG, 'zh')
+    expect(posts.map((p) => [p.title, p.byOwner])).toEqual([
+      ['标题 2', true],
+      ['标题 6', true],
+    ])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('zh')])
+  })
+
+  it('不带作者条件再取时也不列别人的', async () => {
+    const fetchSpy = replies(
+      { items: [] },
+      { items: [] },
+      { items: [post(1, by('bob'))] },
+      { items: [post(2, { language: 'en', ...by('') })] },
+    )
+    await expect(listed('zh')).resolves.toEqual([])
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
+  })
+
+  it('作者资料关着：带作者的两种都空后，列不带作者条件的', async () => {
+    const fetchSpy = switchedOff({ zh: [post(1, { author: null }), post(2)] })
+    const posts = await loadRecentPosts(BLOG, 'zh')
+    expect(posts.map((p) => [p.title, p.byOwner])).toEqual([
+      ['标题 1', false],
+      ['标题 2', false],
+    ])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('zh'), ownerAddress('en'), address('zh')])
+  })
+})
+
+describe('向博客取文章：另一种语言已经取到过', () => {
+  const held = (byOwner: boolean) => [
+    {
+      title: '手里的',
+      summary: '',
+      url: `${BLOG}/posts/p1/`,
+      publishedAt: '2026-12-27T17:30:00Z',
+      language: 'zh' as const,
+      byOwner,
+    },
+  ]
+
+  it('站长署名的直接用，只请求本语言', async () => {
+    const fetchSpy = json({ items: [] })
+    const known = held(true)
+    await expect(loadRecentPosts(BLOG, 'en', undefined, known)).resolves.toEqual(known)
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en')])
+  })
+
+  it('作者资料关着时切换语言：本语言有文章就不用手里的顶替', async () => {
+    const fetchSpy = switchedOff({ en: [post(2, { language: 'en' })] })
+    const posts = await loadRecentPosts(BLOG, 'en', undefined, held(false))
+    expect(posts.map((p) => p.title)).toEqual(['标题 2'])
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en'), ownerAddress('zh'), address('en')])
+  })
+
+  it('作者资料关着且本语言没有：最后才用手里的，不再请求另一种', async () => {
+    const fetchSpy = switchedOff({})
+    const known = held(false)
+    await expect(loadRecentPosts(BLOG, 'en', undefined, known)).resolves.toEqual(known)
+    expect(urls(fetchSpy)).toEqual([ownerAddress('en'), ownerAddress('zh'), address('en')])
   })
 })
 
@@ -194,6 +291,23 @@ describe('等待博客时', () => {
     void loadRecentPosts(BLOG, 'zh').catch((error: PostsError) => (outcome = error.reason))
     await vi.advanceTimersByTimeAsync(7999)
     expect(signals).toHaveLength(2)
+    expect(outcome).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(outcome).toBe('超时')
+  })
+
+  it('带作者和不带作者两遍合计 8 秒超时', async () => {
+    vi.useFakeTimers()
+    const slow = () =>
+      new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(Response.json({ items: [] })), 3000),
+      )
+    let calls = 0
+    const signals = twice(slow, (signal) => (++calls === 1 ? slow() : aborted(signal)))
+    let outcome: string | undefined
+    void loadRecentPosts(BLOG, 'zh').catch((error: PostsError) => (outcome = error.reason))
+    await vi.advanceTimersByTimeAsync(7999)
+    expect(signals).toHaveLength(3)
     expect(outcome).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
     expect(outcome).toBe('超时')

@@ -9,6 +9,10 @@ const WARNING = '最近的文章没取到'
 
 type Lang = 'zh' | 'en'
 
+/** 博客打开作者资料后各篇的署名 */
+const by = (handle: string) => ({ author: { name: '某人', handle } })
+const OWNER = by('curry')
+
 const LOCALES: Record<Lang, string> = { zh: 'zh-CN', en: 'en-US' }
 const NOTES = /^(Written in Chinese|英文文章)$/
 
@@ -17,17 +21,23 @@ const english = (n: number, extra: Record<string, unknown> = {}) =>
     title: `Sample post ${n}`,
     summary: `Sample summary ${n}.`,
     language: 'en',
+    ...OWNER,
     ...extra,
   })
-const chinese = (n: number) => post(n, { language: 'zh' })
+const chinese = (n: number) => post(n, { language: 'zh', ...OWNER })
 
 /** 请求哪种语言给哪种 */
 const byLanguage =
   (lists: Partial<Record<Lang, unknown[]>>) =>
   (language: string | null): Reply => ({ items: lists[language as Lang] ?? [] })
 
+/** 各次请求问的语言；带作者条件的前面加上作者 */
 const asked = (blog: FakeBlog) =>
-  blog.requests.map((r) => new URL(r.url, 'https://curryxu.com').searchParams.get('language'))
+  blog.requests.map((r) => {
+    const query = new URL(r.url, 'https://curryxu.com').searchParams
+    const author = query.get('author')
+    return `${author ? `${author}:` : ''}${query.get('language')}`
+  })
 
 const headings = (page: Page) => region(page).getByRole('heading', { level: 3 })
 
@@ -239,14 +249,14 @@ test.describe('向博客取文章', () => {
     await page.waitForLoadState('networkidle')
     expect((await page.context().cookies()).map((cookie) => cookie.name)).toContain('cx_access')
     blog.reset()
-    blog.respond({ items: [post(1)] })
+    blog.respond({ items: [post(1, OWNER)] })
     const output = await recordOutput(page)
 
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(cards(page)).toHaveCount(1)
 
     expect(blog.requests.map((r) => [r.method, r.url])).toEqual([
-      ['GET', '/api/v1/posts?language=zh&page_size=3'],
+      ['GET', '/api/v1/posts?author=curry&language=zh&page_size=3'],
     ])
     expect(blog.requests[0].headers).not.toHaveProperty('cookie')
     expect(output.filter((line) => line.includes('securitypolicyviolation'))).toEqual([])
@@ -263,7 +273,7 @@ test.describe('向博客取文章', () => {
     await page.getByRole('button', { name: 'English' }).click()
     await expect(headings(page)).toHaveText(['Sample post 1', 'Sample post 2'])
     await expect(region(page).getByText(NOTES)).toHaveCount(0)
-    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en'])
 
     // 关于我 / 英文内容与中文对应：文章原文之外没有汉字
     const text = await page.locator('body').evaluate((body) => {
@@ -275,17 +285,17 @@ test.describe('向博客取文章', () => {
 
     await page.getByRole('button', { name: '中文' }).click()
     await expect(headings(page)).toHaveText(['示例：第 1 篇文章的标题'])
-    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en'])
   })
 
-  test('本语言为空时再请求一次：之后没有第三条', async ({ page, blog }) => {
+  test('站长没有可列的文章：带作者和不带各取两种，之后不再请求', async ({ page, blog }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await expectPlaceholder(page)
     await page.getByRole('button', { name: 'English' }).click()
     await expect(region(page)).toContainText('Posts coming soon')
     await expect(region(page)).toContainText('The first one will show up here')
     await expect(region(page).getByText(NOTES)).toHaveCount(0)
-    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en', 'zh', 'en'])
   })
 
   test('指向别处的地址：按取不到处理', async ({ page, blog }) => {
@@ -320,7 +330,7 @@ for (const lang of ['zh', 'en'] as const) {
         await expect(heading).toHaveAttribute('lang', declared[lang])
       }
       await expect(page.getByText(NOTES)).toHaveCount(0)
-      expect(asked(blog)).toEqual([lang])
+      expect(asked(blog)).toEqual([`curry:${lang}`])
     })
 
     test('没有本语言文章时列另一种：注明', async ({ page, blog }) => {
@@ -329,7 +339,7 @@ for (const lang of ['zh', 'en'] as const) {
       await expect(headings(page)).toHaveText(titles[other])
       await expect(headings(page).first()).toHaveAttribute('lang', declared[other])
       await expect(region(page).getByText(note, { exact: true })).toBeVisible()
-      expect(asked(blog)).toEqual([lang, other])
+      expect(asked(blog)).toEqual([`curry:${lang}`, `curry:${other}`])
     })
 
     test('答复里混着两种语言和不认识的语言：只列本语言', async ({ page, blog }) => {
@@ -338,7 +348,7 @@ for (const lang of ['zh', 'en'] as const) {
       await page.goto('/', { waitUntil: 'networkidle' })
       await expect(headings(page)).toHaveText([titles[lang][0]])
       await expect(page.getByText(NOTES)).toHaveCount(0)
-      expect(asked(blog)).toEqual([lang])
+      expect(asked(blog)).toEqual([`curry:${lang}`])
       expect(seen).toEqual([])
     })
 
@@ -350,10 +360,54 @@ for (const lang of ['zh', 'en'] as const) {
       await expect(headings(page).first()).toHaveAttribute('lang', 'zh-CN')
       await expect(page.getByText(NOTES)).toHaveCount(0 + (lang === 'en' ? 1 : 0))
       if (lang === 'en') await expect(region(page).getByText('Written in Chinese')).toBeVisible()
-      expect(asked(blog)).toEqual([lang])
+      expect(asked(blog)).toEqual([`curry:${lang}`])
     })
   })
 }
+
+test.describe('只列站长写的', () => {
+  test('别人的文章不出现：含已退出写作的人', async ({ page, blog }) => {
+    // 按作者条件筛，和线上博客一样；别人的排在前面
+    const all = (
+      [
+        [3, 'bob'],
+        [4, ''],
+        [1, 'curry'],
+        [5, 'bob'],
+        [2, 'curry'],
+      ] as const
+    ).map(([n, handle]) => ({ handle, item: post(n, by(handle)) }))
+    blog.respond((_, author) => ({
+      items: all
+        .filter((entry) => !author || entry.handle === author)
+        .slice(0, 3)
+        .map((entry) => entry.item),
+    }))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(headings(page)).toHaveText(['示例：第 1 篇文章的标题', '示例：第 2 篇文章的标题'])
+    expect(asked(blog)).toEqual(['curry:zh'])
+  })
+
+  test('带作者条件为空时，不带条件的答复里也不列别人的', async ({ page, blog }) => {
+    const seen = warnings(page)
+    blog.respond((_, author) => ({
+      items: author ? [] : [post(3, by('bob')), post(4, by(''))],
+    }))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expectPlaceholder(page)
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en', 'zh', 'en'])
+    expect(seen).toEqual([])
+  })
+
+  test('作者资料关着：带作者条件一律为空，列出不带条件的 3 篇', async ({ page, blog }) => {
+    blog.respond((_, author) => ({
+      items: author ? [] : [1, 2, 3].map((n) => post(n, { author: null })),
+    }))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(cards(page)).toHaveCount(3)
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en', 'zh'])
+  })
+})
 
 test.describe('切换语言换文章与等待', () => {
   test('切过去再切回来：旧文章立即消失，之后出骨架', async ({ page, blog }) => {
@@ -370,7 +424,7 @@ test.describe('切换语言换文章与等待', () => {
 
     await page.getByRole('button', { name: '中文' }).click()
     await expect(headings(page)).toHaveText(['示例：第 1 篇文章的标题'])
-    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en'])
   })
 
   test('两次都慢：从打开起 8 秒换成占位', async ({ page, blog }) => {
@@ -382,7 +436,7 @@ test.describe('切换语言换文章与等待', () => {
     const elapsed = Date.now() - start
     expect(elapsed).toBeGreaterThan(7500)
     expect(elapsed).toBeLessThan(10_000)
-    expect(asked(blog)).toEqual(['zh', 'en'])
+    expect(asked(blog)).toEqual(['curry:zh', 'curry:en'])
     expect(seen).toEqual([`${WARNING}：超时`])
   })
 
