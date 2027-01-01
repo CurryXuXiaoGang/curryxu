@@ -3,7 +3,7 @@
 ## 1. 首页只列站长写的文章
 
 - [x] 1.1 取文章带作者条件、按作者筛选、没有时不带条件再取（Req: 最近的文章列表、向博客取文章；Verify: 取文章模块与组件单元测试）
-- [x] 1.2 端到端覆盖开关开、关两种状态并更新请求地址与说明文档（Req: 向博客取文章；Verify: `posts.spec.ts`、`posts-restore.spec.ts` 两个浏览器通过）
+- [x] 1.2 端到端覆盖开关开、关两种状态并更新请求地址与说明文档（Req: 向博客取文章；Verify: `posts.spec.ts` 两个浏览器、`posts-restore.spec.ts`（仅 Chromium）通过）
 
 ## Workflow follow-up
 
