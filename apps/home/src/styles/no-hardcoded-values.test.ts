@@ -24,6 +24,7 @@ const NAV_STYLES = [
   'components/Footer.module.css',
   'features/home/social/social.module.css',
   'features/home/LatestPosts.module.css',
+  'features/admin/admin.module.css',
 ]
 
 /** Returns a list of underline-rule violations for a single CSS file.

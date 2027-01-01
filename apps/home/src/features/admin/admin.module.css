@@ -20,14 +20,36 @@
   border-bottom: 1px solid var(--border);
 }
 
-.tabs .tab {
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tabLink {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0;
-  padding-bottom: var(--space-2);
-  border-bottom: 2px solid var(--accent);
-  font-size: var(--text-lg);
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border-bottom: 2px solid transparent;
+  color: var(--fg-2);
+  text-decoration: none;
+}
+
+.tabLink:hover {
+  text-decoration: underline;
+}
+
+.tabLink:focus-visible {
+  text-decoration: underline;
+}
+
+/* 当前项不只靠颜色：加粗，下面一条线 */
+.tabLink[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .badge {
@@ -40,6 +62,7 @@
 
 .tabs .refresh {
   width: auto;
+  margin-left: auto;
   margin-bottom: var(--space-2);
 }
 
@@ -124,6 +147,146 @@
   border-left: 3px solid var(--accent);
   color: var(--fg-2);
   font-size: var(--text-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 读屏念成「要我做的 4」 */
+.count {
+  display: inline-block;
+}
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.state .action {
+  width: auto;
+}
+
+.block {
+  margin-bottom: var(--space-4);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+}
+
+.table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.person {
+  display: block;
+  min-height: var(--space-8);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.email {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.facts {
+  margin: var(--space-3) 0 0;
+}
+
+.facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.facts dt {
+  min-width: 7rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  flex: 1;
+  min-width: 12rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.date {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.steps time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 520px) {
