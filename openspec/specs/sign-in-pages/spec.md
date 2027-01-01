@@ -226,7 +226,7 @@ curryxu.com 上供三个站通用的账号页面：登录、注册、找回密�
 - **THEN** 页面显示「服务暂时不可用，请稍后重试」和「重试」，地址仍为 /account
 
 ### Requirement: 注销账号需二次确认
-点击「注销账号」MUST 先显示确认说明：账号三站通用；立即停用；三站个人数据都会清除，含我的秘书的聊天记录、任务和日历，以及博客的点赞、收藏和评论；博客作者的文章和图片也全部删除，想保留要先在博客退出写作；不可逆；充值订单和点数流水匿名保留。「取消」与「确认注销」分开，点确认前 MUST NOT 发出请求，连点只发一次。
+点击「注销账号」MUST 先显示确认说明：账号三站通用；立即停用；三站个人数据都会清除，含我的秘书的聊天记录、任务和日历，以及博客的点赞、收藏和评论；博客作者的文章和图片也全部删除，想保留要先在博客退出写作；上架到「我的秘书」插件市场的插件也停用，已经装了的人不能再使用；不可逆；充值订单和点数流水匿名保留。「取消」与「确认注销」分开，点确认前 MUST NOT 发出请求，连点只发一次。
 
 #### Scenario: 确认后注销
 - **GIVEN** 用户已打开确认说明
@@ -246,6 +246,11 @@ curryxu.com 上供三个站通用的账号页面：登录、注册、找回密�
 #### Scenario: 说明写到博客的内容
 - **WHEN** 用户分别以中文和英文打开确认说明
 - **THEN** 中文含「以及您在博客的点赞、收藏和评论」和「想保留文章，请先在博客退出写作」，英文含 `your likes, saved posts and comments on the blog` 和 `stop being an author on the blog first`
+
+#### Scenario: 说明写到上架的插件
+- **WHEN** 用户分别以中文和英文打开确认说明
+- **THEN** 中文在「想保留文章，请先在博客退出写作。」和「此操作不可逆。」之间是「您上架到「我的秘书」插件市场的插件也会停用，已经装了的人不能再使用。」
+- **AND** 英文在 `stop being an author on the blog first.` 和 `This cannot be undone.` 之间是 `Plugins you listed in the mysecretary plugin market stop working too, and people who installed them can no longer use them.`
 
 #### Scenario: 手机宽度不溢出
 - **GIVEN** 视口宽 320 像素
