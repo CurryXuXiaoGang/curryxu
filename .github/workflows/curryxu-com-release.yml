@@ -85,6 +85,7 @@ jobs:
         if: ${{ inputs.action != 'release-web' }}
         env:
           VERSION: ${{ inputs.version }}
+          AUTH_OWNER_ACCOUNT_ID: ${{ secrets.AUTH_OWNER_ACCOUNT_ID }}
         run: bash infra/release-auth.sh "$VERSION"
       - name: 发布静态页
         if: ${{ inputs.action != 'release-auth' }}
@@ -124,6 +125,7 @@ jobs:
         if: ${{ inputs.action == 'rollback-auth' }}
         env:
           VERSION: ${{ inputs.version }}
+          AUTH_OWNER_ACCOUNT_ID: ${{ secrets.AUTH_OWNER_ACCOUNT_ID }}
         run: bash infra/rollback-auth.sh "$VERSION"
       - name: 回滚静态页
         if: ${{ inputs.action == 'rollback-web' }}

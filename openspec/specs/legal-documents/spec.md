@@ -257,7 +257,7 @@
 
 #### Scenario: 注销通知里的用户编号
 - **WHEN** 读取四份正文的注销说明和隐私政策的保存期限表
-- **THEN** 中文含「用户编号会保留到通知都送达，每一条送达后立即删除」「我们开始向博客发送注销通知以后」，英文含 `your user ID is kept until every notice is delivered`、`once we start sending account deletion notices to the blog`
+- **THEN** 中文含「用户编号会保留到通知都送达，每一条送达后立即删除」「为通知我的秘书和博客清除数据」，英文含 `your user ID is kept until every notice is delivered`、`so that mysecretary and the blog can be told to clear their data`
 - **AND** 保存期限表含「注销通知记录（只含用户编号）」或 `Account deletion notice record (user ID only)`
 
 #### Scenario: 注销后保留的设置
@@ -330,8 +330,8 @@
 
 #### Scenario: 写作后台读取登录标记
 - **WHEN** 读取中文和英文隐私政策的博客部分
-- **THEN** 中文含「博客的服务器生成文章页面时不读取它」「用来认出您的账号」「打开写作后台或在那里操作时，博客也会读取它」「是不是博客作者、是否通过了两步验证」「博客不保存它」
-- **AND** 英文含 `does not read it when producing a post's page`、`to recognize your account`、`writing dashboard`、`whether you are a blog author and whether you passed two-step verification`、`The blog does not store it`
+- **THEN** 中文含「博客的服务器生成文章页面时不读取它」「用来认出您的账号」「打开写作页面或在那里操作时，博客也会读取它」「确认您能不能写作」「博客不保存它」
+- **AND** 英文含 `does not read it when producing a post's page`、`to recognize your account`、`When you open the writing pages`、`check whether you can write`、`The blog does not store it`
 
 #### Scenario: 询问登录状态和语言
 - **WHEN** 读取中文和英文隐私政策的博客部分
@@ -358,10 +358,20 @@
 - **THEN** 中文含「您在搜索结果页点「登录」时」「只用来在登录后回到搜索结果页」
 - **AND** 英文含 `If you select "Sign in" on the search results page`、`only so that you can return to the search results after logging in`
 
+#### Scenario: 外站图片
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项的博客说明
+- **THEN** 中文含「我们自己写的文章里，可能有放在别的网站上的图片」「用户写的文章里，别的网站的图片只显示成链接」
+- **AND** 英文含 `Posts written by us may contain images hosted on other websites`、`images on other websites are shown only as links`
+
 #### Scenario: 旧说法不再出现
 - **WHEN** 读取四份正文
 - **THEN** 中文四份正文都不含「没有评论，也不要求您填写任何内容」「博客的服务器没有保存读者的账号数据」「以后博客增加评论等功能时，我们会先更新本政策」
 - **AND** 英文不含 `there are no comments`、`holds no account data about its readers`、`update this Policy first`
+
+#### Scenario: 邀请写作和举报文章的说法不再出现
+- **WHEN** 读取四份正文
+- **THEN** 中文都不含「受邀」「由我们邀请」「文章发布前不经我们审核」「可以举报文章」「对文章的举报」「我们开始向博客发送注销通知以后」「文章的作者和我们的评论除外」「任务归到哪个目标」
+- **AND** 英文都不含 `authors we invite`、`by our invitation`、`report posts`、`reports of posts`、`can report an article`、`not reviewed by us before they are published`、`once we start sending account deletion notices`、`comments by the author of the article and by us`、`which goal a task belongs to`
 
 ### Requirement: 不声称没有的功能
 四份正文 MUST NOT 声称系统具备：选择年龄档位、未成年人使用时长提醒或连续使用限制、对 AI 内容做标识、对输入输出做内容审查、开具电子发票，也 MUST NOT 声称日志记录助手回复的文字。
@@ -482,7 +492,7 @@
 - **THEN** 服务日志行中文含「含客户端错误信息」「14天」，英文含 `including client error information`、`14 days`
 
 ### Requirement: 载明使用记录
-两种语言的隐私政策 MUST 载明我的秘书的使用记录：记什么、不含用户所写内容、编号替换后仍能对回账号、默认打开与关闭办法、暂存与保存期限、用途和依据、接收方。
+两种语言的隐私政策 MUST 载明我的秘书的使用记录：记什么、不含用户所写内容、编号替换后仍能对回账号、默认打开与关闭办法、在管理页面上看得到最近多少天、关闭后管理页面显示什么、暂存与保存期限、用途和依据、接收方。
 
 #### Scenario: 记什么和怎么关
 - **WHEN** 读取中文和英文隐私政策第一条第（十四）项的开头段、五条和结尾段
@@ -499,6 +509,16 @@
 - **WHEN** 读取两种语言第一条第（十四）项的结尾段
 - **THEN** 中文含「在服务日志里保留14天」「可能留有您的用户编号」
 - **AND** 英文含 `stay in our service logs for 14 days`、`may retain your user ID`
+
+#### Scenario: 用运维命令查和在管理页面上看
+- **WHEN** 读取两种语言第一条第（十四）项的结尾段
+- **THEN** 中文含「我们用运维命令查看单个账号的使用记录时」「开放后，我们也将在第二条第（三）项所说的管理页面上查看使用记录」「全部用户的使用情况最多看最近90天」「最近30天的汇总和最近7天的每一步操作」
+- **AND** 英文含 `use operations commands to look up the usage records of one account`、`view usage records on the site management page described in Section 2(3)`、`at most the last 90 days`、`a summary of the last 30 days and each action of the last 7 days`
+
+#### Scenario: 关掉使用数据统计后管理页面显示什么
+- **WHEN** 读取两种语言第一条第（十四）项的结尾段
+- **THEN** 中文含「管理页面上您在我的秘书里的使用情况（包括装了哪些插件）只显示「已关闭」」
+- **AND** 英文含 `how you use mysecretary (including which plugins you installed) is shown only as "turned off"`
 
 #### Scenario: 暂存和保存期限
 - **WHEN** 读取两种语言的登录 Cookie 项里以「退出登录时」开头的段落（英文以 `Both cookies are cleared` 开头）和保存期限表
@@ -519,15 +539,15 @@
 
 #### Scenario: 隐私政策的主要变化
 - **WHEN** 读取两种语言隐私政策的本次更新
-- **THEN** 中文含「本次更新（V3.10）的主要变化」，英文含 `Main changes in this update (V3.10)`
-- **AND** 中文含「连接有道云笔记」「接入您自己填的外部服务」「在复盘里让 AI 给做完的事归类」「开放插件市场」「别人能看到什么」
-- **AND** 英文含 `connect Youdao Note`、`connect external services you enter yourself`、`have AI sort finished tasks into categories`、`a plugin market will open`、`what others can see`
+- **THEN** 中文含「本次更新（V3.12）的主要变化」，英文含 `Main changes in this update (V3.12)`
+- **AND** 中文含「只有我们能打开、要通过两步验证的管理页面」「同一个账号在三个站的部分情况放在一起看」「看得到什么、看不到什么」「全站每天的阅读总数」
+- **AND** 英文含 `a site management page that only we can open, after two-step verification`、`some information about one account on all three sites can be seen together`、`what can and cannot be seen there`、`a total number of views for the whole site for each day`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
-- **THEN** 中文含「本次更新（V3.10）的主要变化」，英文含 `Main changes in this update (V3.10)`
-- **AND** 中文含「「有道云笔记」、接入外部服务和插件市场的规则」「上架插件的要求、审核和下架」「插件的权利归谁」
-- **AND** 英文含 `Youdao Note, connecting external services, and the plugin market`、`the requirements for listing a plugin, review and takedown`、`who holds the rights in a plugin`
+- **THEN** 中文含「本次更新（V3.12）的主要变化」，英文含 `Main changes in this update (V3.12)`
+- **AND** 中文含「我们将在一个管理页面上看到什么」「博客将记全站每天的阅读总数」「本协议的其他内容没有变化」
+- **AND** 英文含 `what we will see on a site management page`、`a total number of views for the whole site for each day`、`nothing else in these Terms has changed`
 
 ### Requirement: 载明账号语言的保存和共用
 两种语言的隐私政策 MUST 载明账号保存用户登录后选过的界面语言和它的更新计数、哪些地方共用它、从何时起共用、设备上记住什么、日志里记什么。
@@ -566,19 +586,19 @@
 - **AND** 英文含 `the payment order number, transaction number, payment amount, Alipay's signature`、`recorded in the access logs as well`、`only so that you can return to the top-up page after logging in`
 
 ### Requirement: 载明复盘建议的数据
-两种语言的隐私政策 MUST 载明保存目标要不要拆成任务、任务归到哪个目标、目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么（按周、月、季或年复盘时是正在看的那一期）、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
+两种语言的隐私政策 MUST 载明保存目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标和后来从哪些目标里去掉了、目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么（按周、月、季或年复盘时是正在看的那一期）、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
 
 #### Scenario: 保存的内容和期限
 - **WHEN** 读取两种语言隐私政策第一条第（四）项、保存期限表和亚马逊云科技行
-- **THEN** 中文第（四）项含「目标要不要拆成任务，任务归到哪个目标；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议」
-- **AND** 英文第（四）项含 `whether a goal is to be split into tasks, and which goal a task belongs to; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
+- **THEN** 中文第（四）项含「目标要不要拆成任务，目标算在哪个更大的目标里；任务归到哪些目标，以及后来从哪些目标里去掉了；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议」
+- **AND** 英文第（四）项含 `whether a goal is to be split into tasks, and which larger goal it counts toward; which goals a task belongs to, and which goals it was later removed from; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
 - **AND** 保存期限表聊天消息一行和亚马逊云科技行，中文含「复盘建议」，英文含 `review advice`
 
 #### Scenario: 发送给 DeepSeek 的内容
 - **WHEN** 读取两种语言隐私政策第二条（一）、DeepSeek 行和跨境传输段落
-- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「包括目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因」「您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数」「您正在看的那一期延期最多的任务的标题和次数」「那一期到期的目标和结果」「还会发送您正在看的那一期到期的目标」
-- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`、`including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`the most postponed tasks in the period you are viewing`、`the goals due in that period and their results`、`when you chat on the review page, the goals due in the period you are viewing`
-- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因）」「写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期」「另外附带您正在看的那一期到期的目标」，英文含 `writing review advice and sorting finished tasks into categories when you ask for it`、`tasks (including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones)`、`for writing review advice, only`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`also the goals due in the period you are viewing`
+- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「包括目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因」「您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数」「您正在看的那一期延期最多的任务的标题和次数」「那一期到期的目标和结果」「还会发送您正在看的那一期到期的目标」
+- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`、`including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`the most postponed tasks in the period you are viewing`、`the goals due in that period and their results`、`when you chat on the review page, the goals due in the period you are viewing`
+- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因）」「写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期」「另外附带您正在看的那一期到期的目标」，英文含 `writing review advice and sorting finished tasks into categories when you ask for it`、`tasks (including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones)`、`for writing review advice, only`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`also the goals due in the period you are viewing`
 - **AND** 跨境传输段落中文含「写复盘建议用到的任务和目标数据」，英文含 `the task and goal data used to write review advice`
 
 #### Scenario: 协议里的同意
@@ -672,10 +692,15 @@
 - **THEN** 「阅读量」段中文含「停留约5秒」「摘要，只放在内存里」「以及第一次和最近一次计数的时间」「不记录谁看了什么」「不使用 Cookie 和浏览器存储」「分别保留30天和14天」
 - **AND** 英文含 `stay for about 5 seconds`、`held only in memory`、`plus the times of the first and latest counted views`、`does not record who read what`、`no cookies or browser storage`、`30 and 14 days respectively`
 
+#### Scenario: 全站每天的阅读总数
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项「阅读量」段和保存期限表
+- **THEN** 「阅读量」段中文含「开放后还将记全站每天的阅读总数，只有日期和次数，不含任何人的信息」，英文含 `once this opens, it will also keep a total number of views for the whole site for each day, which is only a date and a count with no information about anyone`
+- **AND** 保存期限表「博客全站每天的阅读总数」行中文含「开放后记录」「长期保留」「不含任何人的信息」，英文含 `recorded once this opens`、`Kept long-term`、`containing no information about anyone`
+
 #### Scenario: 读者数据和评论草稿
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的互动段
-- **THEN** 中文含「账号编号、昵称和昵称修改过的次数」「评论发出后不能修改」「博客不保存您的邮箱」「当前标签页里」
-- **AND** 英文含 `your account number, your nickname, and how many times it has been changed`、`Comments cannot be edited once posted`、`The blog does not store your email`、`current browser tab`
+- **THEN** 中文含「账号编号、昵称和昵称修改过的次数」「您举报了哪条评论」「评论发出后不能修改」「博客不保存您的邮箱」「当前标签页里」
+- **AND** 英文含 `your account number, your nickname, and how many times it has been changed`、`which comments you reported`、`Comments cannot be edited once posted`、`The blog does not store your email`、`current browser tab`
 
 #### Scenario: 保存期限
 - **WHEN** 读取两种语言隐私政策的保存期限表
@@ -685,12 +710,12 @@
 
 #### Scenario: 用途、接收方和自助途径
 - **WHEN** 读取两种语言隐私政策
-- **THEN** 中文产品表博客行含「陆续开放」，限流、用途、法律依据、存储地点和亚马逊云科技行都写到博客，第五条（八）含「blog.curryxu.com/me」和「对文章的举报按第三条的期限删除」
-- **AND** 英文对应含 `being opened gradually`、`by your account number`、`reviewing comments and handling reports`、`blog databases`、`blog.curryxu.com/me`
-- **AND** 中文第一条第（十五）项含「您在博客写的评论、文章和上传的图片除外」，英文含 `the comments and posts you write`
+- **THEN** 中文产品表博客行含「陆续开放」，限流、用途、法律依据、存储地点和亚马逊云科技行都写到博客（含「审核在博客提交的文章」），第五条（八）含「blog.curryxu.com/me」「导出或删除您的点赞、收藏、评论和举报」
+- **AND** 英文对应含 `being opened gradually`、`by your account number`、`reviewing comments and handling reports`、`reviewing posts submitted on the blog`、`export or delete your likes, saved posts, comments, and reports`、`blog databases`、`blog.curryxu.com/me`
+- **AND** 中文第一条第（十五）项含「您在博客写的评论、文章、简介和上传的图片除外」，英文含 `the comments, posts, and bio you write`
 
 ### Requirement: 载明博客内容谁能看到
-两种语言的隐私政策 MUST 载明博客上哪些内容公开、哪些只有本人或审核的人看得到、举报人是否显示，以及公开内容可能被复制、删除后收不回副本。
+两种语言的隐私政策 MUST 载明博客上哪些内容公开、哪些只有本人或审核的人看得到、举报人是否显示，以及公开内容可能被复制、删除后收不回副本；MUST 写明博客后台和管理页面是两回事。
 
 #### Scenario: 评论和数量公开
 - **WHEN** 读取两种语言隐私政策第四条（二）
@@ -699,31 +724,58 @@
 
 #### Scenario: 不公开的部分
 - **WHEN** 读取两种语言隐私政策第四条（二）
-- **THEN** 中文含「只有您自己和审核的人能看到」「看不到您的邮箱，也看不到是谁举报的」「提醒邮件，里面不含举报的内容和您的账号信息」
-- **AND** 英文含 `only by you and the reviewers`、`not your email or who made a report`、`neither the report nor your account information`
+- **THEN** 中文含「只有您自己和审核的人能看到」「看不到您的邮箱，也看不到是谁举报的」「审核评论的人只有我们」
+- **AND** 英文含 `only by you and the reviewers`、`not your email or who made a report`、`Comments are reviewed only by us`
+
+#### Scenario: 用户文章的审核和后台能看到什么
+- **WHEN** 读取两种语言隐私政策第四条（二）
+- **THEN** 中文含「审核的人只有我们」「公开之前，只有您自己和我们能看到您提交的内容和里面的图片」「您的笔名、主页地址和开始写作的日期（您开始写作以后就能看到）、提交的时间、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间」「后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片」「没通过或下架的原因，只有您自己和我们能看到」
+- **AND** 英文含 `are reviewed only by us`、`only you and we can see what you submitted and the images in it`、`your pen name, page address, and the date you started writing (from the time you start writing)`、`The admin pages do not show your email or account number`、`Only you and we can see why something was not approved or was taken down`
+
+#### Scenario: 博客后台和管理页面是两回事
+- **WHEN** 读取两种语言隐私政策第四条（二）
+- **THEN** 中文含「博客后台和第二条第（三）项所说的管理页面是两回事，管理页面会显示部分遮住的邮箱」
+- **AND** 英文含 `admin pages are separate from the site management page described in Section 2(3), which does show your partly hidden email address`
+
+#### Scenario: 提醒邮件里没有什么
+- **WHEN** 读取两种语言隐私政策第四条（二）
+- **THEN** 中文含「提醒邮件，里面不含标题、正文、笔名和您的账号信息」
+- **AND** 英文含 `contains no title, text, pen name, or account information`
 
 ### Requirement: 载明博客作者的数据
-两种语言的隐私政策 MUST 载明博客作者的资料、邀请、文章、草稿、图片和举报下架记录收集什么、哪些公开、保存多久，以及浏览器备份、导出、退出写作、注销和停用后怎样处理。
+两种语言的隐私政策 MUST 载明谁能在博客写文章，作者资料、文章、草稿、图片、审核记录和停用记录收集什么、哪些公开、保存多久，以及浏览器备份、导出、退出写作、注销和停用后怎样处理。
 
 #### Scenario: 作者段落
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的作者段
-- **THEN** 中文含「两步验证」「去掉拍摄地点」「账号编号和邮箱不公开」「浏览器里留一份备份」「已注销的作者」「请在注销前先退出写作」
-- **AND** 英文含 `two-step verification`、`where a photo was taken is removed`、`not made public`、`backed up in your browser`、`Former author`、`stop being an author before you delete your account`
+- **THEN** 中文含「去掉拍摄地点」「账号编号、邮箱、审核状态和原因不公开」「浏览器里留一份备份」「已注销的作者」「请在注销前先退出写作」
+- **AND** 英文含 `where a photo was taken is removed`、`are not made public`、`backed up in your browser`、`Former author`、`stop being an author before you delete your account`
+
+#### Scenario: 谁能写和审核后公开
+- **WHEN** 读取两种语言隐私政策的产品表博客行和第一条第（十一）项的作者段
+- **THEN** 中文含「登录后就可以在博客写文章；文章、笔名、主页地址和简介经我们审核通过后才公开」「只打开写作页面、还没开始写作的，我们不保存作者资料」「您没有公开的文章时，别人打不开您的作者主页」
+- **AND** 产品表博客行含「用户写的文章经我们审核后才公开」
+- **AND** 英文含 `once you are logged in you can write on the blog`、`become public only after we approve them`、`we store no author record`、`others cannot open your author page`、`posts by users become public only after we approve them`
+
+#### Scenario: 审核时保存什么
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项的作者段
+- **THEN** 中文含「审核状态、提交的时间、版本和编号，没通过或下架的，还保存我们写的原因」「修改后也要审核，通过之前别人看到的是原来的内容」
+- **AND** 英文含 `its review status and the time, version, and number of the submission`、`until they are approved, others keep seeing what was there before`
 
 #### Scenario: 停用以后和删除后的记录
 - **WHEN** 读取两种语言隐私政策
-- **THEN** 中文作者段含「停用您的作者资格后」「退出写作并选择删除」
-- **AND** 保存期限表中文有作者资料、邀请链接、文章和草稿、图片、删除后留下的记录、文章举报、下架记录七行，图片行含「30天内可以恢复」，文章举报行含「180天」
-- **AND** 英文含 `withdraw your author status`、`within 30 days`、`180 days`
+- **THEN** 中文作者段含「我们停用您的作者资格，或者暂停所有人的写作时」「单独留下您的账号编号和停用的时间」
+- **AND** 保存期限表中文有作者资料、停用记录、文章和草稿、图片、删除后留下的记录、审核记录六行，图片行含「30天内可以恢复」
+- **AND** 停用记录行含「退出写作不会删除它」，审核记录行含「等待审核的，保存到您撤回提交、下线文章或者审核通过；没通过或下架的，保存到您再次提交、放弃修改或者删除草稿，原因只留最近一次；您退出写作或注销账号时，都会删除」，文章和草稿行含「包括等待审核和没通过审核的文章」
+- **AND** 英文含 `withdraw your author status or pause writing`、`we separately keep your account number`、`within 30 days`、`stopping being an author does not delete it`、`While waiting for review: kept until you withdraw the submission, unpublish the post, or it is approved; if not approved or taken down: kept until you submit again, discard the changes, or delete the draft, with only the latest reason kept; all are deleted when you stop being an author or delete your account`、`waiting for review or were not approved`
 
 #### Scenario: 下架停用日志、保留文章和停用以后
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的作者段
-- **THEN** 中文含「服务日志只记内部编号和做了什么，不记您的账号编号和文章内容」「您自己在这些文章下写的评论会删除」「不能再写作、上传和审核评论」
-- **AND** 英文含 `the service logs record only an internal number and what was done`、`the comments you wrote on those posts are deleted`、`you can no longer write, upload, or review comments`
+- **THEN** 中文含「服务日志记下做了什么和内部编号，不记您的账号编号、笔名、文章内容和原因」「您自己在这些文章下写的评论会删除」「您不能再写作和上传，也不能自己下线文章」
+- **AND** 英文含 `the service logs record what was done and internal numbers`、`the comments you wrote on those posts are deleted`、`you can no longer write or upload, and you cannot unpublish posts yourself`
 
 #### Scenario: 主页地址和删除后的记录
 - **WHEN** 读取两种语言隐私政策的保存期限表
-- **THEN** 作者资料行中文含「主页地址会单独长期保留，只用来防止别人冒用，不再对应您的账号」，英文含 `the page address is kept on its own long-term`
+- **THEN** 作者资料行中文含「公开过的主页地址会和退出写作或注销的月份一起单独长期保留，只用来防止别人冒用，不再对应您的账号」，英文含 `a page address that has been public is kept on its own long-term, together with the month`
 - **AND** 删除后留下的记录行中文含「状态」「文件格式」「只标明内容已删除」，英文含 `status`、`file format`、`only show that the content was deleted`
 
 ### Requirement: 载明评论规则和作者守则
@@ -731,21 +783,21 @@
 
 #### Scenario: 评论规则和违规措施
 - **WHEN** 读取两种语言用户协议
-- **THEN** 第七条（三）中文含「经审核通过后才公开」「含网址的评论也一样」「自动隐藏」，英文含 `only after approval`、`containing a web address`、`hidden automatically`
+- **THEN** 第七条（三）中文含「经审核通过后才公开」「含网址的评论也一样（我们自己的评论除外）」「我们可以隐藏或删除违反本协议的评论」「自动隐藏」，英文含 `only after approval`、`containing a web address`、`(except our own comments)`、`We may hide or delete comments`、`hidden automatically`
 - **AND** 第十条（三）中文含「禁止在博客评论、下架文章、停用作者资格」，英文含 `bar you from commenting on the blog`
 - **AND** 第九条（五）中文含「不代表我们」，英文含 `do not represent ours`
 
 #### Scenario: 作者守则
 - **WHEN** 读取两种语言用户协议
-- **THEN** 第七条（四）中文含「原创的或您有权使用」「文章发布前不经我们审核」「不能重新发布」「support@curryxu.com」，英文含 `your own or that you have the right to use them`、`not reviewed by us before they are published`、`cannot publish it again`
-- **AND** 第一条（三）中文含「受邀的作者」，第四条（一）含「这些功能陆续开放」，第六条（一）含「您在博客的点赞」，英文含 `authors we invite`、`opened gradually`、`your likes, saved posts`
+- **THEN** 第七条（四）中文含「原创的或您有权使用」「经我们审核通过后才公开」「修改已公开的内容也要审核」「恢复之前您不能写作，退出后也不能重新开始」「我们会限制可以开始写作的账号数量」「support@curryxu.com」，英文含 `your own or that you have the right to use them`、`become public only after we approve them`、`changes to what is already public are reviewed as well`、`start again after you stop being an author`、`We limit how many accounts can start writing`
+- **AND** 第一条（三）中文含「用户写的文章经我们审核后才公开」，第四条（一）含「这些功能陆续开放」「您写的文章经我们审核后才公开」，第六条（一）含「您在博客的点赞」，英文含 `articles written by users become public only after we approve them`、`opened gradually`、`your likes, saved posts`
 
 ### Requirement: 载明作者文章的权利
 两种语言的用户协议 MUST 载明作者文章和图片的著作权归作者、授权给运营者的用途范围、停止展示的时点、退出写作和注销时的处理，以及读者评论的展示授权。
 
 #### Scenario: 授权范围
 - **WHEN** 读取两种语言用户协议第八条
-- **THEN** 第八条（四）中文含「著作权归作者」「除此之外我们不使用它们，也不转让给别人」「站点地图」，英文含 `belongs to the author`、`we will not use them for anything else or transfer them to anyone else`、`sitemap`
+- **THEN** 第八条（四）中文含「著作权归作者」「免费地审核它们」「除此之外我们不使用它们，也不转让给别人」「站点地图」，英文含 `belongs to the author`、`to review them`、`we will not use them for anything else or transfer them to anyone else`、`sitemap`
 - **AND** 第八条（二）中文含「您删除后，我们停止展示」，英文含 `once you delete them, we stop showing them`
 
 #### Scenario: 退出和注销
@@ -794,6 +846,12 @@
 - **AND** 协议中文含「连接有道云笔记，或者接入、安装外部服务，即同意」，英文含 `By connecting Youdao Note, or connecting or installing an external service, you consent`
 - **AND** 第 5 点中文含「查到的笔记的编号、标题」「要读的那一篇的编号和前4000字」，英文含 `the note numbers, titles`、`the number and the first 4,000 characters`
 - **AND** 网易行中文含「运营方为杭州网易竹邮科技有限公司」，英文含 `operated by Hangzhou NetEase Bamboo Mail Technology Co., Ltd.`；协议含「飞书、网易、您接入的外部服务」和 `Feishu, NetEase, external services you connect`；中文四份不含「网易有道」，英文不含 `NetEase Youdao`
+
+#### Scenario: 选文件夹
+- **WHEN** 读取两种语言隐私政策第一条第（十）项第 5 点、保存期限表和网易行
+- **THEN** 第 5 点中文含「您可以选笔记记到哪个文件夹」「只保存您选的那个文件夹的编号和名字」「我们会把这一篇挪到您选的文件夹」，英文含 `you can choose which folder your notes go into`、`store only the number and name of the folder you chose`、`we move that note into the folder you chose`
+- **AND** 文件夹行中文含「保存到您选回默认、断开连接、卸载插件或注销账号」，英文含 `Kept until you switch back to the default`
+- **AND** 网易行中文含「列出文件夹」「您选的文件夹的编号」，英文含 `listing folders`、`the number of the folder you chose`
 
 ### Requirement: 载明外部服务的数据
 两种语言的隐私政策 MUST 载明接入外部服务时保存什么、保存多久、什么内容发给该服务和 DeepSeek、什么不发送；用户协议 MUST 载明外部服务由第三方运营、改数据的功能直接执行。
@@ -874,3 +932,22 @@
 - **WHEN** 读取两种语言用户协议第八条第（五）款
 - **THEN** 中文含「权利归您」「写给使用者看的内容（不含提示词）」「除此之外我们不使用它，也不转让给别人」「我们删除您写的提示词和说明」
 - **AND** 英文含 `You keep the rights in plugins you list`、`(but not the prompts)`、`we will not use them for anything else or transfer them to anyone else`、`we delete the prompts and descriptions you wrote`
+
+### Requirement: 载明管理页面能看到什么
+两种语言的隐私政策 MUST 载明只有运营者能打开、要通过两步验证的管理页面能看到什么、看不到什么、使用记录看得到最近多少天、关闭使用数据统计后显示什么，以及它和博客后台是两回事；开放之前 MUST 写明是开放后才有。
+
+#### Scenario: 谁能打开和用来做什么
+- **WHEN** 读取两种语言隐私政策第二条以「管理页面：」开头的段落、使用目的段落和法律依据段落
+- **THEN** 该段中文含「开放后，我们将用一个只有我们能打开、要通过两步验证的页面」，英文含 `once it opens, we will use a page that only we can open, after two-step verification`
+- **AND** 使用目的中文含「在管理页面上查看等待我们处理的事、用户和使用概况」，英文含 `viewing what is waiting for us to handle and an overview of users and usage`
+- **AND** 法律依据中文含「在管理页面上了解有多少用户和他们怎么使用本服务」，英文含 `understanding on the site management page how many users there are and how they use the Service`
+
+#### Scenario: 页面上能看到什么
+- **WHEN** 读取两种语言隐私政策第二条的管理页面段落
+- **THEN** 中文含「等待审核的文章、笔名和简介」「等待审核和被反映问题的插件」「等待处理的评论条数」「注册人数」「部分遮住的邮箱（@ 前面最多显示前一半，@ 后面完整显示）」「取最近一次登录或续期的时间，没有会话记录时查不到」「最近30天用了几天」「装了哪些内置插件和另外几个插件」「最近7天的每一步操作」「公开文章数和发布时间」「点赞和收藏的次数」「活跃人数、留存」「博客每天的阅读总数」「累计读得最多的公开文章」
+- **AND** 英文含 `posts, pen names, and bios waiting for review`、`plugins waiting for review or with reported problems`、`the number of comments waiting for us`、`the number of registered users`、`at most the first half of the part before @ is shown`、`the latest time you logged in or a session was renewed, and not available when there is no session record`、`over the last 30 days, the number of days used`、`which built-in plugins are installed and how many other plugins`、`each action of the last 7 days`、`the number of public posts and when they were published`、`the numbers of likes and saves`、`the number of active users, retention`、`total views for each day`、`the public posts with the most views in total`
+
+#### Scenario: 页面上看不到什么
+- **WHEN** 读取两种语言隐私政策第二条的管理页面段落
+- **THEN** 中文含「看不到：聊天内容、任务名字、笔记和插件里记的内容」「自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）」「您读了哪篇文章、点赞和收藏了哪一篇」「完整的邮箱和密码」
+- **AND** 英文含 `does not show: chat content, task names, notes, or what is recorded in plugins`、`the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)`、`which posts you read, or which ones you liked or saved`、`your full email address or password`

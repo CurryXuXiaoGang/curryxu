@@ -38,7 +38,7 @@ function profile(user: Record<string, unknown>): Partial<User> {
 }
 
 export function parseSession(body: unknown): Session | null {
-  const { status, user, totpEnabled, mfa } = fields(body)
+  const { status, user, totpEnabled, mfa, owner } = fields(body)
   if (status === 'anonymous') return { status }
   if (status !== 'active' && status !== 'terms_required') return null
   const { id, email, nickname = null } = fields(user)
@@ -49,6 +49,7 @@ export function parseSession(body: unknown): Session | null {
     user: { id, email, nickname, ...profile(fields(user)) },
     totpEnabled: typeof totpEnabled === 'boolean' ? totpEnabled : undefined,
     mfa: mfa === true,
+    ...(owner === true && { owner }),
   }
 }
 

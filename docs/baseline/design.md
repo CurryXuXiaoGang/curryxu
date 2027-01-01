@@ -1,6 +1,6 @@
 # 设计基线（design.md）
 
-> 维护人：curry ｜ 版本：v1.4（2026-12-29）｜ 作用于：涉及界面的 specs、design、apply、verify
+> 维护人：curry ｜ 版本：v1.6（2027-01-01：后台铺满屏幕，新增令牌 `container-max-admin`，`update-owner-console-layout`）｜ 作用于：涉及界面的 specs、design、apply、verify
 >
 > 注意：这里是项目级设计规范，不是 OpenSpec change 里的 design.md（技术设计）。引用时请写完整路径。
 >
@@ -25,11 +25,11 @@
 ### 2.2 令牌契约（必须存在的语义令牌）
 | 类别 | 令牌 |
 |---|---|
-| 色彩 | `bg`、`surface`、`surface-warm`、`bg-showcase`、`fg`、`fg-reading`、`fg-2`、`muted`、`meta`、`border`、`border-input`、`accent`、`accent-on`、`accent-hover`、`accent-active`、`accent-text`、`accent-soft`、`success`、`warn`、`danger`、`success-text`、`warn-text`、`danger-text`、`success-soft`、`warn-soft`、`danger-soft` |
+| 色彩 | `bg`、`surface`、`surface-warm`、`bg-showcase`、`fg`、`fg-reading`、`fg-2`、`muted`、`meta`、`border`、`border-input`、`accent`、`accent-on`、`accent-hover`、`accent-active`、`accent-text`、`accent-soft`、`success`、`warn`、`danger`、`success-text`、`warn-text`、`danger-text`、`success-soft`、`warn-soft`、`danger-soft`、`heat-1`、`heat-2`、`heat-3`、`heat-4` |
 | 排版 | `font-body`、`font-mono`、`text-xs` 到 `text-2xl`、`text-reading`、`text-hero`、`text-hero-phone`、`text-page-title`、`text-page-title-phone`、`text-section-phone`、`leading-body`、`leading-reading`、`leading-tight`、`leading-snug` |
 | 间距与形状 | `space-1` 到 `space-12`、`radius-sm`、`radius-md`、`radius-lg`、`radius-pill` |
 | 交互 | `focus-ring`、`motion-fast`、`motion-base`、`ease-standard` |
-| 布局 | `container-max`、`container-gutter-*`、`section-y-*` |
+| 布局 | `container-max`、`container-max-admin`、`container-gutter-*`、`section-y-*` |
 | 控件 | `control-height` |
 
 **新增颜色的规则**：先对所有底色算对比度（§2.4），达标后才能进入令牌表。半透明颜色必须先叠加到底色上再算。
@@ -64,9 +64,10 @@
 | 字号阶梯 | 32 / 20 / 17 / 15 / 13 / 11px | 同 App 阶梯，删除旧 40 / 30 / 24px 阶梯，另加 text-reading（17px，长文） | 与 App 一致 |
 | fg-reading（深色） | 无此令牌 | #E3E6EA（降低深色长文眩光，对比度 12.40） | 阅读舒适度 |
 | 按钮悬停与按下态 | 无 | accent-hover / accent-active：浅色加深，深色提亮 | 网页交互需要；文字对比度全部 ≥ 4.5 |
+| 格子图四档 | 无此令牌 | `heat-1`…`heat-4`：同一色相由浅到深（深色下由暗到亮） | 单色表示多少，照后台样图 |
 | 控件高度 | 主按钮 52px | control-height（3.25rem = 52px），统一主按钮与输入框 | 并排输入框与按钮需对齐 |
-| 首页底色 | 无此令牌 | bg-showcase：浅色 #FFFFFF / 深色 #0F1011，只用于 curryxu.com 主页与下载页（含页眉、页脚、展开的菜单） | 照 owner 选定的样图 |
-| 首页与下载页大字号 | 无此令牌 | text-hero 5.25rem（84px）、text-hero-phone 2.625rem（42px）、text-page-title 3.5rem（56px）、text-page-title-phone 2.25rem（36px）、text-section-phone 1.625rem（26px）；`-phone` 用于视口 < 768px | 照 owner 选定的样图 |
+| 首页底色 | 无此令牌 | bg-showcase：浅色 #FFFFFF / 深色 #0F1011，只用于 curryxu.com 主页、下载页与后台（含页眉、页脚、展开的菜单） | 照 owner 选定的样图 |
+| 首页、下载页与后台大字号 | 无此令牌 | text-hero 5.25rem（84px）、text-hero-phone 2.625rem（42px）、text-page-title 3.5rem（56px）、text-page-title-phone 2.25rem（36px）、text-section-phone 1.625rem（26px）；`-phone` 用于视口 < 768px | 照 owner 选定的样图 |
 
 **完整取值表**（十六进制大写；浅色为默认，深色跟随系统偏好；来源列的「App」表示取 App 原值，「改动：…」对应上方改动列表的同名行）：
 
@@ -94,6 +95,7 @@
 | `warn-text` | #92400E | #FBBF24 | 改动：语义文字颜色（浅色下） |
 | `danger-text` | #B91C1C | #F87171 | 改动：语义文字颜色（浅色下） |
 | `success-soft` / `warn-soft` / `danger-soft` | rgba(16, 185, 129, 0.1) / rgba(245, 158, 11, 0.1) / rgba(239, 68, 68, 0.1) | rgba(52, 211, 153, 0.16) / rgba(251, 191, 36, 0.16) / rgba(248, 113, 113, 0.16) | App |
+| `heat-1` / `heat-2` / `heat-3` / `heat-4`（只用于后台格子图，0 用 `surface-warm`） | #99A8F6 / #7186F3 / #4F6AF0 / #2F43B0 | #3F52A8 / #566DDB / #7D92F6 / #B4C0FC | 改动：格子图四档 |
 | `focus-ring` | 2px solid #4F6AF0 | 2px solid #8296F7 | 改动：焦点环 |
 
 `success`、`warn`、`danger` 只用于背景、边框、图标；文字一律用对应的 `*-text`。装饰色不用于需要阅读的信息（`text-xs` 11px 同理，不承载需要阅读的信息）。
@@ -117,6 +119,7 @@
 | `border-input`（控件边界） | ≥ 3 | 3.33 / 3.35 |
 | `accent`（按钮边界与焦点环） | ≥ 3 | 4.10 / 5.66 |
 | `danger`（错误边框） | ≥ 3 | 3.42 / 5.61 |
+| `heat-1`（格子图最浅一档；更深各档依次更高） | ≥ 2 | 2.05 / 2.21 |
 
 另，`*-soft` 底色上的文字（`*-soft` 只铺在 `bg` 与 `surface` 上）：`success-text`、`warn-text`、`danger-text` 在各自淡色底上 4.71 / 6.61、6.20 / 7.34、5.36 / 4.96；`fg`、`fg-2`、`accent-text` 在 `accent-soft`（铺在 `surface`）上 16.79 / 12.69、5.58 / 9.24、5.25 / 4.92。
 
@@ -142,16 +145,16 @@
 | 元信息（日期等） | `text-sm` | 13px | 1.5 |
 | 角标、指示符 | `text-xs` | 11px | 1.5 |
 | 首页大标题（curryxu.com） | `text-hero`，< 768px 用 `text-hero-phone` | 84px / 42px | `leading-tight`（1.2） |
-| 下载页标题 | `text-page-title`，< 768px 用 `text-page-title-phone` | 56px / 36px | `leading-tight`（1.2） |
+| 下载页标题与后台页面标题 | `text-page-title`，< 768px 用 `text-page-title-phone` | 56px / 36px | `leading-tight`（1.2） |
 | 首页区块标题 | `text-2xl`，< 768px 用 `text-section-phone` | 32px / 26px | `leading-tight`（1.2） |
 
 字重只用 400 与 600。`html` 保持 `1rem`，界面字号设在 `body`，使 rem 仍以浏览器根字号为准。
 
 ## 4. 间距、宽度、形状
 - **间距尺度**（4px 基数）：4、8、12、16、20、24、32、48。
-- **容器**：最大 `1200px`；边距桌面 24px、平板 16px、手机 12px。
+- **容器**：最大 `1200px`；边距桌面 24px、平板 16px、手机 12px。例外：后台（/admin，含它的页眉和页脚）最大 `2400px`（`container-max-admin`，只用于后台；owner 2027-01-01）。
 - **阅读栏**：文章正文宽度 `42rem`（约 672px，17px 字号下一行约 39 个汉字），居中。
-- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框、首页、下载页与账号页的方格、面板；`radius-pill`（999px）用于胶囊形控件。
+- **圆角**：`radius-sm`（8px）用于小标签；`radius-md`（12px）用于按钮、输入框、卡片；`radius-lg`（20px）用于对话框、首页、下载页、账号页与后台的方格、面板；`radius-pill`（999px）用于胶囊形控件。
 - **层级**：零阴影零渐变。层级靠 `border` 与 `surface` 系列背景表达，悬停底用 `surface-warm`。
 - **工具页用同一套令牌，只是更紧凑**：区块纵向间距取 `space-8` 到 `space-12`，不使用内容站的 `section-y-*`。
 

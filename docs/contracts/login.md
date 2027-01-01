@@ -24,7 +24,7 @@
 | `POST /api/auth/refresh` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | App：`accessToken`、`refreshToken`。网页：`success`，发新的 `cx_access` |
 | `POST /api/auth/logout` | App、三个站的网页 | 刷新令牌 | App 传 `refreshToken` | `success`，令牌无效也算成功。网页会清掉两个 Cookie |
 | `POST /api/auth/account/delete` | App、curryxu.com、秘书网页 | 刷新令牌 | App 传 `refreshToken` | `success`。网页会清掉两个 Cookie |
-| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`、`language`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。不延长会话 |
+| `GET /api/auth/session` | 只给 curryxu.com 的页面 | `cx_refresh` | 无 | `status` 是 `anonymous`、`active` 或 `terms_required`，后两种带 `user`（`id`、`email`、`nickname`、`createdAt`、`passwordUpdatedAt`、`termsVersion`、`termsAgreedAt`、`nicknameRev`、`language`，见 3.2）、`totpEnabled`（账号是否开启两步验证）和 `mfa`（本会话是否通过）。账号是部署时指定的站点所有者时另带 `owner: true`，其他情况没有这个字段；它只用来决定账号页是否显示后台入口，不用于后台接口的准入。不延长会话 |
 | `GET /api/auth/signed-in` | 博客的页面 | `cx_refresh` | 无 | `signedIn`、`language`（见 3.2） |
 | `POST /api/auth/terms/agree` | 只给 curryxu.com 的页面 | `cx_refresh` | `version` | `success` |
 | `POST /api/auth/nickname` | 只给 curryxu.com 的页面 | `cx_refresh` | `nickname` | `nickname`、`nicknameRev`（见 3.2） |
@@ -42,6 +42,8 @@
 | `POST /api/legal/agree` | 只给 App | 访问令牌（Bearer） | `version` | `success` |
 
 成功都是 2xx，客户端不要写死具体数字。
+
+站长后台的接口（`/api/auth/admin/*`，只给过了两步验证的站长）和登录服务向两个子站取数的约定，见 [owner-console.md](owner-console.md)。
 
 ### 3.1 两步验证
 
@@ -299,6 +301,8 @@ CREATE TABLE users (
 秘书的老账号保留原编号，都小于 10001；新账号从 10001 开始，不会撞号。
 
 `nickname_rev`、`language`、`language_rev` 由登录服务自己迁移添加，带默认值或可空，搬账号脚本不用写它们。
+
+站长后台的用户名单按注册时间翻页，登录服务自己给 `users` 加索引 `idx_users_created_at (created_at, id)`，不改列。
 
 两步验证不改 `users`，只新增 `user_totp`、`totp_recovery_codes` 两张表和 `auth_sessions.mfa_at` 列，由登录服务自己迁移。
 

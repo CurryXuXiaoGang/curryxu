@@ -1,0 +1,308 @@
+/* 后台的图：一张图一种颜色，只用令牌 */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: var(--space-8);
+  }
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+}
+
+.muted {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ─── 折线 ─── */
+
+/* 并排的卡一样高时，折线图吃掉多出来的高度 */
+.chart {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--space-8) 1fr;
+  grid-template-rows: minmax(12rem, 1fr) var(--space-6);
+  padding-block-start: var(--space-3);
+}
+
+.yAxis,
+.xAxis {
+  position: relative;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.yAxis span {
+  position: absolute;
+  right: var(--space-2);
+  transform: translateY(-50%);
+}
+
+.xAxis {
+  grid-column: 2;
+  /* 和绘图区一样，给末端的数值留位置 */
+  margin-right: var(--space-8);
+}
+
+.xAxis span {
+  position: absolute;
+  top: var(--space-2);
+  white-space: nowrap;
+}
+
+.xAxis span[data-align='middle'] {
+  transform: translateX(-50%);
+}
+
+.xAxis span[data-align='end'] {
+  transform: translateX(-100%);
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  margin-right: var(--space-8);
+  border-radius: var(--radius-sm);
+  /* 竖着划仍然滚页面，横着划用来看每一天 */
+  touch-action: pan-y;
+}
+
+/* 绝对定位：不让 viewBox 的宽高比撑高这一行 */
+.plot svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.plot svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--border);
+}
+
+.area {
+  fill: var(--accent-soft);
+}
+
+.line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.cursor {
+  stroke: var(--border-input);
+  stroke-dasharray: 4 4;
+}
+
+/* 零长线段加圆头：图被拉伸时点还是圆的 */
+.dot {
+  stroke: var(--accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.endValue {
+  position: absolute;
+  margin-left: var(--space-2);
+  transform: translateY(-50%);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.readout {
+  min-height: var(--space-6);
+  margin: var(--space-2) 0 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+/* ─── 横条 ─── */
+
+/* 卡被并排的那张拉高时，几行匀开 */
+.bars {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.barLabel {
+  overflow-wrap: anywhere;
+}
+
+.track i {
+  display: block;
+  height: var(--space-3);
+  border-radius: 0 var(--space-1) var(--space-1) 0;
+  background-color: var(--accent);
+}
+
+.barValue {
+  min-width: var(--space-8);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ─── 格子图 ─── */
+
+.heat {
+  display: grid;
+  grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+  gap: calc(var(--space-1) / 2);
+  border-radius: var(--radius-sm);
+}
+
+.hour,
+.day {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.day {
+  align-self: center;
+  padding-right: var(--space-1);
+}
+
+.heat i,
+.legend i {
+  border-radius: var(--space-1);
+  background-color: var(--surface-warm);
+}
+
+.heat i {
+  aspect-ratio: 1;
+  min-width: 0;
+}
+
+.heat i[data-level='1'],
+.legend i[data-level='1'] {
+  background-color: var(--heat-1);
+}
+
+.heat i[data-level='2'],
+.legend i[data-level='2'] {
+  background-color: var(--heat-2);
+}
+
+.heat i[data-level='3'],
+.legend i[data-level='3'] {
+  background-color: var(--heat-3);
+}
+
+.heat i[data-level='4'],
+.legend i[data-level='4'] {
+  background-color: var(--heat-4);
+}
+
+.heat i[data-active] {
+  outline: var(--focus-ring-offset) solid var(--fg);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.legend i {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+/* ─── 表格 ─── */
+
+/* 「看表格」沉到卡片底，并排时对齐 */
+.details {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.details summary {
+  width: fit-content;
+  min-height: var(--space-6);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.scroll {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th[scope='row'] {
+  max-width: 14rem;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}

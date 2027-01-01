@@ -5,6 +5,13 @@ import { createDatabase, databaseConfig } from './harness'
 
 type MixedList = Extract<NonNullable<DataSourceOptions['migrations']>, unknown[]>
 
+async function userIndexes(dataSource: DataSource): Promise<string[]> {
+  const rows: { indexname: string }[] = await dataSource.query(
+    `SELECT indexname FROM pg_indexes WHERE tablename = 'users'`,
+  )
+  return rows.map((row) => row.indexname)
+}
+
 async function columns(dataSource: DataSource, table: string): Promise<unknown[]> {
   return dataSource.query(
     `SELECT column_name AS name, data_type AS type, character_maximum_length AS length,
@@ -255,6 +262,9 @@ describe('账号表接收迁入的账号', () => {
     try {
       await after.runMigrations()
       expect(await after.query('SELECT nickname_rev FROM users')).toEqual([{ nickname_rev: 0 }])
+      // 最新的一个只加索引
+      await after.undoLastMigration()
+      expect(await userIndexes(after)).not.toContain('idx_users_created_at')
       await after.undoLastMigration()
       expect(await columns(after, 'users')).not.toContainEqual(
         expect.objectContaining({ name: 'language_rev' }),
@@ -323,6 +333,29 @@ describe('账号表接收迁入的账号', () => {
       expect(await migrated.query('SELECT language, language_rev FROM users')).toEqual([
         { language: 'en', language_rev: 0 },
       ])
+    } finally {
+      await migrated.destroy()
+    }
+  })
+
+  it('名单用的索引只是加上去的：退掉再执行一遍，账号不变', async () => {
+    const migrated = new DataSource(dataSourceOptions(databaseConfig(await createDatabase())))
+    await migrated.initialize()
+    try {
+      await migrated.query(
+        `INSERT INTO users (email, password_hash) VALUES ('alice@example.com', 'x')`,
+      )
+      const before = await migrated.query('SELECT * FROM users')
+      const [index] = (await migrated.query(
+        `SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_users_created_at'`,
+      )) as { indexdef: string }[]
+      expect(index.indexdef).toContain('ON public.users USING btree (created_at, id)')
+
+      await migrated.undoLastMigration()
+      expect(await userIndexes(migrated)).not.toContain('idx_users_created_at')
+      expect(await migrated.runMigrations()).toHaveLength(1)
+      expect(await userIndexes(migrated)).toContain('idx_users_created_at')
+      expect(await migrated.query('SELECT * FROM users')).toEqual(before)
     } finally {
       await migrated.destroy()
     }

@@ -105,6 +105,15 @@ class WorkflowTest(unittest.TestCase):
             for old in ("apps/web", "apps/api", "NEXT_TELEMETRY_DISABLED"):
                 self.assertNotIn(old, text, os.path.basename(path))
 
+    def test_owner_account_id_reaches_release_and_rollback(self):
+        # 回滚同样要带上，否则换回旧版本时后台会被关掉
+        expected = "${{ secrets.AUTH_OWNER_ACCOUNT_ID }}"
+        for name, script in (("release", "release-auth.sh"), ("rollback", "rollback-auth.sh")):
+            job = self.jobs[name]
+            step = job["steps"][position(job, f"infra/{script}")]
+            self.assertEqual(step["env"]["AUTH_OWNER_ACCOUNT_ID"], expected)
+        self.assertEqual(self.text.count("AUTH_OWNER_ACCOUNT_ID }}"), 2)
+
     def test_release_all_runs_auth_then_web(self):
         job = self.jobs["release"]
         steps = job["steps"]

@@ -28,6 +28,14 @@ Parameters:
   AuthSecretArn:
     Type: String
     Description: curryxu-com/auth
+  OwnerAccountId:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: 后台站长的账号编号（仓库 secret AUTH_OWNER_ACCOUNT_ID）；空则后台关着
+
+Conditions:
+  HasOwner: !Not [!Equals [!Ref OwnerAccountId, '']]
 
 Resources:
   TaskDefinition:
@@ -58,6 +66,10 @@ Resources:
             - { Name: AUTH_SECRETARY_ORIGIN, Value: 'https://mysecretary.curryxu.com' }
             - { Name: AUTH_BLOG_ORIGIN, Value: 'https://blog.curryxu.com' }
             - { Name: AUTH_COOKIE_DOMAIN, Value: curryxu.com }
+            - !If
+              - HasOwner
+              - { Name: AUTH_OWNER_ACCOUNT_ID, Value: !Ref OwnerAccountId }
+              - !Ref AWS::NoValue
             - { Name: DB_HOST, Value: !Ref DbHost }
             - { Name: DB_PORT, Value: '5432' }
             - { Name: DB_NAME, Value: curryxu }

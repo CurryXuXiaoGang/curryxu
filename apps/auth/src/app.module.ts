@@ -1,6 +1,8 @@
 import { type DynamicModule, Global, Module, type Type } from '@nestjs/common'
 import { ScheduleModule } from '@nestjs/schedule'
 import type { AccountEventSender } from './account-events/account-event-sender'
+import { AdminModule } from './admin/admin.module'
+import type { SiteClient } from './admin/site-client'
 import { AccountEventsModule } from './account-events/account-events.module'
 import { AuthModule } from './auth/auth.module'
 import { CLOCK, type Clock } from './clock'
@@ -36,6 +38,7 @@ export class AppModule {
     extraModules: Type[] = [],
     emailSender?: EmailSender,
     eventSender?: AccountEventSender,
+    siteClient?: SiteClient,
   ): DynamicModule {
     return {
       module: AppModule,
@@ -47,6 +50,7 @@ export class AppModule {
         AccountEventsModule.forRoot(eventSender),
         AuthModule,
         LegalModule,
+        AdminModule.forRoot(siteClient),
         TokensModule,
         ...extraModules,
       ],

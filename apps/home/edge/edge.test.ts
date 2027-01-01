@@ -15,6 +15,7 @@ const PATHS = [
   '/register',
   '/forgot-password',
   '/account',
+  '/admin',
   '/legal/terms',
   '/legal/privacy',
 ]

@@ -57,7 +57,8 @@ deploy_app() {
     "LogGroupName=${log_group}" \
     "DbHost=${db_host}" \
     "DbSecretArn=${db_secret}" \
-    "AuthSecretArn=${auth_secret}" ||
+    "AuthSecretArn=${auth_secret}" \
+    "OwnerAccountId=${AUTH_OWNER_ACCOUNT_ID:-}" ||
     die "发布失败，原因见 describe-stack-events 与服务事件；原来在运行的版本继续服务"
 
   task_definition="$(stack_output "$APP_STACK" TaskDefinitionArn)"

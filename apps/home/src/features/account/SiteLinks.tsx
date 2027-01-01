@@ -3,8 +3,9 @@ import icon from '../../components/app-icon.png'
 import { origins } from '../../lib/config/origins'
 import { useI18n } from '../../lib/i18n'
 import { leaveGuard } from './leaveGuard'
-import { avatarText } from './profile'
 import styles from './account.module.css'
+
+const tileIcon = <img className={styles.tileIcon} src={icon} alt="" width="44" height="44" />
 
 /** 能去的站。disabled：离开这一页会丢掉还没保存的恢复码 */
 export function SiteLinks({ disabled }: { disabled: boolean }) {
@@ -13,18 +14,14 @@ export function SiteLinks({ disabled }: { disabled: boolean }) {
     <div className={styles.tiles}>
       <SiteTile
         href={origins.secretary}
-        icon={<img className={styles.tileIcon} src={icon} alt="" width="44" height="44" />}
+        icon={tileIcon}
         title={t.secretary}
         description={t.secretaryTagline}
         disabled={disabled}
       />
       <SiteTile
         href={origins.blog}
-        icon={
-          <span className={styles.tileIcon} aria-hidden="true">
-            {avatarText(t.blog, '')}
-          </span>
-        }
+        icon={tileIcon}
         title={t.blog}
         description={t.blogTagline}
         disabled={disabled}

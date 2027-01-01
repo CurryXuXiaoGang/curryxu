@@ -214,6 +214,9 @@ function defaultHtml(kind: LegalKind, lang: Lang) {
 }
 
 /** 一份全新的状态；reset 就是换一份新的。 */
+/** 总后台的统计样例（约定 §2.1）；没配时按两个站都没接上回 */
+export type Stats = { overview: (days: number) => object; users: object; user: object | null }
+
 export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   const users = new Map<string, User>()
   const sessions = new Map<string, Session>()
@@ -223,8 +226,45 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   let sentAt: number[] = []
   let termsVersion = DEFAULT_TERMS_VERSION
   let nextId = 10001
+  let ownerId: string | null = null
+  let todo: object = {
+    secretary: { status: 'not_ready' },
+    blog: { status: 'not_ready' },
+  }
+
+  let stats: Stats = {
+    overview: () => ({
+      from: '2026-12-02',
+      to: '2026-12-31',
+      users: { total: 0, new: 0 },
+      secretary: { status: 'not_ready' },
+      blog: { status: 'not_ready' },
+    }),
+    users: {
+      items: [],
+      page: 1,
+      pageSize: 50,
+      total: 0,
+      secretaryStatus: 'not_ready',
+      blogStatus: 'not_ready',
+    },
+    user: null,
+  }
 
   const timestamp = () => new Date(now()).toISOString()
+
+  /** 总后台的进入条件：不是所有者一律 404，没过两步验证 403 */
+  function asOwner(token: string | undefined, body: () => object) {
+    const session = findSession(token)
+    if (!session || session.user.id !== ownerId) {
+      return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
+    }
+    if (!session.mfa) {
+      const refused = { statusCode: 403, message: '请求格式不正确', mfaRequired: true }
+      return { status: 403, body: refused }
+    }
+    return { status: 200, body: body() }
+  }
 
   function addUser(u: Pick<User, 'email' | 'password' | 'nickname' | 'termsVersion'>) {
     const user: User = {
@@ -349,6 +389,8 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       createdAt?: string
       passwordUpdatedAt?: string
       language?: Lang
+      /** 站点所有者：只有这个账号看得到总后台 */
+      owner?: boolean
     }) {
       const { email, password, nickname = null, termsVersion: agreed = termsVersion } = u
       const user = addUser({ email: normalize(email), password, nickname, termsVersion: agreed })
@@ -356,6 +398,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       user.passwordUpdatedAt = u.passwordUpdatedAt ?? null
       user.language = u.language ?? null
       if (u.totp) issueRecoveryCodes(user)
+      if (u.owner) ownerId = user.id
     },
 
     codeFor(email: string, purpose: Purpose): string {
@@ -491,6 +534,7 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
         },
         totpEnabled: session.user.recoveryCodes !== null,
         mfa: session.mfa,
+        ...(session.user.id === ownerId && { owner: true as const }),
       }
     },
 
@@ -580,6 +624,31 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
 
     totpRegenerate(token: string | undefined, body: Record<string, unknown>) {
       return issueRecoveryCodes(checkManage(token, body, { totpOnly: true }))
+    },
+
+    /** 总后台的清单和统计（docs/contracts/owner-console.md） */
+    adminTodo: (token: string | undefined) => asOwner(token, () => todo),
+    adminOverview: (token: string | undefined, days: number) =>
+      asOwner(token, () => stats.overview(days)),
+    adminUsers: (token: string | undefined) => asOwner(token, () => stats.users),
+    // 没配样例时和真服务一样：没有这个账号
+    adminUser(token: string | undefined) {
+      const reply = asOwner(token, () => stats.user ?? {})
+      if (reply.status !== 200 || stats.user) return reply
+      return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
+    },
+
+    setStats(value: Stats) {
+      stats = value
+    },
+
+    setTodo(value: object) {
+      todo = value
+    },
+
+    /** 会话还在，但本次登录不再算通过两步验证 */
+    forgetSecondFactor() {
+      for (const session of sessions.values()) session.mfa = false
     },
 
     legalVersions: () => ({ termsVersion, privacyVersion: termsVersion }),

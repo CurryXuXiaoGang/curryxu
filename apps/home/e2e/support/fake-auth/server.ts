@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Origins } from '../../../src/lib/config/origins.ts'
-import { ApiError, createState, type LegalKind, type Mail } from './state.ts'
+import { ApiError, createState, type LegalKind, type Mail, type Stats } from './state.ts'
 
 type State = ReturnType<typeof createState>
 type Lang = 'zh' | 'en'
@@ -27,6 +27,7 @@ type Call = {
   token: string | undefined
   lang: Lang
   ip: string
+  query: URLSearchParams
 }
 
 export type FakeAuth = ReturnType<typeof createFakeAuth>
@@ -89,6 +90,10 @@ export function createFakeAuth(o: {
       const stale = token && body.status === 'anonymous'
       return { status: 200, body, cookies: stale ? cleared : undefined }
     },
+    'auth/admin/todo': ({ state, token }) => state.adminTodo(token),
+    'auth/admin/overview': ({ state, token, query }) =>
+      state.adminOverview(token, Number(query.get('days') ?? 30)),
+    'auth/admin/users': ({ state, token }) => state.adminUsers(token),
     'auth/totp': ({ state, token }) => ({ status: 200, body: state.totpStatus(token) }),
     'legal/version': ({ state }) => ({ status: 200, body: state.legalVersions() }),
     'legal/terms': legal('terms'),
@@ -100,6 +105,10 @@ export function createFakeAuth(o: {
     string,
     { origins: string[]; cors?: true; limited?: true; run: (call: Call) => Reply }
   > = {
+    'auth/admin/user': {
+      origins: [home],
+      run: ({ state, token }) => state.adminUser(token),
+    },
     'auth/email/send-code': {
       origins: [home],
       limited: true,
@@ -280,6 +289,7 @@ export function createFakeAuth(o: {
       token: readCookie(req, 'cx_refresh'),
       lang: english ? 'en' : 'zh',
       ip: req.socket.remoteAddress ?? '',
+      query: new URLSearchParams((req.url ?? '').split('?')[1]),
     }
     let reply: Reply
     try {
@@ -312,6 +322,9 @@ export function createFakeAuth(o: {
     seedUser: (user: Parameters<State['seedUser']>[0]) => state.seedUser(user),
     codeFor: (...args: Parameters<State['codeFor']>) => state.codeFor(...args),
     setTermsVersion: (version: string) => state.setTermsVersion(version),
+    setTodo: (todo: object) => state.setTodo(todo),
+    setStats: (stats: Stats) => state.setStats(stats),
+    forgetSecondFactor: () => state.forgetSecondFactor(),
     setLegalHtml: (kind: LegalKind, html: string) => state.setLegalHtml(kind, html),
     /** 让接下来 times 次请求出故障，缺省 1 次 */
     fault(op: string, fault: Fault, times = 1) {

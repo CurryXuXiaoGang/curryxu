@@ -24,6 +24,7 @@ APP_ENV = {
     "EMAIL_PROVIDER": "ses",
     "SES_REGION": "ap-southeast-1",
     "SES_FROM_ADDRESS": "no-reply@curryxu.com",
+    "AUTH_OWNER_ACCOUNT_ID": {"Ref": "OwnerAccountId"},
 }
 
 
@@ -85,7 +86,8 @@ class TemplateTest(unittest.TestCase):
         return container
 
     def environment(self):
-        entries = self.container()["Environment"]
+        # 带条件的项按条件成立时算；条件本身由各模板的用例断言
+        entries = [e["Fn::If"][1] if "Fn::If" in e else e for e in self.container()["Environment"]]
         env = {e["Name"]: e["Value"] for e in entries}
         self.assertEqual(len(env), len(entries), "环境变量重名")
         return env
@@ -165,6 +167,19 @@ class AppTest(TemplateTest):
         self.assertEqual(self.secrets(), APP_SECRETS)
         self.assertLessEqual({"DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"}, set(self.environment()) | set(self.secrets()))
         self.assertNotIn("Command", self.container())
+
+    def test_owner_account_id(self):
+        """站长编号不回显；没给时任务里根本没有这个变量"""
+        parameter = self.template["Parameters"]["OwnerAccountId"]
+        self.assertEqual((parameter["Type"], parameter["Default"], parameter["NoEcho"]), ("String", "", True))
+        self.assertEqual(
+            self.template["Conditions"]["HasOwner"],
+            {"Fn::Not": [{"Fn::Equals": [{"Ref": "OwnerAccountId"}, ""]}]},
+        )
+        (entry,) = [e["Fn::If"] for e in self.container()["Environment"] if "Fn::If" in e]
+        self.assertEqual(entry[0], "HasOwner")
+        self.assertEqual(entry[2], {"Ref": "AWS::NoValue"})
+        self.assertNotIn("OwnerAccountId", json.dumps(self.template.get("Outputs", {}), default=str))
 
     def test_every_variable_the_code_reads_is_set(self):
         names = variables(source("config.ts").replace("Symbol('AUTH_CONFIG')", "")) - OPTIONAL - ONE_OFF

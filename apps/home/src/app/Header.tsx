@@ -163,7 +163,7 @@ function MobileMenu({ entry }: { entry: AccountEntry }) {
 }
 
 export function Header() {
-  const { lang, t, setLang } = useI18n()
+  const { lang, t, setLang, fixed } = useI18n()
   const narrow = useSyncExternalStore(subscribeViewport, isNarrow)
   const other = lang === 'zh' ? 'en' : 'zh'
   const entry = useAccountEntry()
@@ -174,14 +174,16 @@ export function Header() {
           curryxu
         </a>
         {!narrow && <DesktopNav entry={entry} />}
-        <button
-          type="button"
-          className={styles.language}
-          lang={other === 'zh' ? 'zh-CN' : 'en'}
-          onClick={() => setLang(other)}
-        >
-          {t.otherLanguage}
-        </button>
+        {!fixed && (
+          <button
+            type="button"
+            className={styles.language}
+            lang={other === 'zh' ? 'zh-CN' : 'en'}
+            onClick={() => setLang(other)}
+          >
+            {t.otherLanguage}
+          </button>
+        )}
         {narrow && <MobileMenu entry={entry} />}
       </div>
     </header>

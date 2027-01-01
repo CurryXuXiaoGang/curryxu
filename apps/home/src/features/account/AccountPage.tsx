@@ -91,6 +91,7 @@ export function AccountPage() {
         user={result.value.user}
         status={result.value.status}
         totpEnabled={result.value.totpEnabled}
+        owner={result.value.owner}
         loginHref={LOGIN_HREF}
       />
     )

@@ -99,6 +99,37 @@ test.describe('中文', () => {
   })
 })
 
+test.describe('账号页给所有者一个进后台的按钮', () => {
+  test.use({ locale: 'zh-CN' })
+
+  test('所有者点进后台：没过两步验证也有按钮', async ({ page, auth }) => {
+    const owner = { ...ALICE, email: 'owner@example.com', owner: true }
+    auth.seedUser(owner)
+    await signIn(page, owner)
+    await page.goto('/account')
+    const link = page.getByRole('link', { name: '管理后台' })
+    await expect(link).toBeVisible()
+    const entry = await box(link)
+    const signOut = await box(page.getByRole('button', { name: '退出登录' }))
+    expect(entry.bottom).toBeLessThan(signOut.top)
+    expect(entry.width).toBe(signOut.width)
+    await expect(link).toHaveCSS('text-decoration-line', 'none')
+    await expectAccessible(page, '所有者的账号页')
+
+    await link.click()
+    await page.waitForURL('https://curryxu.com/admin')
+  })
+
+  test('别人：没有按钮，也不请求后台接口', async ({ page, auth }) => {
+    await signIn(page)
+    await page.goto('/account', { waitUntil: 'networkidle' })
+    await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+    await expect(page.locator('a[href*="/admin"]')).toHaveCount(0)
+    await expect(page.getByText('管理后台')).toHaveCount(0)
+    expect(auth.requests.filter((request) => request.op.includes('admin'))).toEqual([])
+  })
+})
+
 async function box(locator: Locator) {
   const found = await locator.boundingBox()
   expect(found).not.toBeNull()
