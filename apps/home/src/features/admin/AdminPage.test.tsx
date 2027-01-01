@@ -95,7 +95,8 @@ describe('别人打开后台页面看到页面不存在', () => {
     expect(screen.getByRole('link', { name: home })).toHaveAttribute('href', '/')
     expect(screen.getAllByRole('link')).toHaveLength(1)
     expect(document.body.textContent).toBe(title + home)
-    expect(document.title).toBe(title)
+    // 标题在内容画出来之后的副作用里设
+    await waitFor(() => expect(document.title).toBe(title))
     expect(document.documentElement.lang).toBe(lang)
     expect(document.querySelector('link[href="/404.css"]')).not.toBeNull()
   })

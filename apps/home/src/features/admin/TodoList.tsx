@@ -2,17 +2,10 @@ import form from '../../components/form/form.module.css'
 import type { Todo } from '../../lib/admin-api/types'
 import { origins } from '../../lib/config/origins'
 import styles from './admin.module.css'
+import { at } from './format'
 import { text } from './text'
 
 const FEEDBACK = 'https://github.com/CurryXuXiaoGang/mysecretary/issues'
-
-// sv-SE 的写法正好是 2027-01-01 11:04
-const beijing = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Shanghai',
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
-const at = (iso: string) => beijing.format(new Date(iso))
 
 interface Row {
   key: string

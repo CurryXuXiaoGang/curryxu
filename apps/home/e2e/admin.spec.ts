@@ -1,7 +1,8 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { LONG_NAME, PERSON_ID, STATS } from './support/admin-stats.ts'
 import { TOTP_CODE } from './support/fake-auth/state.ts'
 import { expect, test } from './support/fixtures.ts'
-import { ALICE, expectAccessible, signIn, tabTo } from './support/pages.ts'
+import { ALICE, expectAccessible, recordOutput, signIn, tabTo } from './support/pages.ts'
 
 const ADMIN = 'https://curryxu.com/admin'
 const OWNER = { ...ALICE, owner: true, totp: true }
@@ -156,4 +157,206 @@ test('只用键盘打开一条的处理链接', async ({ page, auth }) => {
   await page.keyboard.press('Enter')
 
   await expect(page).toHaveURL('https://blog.curryxu.com/write/admin/review?id=sub-1')
+})
+
+/** 按 Tab 直到焦点落在这个元素上；经过的每个控件都要有焦点环 */
+async function tabOnto(page: Page, target: Locator) {
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab')
+    await expect(page.locator(':focus')).toHaveCSS('outline-style', 'solid')
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  throw new Error(`按 Tab 到不了 ${target}`)
+}
+
+const section = (page: Page, name: string) => page.getByRole('heading', { level: 2, name })
+
+async function openStats(page: Page, auth: { seedUser: (user: typeof OWNER) => void }) {
+  auth.seedUser(OWNER)
+  await signInWithCode(page)
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`三页在 320px 上不横向滚动，axe 无严重问题（${colorScheme}）`, async ({ page, auth }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    auth.setStats(STATS)
+    await openStats(page, auth)
+
+    await page.goto('/admin#overview')
+    await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+    await page.getByRole('button', { name: '近 90 天' }).click()
+    await expect(page.getByText('这 90 天新增 6 人')).toBeVisible()
+    // 展开表格以后也不能把页面撑宽
+    for (const summary of await page.locator('summary').all()) await summary.click()
+    await expectAccessible(page, `概况 ${colorScheme}`)
+
+    await page.getByRole('link', { name: '用户' }).click()
+    await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
+    await expectAccessible(page, `名单 ${colorScheme}`)
+
+    await page.getByRole('button', { name: '小林' }).click()
+    await expect(heading(page, '小林')).toBeVisible()
+    await expectAccessible(page, `一个人 ${colorScheme}`)
+  })
+}
+
+test('只用键盘：标签、范围、图、表、点人、返回；编号只在请求正文里', async ({ page, auth }) => {
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  const seen = await recordOutput(page)
+  await page.goto('/admin')
+  await expect(heading(page, /要我做的/)).toBeVisible()
+
+  await tabTo(page, '概况')
+  await page.keyboard.press('Enter')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+  await tabTo(page, '近 7 天')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('这 7 天新增 6 人')).toBeVisible()
+
+  await tabOnto(page, page.getByRole('group', { name: /^秘书：每天多少人用/ }))
+  await page.keyboard.press('Home')
+  await expect(page.getByText(/^12 月 25 日：\d+ 人$/)).toBeVisible()
+  await tabTo(page, '看表格：秘书：每天多少人用')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('table').first()).toBeVisible()
+
+  await tabOnto(page, page.getByRole('group', { name: /^秘书：大家几点在用/ }))
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText(/^周一 1 点：\d+ 人$/)).toBeVisible()
+
+  await tabTo(page, '用户', 'Shift+Tab')
+  await page.keyboard.press('Enter')
+  // 名单出来以后再按：没出来时标签后面没有可聚焦的东西，焦点会跑出页面
+  await expect(page.getByRole('region', { name: '用户名单' })).toBeVisible()
+  await tabOnto(page, page.getByRole('region', { name: '用户名单' }))
+  await tabTo(page, '小林')
+  await page.keyboard.press('Enter')
+  await expect(heading(page, '小林')).toBeFocused()
+  await expect(page).toHaveURL(`${ADMIN}#users`)
+
+  await page.goBack()
+  await expect(page.getByRole('button', { name: '小林' })).toBeFocused()
+
+  const posted = auth.requests.filter((r) => r.op === 'auth/admin/user')
+  expect(posted.map((r) => r.body)).toEqual([{ id: PERSON_ID }])
+  const kept = await page.evaluate(() =>
+    JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }]),
+  )
+  expect([...seen, kept].filter((line) => line.includes(PERSON_ID))).toEqual([])
+})
+
+test('刷新停在原页；详情页刷新回名单', async ({ page, auth }) => {
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  await page.goto('/admin#users')
+  await page.getByRole('button', { name: '小林' }).click()
+  await expect(heading(page, '小林')).toBeVisible()
+
+  await page.reload()
+
+  await expect(page.getByRole('region', { name: '用户名单' })).toBeVisible()
+  await expect(page).toHaveURL(`${ADMIN}#users`)
+})
+
+test('主页下载的脚本里没有后台和图表的代码', async ({ page, auth }) => {
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  const scripts: Promise<string>[] = []
+  page.on('response', (response) => {
+    if (response.url().endsWith('.js')) scripts.push(response.text())
+  })
+  const loaded = async () => (await Promise.all(scripts)).join('')
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+  expect(await loaded()).not.toContain('大家几点在用')
+
+  // 反过来确认这个办法查得到
+  await page.goto('/admin#overview', { waitUntil: 'networkidle' })
+  expect(await loaded()).toContain('大家几点在用')
+})
+
+test('名单：长昵称不把别的列挤出去', async ({ page, auth }) => {
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  await page.goto('/admin#users')
+  const region = page.getByRole('region', { name: '用户名单' })
+  await expect(region).toBeVisible()
+  // 电脑上六列一次看全
+  expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+  // 手机上第二列露在框里，看得出可以往右滚
+  await page.setViewportSize({ width: 320, height: 640 })
+  const second = await page.getByRole('columnheader', { name: '注册' }).boundingBox()
+  const frame = await region.boundingBox()
+  expect(second!.x).toBeLessThan(frame!.x + frame!.width - 24)
+})
+
+/** 被裁掉的文字：超出了某个不可滚动的祖先框或页面左右边缘。只给读屏的内容不算 */
+function clippedText(page: Page) {
+  return page.evaluate(() => {
+    const found: string[] = []
+    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement!
+      const text = node.textContent!.trim()
+      if (!text || !el.checkVisibility() || getComputedStyle(el).clipPath === 'inset(50%)') continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()]
+      // 能横向滚动的框里，超出的部分滚过去就看得到
+      let scrolls = false
+      for (let box: Element | null = el; box && !scrolls; box = box.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(box)
+        scrolls = overflowX === 'auto' || overflowX === 'scroll'
+        if (scrolls) break
+        const frame = box.getBoundingClientRect()
+        const page = box === document.documentElement
+        const left = page ? 0 : frame.left
+        const right = page ? box.clientWidth : frame.right
+        const hidesX = page || overflowX !== 'visible'
+        const hidesY = !page && overflowY !== 'visible'
+        if (
+          rects.some(
+            (r) =>
+              (hidesX && (r.left < left - 1 || r.right > right + 1)) ||
+              (hidesY && (r.top < frame.top - 2 || r.bottom > frame.bottom + 2)),
+          )
+        ) {
+          found.push(text.slice(0, 30))
+          break
+        }
+      }
+    }
+    return found
+  })
+}
+
+test('浏览器字号放大到 200%：三页不横向滚动，文字不被裁掉', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '32px'
+    })
+  })
+  const check = async (name: string) => {
+    await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+    await expectAccessible(page, `200% ${name}`)
+    expect.soft(await clippedText(page), `200% ${name} 被裁掉的文字`).toEqual([])
+  }
+
+  await page.goto('/admin#overview')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+  await check('概况')
+
+  await page.getByRole('link', { name: '用户' }).click()
+  await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
+  await check('名单')
+
+  await page.getByRole('button', { name: '小林' }).click()
+  await expect(heading(page, '小林')).toBeVisible()
+  await check('一个人')
 })
