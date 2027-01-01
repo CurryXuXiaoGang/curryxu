@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   Unique,
   UpdateDateColumn,
@@ -12,6 +13,7 @@ import type { Language } from '../i18n/language'
 @Entity('users')
 @Unique('users_email_key', ['email'])
 @Check('users_language_check', `language IN ('zh','en')`)
+@Index('idx_users_created_at', ['createdAt', 'id'])
 export class User {
   @PrimaryGeneratedColumn('identity', {
     type: 'bigint',

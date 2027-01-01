@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common'
 import { SessionsModule } from '../sessions/sessions.module'
 import { TokensModule } from '../tokens/tokens.module'
 import { AdminController } from './admin.controller'
+import { AdminRepository } from './admin.repository'
 import { HttpSiteClient } from './http-site-client'
 import { InsightsService } from './insights.service'
 import { OwnerGuard } from './owner.guard'
@@ -20,6 +21,7 @@ export class AdminModule {
         OwnerGuard,
         TodoService,
         InsightsService,
+        AdminRepository,
         override
           ? { provide: SiteClient, useValue: override }
           : { provide: SiteClient, useFactory: () => new HttpSiteClient() },
