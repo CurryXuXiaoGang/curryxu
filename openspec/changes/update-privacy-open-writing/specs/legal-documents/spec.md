@@ -8,8 +8,8 @@
 #### Scenario: 隐私政策的主要变化
 - **WHEN** 读取两种语言隐私政策的本次更新
 - **THEN** 中文含「本次更新（V3.11）的主要变化」，英文含 `Main changes in this update (V3.11)`
-- **AND** 中文含「不用邀请，也不用开启两步验证」「经我们审核通过后才公开」「审核时保存什么、谁能看到什么」「评论改成只由我们审核」「读者举报文章的功能暂时不做」「有道云笔记的哪个文件夹」「算在几个目标里」
-- **AND** 英文含 `without an invitation or two-step verification`、`become public only after we approve them`、`what is stored for review, who can see what`、`Comments will be reviewed only by us`、`The feature for reporting posts is on hold`、`which Youdao Note folder your notes go into`、`count toward several goals`
+- **AND** 中文含「不用邀请，也不用开启两步验证」「经我们审核通过后才公开」「审核时保存什么、谁能看到什么」「评论改成只由我们审核」「读者举报文章的功能暂时不做」「有道云笔记的哪个文件夹」「算在几个目标里」「目标之间也将可以有上下级」
+- **AND** 英文含 `without an invitation or two-step verification`、`become public only after we approve them`、`what is stored for review, who can see what`、`Comments will be reviewed only by us`、`The feature for reporting posts is on hold`、`which Youdao Note folder your notes go into`、`count toward several goals`、`a goal will be able to count toward a larger one`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
@@ -224,19 +224,19 @@
 - **AND** 英文含 `Comment deleted`、`image files of blog authors are removed about 30 days after deletion`、`Sections 1(2) and 1(11)`、`data you delete yourself`
 
 ### Requirement: 载明复盘建议的数据
-两种语言的隐私政策 MUST 载明保存目标要不要拆成任务、任务归到哪些目标、目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么（按周、月、季或年复盘时是正在看的那一期）、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
+两种语言的隐私政策 MUST 载明保存目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标和后来从哪些目标里去掉了、目标结果、没做到的原因和复盘建议，写建议、复盘页聊天和平时聊天各向 DeepSeek 发送什么（按周、月、季或年复盘时是正在看的那一期）、不发送什么，以及建议的保存期限；用户协议 MUST 载明同意把写建议用到的任务和目标数据发给 DeepSeek。
 
 #### Scenario: 保存的内容和期限
 - **WHEN** 读取两种语言隐私政策第一条第（四）项、保存期限表和亚马逊云科技行
-- **THEN** 中文第（四）项含「目标要不要拆成任务，任务归到哪些目标；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议」
-- **AND** 英文第（四）项含 `whether a goal is to be split into tasks, and which goals a task belongs to; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
+- **THEN** 中文第（四）项含「目标要不要拆成任务，目标算在哪个更大的目标里；任务归到哪些目标，以及后来从哪些目标里去掉了；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议」
+- **AND** 英文第（四）项含 `whether a goal is to be split into tasks, and which larger goal it counts toward; which goals a task belongs to, and which goals it was later removed from; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write`
 - **AND** 保存期限表聊天消息一行和亚马逊云科技行，中文含「复盘建议」，英文含 `review advice`
 
 #### Scenario: 发送给 DeepSeek 的内容
 - **WHEN** 读取两种语言隐私政策第二条（一）、DeepSeek 行和跨境传输段落
-- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「包括目标要不要拆成任务、任务归到哪些目标、目标的结果和没做到的原因」「您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数」「您正在看的那一期延期最多的任务的标题和次数」「那一期到期的目标和结果」「还会发送您正在看的那一期到期的目标」
-- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`、`including whether a goal is to be split into tasks, which goals a task belongs to, the results of goals, and the reasons for missed ones`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`the most postponed tasks in the period you are viewing`、`the goals due in that period and their results`、`when you chat on the review page, the goals due in the period you are viewing`
-- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标要不要拆成任务、任务归到哪些目标、目标的结果和没做到的原因）」「写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期」「另外附带您正在看的那一期到期的目标」，英文含 `writing review advice and sorting finished tasks into categories when you ask for it`、`tasks (including whether a goal is to be split into tasks, which goals a task belongs to, the results of goals, and the reasons for missed ones)`、`for writing review advice, only`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`also the goals due in the period you are viewing`
+- **THEN** 第二条（一）中文含「聊天里查到的和您正在看的页面上的任务和目标」「您在复盘页让助手写建议时」「不含聊天内容、习惯文字、昵称和秘书名字」「包括目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因」「您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数」「您正在看的那一期延期最多的任务的标题和次数」「那一期到期的目标和结果」「还会发送您正在看的那一期到期的目标」
+- **AND** 第二条（一）英文含 `the tasks and goals looked up in chat or shown on the page you are viewing`、`when you ask the assistant to write advice on the review page`、`but not your chat content, habits, nickname, or assistant name`、`including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`the most postponed tasks in the period you are viewing`、`the goals due in that period and their results`、`when you chat on the review page, the goals due in the period you are viewing`
+- **AND** DeepSeek 行中文含「在您要求时写复盘建议」「任务（含目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因）」「写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期」「另外附带您正在看的那一期到期的目标」，英文含 `writing review advice and sorting finished tasks into categories when you ask for it`、`tasks (including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones)`、`for writing review advice, only`、`in the period you are viewing (a week, month, quarter, or year) and in the period before it`、`also the goals due in the period you are viewing`
 - **AND** 跨境传输段落中文含「写复盘建议用到的任务和目标数据」，英文含 `the task and goal data used to write review advice`
 
 #### Scenario: 协议里的同意

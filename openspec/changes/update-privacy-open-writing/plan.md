@@ -4,7 +4,7 @@ Spec: openspec/changes/update-privacy-open-writing/
 Execution: superpowers:subagent-driven-development 不派子代理（见 design.md D8：本工作者按 superpowers:test-driven-development 做）
 Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 
-**Goal:** 两份协议升到 V3.11，写清楚博客开放写作、评论审核、有道云笔记选文件夹和一件事算几个目标。
+**Goal:** 两份协议升到 V3.11，写清楚博客开放写作、评论审核、有道云笔记选文件夹、一件事算几个目标和目标之间的上下级。
 
 **Architecture:** 四份静态正文整份替换；版本号常量不变；测试按段落和表格行断言。
 
