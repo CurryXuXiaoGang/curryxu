@@ -427,45 +427,35 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.11）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.11)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.12）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.12)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '不用邀请，也不用开启两步验证',
-      '经我们审核通过后才公开',
-      '审核时保存什么、谁能看到什么',
-      '评论改成只由我们审核',
-      '读者举报文章的功能暂时不做',
-      '有道云笔记的哪个文件夹',
-      '算在几个目标里',
-      '目标之间也将可以有上下级',
+      '只有我们能打开、要通过两步验证的管理页面',
+      '同一个账号在三个站的部分情况放在一起看',
+      '看得到什么、看不到什么',
+      '全站每天的阅读总数',
     ])
     contains(update('privacy', 'en'), [
-      'without an invitation or two-step verification',
-      'become public only after we approve them',
-      'what is stored for review, who can see what',
-      'Comments will be reviewed only by us',
-      'The feature for reporting posts is on hold',
-      'which Youdao Note folder your notes go into',
-      'count toward several goals',
-      'a goal will be able to count toward a larger one',
+      'a site management page that only we can open, after two-step verification',
+      'some information about one account on all three sites can be seen together',
+      'what can and cannot be seen there',
+      'a total number of views for the whole site for each day',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '经我们审核通过后才公开',
-      '审核、下架和停用作者资格的规则',
-      '评论改成只由我们审核和处理',
-      '可以发邮件告诉我们',
+      '我们将在一个管理页面上看到什么',
+      '博客将记全站每天的阅读总数',
+      '本协议的其他内容没有变化',
     ])
     contains(update('terms', 'en'), [
-      'become public only after we approve them',
-      'review, takedown, and withdrawing author status',
-      'reviewed and handled only by us',
-      'you can email us if an article infringes your rights',
+      'what we will see on a site management page',
+      'a total number of views for the whole site for each day',
+      'nothing else in these Terms has changed',
     ])
   })
 })
@@ -3259,5 +3249,152 @@ describe('载明有道云笔记的数据：选文件夹', () => {
       'listing folders',
       'the number of the folder you chose',
     ])
+  })
+})
+
+// 以下是 V3.12 的新增断言
+const consolePage = privacyItem('管理页面：', 'Site management page:')
+
+describe('载明管理页面能看到什么：谁能打开和用来做什么', () => {
+  it('段落开头', () => {
+    bilingual(
+      consolePage,
+      ['开放后，我们将用一个只有我们能打开、要通过两步验证的页面'],
+      ['once it opens, we will use a page that only we can open, after two-step verification'],
+    )
+  })
+
+  it('使用目的和法律依据', () => {
+    bilingual(
+      purposes,
+      ['在管理页面上查看等待我们处理的事、用户和使用概况'],
+      ['viewing what is waiting for us to handle and an overview of users and usage'],
+    )
+    bilingual(
+      legalBases,
+      ['在管理页面上了解有多少用户和他们怎么使用本服务'],
+      ['understanding on the site management page how many users there are and how they use'],
+    )
+  })
+})
+
+describe('载明管理页面能看到什么：页面上能看到什么', () => {
+  it('段落', () => {
+    bilingual(
+      consolePage,
+      [
+        '等待审核的文章、笔名和简介',
+        '等待审核和被反映问题的插件',
+        '等待处理的评论条数',
+        '注册人数',
+        '部分遮住的邮箱（@ 前面最多显示前一半，@ 后面完整显示）',
+        '取最近一次登录或续期的时间，没有会话记录时查不到',
+        '最近30天用了几天',
+        '装了哪些内置插件和另外几个插件',
+        '最近7天的每一步操作',
+        '公开文章数和发布时间',
+        '点赞和收藏的次数',
+        '活跃人数、留存',
+        '博客每天的阅读总数',
+        '累计读得最多的公开文章',
+      ],
+      [
+        'posts, pen names, and bios waiting for review',
+        'plugins waiting for review or with reported problems',
+        'the number of comments waiting for us',
+        'the number of registered users',
+        'at most the first half of the part before @ is shown',
+        'the latest time you logged in or a session was renewed, and not available when there is no session record',
+        'over the last 30 days, the number of days used',
+        'which built-in plugins are installed and how many other plugins',
+        'each action of the last 7 days',
+        'the number of public posts and when they were published',
+        'the numbers of likes and saves',
+        'the number of active users, retention',
+        'total views for each day',
+        'the public posts with the most views in total',
+      ],
+    )
+  })
+})
+
+describe('载明管理页面能看到什么：页面上看不到什么', () => {
+  it('段落', () => {
+    bilingual(
+      consolePage,
+      [
+        '看不到：聊天内容、任务名字、笔记和插件里记的内容',
+        '自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）',
+        '您读了哪篇文章、点赞和收藏了哪一篇',
+        '完整的邮箱和密码',
+      ],
+      [
+        'does not show: chat content, task names, notes, or what is recorded in plugins',
+        'the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)',
+        'which posts you read, or which ones you liked or saved',
+        'your full email address or password',
+      ],
+    )
+  })
+})
+
+describe('载明博客互动的数据：全站每天的阅读总数', () => {
+  it('阅读量段和保存期限表', () => {
+    bilingual(
+      privacyItem('阅读量：', 'View counts:'),
+      ['开放后还将记全站每天的阅读总数，只有日期和次数，不含任何人的信息'],
+      [
+        'once this opens, it will also keep a total number of views for the whole site for each day, which is only a date and a count with no information about anyone',
+      ],
+    )
+    bilingual(
+      retentionRow('博客全站每天的阅读总数', 'Total blog views for the whole site'),
+      ['开放后记录', '长期保留', '不含任何人的信息'],
+      ['recorded once this opens', 'Kept long-term', 'containing no information about anyone'],
+    )
+  })
+})
+
+describe('载明使用记录：用运维命令查和在管理页面上看', () => {
+  it('使用记录结尾段', () => {
+    bilingual(
+      usageClosing,
+      [
+        '我们用运维命令查看单个账号的使用记录时',
+        '开放后，我们也将在第二条第（三）项所说的管理页面上查看使用记录',
+        '全部用户的使用情况最多看最近90天',
+        '最近30天的汇总和最近7天的每一步操作',
+      ],
+      [
+        'use operations commands to look up the usage records of one account',
+        'view usage records on the site management page described in Section 2(3)',
+        'at most the last 90 days',
+        'a summary of the last 30 days and each action of the last 7 days',
+      ],
+    )
+  })
+})
+
+describe('载明使用记录：关掉使用数据统计后管理页面显示什么', () => {
+  it('使用记录结尾段', () => {
+    bilingual(
+      usageClosing,
+      ['管理页面上您在我的秘书里的使用情况（包括装了哪些插件）只显示「已关闭」'],
+      [
+        'how you use mysecretary (including which plugins you installed) is shown only as "turned off"',
+      ],
+    )
+  })
+})
+
+describe('载明博客内容谁能看到：博客后台和管理页面是两回事', () => {
+  it('第四条（二）', () => {
+    bilingual(
+      publication,
+      ['博客后台和第二条第（三）项所说的管理页面是两回事，管理页面会显示部分遮住的邮箱'],
+      [
+        'admin pages are separate from the site management page described in Section 2(3), which does show your partly hidden email address',
+      ],
+    )
   })
 })

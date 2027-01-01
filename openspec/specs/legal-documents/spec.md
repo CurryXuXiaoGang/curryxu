@@ -492,7 +492,7 @@
 - **THEN** 服务日志行中文含「含客户端错误信息」「14天」，英文含 `including client error information`、`14 days`
 
 ### Requirement: 载明使用记录
-两种语言的隐私政策 MUST 载明我的秘书的使用记录：记什么、不含用户所写内容、编号替换后仍能对回账号、默认打开与关闭办法、暂存与保存期限、用途和依据、接收方。
+两种语言的隐私政策 MUST 载明我的秘书的使用记录：记什么、不含用户所写内容、编号替换后仍能对回账号、默认打开与关闭办法、在管理页面上看得到最近多少天、关闭后管理页面显示什么、暂存与保存期限、用途和依据、接收方。
 
 #### Scenario: 记什么和怎么关
 - **WHEN** 读取中文和英文隐私政策第一条第（十四）项的开头段、五条和结尾段
@@ -509,6 +509,16 @@
 - **WHEN** 读取两种语言第一条第（十四）项的结尾段
 - **THEN** 中文含「在服务日志里保留14天」「可能留有您的用户编号」
 - **AND** 英文含 `stay in our service logs for 14 days`、`may retain your user ID`
+
+#### Scenario: 用运维命令查和在管理页面上看
+- **WHEN** 读取两种语言第一条第（十四）项的结尾段
+- **THEN** 中文含「我们用运维命令查看单个账号的使用记录时」「开放后，我们也将在第二条第（三）项所说的管理页面上查看使用记录」「全部用户的使用情况最多看最近90天」「最近30天的汇总和最近7天的每一步操作」
+- **AND** 英文含 `use operations commands to look up the usage records of one account`、`view usage records on the site management page described in Section 2(3)`、`at most the last 90 days`、`a summary of the last 30 days and each action of the last 7 days`
+
+#### Scenario: 关掉使用数据统计后管理页面显示什么
+- **WHEN** 读取两种语言第一条第（十四）项的结尾段
+- **THEN** 中文含「管理页面上您在我的秘书里的使用情况（包括装了哪些插件）只显示「已关闭」」
+- **AND** 英文含 `how you use mysecretary (including which plugins you installed) is shown only as "turned off"`
 
 #### Scenario: 暂存和保存期限
 - **WHEN** 读取两种语言的登录 Cookie 项里以「退出登录时」开头的段落（英文以 `Both cookies are cleared` 开头）和保存期限表
@@ -529,15 +539,15 @@
 
 #### Scenario: 隐私政策的主要变化
 - **WHEN** 读取两种语言隐私政策的本次更新
-- **THEN** 中文含「本次更新（V3.11）的主要变化」，英文含 `Main changes in this update (V3.11)`
-- **AND** 中文含「不用邀请，也不用开启两步验证」「经我们审核通过后才公开」「审核时保存什么、谁能看到什么」「评论改成只由我们审核」「读者举报文章的功能暂时不做」「有道云笔记的哪个文件夹」「算在几个目标里」「目标之间也将可以有上下级」
-- **AND** 英文含 `without an invitation or two-step verification`、`become public only after we approve them`、`what is stored for review, who can see what`、`Comments will be reviewed only by us`、`The feature for reporting posts is on hold`、`which Youdao Note folder your notes go into`、`count toward several goals`、`a goal will be able to count toward a larger one`
+- **THEN** 中文含「本次更新（V3.12）的主要变化」，英文含 `Main changes in this update (V3.12)`
+- **AND** 中文含「只有我们能打开、要通过两步验证的管理页面」「同一个账号在三个站的部分情况放在一起看」「看得到什么、看不到什么」「全站每天的阅读总数」
+- **AND** 英文含 `a site management page that only we can open, after two-step verification`、`some information about one account on all three sites can be seen together`、`what can and cannot be seen there`、`a total number of views for the whole site for each day`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
-- **THEN** 中文含「本次更新（V3.11）的主要变化」，英文含 `Main changes in this update (V3.11)`
-- **AND** 中文含「经我们审核通过后才公开」「审核、下架和停用作者资格的规则」「评论改成只由我们审核和处理」「可以发邮件告诉我们」
-- **AND** 英文含 `become public only after we approve them`、`review, takedown, and withdrawing author status`、`reviewed and handled only by us`、`you can email us if an article infringes your rights`
+- **THEN** 中文含「本次更新（V3.12）的主要变化」，英文含 `Main changes in this update (V3.12)`
+- **AND** 中文含「我们将在一个管理页面上看到什么」「博客将记全站每天的阅读总数」「本协议的其他内容没有变化」
+- **AND** 英文含 `what we will see on a site management page`、`a total number of views for the whole site for each day`、`nothing else in these Terms has changed`
 
 ### Requirement: 载明账号语言的保存和共用
 两种语言的隐私政策 MUST 载明账号保存用户登录后选过的界面语言和它的更新计数、哪些地方共用它、从何时起共用、设备上记住什么、日志里记什么。
@@ -682,6 +692,11 @@
 - **THEN** 「阅读量」段中文含「停留约5秒」「摘要，只放在内存里」「以及第一次和最近一次计数的时间」「不记录谁看了什么」「不使用 Cookie 和浏览器存储」「分别保留30天和14天」
 - **AND** 英文含 `stay for about 5 seconds`、`held only in memory`、`plus the times of the first and latest counted views`、`does not record who read what`、`no cookies or browser storage`、`30 and 14 days respectively`
 
+#### Scenario: 全站每天的阅读总数
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项「阅读量」段和保存期限表
+- **THEN** 「阅读量」段中文含「开放后还将记全站每天的阅读总数，只有日期和次数，不含任何人的信息」，英文含 `once this opens, it will also keep a total number of views for the whole site for each day, which is only a date and a count with no information about anyone`
+- **AND** 保存期限表「博客全站每天的阅读总数」行中文含「开放后记录」「长期保留」「不含任何人的信息」，英文含 `recorded once this opens`、`Kept long-term`、`containing no information about anyone`
+
 #### Scenario: 读者数据和评论草稿
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项的互动段
 - **THEN** 中文含「账号编号、昵称和昵称修改过的次数」「您举报了哪条评论」「评论发出后不能修改」「博客不保存您的邮箱」「当前标签页里」
@@ -700,7 +715,7 @@
 - **AND** 中文第一条第（十五）项含「您在博客写的评论、文章、简介和上传的图片除外」，英文含 `the comments, posts, and bio you write`
 
 ### Requirement: 载明博客内容谁能看到
-两种语言的隐私政策 MUST 载明博客上哪些内容公开、哪些只有本人或审核的人看得到、举报人是否显示，以及公开内容可能被复制、删除后收不回副本。
+两种语言的隐私政策 MUST 载明博客上哪些内容公开、哪些只有本人或审核的人看得到、举报人是否显示，以及公开内容可能被复制、删除后收不回副本；MUST 写明博客后台和管理页面是两回事。
 
 #### Scenario: 评论和数量公开
 - **WHEN** 读取两种语言隐私政策第四条（二）
@@ -716,6 +731,11 @@
 - **WHEN** 读取两种语言隐私政策第四条（二）
 - **THEN** 中文含「审核的人只有我们」「公开之前，只有您自己和我们能看到您提交的内容和里面的图片」「您的笔名、主页地址和开始写作的日期（您开始写作以后就能看到）、提交的时间、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间」「后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片」「没通过或下架的原因，只有您自己和我们能看到」
 - **AND** 英文含 `are reviewed only by us`、`only you and we can see what you submitted and the images in it`、`your pen name, page address, and the date you started writing (from the time you start writing)`、`The admin pages do not show your email or account number`、`Only you and we can see why something was not approved or was taken down`
+
+#### Scenario: 博客后台和管理页面是两回事
+- **WHEN** 读取两种语言隐私政策第四条（二）
+- **THEN** 中文含「博客后台和第二条第（三）项所说的管理页面是两回事，管理页面会显示部分遮住的邮箱」
+- **AND** 英文含 `admin pages are separate from the site management page described in Section 2(3), which does show your partly hidden email address`
 
 #### Scenario: 提醒邮件里没有什么
 - **WHEN** 读取两种语言隐私政策第四条（二）
@@ -912,3 +932,22 @@
 - **WHEN** 读取两种语言用户协议第八条第（五）款
 - **THEN** 中文含「权利归您」「写给使用者看的内容（不含提示词）」「除此之外我们不使用它，也不转让给别人」「我们删除您写的提示词和说明」
 - **AND** 英文含 `You keep the rights in plugins you list`、`(but not the prompts)`、`we will not use them for anything else or transfer them to anyone else`、`we delete the prompts and descriptions you wrote`
+
+### Requirement: 载明管理页面能看到什么
+两种语言的隐私政策 MUST 载明只有运营者能打开、要通过两步验证的管理页面能看到什么、看不到什么、使用记录看得到最近多少天、关闭使用数据统计后显示什么，以及它和博客后台是两回事；开放之前 MUST 写明是开放后才有。
+
+#### Scenario: 谁能打开和用来做什么
+- **WHEN** 读取两种语言隐私政策第二条以「管理页面：」开头的段落、使用目的段落和法律依据段落
+- **THEN** 该段中文含「开放后，我们将用一个只有我们能打开、要通过两步验证的页面」，英文含 `once it opens, we will use a page that only we can open, after two-step verification`
+- **AND** 使用目的中文含「在管理页面上查看等待我们处理的事、用户和使用概况」，英文含 `viewing what is waiting for us to handle and an overview of users and usage`
+- **AND** 法律依据中文含「在管理页面上了解有多少用户和他们怎么使用本服务」，英文含 `understanding on the site management page how many users there are and how they use the Service`
+
+#### Scenario: 页面上能看到什么
+- **WHEN** 读取两种语言隐私政策第二条的管理页面段落
+- **THEN** 中文含「等待审核的文章、笔名和简介」「等待审核和被反映问题的插件」「等待处理的评论条数」「注册人数」「部分遮住的邮箱（@ 前面最多显示前一半，@ 后面完整显示）」「取最近一次登录或续期的时间，没有会话记录时查不到」「最近30天用了几天」「装了哪些内置插件和另外几个插件」「最近7天的每一步操作」「公开文章数和发布时间」「点赞和收藏的次数」「活跃人数、留存」「博客每天的阅读总数」「累计读得最多的公开文章」
+- **AND** 英文含 `posts, pen names, and bios waiting for review`、`plugins waiting for review or with reported problems`、`the number of comments waiting for us`、`the number of registered users`、`at most the first half of the part before @ is shown`、`the latest time you logged in or a session was renewed, and not available when there is no session record`、`over the last 30 days, the number of days used`、`which built-in plugins are installed and how many other plugins`、`each action of the last 7 days`、`the number of public posts and when they were published`、`the numbers of likes and saves`、`the number of active users, retention`、`total views for each day`、`the public posts with the most views in total`
+
+#### Scenario: 页面上看不到什么
+- **WHEN** 读取两种语言隐私政策第二条的管理页面段落
+- **THEN** 中文含「看不到：聊天内容、任务名字、笔记和插件里记的内容」「自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）」「您读了哪篇文章、点赞和收藏了哪一篇」「完整的邮箱和密码」
+- **AND** 英文含 `does not show: chat content, task names, notes, or what is recorded in plugins`、`the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)`、`which posts you read, or which ones you liked or saved`、`your full email address or password`
