@@ -41,13 +41,13 @@ describe('发布日期占位', () => {
 
 describe.each(TYPES)('正文版本号一致：四份正文与接口版本号相同（%s）', (type) => {
   it('中文正文载明版本号和生效日期', () => {
-    expect(html(type, 'zh')).toContain(`版本号：${LEGAL_VERSION}（V3.11）`)
+    expect(html(type, 'zh')).toContain(`版本号：${LEGAL_VERSION}（V3.12）`)
     expect(html(type, 'zh')).toContain(`生效日期：${DATE_ZH}`)
     expect(html(type, 'zh')).not.toContain('{{')
   })
 
   it('英文正文载明版本号和生效日期', () => {
-    expect(html(type, 'en')).toContain(`Version: ${LEGAL_VERSION} (V3.11)`)
+    expect(html(type, 'en')).toContain(`Version: ${LEGAL_VERSION} (V3.12)`)
     expect(html(type, 'en')).toContain(`Effective date: ${DATE_EN}`)
     expect(html(type, 'en')).not.toContain('{{')
   })
@@ -79,6 +79,8 @@ describe('正文版本号一致', () => {
     expect(html('privacy', 'en')).toContain('V3.9 effective January 1, 2027')
     expect(html('privacy', 'zh')).toContain('2027年1月1日生效的V3.10')
     expect(html('privacy', 'en')).toContain('V3.10 effective January 1, 2027')
+    expect(html('privacy', 'zh')).toContain('2027年1月1日生效的V3.11')
+    expect(html('privacy', 'en')).toContain('V3.11 effective January 1, 2027')
   })
 })
 
