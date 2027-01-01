@@ -82,7 +82,7 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 
 ### 2027-01-01，commit `c93a59f`，新上下文只读子代理
 
-按 openspec-verify-change 核对，没有跑构建和测试。结论：CRITICAL 1，WARNING 0，SUGGESTION 1。任务 10/11，14 条需求都找到实现，Scenario 都有对应测试。
+按 openspec-verify-change 核对，没有跑构建和测试。结论：CRITICAL 1，WARNING 0，SUGGESTION 1。任务 10/11，14 条需求都找到实现，Scenario 都有对应测试。（归档时更正：delta 里实际是 16 条需求，报告少数了 2 条；代码评审另行覆盖了整个 diff。）
 
 | 级别 | 内容 | 处理 |
 |---|---|---|
