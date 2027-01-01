@@ -28,3 +28,11 @@ commit：6ddde129
 另：临时用例在完整版 Chromium（无界面）里打开 /、/admin、/no-such-page，网络日志里有对带哈希 SVG 和 /favicon.ico 的请求；控制台只有 /admin 与 /no-such-page 的 404 资源提示，没有内容安全策略拦截。下载页、账号页截图在 `.superpowers/shots/`（不进 git）。标签栏本身和 iPhone 主屏幕没有实看。
 
 Baseline 自检：arch.md §5、§6、§7 见上表与构建输出；无新依赖；注释只写原因。
+
+### 追加：账号页博客那一格（commit 21f3a9df）
+
+- 先红：`SiteLinks.test.tsx` 2 个失败（博客那一格是 `span`）。
+- `pnpm run test`：1435 passed，1 skipped；`lint`、`typecheck`、`format:check` 退出码 0。
+- `make e2e E2E_ARGS="e2e/zz-shots.spec.ts e2e/account.spec.ts e2e/site-icon.spec.ts"`：27 passed（其中 2 个是截图用的临时用例，跑完已删）。
+- `openspec validate add-site-icon --strict`：valid。
+- 截图 `.superpowers/shots/account.png`、`account-dark.png`：两格同一图标。停用状态没有单独截图，两格同一个样式类（单元测试断言）。
