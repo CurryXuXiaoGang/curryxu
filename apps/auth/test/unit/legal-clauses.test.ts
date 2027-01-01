@@ -427,37 +427,45 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.10）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.10)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.11）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.11)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '连接有道云笔记',
-      '接入您自己填的外部服务',
-      '在复盘里让 AI 给做完的事归类',
-      '开放插件市场',
-      '别人能看到什么',
+      '不用邀请，也不用开启两步验证',
+      '经我们审核通过后才公开',
+      '审核时保存什么、谁能看到什么',
+      '评论改成只由我们审核',
+      '读者举报文章的功能暂时不做',
+      '有道云笔记的哪个文件夹',
+      '算在几个目标里',
+      '目标之间也将可以有上下级',
     ])
     contains(update('privacy', 'en'), [
-      'connect Youdao Note',
-      'connect external services you enter yourself',
-      'have AI sort finished tasks into categories',
-      'a plugin market will open',
-      'what others can see',
+      'without an invitation or two-step verification',
+      'become public only after we approve them',
+      'what is stored for review, who can see what',
+      'Comments will be reviewed only by us',
+      'The feature for reporting posts is on hold',
+      'which Youdao Note folder your notes go into',
+      'count toward several goals',
+      'a goal will be able to count toward a larger one',
     ])
   })
 
   it('用户协议的主要变化', () => {
     contains(update('terms', 'zh'), [
-      '「有道云笔记」、接入外部服务和插件市场的规则',
-      '上架插件的要求、审核和下架',
-      '插件的权利归谁',
+      '经我们审核通过后才公开',
+      '审核、下架和停用作者资格的规则',
+      '评论改成只由我们审核和处理',
+      '可以发邮件告诉我们',
     ])
     contains(update('terms', 'en'), [
-      'Youdao Note, connecting external services, and the plugin market',
-      'the requirements for listing a plugin, review and takedown',
-      'who holds the rights in a plugin',
+      'become public only after we approve them',
+      'review, takedown, and withdrawing author status',
+      'reviewed and handled only by us',
+      'you can email us if an article infringes your rights',
     ])
   })
 })
@@ -903,8 +911,8 @@ describe('载明博客的数据处理：写作后台读取登录标记', () => {
       [
         '博客的服务器生成文章页面时不读取它',
         '用来认出您的账号',
-        '打开写作后台或在那里操作时，博客也会读取它',
-        '是不是博客作者、是否通过了两步验证',
+        '打开写作页面或在那里操作时，博客也会读取它',
+        '确认您能不能写作',
         '博客不保存它',
       ],
     ],
@@ -913,8 +921,8 @@ describe('载明博客的数据处理：写作后台读取登录标记', () => {
       [
         "does not read it when producing a post's page",
         'to recognize your account',
-        'writing dashboard',
-        'whether you are a blog author and whether you passed two-step verification',
+        'When you open the writing pages',
+        'check whether you can write',
         'The blog does not store it',
       ],
     ],
@@ -1592,10 +1600,10 @@ describe('载明复盘建议的数据：保存的内容和期限', () => {
     bilingual(
       serviceContent,
       [
-        '目标要不要拆成任务，任务归到哪个目标；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议',
+        '目标要不要拆成任务，目标算在哪个更大的目标里；任务归到哪些目标，以及后来从哪些目标里去掉了；目标达成了还是没做到，以及您说的或填写的没做到的原因；您让助手写的复盘建议',
       ],
       [
-        'whether a goal is to be split into tasks, and which goal a task belongs to; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write',
+        'whether a goal is to be split into tasks, and which larger goal it counts toward; which goals a task belongs to, and which goals it was later removed from; whether a goal was achieved or missed, and the reason you gave for missing it; the review advice you ask the assistant to write',
       ],
     )
   })
@@ -1616,7 +1624,7 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
         '聊天里查到的和您正在看的页面上的任务和目标',
         '您在复盘页让助手写建议时',
         '不含聊天内容、习惯文字、昵称和秘书名字',
-        '包括目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因',
+        '包括目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因',
         '您正在看的那一期（一周、一个月、一个季度或一年）和前一期的安排数和勾选完成数',
         '您正在看的那一期延期最多的任务的标题和次数',
         '那一期到期的目标和结果',
@@ -1626,7 +1634,7 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
         'the tasks and goals looked up in chat or shown on the page you are viewing',
         'when you ask the assistant to write advice on the review page',
         'but not your chat content, habits, nickname, or assistant name',
-        'including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones',
+        'including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones',
         'in the period you are viewing (a week, month, quarter, or year) and in the period before it',
         'the most postponed tasks in the period you are viewing',
         'the goals due in that period and their results',
@@ -1640,13 +1648,13 @@ describe('载明复盘建议的数据：发送给 DeepSeek 的内容', () => {
       deepseekRow,
       [
         '在您要求时写复盘建议',
-        '任务（含目标要不要拆成任务、任务归到哪个目标、目标的结果和没做到的原因）',
+        '任务（含目标要不要拆成任务、目标算在哪个更大的目标里、任务归到哪些目标、目标的结果和没做到的原因）',
         '写复盘建议时只有您正在看的那一期（一周、一个月、一个季度或一年）和前一期',
         '另外附带您正在看的那一期到期的目标',
       ],
       [
         'writing review advice and sorting finished tasks into categories when you ask for it',
-        'tasks (including whether a goal is to be split into tasks, which goal a task belongs to, the results of goals, and the reasons for missed ones)',
+        'tasks (including whether a goal is to be split into tasks, which larger goal it counts toward, which goals a task belongs to, the results of goals, and the reasons for missed ones)',
         'for writing review advice, only',
         'in the period you are viewing (a week, month, quarter, or year) and in the period before it',
         'also the goals due in the period you are viewing',
@@ -2154,6 +2162,7 @@ describe('载明博客互动的数据', () => {
         '点赞、收藏、评论和举报：',
         [
           '账号编号、昵称和昵称修改过的次数',
+          '您举报了哪条评论',
           '评论发出后不能修改',
           '博客不保存您的邮箱',
           '当前标签页里',
@@ -2165,6 +2174,7 @@ describe('载明博客互动的数据', () => {
         'Likes, saved posts, comments, and reports:',
         [
           'your account number, your nickname, and how many times it has been changed',
+          'which comments you reported',
           'Comments cannot be edited once posted',
           'The blog does not store your email',
           'current browser tab',
@@ -2206,32 +2216,36 @@ describe('载明博客互动的数据', () => {
     expect(row(table(html('privacy', 'en'), 'Product'), 'blog')).toContain('being opened gradually')
     expect(row(recipients('zh'), '亚马逊云科技')).toContain('博客的点赞、收藏、评论、举报')
     expect(row(recipients('en'), 'Amazon Web Services')).toContain(
-      'likes, saved posts, comments, reports, author records',
+      'likes, saved posts, comments, reports, author records, posts, images, and review records',
     )
     startingContains([
       ['privacy', 'zh', '（八）日志和网络信息', ['按 IP 地址或您的账号编号限流']],
-      ['privacy', 'zh', '（十五）', ['您在博客写的评论、文章和上传的图片除外']],
+      ['privacy', 'zh', '（十五）', ['您在博客写的评论、文章、简介和上传的图片除外']],
       ['privacy', 'zh', '（一）提供服务', ['统计文章的阅读量']],
       ['privacy', 'zh', '（三）安全', ['审核博客上的评论和处理举报']],
       ['privacy', 'zh', '（四）法律依据', ['审核评论和处理举报']],
+      ['privacy', 'zh', '（三）安全', ['审核在博客提交的文章']],
+      ['privacy', 'zh', '（四）法律依据', ['审核在博客提交的文章']],
       ['privacy', 'zh', '（一）存储地点', ['博客的数据库、博客的图片']],
       [
         'privacy',
         'zh',
         '（八）自助途径',
-        ['blog.curryxu.com/me', '对文章的举报按第三条的期限删除'],
+        ['blog.curryxu.com/me', '导出或删除您的点赞、收藏、评论和举报'],
       ],
       ['privacy', 'en', '(8) Logs and network information', ['by your account number']],
-      ['privacy', 'en', '(15)', ['the comments and posts you write']],
+      ['privacy', 'en', '(15)', ['the comments, posts, and bio you write']],
       ['privacy', 'en', '(1) Providing the service', ['counting views of posts']],
       ['privacy', 'en', '(3) Security', ['reviewing comments and handling reports']],
       ['privacy', 'en', '(4) Legal bases', ['reviewing comments and handling reports']],
+      ['privacy', 'en', '(3) Security', ['reviewing posts submitted on the blog']],
+      ['privacy', 'en', '(4) Legal bases', ['reviewing posts submitted on the blog']],
       ['privacy', 'en', '(1) Storage location', ['blog databases, images on the blog']],
       [
         'privacy',
         'en',
         '(8) Self-service',
-        ['blog.curryxu.com/me', 'reports of posts are deleted'],
+        ['blog.curryxu.com/me', 'export or delete your likes, saved posts, comments, and reports'],
       ],
     ])
   })
@@ -2276,7 +2290,7 @@ describe('载明博客内容谁能看到', () => {
         [
           '只有您自己和审核的人能看到',
           '看不到您的邮箱，也看不到是谁举报的',
-          '提醒邮件，里面不含举报的内容和您的账号信息',
+          '审核评论的人只有我们',
         ],
       ],
       [
@@ -2286,7 +2300,7 @@ describe('载明博客内容谁能看到', () => {
         [
           'only by you and the reviewers',
           'not your email or who made a report',
-          'neither the report nor your account information',
+          'Comments are reviewed only by us',
         ],
       ],
     ])
@@ -2301,9 +2315,8 @@ describe('载明博客作者的数据', () => {
         'zh',
         '博客作者：',
         [
-          '两步验证',
           '去掉拍摄地点',
-          '账号编号和邮箱不公开',
+          '账号编号、邮箱、审核状态和原因不公开',
           '浏览器里留一份备份',
           '已注销的作者',
           '请在注销前先退出写作',
@@ -2314,9 +2327,8 @@ describe('载明博客作者的数据', () => {
         'en',
         'Blog authors:',
         [
-          'two-step verification',
           'where a photo was taken is removed',
-          'not made public',
+          'are not made public',
           'backed up in your browser',
           'Former author',
           'stop being an author before you delete your account',
@@ -2327,26 +2339,45 @@ describe('载明博客作者的数据', () => {
 
   it('停用以后和删除后的记录', () => {
     startingContains([
-      ['privacy', 'zh', '博客作者：', ['停用您的作者资格后', '退出写作并选择删除']],
-      ['privacy', 'en', 'Blog authors:', ['withdraw your author status']],
+      [
+        'privacy',
+        'zh',
+        '博客作者：',
+        ['我们停用您的作者资格，或者暂停所有人的写作时', '单独留下您的账号编号和停用的时间'],
+      ],
+      [
+        'privacy',
+        'en',
+        'Blog authors:',
+        ['withdraw your author status or pause writing', 'we separately keep your account number'],
+      ],
     ])
     rowsContain('zh', [
       ['博客的作者资料', '退出写作或注销账号'],
-      ['邀请作者的链接', '到期后删除'],
+      ['停用作者资格的记录', '退出写作不会删除它'],
       ['博客的文章和草稿', '不能单独删除'],
+      ['博客的文章和草稿', '包括等待审核和没通过审核的文章'],
       ['上传到博客的图片', '30天内可以恢复'],
       ['草稿、文章和图片删除后留下的记录', '长期保留'],
-      ['对文章的举报和处理结果', '180天'],
-      ['文章的下架记录', '一起删除'],
+      [
+        '博客的审核记录',
+        '等待审核的，保存到您撤回提交、下线文章或者审核通过；没通过或下架的，保存到您再次提交、放弃修改或者删除草稿，原因只留最近一次；您退出写作或注销账号时，都会删除',
+      ],
     ])
     rowsContain('en', [
       ['Blog author record', 'stop being an author or delete your account'],
-      ['Author invitation links', 'Deleted after expiry'],
+      [
+        'Record that your author status was withdrawn',
+        'stopping being an author does not delete it',
+      ],
       ['Blog posts and drafts', 'cannot be deleted on their own'],
+      ['Blog posts and drafts', 'waiting for review or were not approved'],
       ['Images uploaded to the blog', 'within 30 days'],
       ['Records that remain after drafts, posts, and images are deleted', 'Kept long-term'],
-      ['Reports of posts and how they were handled', '180 days'],
-      ['Takedown records of posts', 'Deleted when the content'],
+      [
+        'Review records on the blog',
+        'While waiting for review: kept until you withdraw the submission, unpublish the post, or it is approved; if not approved or taken down: kept until you submit again, discard the changes, or delete the draft, with only the latest reason kept; all are deleted when you stop being an author or delete your account',
+      ],
     ])
   })
 })
@@ -2358,18 +2389,29 @@ describe('载明评论规则和作者守则', () => {
         'terms',
         'zh',
         '（三）在博客评论时',
-        ['经审核通过后才公开', '含网址的评论也一样', '自动隐藏'],
+        [
+          '经审核通过后才公开',
+          '含网址的评论也一样（我们自己的评论除外）',
+          '自动隐藏',
+          '我们可以隐藏或删除违反本协议的评论',
+        ],
       ],
       [
         'terms',
         'en',
         '(3) When commenting',
-        ['only after approval', 'containing a web address', 'hidden automatically'],
+        [
+          'only after approval',
+          'containing a web address',
+          '(except our own comments)',
+          'hidden automatically',
+          'We may hide or delete comments',
+        ],
       ],
       ['terms', 'zh', '（三）您严重违反', ['禁止在博客评论、下架文章、停用作者资格']],
       ['terms', 'en', '(3) If you seriously violate', ['bar you from commenting on the blog']],
-      ['terms', 'zh', '（五）博客上由受邀作者', ['不代表我们']],
-      ['terms', 'en', '(5) Articles written', ['do not represent ours']],
+      ['terms', 'zh', '（五）博客上由用户写的', ['不代表我们']],
+      ['terms', 'en', '(5) Articles and comments written', ['do not represent ours']],
     ])
   })
 
@@ -2379,7 +2421,14 @@ describe('载明评论规则和作者守则', () => {
         'terms',
         'zh',
         '（四）作者守则',
-        ['原创的或您有权使用', '文章发布前不经我们审核', '不能重新发布', 'support@curryxu.com'],
+        [
+          '原创的或您有权使用',
+          '经我们审核通过后才公开',
+          '修改已公开的内容也要审核',
+          '恢复之前您不能写作，退出后也不能重新开始',
+          '我们会限制可以开始写作的账号数量',
+          'support@curryxu.com',
+        ],
       ],
       [
         'terms',
@@ -2387,14 +2436,21 @@ describe('载明评论规则和作者守则', () => {
         '(4) Author guidelines',
         [
           'your own or that you have the right to use them',
-          'not reviewed by us before they are published',
-          'cannot publish it again',
+          'become public only after we approve them',
+          'changes to what is already public are reviewed as well',
+          'start again after you stop being an author',
+          'We limit how many accounts can start writing',
         ],
       ],
-      ['terms', 'zh', '（三）博客：', ['受邀的作者']],
-      ['terms', 'zh', '（一）本服务包括', ['这些功能陆续开放']],
+      ['terms', 'zh', '（三）博客：', ['用户写的文章经我们审核后才公开']],
+      ['terms', 'zh', '（一）本服务包括', ['这些功能陆续开放', '您写的文章经我们审核后才公开']],
       ['terms', 'zh', '（一）为向您提供本服务', ['您在博客的点赞']],
-      ['terms', 'en', '(3) Blog:', ['authors we invite']],
+      [
+        'terms',
+        'en',
+        '(3) Blog:',
+        ['articles written by users become public only after we approve them'],
+      ],
       ['terms', 'en', '(1) The Service includes', ['opened gradually']],
       ['terms', 'en', '(1) To provide the Service', ['your likes, saved posts']],
     ])
@@ -2408,7 +2464,7 @@ describe('载明作者文章的权利', () => {
         'terms',
         'zh',
         '（四）作者在博客写的文章',
-        ['著作权归作者', '除此之外我们不使用它们，也不转让给别人', '站点地图'],
+        ['著作权归作者', '免费地审核它们', '除此之外我们不使用它们，也不转让给别人', '站点地图'],
       ],
       [
         'terms',
@@ -2416,6 +2472,7 @@ describe('载明作者文章的权利', () => {
         '(4) Copyright',
         [
           'belongs to the author',
+          'to review them',
           'we will not use them for anything else or transfer them to anyone else',
           'sitemap',
         ],
@@ -2474,14 +2531,14 @@ describe('载明注销与保存期限：博客的数据和作者图片', () => {
   it('两份文件的注销段落', () => {
     for (const clause of deletionClauses('zh')) {
       contains(clause, [
-        '我们开始向博客发送注销通知以后',
+        '为通知我的秘书和博客清除数据',
         '评论已删除',
         '博客作者的图片文件在删除约30天后清除',
       ])
     }
     for (const clause of deletionClauses('en')) {
       contains(clause, [
-        'once we start sending account deletion notices to the blog',
+        'so that mysecretary and the blog can be told to clear their data',
         'Comment deleted',
         'image files of blog authors are removed about 30 days after deletion',
       ])
@@ -2511,9 +2568,9 @@ describe('载明博客作者的数据：下架停用日志、保留文章、停�
         'zh',
         '博客作者：',
         [
-          '下架文章和停用作者时，服务日志只记内部编号和做了什么，不记您的账号编号和文章内容',
+          '服务日志记下做了什么和内部编号，不记您的账号编号、笔名、文章内容和原因',
           '选择保留的，您自己在这些文章下写的评论会删除，被回复过的只留一句「评论已删除」',
-          '您不能再写作、上传和审核评论',
+          '您不能再写作和上传，也不能自己下线文章',
         ],
       ],
       [
@@ -2521,9 +2578,9 @@ describe('载明博客作者的数据：下架停用日志、保留文章、停�
         'en',
         'Blog authors:',
         [
-          "When a post is taken down or an author's status is withdrawn, the service logs record only an internal number and what was done, not your account number or what the post says",
+          'the service logs record what was done and internal numbers, but not your account number, pen name, what the post says, or the reason',
           'if you choose to keep them, the comments you wrote on those posts are deleted, and for a comment that has replies only the words "Comment deleted" remain',
-          'you can no longer write, upload, or review comments',
+          'you can no longer write or upload, and you cannot unpublish posts yourself',
         ],
       ],
     ])
@@ -2531,7 +2588,10 @@ describe('载明博客作者的数据：下架停用日志、保留文章、停�
 
   it('主页地址单独保留和删除后的记录', () => {
     rowsContain('zh', [
-      ['博客的作者资料', '其中主页地址会单独长期保留，只用来防止别人冒用，不再对应您的账号'],
+      [
+        '博客的作者资料',
+        '公开过的主页地址会和退出写作或注销的月份一起单独长期保留，只用来防止别人冒用，不再对应您的账号',
+      ],
       [
         '草稿、文章和图片删除后留下的记录',
         '时间、状态、发布过的文章用过的地址，图片还有尺寸、大小和文件格式',
@@ -2541,7 +2601,7 @@ describe('载明博客作者的数据：下架停用日志、保留文章、停�
     rowsContain('en', [
       [
         'Blog author record',
-        'the page address is kept on its own long-term, only so that nobody else can use it to pose as you, and is no longer linked to your account',
+        'a page address that has been public is kept on its own long-term, together with the month you stopped or deleted your account, only so that nobody else can use it to pose as you, and is no longer linked to your account',
       ],
       [
         'Records that remain after drafts, posts, and images are deleted',
@@ -3051,6 +3111,153 @@ describe('载明使用记录：用外部服务时记查还是改', () => {
     contains(starting('privacy', 'zh', '4. 插件：'), ['用外部服务时，还记这次是查东西还是改东西'])
     contains(starting('privacy', 'en', '4. Plugins:'), [
       'when an external service is used, we also record whether it was to look something up or to change something',
+    ])
+  })
+})
+
+// 以下是 V3.11 的新增断言
+const authorItem = privacyItem('博客作者：', 'Blog authors:')
+
+describe('载明博客作者的数据：谁能写和审核后公开', () => {
+  it('作者段', () => {
+    bilingual(
+      authorItem,
+      [
+        '登录后就可以在博客写文章；文章、笔名、主页地址和简介经我们审核通过后才公开',
+        '只打开写作页面、还没开始写作的，我们不保存作者资料',
+        '您没有公开的文章时，别人打不开您的作者主页',
+      ],
+      [
+        'once you are logged in you can write on the blog',
+        'become public only after we approve them',
+        'we store no author record',
+        'others cannot open your author page',
+      ],
+    )
+  })
+
+  it('产品表博客行', () => {
+    expect(row(table(html('privacy', 'zh'), '产品'), '博客')).toContain(
+      '用户写的文章经我们审核后才公开',
+    )
+    expect(row(table(html('privacy', 'en'), 'Product'), 'blog')).toContain(
+      'posts by users become public only after we approve them',
+    )
+  })
+
+  it('审核时保存什么', () => {
+    bilingual(
+      authorItem,
+      [
+        '审核状态、提交的时间、版本和编号，没通过或下架的，还保存我们写的原因',
+        '修改后也要审核，通过之前别人看到的是原来的内容',
+      ],
+      [
+        'its review status and the time, version, and number of the submission',
+        'until they are approved, others keep seeing what was there before',
+      ],
+    )
+  })
+})
+
+describe('载明博客内容谁能看到：用户文章的审核', () => {
+  it('后台能看到什么', () => {
+    bilingual(
+      publication,
+      [
+        '审核的人只有我们',
+        '公开之前，只有您自己和我们能看到您提交的内容和里面的图片',
+        '您的笔名、主页地址和开始写作的日期（您开始写作以后就能看到）、提交的时间、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间',
+        '后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片',
+        '没通过或下架的原因，只有您自己和我们能看到',
+      ],
+      [
+        'are reviewed only by us',
+        'only you and we can see what you submitted and the images in it',
+        'your pen name, page address, and the date you started writing (from the time you start writing)',
+        'The admin pages do not show your email or account number',
+        'Only you and we can see why something was not approved or was taken down',
+      ],
+    )
+  })
+
+  it('提醒邮件里没有什么', () => {
+    bilingual(
+      publication,
+      ['提醒邮件，里面不含标题、正文、笔名和您的账号信息'],
+      ['contains no title, text, pen name, or account information'],
+    )
+  })
+})
+
+describe('载明博客的数据处理：外站图片', () => {
+  it('两种文章里的外站图片', () => {
+    contains(blogPart('zh'), [
+      '我们自己写的文章里，可能有放在别的网站上的图片',
+      '用户写的文章里，别的网站的图片只显示成链接',
+    ])
+    contains(blogPart('en'), [
+      'Posts written by us may contain images hosted on other websites',
+      'images on other websites are shown only as links',
+    ])
+  })
+})
+
+describe('载明博客的数据处理：邀请写作和举报文章的说法不再出现', () => {
+  it('四份正文', () => {
+    for (const doc of all('zh')) {
+      lacks(doc, [
+        '受邀',
+        '由我们邀请',
+        '文章发布前不经我们审核',
+        '可以举报文章',
+        '对文章的举报',
+        '我们开始向博客发送注销通知以后',
+        '文章的作者和我们的评论除外',
+        '任务归到哪个目标',
+      ])
+    }
+    for (const doc of all('en')) {
+      lacks(doc, [
+        'authors we invite',
+        'by our invitation',
+        'report posts',
+        'reports of posts',
+        'can report an article',
+        'not reviewed by us before they are published',
+        'once we start sending account deletion notices',
+        'comments by the author of the article and by us',
+        'which goal a task belongs to',
+      ])
+    }
+  })
+})
+
+describe('载明有道云笔记的数据：选文件夹', () => {
+  it('存什么和存多久', () => {
+    contains(starting('privacy', 'zh', '5.「有道云笔记」'), [
+      '您可以选笔记记到哪个文件夹',
+      '只保存您选的那个文件夹的编号和名字',
+      '我们会把这一篇挪到您选的文件夹',
+    ])
+    contains(starting('privacy', 'en', '5. Youdao Note:'), [
+      'you can choose which folder your notes go into',
+      'store only the number and name of the folder you chose',
+      'we move that note into the folder you chose',
+    ])
+    contains(row(retention('zh'), '您选的有道云笔记文件夹'), [
+      '保存到您选回默认、断开连接、卸载插件或注销账号',
+    ])
+    contains(row(retention('en'), 'The Youdao Note folder you chose'), [
+      'Kept until you switch back to the default',
+    ])
+  })
+
+  it('发给网易什么', () => {
+    contains(row(recipients('zh'), '网易'), ['列出文件夹', '您选的文件夹的编号'])
+    contains(row(recipients('en'), 'NetEase'), [
+      'listing folders',
+      'the number of the folder you chose',
     ])
   })
 })
