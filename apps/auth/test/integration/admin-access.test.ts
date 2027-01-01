@@ -161,7 +161,7 @@ describe('后台数据只给过了两步验证的站点所有者', () => {
       .expect(403)
     expect(res.body).toStrictEqual({
       statusCode: 403,
-      message: expect.any(String) as string,
+      message: '请求格式不正确',
       mfaRequired: true,
     })
     expect(res.headers['set-cookie']).toBeUndefined()

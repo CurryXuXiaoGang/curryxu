@@ -31,7 +31,7 @@ export class OwnerGuard implements CanActivate {
     const found = await this.sessions.find(token)
     if (found?.user.id !== owner) throw new NotFoundException()
     if (found.session.mfaAt === null) {
-      throw apiError(403, 'request.forbidden', undefined, undefined, { mfaRequired: true })
+      throw apiError(403, 'request.invalid', undefined, undefined, { mfaRequired: true })
     }
     req.ownerId = found.user.id
     return true

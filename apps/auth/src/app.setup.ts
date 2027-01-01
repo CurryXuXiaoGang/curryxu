@@ -2,6 +2,7 @@ import 'reflect-metadata'
 import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
+import type { SiteClient } from './admin/site-client'
 import type { AccountEventSender } from './account-events/account-event-sender'
 import { AppModule } from './app.module'
 import { systemClock, type Clock } from './clock'
@@ -22,6 +23,7 @@ export async function createApp(
     clock?: Clock
     emailSender?: EmailSender
     eventSender?: AccountEventSender
+    siteClient?: SiteClient
     extraModules?: Parameters<typeof AppModule.forRoot>[2]
   } = {},
 ): Promise<NestExpressApplication> {
@@ -32,6 +34,7 @@ export async function createApp(
       overrides.extraModules,
       overrides.emailSender,
       overrides.eventSender,
+      overrides.siteClient,
     ),
     { logger, abortOnError: false },
   )

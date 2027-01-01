@@ -6,6 +6,7 @@ import { Client } from 'pg'
 import supertest from 'supertest'
 import { DataSource } from 'typeorm'
 import { inject } from 'vitest'
+import type { SiteClient } from '../../src/admin/site-client'
 import { createApp } from '../../src/app.setup'
 import type { Clock } from '../../src/clock'
 import type { AuthConfig } from '../../src/config'
@@ -13,6 +14,7 @@ import { dataSourceOptions } from '../../src/database'
 import { rsaPems } from '../keys-fixture'
 import { FakeEmailSender } from './fake-email-sender'
 import { FakeEventSender } from './fake-event-sender'
+import { FakeSiteClient } from './fake-site-client'
 
 export class TestClock implements Clock {
   private time = Date.now()
@@ -37,6 +39,8 @@ export interface TestAppOptions {
   database?: string
   /** 事先设好结果的假事件发送器，用于观察启动时就发生的发送 */
   events?: FakeEventSender
+  /** 后台向子站取数用的假客户端 */
+  siteClient?: SiteClient
 }
 
 export interface TestApp {
@@ -143,6 +147,7 @@ export async function startTestApp(opts: TestAppOptions = {}): Promise<TestApp> 
     clock,
     emailSender: email,
     eventSender: events,
+    siteClient: opts.siteClient ?? new FakeSiteClient(),
     extraModules: opts.extraModules,
   })
   // 真正监听端口：supertest 对没监听的 server 会按请求起停，并发请求会互相打断
