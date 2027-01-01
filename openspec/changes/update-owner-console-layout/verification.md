@@ -81,3 +81,9 @@ design.md 的 Baseline Compliance 各条：样式测试（只用令牌）、构�
 | design §9 | 后台仍只做中文（原有决定），页眉固定中文 |
 
 偏离：后台宽度超过 1200px（owner 要求，已写进设计基线 §4）。
+
+## OpenSpec Verify（合入 main 后复核）
+
+时间 2027-01-01，commit `4738a440`。归档前 origin/main 多了 `add-site-icon`，已合入本分支：与本次改动没有同名文件，没有冲突，`apps/auth` 未变。账号页博客那一格的图标随 main 换新，不是本次改动。
+
+`apps/home` 的 test（1451 通过、1 跳过）、lint、typecheck、format:check、build（首屏 125322 B，/news 151729 B）通过；`e2e/admin.spec.ts`、`e2e/account.spec.ts`、`e2e/site-icon.spec.ts` 53 通过。CRITICAL：无；上一节的 WARNING 与 SUGGESTION 不变。
