@@ -13,8 +13,8 @@ export type Reply = {
   cors?: boolean
 }
 
-/** 按请求里的 language 决定答什么 */
-export type Responder = Reply | ((language: string | null) => Reply)
+/** 按请求里的 language 和 author 决定答什么 */
+export type Responder = Reply | ((language: string | null, author: string | null) => Reply)
 
 export type FakeBlog = {
   handle(req: IncomingMessage, res: ServerResponse): void
@@ -49,8 +49,9 @@ export function createFakeBlog(): FakeBlog {
     requests,
     handle(req, res) {
       requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers })
-      const language = new URL(req.url ?? '', ALLOWED_ORIGIN).searchParams.get('language')
-      const answer = typeof reply === 'function' ? reply(language) : reply
+      const query = new URL(req.url ?? '', ALLOWED_ORIGIN).searchParams
+      const answer =
+        typeof reply === 'function' ? reply(query.get('language'), query.get('author')) : reply
       if (answer.hang) return
       if (!answer.delayMs) return send(req, res, answer)
       const timer = setTimeout(() => {

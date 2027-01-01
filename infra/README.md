@@ -488,9 +488,11 @@ gh workflow run curryxu-com-release.yml --ref main -f action=rollback-web -f ver
 
 要退回：`rollback-web`，版本 `fa0c428a`（这次上线前的网页版本，命令见「发布与回滚」）。边缘多一个允许来源无害，不用退。
 
+页面先带 `author=curry` 取文章，两种语言都为空时（比如博客没打开作者资料）再不带它取一遍。
+
 两种情况页面一样，都显示「文章即将上线」。用能访问线上的电脑浏览器打开 `https://curryxu.com/`，开着开发者工具刷新一次：
 
-- 控制台**没有**以「最近的文章没取到」开头的警告，网络面板里 `/api/v1/posts?page_size=3` 是 200 或 304 且 `items` 为空：还没有文章。
+- 控制台**没有**以「最近的文章没取到」开头的警告，网络面板里 `/api/v1/posts?author=curry&language=…&page_size=3` 以及随后不带 `author` 的请求都是 200 或 304 且 `items` 为空：还没有文章。
 - 控制台**有**这条警告：没取到。按警告里的原因排查：
   - `状态码 …`：看博客服务。
   - `超时`：8 秒没答复。

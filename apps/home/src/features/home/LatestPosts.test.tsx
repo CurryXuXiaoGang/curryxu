@@ -71,7 +71,7 @@ describe('向博客取文章', () => {
     open(preferred)
     await screen.findByRole('link')
     expect(fetchSpy).toHaveBeenCalledWith(
-      `https://blog.curryxu.com/api/v1/posts?language=${lang}&page_size=3`,
+      `https://blog.curryxu.com/api/v1/posts?author=curry&language=${lang}&page_size=3`,
       expect.anything(),
     )
   })
@@ -331,8 +331,11 @@ describe('下线文章从首页消失', () => {
   })
 })
 
-const en = (n: number) => post(n, { title: `Title ${n}`, summary: `Summary ${n}`, language: 'en' })
-const zh = (n: number) => post(n, { language: 'zh' })
+// 作者资料开着时站长文章的样子
+const author = { name: 'Curry', handle: 'curry' }
+const en = (n: number) =>
+  post(n, { title: `Title ${n}`, summary: `Summary ${n}`, language: 'en', author })
+const zh = (n: number) => post(n, { language: 'zh', author })
 
 /** 按请求带的语言答复 */
 function bilingual(lists: { zh?: object[]; en?: object[] }) {
@@ -411,12 +414,14 @@ describe('没有本语言文章时列另一种', () => {
     expect(notes()).toEqual([])
     calls[0].answer()
     await settle()
-    calls[1].answer()
-    await settle()
+    for (const index of [1, 2, 3]) {
+      calls[index].answer()
+      await settle()
+    }
     expect(screen.getByText(/^(文章即将上线|Posts coming soon)$/)).toBeInTheDocument()
     expect(notes()).toEqual([])
     await pageshow(true)
-    calls[2].fail()
+    calls[4].fail()
     await settle()
     expect(notes()).toEqual([])
   })
@@ -487,13 +492,31 @@ describe('切换语言换文章', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
+  it('作者资料关着时切换语言：列英文文章，而不是手里的中文', async () => {
+    const lists = { zh: [post(1)], en: [post(2, { title: 'Title 2', language: 'en' })] }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const query = new URL(url).searchParams
+        const items = query.has('author') ? [] : lists[query.get('language') as 'zh' | 'en']
+        return Response.json({ items })
+      }),
+    )
+    open()
+    await screen.findByText('标题 1')
+    switchTo('en')
+    expect(await screen.findByText('Title 2')).toBeInTheDocument()
+    expect(shownTitles()).toEqual(['Title 2'])
+    expect(notes()).toEqual([])
+  })
+
   it('两种都空记给两种语言：切换不再请求', async () => {
     const fetchSpy = blog()
     open()
     await screen.findByText('文章即将上线')
     switchTo('en')
     expect(screen.getByText('Posts coming soon')).toBeInTheDocument()
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
   })
 
   it('失败后切回来不重试', async () => {

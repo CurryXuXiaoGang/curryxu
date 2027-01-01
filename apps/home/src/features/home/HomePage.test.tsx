@@ -70,9 +70,11 @@ describe('主页不需要登录', () => {
     const fetchSpy = vi.fn(async () => Response.json({ items: [] }))
     vi.stubGlobal('fetch', fetchSpy)
     open()
-    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(4))
     expect(fetchSpy.mock.calls.map((call: unknown[]) => call[0])).toEqual([
       // jsdom 的浏览器语言是英文；英文一篇都没有，再问中文
+      'https://blog.curryxu.com/api/v1/posts?author=curry&language=en&page_size=3',
+      'https://blog.curryxu.com/api/v1/posts?author=curry&language=zh&page_size=3',
       'https://blog.curryxu.com/api/v1/posts?language=en&page_size=3',
       'https://blog.curryxu.com/api/v1/posts?language=zh&page_size=3',
     ])

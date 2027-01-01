@@ -4,6 +4,8 @@ import type { Lang } from '../i18n'
 
 const TIMEOUT_MS = 8000
 const COUNT = 3
+/** 站长的作者主页地址；博客规定它不能改 */
+const OWNER = 'curry'
 
 export type Post = {
   title: string
@@ -11,6 +13,8 @@ export type Post = {
   url: string
   publishedAt: string
   language: Lang
+  /** 答复里署名是站长；作者为空（博客没打开作者资料）时是 false */
+  byOwner: boolean
 }
 
 /** reason 只有原因类别，可以直接写进控制台：不带地址参数和返回正文 */
@@ -47,10 +51,12 @@ function blogUrl(value: string, blogOrigin: string): string {
   return url.href
 }
 
-/** 不认识语言的那篇返回 null，不再校验它的其余字段 */
+/** 别人写的和不认识语言的返回 null，不再校验它的其余字段 */
 function toPost(item: unknown, blogOrigin: string): Post | null {
   if (!isRecord(item)) throw unrecognized()
-  const { title, summary, url, publishedAt } = item
+  const { title, summary, url, publishedAt, author } = item
+  // 退出写作的人 author 还在、handle 为空，一样算别人
+  if (author != null && !(isRecord(author) && author.handle === OWNER)) return null
   // 旧接口没有这一项，那时只有中文
   const language = item.language === undefined ? 'zh' : item.language
   if (language !== 'zh' && language !== 'en') return null
@@ -64,11 +70,19 @@ function toPost(item: unknown, blogOrigin: string): Post | null {
   ) {
     throw unrecognized()
   }
-  return { title, summary, url: blogUrl(url, blogOrigin), publishedAt, language }
+  return {
+    title,
+    summary,
+    url: blogUrl(url, blogOrigin),
+    publishedAt,
+    language,
+    byOwner: author != null,
+  }
 }
 
 /**
- * 最近的 3 篇，语言相同：优先 lang，一篇都没有时给另一种。
+ * 站长写的最近 3 篇，语言相同：优先 lang，一篇都没有时给另一种。
+ * 先带作者条件取，两种都没有再不带条件取一遍：博客没打开作者资料时带条件一律是空的。
  * known 是另一种语言已经取到的文章，有它就不为回退再请求
  * 取不到抛 PostsError；调用方取消时抛 signal 的原因
  */
@@ -78,7 +92,7 @@ export async function loadRecentPosts(
   signal?: AbortSignal,
   known: Post[] = [],
 ): Promise<Post[]> {
-  // 两次请求共用：8 秒从第一条发出起算
+  // 各次请求共用：8 秒从第一条发出起算
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
@@ -90,11 +104,11 @@ export async function loadRecentPosts(
   if (signal?.aborted) abort()
   // 走到哪一步决定意外错误算哪一类
   let stage = '网络或被拦'
-  const request = async (language: Lang): Promise<Post[]> => {
+  const request = async (query: string, language: Lang): Promise<Post[]> => {
     stage = '网络或被拦'
     // no-cache：下线的文章不能从浏览器缓存里出来。它不是请求头，不会引出预检
     const response = await fetch(
-      `${blogOrigin}/api/v1/posts?language=${language}&page_size=${COUNT}`,
+      `${blogOrigin}/api/v1/posts?${query}language=${language}&page_size=${COUNT}`,
       {
         credentials: 'omit',
         cache: 'no-cache',
@@ -114,14 +128,19 @@ export async function loadRecentPosts(
   const only = (posts: Post[], language: Lang) =>
     posts.filter((post) => post.language === language).slice(0, COUNT)
   const fallback: Lang = lang === 'zh' ? 'en' : 'zh'
-  try {
-    const first = await request(lang)
+  const pass = async (query: string, reusable: Post[]) => {
+    const first = await request(query, lang)
     const own = only(first, lang)
     if (own.length > 0) return own
     const borrowed = only(first, fallback)
     if (borrowed.length > 0) return borrowed
-    if (known.length > 0) return known
-    return only(await request(fallback), fallback)
+    if (reusable.length > 0) return reusable
+    return only(await request(query, fallback), fallback)
+  }
+  try {
+    // 没署名的 known 说明带条件是空的，不代表本语言没有文章，第一遍不能拿它顶替
+    const signed = await pass(`author=${OWNER}&`, known.every((post) => post.byOwner) ? known : [])
+    return signed.length > 0 ? signed : await pass('', known)
   } catch (error) {
     signal?.throwIfAborted()
     if (timedOut) throw new PostsError('超时')
