@@ -38,6 +38,7 @@ describe('后台分三个标签', () => {
     await row('小林')
     expect(tab(/^用户/)).toHaveAttribute('aria-current', 'page')
     expect(tab(/^要我做的/)).not.toHaveAttribute('aria-current')
+    expect(tab(/^概况/)).toHaveAttribute('href', '/admin#overview')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('用户')
     expect(calls).toContainEqual({ url: '/api/auth/admin/users?page=2' })
   })

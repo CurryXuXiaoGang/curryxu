@@ -9,6 +9,7 @@ import { origins } from '../../lib/config/origins'
 import { withNext } from '../../lib/next-url'
 import styles from './admin.module.css'
 import { NotFoundView } from './NotFoundView'
+import { OverviewView } from './OverviewView'
 import { text } from './text'
 import { TodoList, todoTotal } from './TodoList'
 import { UsersView } from './UsersView'
@@ -18,11 +19,13 @@ const api = createAdminApi()
 
 const TABS = [
   { tab: 'todo', hash: '', label: text.todo },
+  { tab: 'overview', hash: '#overview', label: text.overview },
   { tab: 'users', hash: '#users', label: text.users },
 ] as const
 
 // 标签和页码写在片段里，刷新停在原处；账号编号永远不进网址
 function parseHash(hash: string) {
+  if (hash === '#overview') return { tab: 'overview' as const, page: 1 }
   const users = /^#users(?:\/(.*))?$/.exec(hash)
   if (!users) return { tab: 'todo' as const, page: 1 }
   const page = /^[1-9]\d{0,6}$/.test(users[1] ?? '') ? Number(users[1]) : 1
@@ -156,6 +159,7 @@ export function AdminPage() {
             </h1>
           )}
           {tab === 'todo' && <TodoList todo={result.todo} onRetry={retry} />}
+          {tab === 'overview' && <OverviewView load={api.overview} onLost={lose} />}
           {tab === 'users' &&
             (detail ? (
               <UserView key={detail} id={detail} load={api.user} onGone={leaveGone} onLost={lose} />
