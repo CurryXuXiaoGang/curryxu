@@ -19,6 +19,26 @@ import { UserView } from './UserView'
 
 const api = createAdminApi()
 
+/**
+ * 后台靠网址片段记标签和页码：页眉页脚里的 #main、#top 照默认走会把人带回清单。
+ * 拦下默认跳转，自己移焦点、滚动；带修饰键的点击照旧
+ */
+function stayOnHash(event: MouseEvent) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return
+  const href = (event.target as Element).closest('a')?.getAttribute('href')
+  if (href !== '#main' && href !== '#top') return
+  event.preventDefault()
+  // 回到顶部：焦点交给 body，下一个 Tab 从页面开头起
+  const target = href === '#main' ? document.getElementById('main')! : document.body
+  target.tabIndex = -1
+  target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
+  target.focus()
+  if (href === '#top') {
+    target.blur()
+    window.scrollTo(0, 0)
+  }
+}
+
 const TABS = [
   { tab: 'todo', hash: '', label: text.todo },
   { tab: 'overview', hash: '#overview', label: text.overview },
@@ -107,6 +127,12 @@ export function AdminPage() {
     return () => {
       delete document.documentElement.dataset.wide
     }
+  }, [known])
+
+  useEffect(() => {
+    if (!known) return
+    document.addEventListener('click', stayOnHash)
+    return () => document.removeEventListener('click', stayOnHash)
   }, [known])
 
   const retry = () => {

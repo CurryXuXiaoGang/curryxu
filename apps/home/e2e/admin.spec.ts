@@ -496,10 +496,57 @@ test('其他页面的宽度不变：离开后台后上限回到原样', async ({
   await expect(heading(page, /要我做的/)).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-wide')
 
-  // 站内跳转：不整页重载
-  await page.getByRole('banner').getByRole('link', { name: 'curryxu' }).click()
+  // 页眉的链接会整页重载，标记自然没了；用站内跳转才验得到离开时撤掉
+  await page.evaluate(() => {
+    document.body.dataset.sameDocument = ''
+    history.pushState(null, '', '/')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
   await expect(page).toHaveURL('https://curryxu.com/')
   await expect(page.locator('html')).not.toHaveAttribute('data-wide')
+  await expect(page.locator('body')).toHaveAttribute('data-same-document')
   const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
   expect(site.x).toBe((1440 - 1200) / 2 + 24)
+})
+
+test('跳到正文与回到顶部：留在原来的标签、页码和人', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  const skip = page.getByRole('link', { name: '跳到正文' })
+  const toTop = page.getByRole('contentinfo').getByRole('link', { name: '回到顶部' })
+  const scrollY = () => page.evaluate(() => window.scrollY)
+
+  const check = async (title: string) => {
+    await expect(heading(page, title)).toBeVisible()
+    const url = page.url()
+
+    await skip.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(url)
+    await expect(heading(page, title)).toBeVisible()
+    await expect(page.getByRole('main')).toBeFocused()
+
+    await toTop.scrollIntoViewIfNeeded()
+    expect(await scrollY()).toBeGreaterThan(0)
+    await toTop.click()
+    await expect.poll(scrollY).toBe(0)
+    await expect(page).toHaveURL(url)
+    await expect(heading(page, title)).toBeVisible()
+    // 和回到页面开头一样：下一个 Tab 从第一个链接起
+    await page.keyboard.press('Tab')
+    await expect(skip).toBeFocused()
+  }
+
+  await page.goto('/admin#overview')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+  await check('概况')
+
+  await page.goto('/admin#users')
+  await expect(page.getByRole('button', { name: '小林' })).toBeVisible()
+  await check('用户')
+
+  await page.getByRole('button', { name: '小林' }).click()
+  await expect(section(page, '使用习惯')).toBeVisible()
+  await check('小林')
 })
