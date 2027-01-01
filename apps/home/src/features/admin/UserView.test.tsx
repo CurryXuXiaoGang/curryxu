@@ -57,7 +57,7 @@ describe('一个用户页给出习惯和操作记录', () => {
     // 和样图一样，常做的事和使用习惯排在一组里（宽屏并排）
     expect(actions.closest('[data-pair]')).toContainElement(section('使用习惯'))
     expect(within(actions).getAllByRole('listitem')[0]).toHaveTextContent('聊天64 次')
-    expect(actions).toHaveTextContent('看复盘、语音输入只有手机 App 有记录，网页上用的不算。')
+    expect(actions).toHaveTextContent('看复盘只有手机 App 有记录，网页上看的不算。')
     expect(pairs(section('使用习惯'))).toEqual([
       '常用时间=7 点、8 点、21 点',
       '用什么打开=安卓 App 12 次、iOS App 0 次、网页 3 次',

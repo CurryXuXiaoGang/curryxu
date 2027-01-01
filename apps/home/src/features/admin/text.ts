@@ -86,7 +86,7 @@ export const text = {
   publishedAt: '发布时间',
   pendingAt: '等审核的提交时间',
   none: '没有',
-  appOnly: '看复盘、语音输入只有手机 App 有记录，网页上用的不算。',
+  appOnly: '看复盘只有手机 App 有记录，网页上看的不算。',
   usersNote: '点名字看这个人的使用习惯。关掉「使用数据统计」的人，秘书一栏只写「已关闭」。',
   userNote: '只有「做了什么」，没有「写了什么」：看不到聊天内容、任务名字和笔记。',
   range: '时间范围',
