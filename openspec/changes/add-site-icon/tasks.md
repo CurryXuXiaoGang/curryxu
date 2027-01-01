@@ -8,3 +8,4 @@
 ## 2. 「我的秘书」图标
 
 - [x] 2.1 用新图覆盖 `app-icon.png`（Req: 下载页（app-download，需求不变）；Verify: 下载页单元与 e2e 测试、下载页与账号页截图）
+- [x] 2.2 账号页博客那一格改用同一张图（Req: 账号页的站点入口（需求不变）；Verify: `SiteLinks.test.tsx`、账号页深浅两色截图）

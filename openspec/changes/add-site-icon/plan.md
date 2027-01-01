@@ -11,7 +11,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - arch.md §5：「每个 Scenario 至少由一个自动化测试证明，测试名包含 Requirement 或 Scenario 的名称。」
 - arch.md §6：首屏 JS（gzip）≤ 150 KB。
 - arch.md §4：「注释只写「为什么」，不解释「是什么」。」
-- 任务：图直接用不改；不碰 `apps/home/src/features/`、`apps/home/src/app/`、`apps/auth/`、`viewer-request.js`、`infra/`（`src/components/app-icon.png` 除外的引用代码也不动）。
+- 任务：图直接用不改；不碰 `apps/home/src/features/`（追加任务只改 `SiteLinks` 及其测试、样式）、`apps/home/src/app/`、`apps/auth/`、`viewer-request.js`、`infra/`（`src/components/app-icon.png` 除外的引用代码也不动）。
 
 ## Tasks
 
@@ -33,6 +33,15 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: 从 `.superpowers/input/app-icon.png` 原样覆盖
 - Verify: `DownloadPage.test.tsx`、`download.spec.ts` 通过，截图核对
 
+### Task 3: 账号页博客那一格的图标
+- OpenSpec tasks: 2.2
+- Proves: 账号页现有需求（不变）
+- Files: `apps/home/src/features/account/{SiteLinks.tsx,SiteLinks.test.tsx,account.module.css}`
+- Interfaces: 无
+- RED: `SiteLinks.test.tsx`，博客那一格是 `span` 不是图片
+- GREEN: 两格共用同一个 `<img>`
+- Verify: 单元与账号页 e2e 通过，截图核对
+
 ## Review Focus
 
 - 构建产物里 SVG / PNG 带哈希且没有内联成 `data:`。
@@ -43,3 +52,4 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 | 1.1 | Task 1 |
 | 1.2 | Task 1 |
 | 2.1 | Task 2 |
+| 2.2 | Task 3 |
