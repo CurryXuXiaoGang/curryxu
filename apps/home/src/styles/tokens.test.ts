@@ -102,6 +102,10 @@ const COLOUR_TOKENS = [
   'danger-soft',
   'focus-ring',
   'bg-showcase',
+  'heat-1',
+  'heat-2',
+  'heat-3',
+  'heat-4',
 ] as const
 
 type ColourToken = (typeof COLOUR_TOKENS)[number]
@@ -136,6 +140,10 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     'danger-soft': 'rgba(239, 68, 68, 0.1)',
     'focus-ring': '2px solid #4f6af0',
     'bg-showcase': '#ffffff',
+    'heat-1': '#99a8f6',
+    'heat-2': '#7186f3',
+    'heat-3': '#4f6af0',
+    'heat-4': '#2f43b0',
   },
   dark: {
     bg: '#0f1011',
@@ -165,6 +173,10 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     'danger-soft': 'rgba(248, 113, 113, 0.16)',
     'focus-ring': '2px solid #8296f7',
     'bg-showcase': '#0f1011',
+    'heat-1': '#3f52a8',
+    'heat-2': '#566ddb',
+    'heat-3': '#7d92f6',
+    'heat-4': '#b4c0fc',
   },
 }
 
@@ -340,6 +352,17 @@ describe('令牌', () => {
 // ── Contrast ratios ───────────────────────────────────────────────────────────
 describe('对比度', () => {
   for (const scheme of ['light', 'dark'] as Scheme[]) {
+    it(`格子图四档：最浅一档对每种底色至少 2:1，越多对比越强：${scheme}`, () => {
+      const t = readTokens(css, scheme)
+      for (const bg of ['bg', 'surface', 'surface-warm', 'bg-showcase']) {
+        const ratios = [1, 2, 3, 4].map((level) =>
+          contrastRatio(parseColor(t[`heat-${level}`]), parseColor(t[bg])),
+        )
+        expect(ratios[0], `--heat-1 on ${bg}`).toBeGreaterThanOrEqual(2)
+        expect(ratios).toEqual([...ratios].sort((a, b) => a - b))
+      }
+    })
+
     it(`色板组合的对比度契约：${scheme}`, () => {
       const t = readTokens(css, scheme)
 

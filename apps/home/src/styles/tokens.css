@@ -30,6 +30,12 @@
   --accent-text: #3f57d4; /* 文字用，比按钮色深以达到 ≥ 4.5:1（设计基线 §2.4） */
   --accent-soft: rgba(79, 106, 240, 0.1);
 
+  /* ─── Heat ─── 后台格子图由少到多；0 用 surface-warm（设计基线 §2.4） */
+  --heat-1: #99a8f6;
+  --heat-2: #7186f3;
+  --heat-3: #4f6af0;
+  --heat-4: #2f43b0;
+
   /* ─── Semantic ────────────────────────────────────────────────────── */
   --success: #10b981;
   --warn: #f59e0b;
@@ -130,6 +136,10 @@
     --accent-active: #a4b3fb;
     --accent-text: #8296f7;
     --accent-soft: rgba(130, 150, 247, 0.16);
+    --heat-1: #3f52a8;
+    --heat-2: #566ddb;
+    --heat-3: #7d92f6;
+    --heat-4: #b4c0fc;
     --success: #34d399;
     --warn: #fbbf24;
     --danger: #f87171;
