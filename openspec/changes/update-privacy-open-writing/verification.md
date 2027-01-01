@@ -2,7 +2,7 @@
 
 ## Implementation Evidence
 
-2027-01-01。规划提交 35a96ec、a3adcd9，实现提交 1b0a77f（正文与断言），`infra/README.md` 与本文件在下一个提交。
+2027-01-01。规划提交 a3adcd9、1b0a77f，实现提交 4fd7d5c（正文与断言），`infra/README.md` 与本文件在下一个提交。
 
 | 命令 | 结果 |
 |---|---|
