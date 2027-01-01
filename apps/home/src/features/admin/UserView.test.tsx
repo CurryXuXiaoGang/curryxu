@@ -80,6 +80,14 @@ describe('一个用户页给出习惯和操作记录', () => {
     ])
   })
 
+  it('几个时间各占一行，不从日期中间折开', async () => {
+    const user = detail({ id: ID })
+    user.blog.published = [{ at: '2026-12-20T02:00:00Z' }, { at: '2026-12-11T12:30:00Z' }]
+    await openUser(ok(user))
+    await screen.findByRole('heading', { level: 1, name: '小林' })
+    expect(pairs(section('博客'))).toContain('发布时间=2026-12-20 10:00\n2026-12-11 20:30')
+  })
+
   it('超过 200 步写只列最近 200 步', async () => {
     await openUser(ok(detail({ id: ID }, {}, { ...usage, stepsTruncated: true })))
     expect(await screen.findByText('只列最近 200 步')).toBeInTheDocument()

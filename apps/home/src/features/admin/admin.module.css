@@ -38,10 +38,12 @@
 }
 
 .tabLink:hover {
+  color: var(--fg);
   text-decoration: underline;
 }
 
 .tabLink:focus-visible {
+  color: var(--fg);
   text-decoration: underline;
 }
 
@@ -204,6 +206,14 @@
   font-size: var(--text-sm);
 }
 
+/* 昵称和邮箱限宽折行，长的不把别的列挤出框外 */
+.table tbody th {
+  min-width: 9rem;
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .person {
   display: block;
   min-height: var(--space-8);
@@ -261,6 +271,8 @@
   min-width: 12rem;
   margin: 0;
   overflow-wrap: anywhere;
+  /* 几个时间各占一行 */
+  white-space: pre-line;
 }
 
 .date {

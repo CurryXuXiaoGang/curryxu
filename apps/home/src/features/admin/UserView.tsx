@@ -104,7 +104,7 @@ function Secretary({ block, onRetry }: { block: UserDetail['secretary']; onRetry
 }
 
 function Blog({ block, onRetry }: { block: UserDetail['blog']; onRetry: () => void }) {
-  const times = (list: { at: string }[]) => list.map((x) => at(x.at)).join('、') || text.none
+  const times = (list: { at: string }[]) => list.map((x) => at(x.at)).join('\n') || text.none
   return (
     <Card title={text.blog}>
       {block.status !== 'ok' ? (
