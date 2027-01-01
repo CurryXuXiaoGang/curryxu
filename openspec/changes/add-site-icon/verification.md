@@ -6,9 +6,9 @@ commit：6ddde129
 
 | 命令（apps/home） | 结果 |
 |---|---|
-| `pnpm run test`（换 app-icon.png 之前） | 1433 passed，1 skipped |
+| `pnpm run test`（最终代码） | 1433 passed，1 skipped |
 | `vitest run src/features/download src/features/account src/site-icon.test.ts`（之后） | 160 passed |
-| `pnpm run lint`、`typecheck`（换图之前） | 退出码 0 |
+| `pnpm run lint`、`typecheck`（最终代码） | 退出码 0 |
 | `pnpm run format:check`（之后） | 退出码 0 |
 | `pnpm run build` | 首屏 JS 125237 B，/news 151642 B，上限 153600 B |
 | `make e2e E2E_ARGS="e2e/site-icon.spec.ts e2e/download.spec.ts e2e/account.spec.ts"` | 29 passed |
