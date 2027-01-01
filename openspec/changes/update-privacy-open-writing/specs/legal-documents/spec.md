@@ -97,7 +97,7 @@
 - **WHEN** 读取两种语言隐私政策
 - **THEN** 中文产品表博客行含「陆续开放」，限流、用途、法律依据、存储地点和亚马逊云科技行都写到博客（含「审核在博客提交的文章」），第五条（八）含「blog.curryxu.com/me」「导出或删除您的点赞、收藏、评论和举报」
 - **AND** 英文对应含 `being opened gradually`、`by your account number`、`reviewing comments and handling reports`、`reviewing posts submitted on the blog`、`export or delete your likes, saved posts, comments, and reports`、`blog databases`、`blog.curryxu.com/me`
-- **AND** 中文第一条第（十五）项含「您在博客写的评论、文章和上传的图片除外」，英文含 `the comments and posts you write`
+- **AND** 中文第一条第（十五）项含「您在博客写的评论、文章、简介和上传的图片除外」，英文含 `the comments, posts, and bio you write`
 
 ### Requirement: 载明博客内容谁能看到
 两种语言的隐私政策 MUST 载明博客上哪些内容公开、哪些只有本人或审核的人看得到、举报人是否显示，以及公开内容可能被复制、删除后收不回副本。
