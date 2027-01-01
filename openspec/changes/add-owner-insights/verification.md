@@ -70,6 +70,53 @@ Task 1 到 3 的失败记录在另一个会话，本会话没有看到。
 | 有记录、记录太多、后退 | one、list 同名用例；e2e「只用键盘」 |
 | 名单与详情（已关闭） | list「每一列」；one「关掉使用统计」 |
 
+## OpenSpec Verify
+
+### 2027-01-01，commit `c93a59f`，新上下文只读子代理
+
+按 openspec-verify-change 核对，没有跑构建和测试。结论：CRITICAL 1，WARNING 0，SUGGESTION 1。任务 10/11，14 条需求都找到实现，Scenario 都有对应测试。
+
+| 级别 | 内容 | 处理 |
+|---|---|---|
+| CRITICAL | tasks.md 4.2（`make check`、`make e2e`）未勾 | 待定：协调者推到 GitHub 跑，通过后再勾；归档前必须完成 |
+| SUGGESTION | 浏览器字号放大到 200% 没有自动化用例（design.md §10） | 不改：字号走 rem 令牌；这一项没有验证过，留给上线后目视 |
+
+## 代码评审
+
+2027-01-01，commit `c93a59f`，另一个新上下文只读子代理评审整个 diff，分两轮（第一轮漏看的图表、样式与测试文件在第二轮补看；`apps/auth/src/database.ts` 和 `e2e/support/admin-stats.ts` 没有单独打开）。结论：严重 0，一般 0，轻微 1，其余是注记。
+
+| 级别 | 内容 | 处理 |
+|---|---|---|
+| 轻微 | 页码最大认 999999，很大的页码会让数据库白扫一段索引 | 不改：只有所有者能调，账号是百级；上限在 `apps/auth`，不在本任务可改范围 |
+| 注记 | 概况数字是否放大靠「值里有没有数字」判断 | 不改：现有文案都不含数字 |
+| 注记 | 时间按 `sv-SE` 输出的固定位置截取 | 不改：用例按完整字符串断言 |
+| 注记 | 名单的总数和当页不在同一事务 | 不改：统计页可以接受 |
+| 注记 | 链接下划线的样式检查不解析嵌套的 at-rule | 不改：现有样式没有这种写法 |
+
+其余注记是确认做法正确。
+
+## Baseline Compliance
+
+核对子代理按 arch.md 与 design.md 逐项看代码；命令结果取自上面的实施证据，子代理没有重跑。
+
+| 基线条款 | 证据 | 结论 |
+|---|---|---|
+| arch §2 整套检查 | 只跑了相关部分 | 待 GitHub 结果（4.2） |
+| arch §3 分层、SQL 位置、个人数据按编号查 | `admin.repository.ts` | 符合 |
+| arch §3 分页 `page` 与 `page_size` | 只有 `page`，固定 50 | 偏离 D14，协调者决定 |
+| arch §4 日志 | `site-block.service.ts` 只记事件名、站名、原因 | 符合 |
+| arch §6 首屏体积 | 125046 B，上限 153600 B | 符合 |
+| arch §7 权限 | `OwnerGuard` | 符合 |
+| arch §8 迁移向前兼容 | 只加索引 | 符合 |
+| prod §4 BR-7 | 站长看他人使用情况 | 偏离 D15，协调者决定，待告诉 owner |
+| prod BR-9 | 网址片段和日志里没有编号、邮箱 | 符合 |
+| design §2.2、§2.4 令牌与对比度 | `tokens.css`、`tokens.test.ts` | 符合 |
+| design §5 分页是链接 | `UsersView.tsx` | 符合 |
+| design §6 加载占位 | `Delayed` | 符合 |
+| design §7、§8 键盘、axe、320px | `admin.spec.ts` | 符合 |
+| design §9 文案与日期 | `text.ts`、`format.ts` | 符合 |
+| design §10 200% 字号 | 无用例 | 未验证 |
+
 ## Human Acceptance
 
 待 owner 上线后验收。截图在 `.superpowers/shots/`（编的数据，不进仓库）：要我做的、概况、用户、一个人各一张手机宽和电脑宽，深色概况一张，数据很少的概况一张。
