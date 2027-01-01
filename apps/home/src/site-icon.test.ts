@@ -64,4 +64,11 @@ describe('网站图标：构建产物', () => {
     expect(png.readUInt8(25)).toBe(2)
     expect(png.includes('tRNS')).toBe(false)
   })
+
+  test('网站图标：根目录也有主屏幕图，和页面声明的那份逐字节相同', () => {
+    // 边缘的 404 页什么都不声明，iPhone 会按固定地址到根目录找
+    const href = links.find((link) => link.rel === 'apple-touch-icon')?.href ?? ''
+    const root = readFileSync(join(dist, 'apple-touch-icon.png'))
+    expect(root.equals(readFileSync(join(dist, href)))).toBe(true)
+  })
 })

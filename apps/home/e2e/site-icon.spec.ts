@@ -31,6 +31,12 @@ test('网站图标：固定地址的图标', async ({ page }) => {
   expect(response?.headers()['content-type']).toBe('image/x-icon')
 })
 
+test('网站图标：页面不存在时主屏幕图按固定地址取得到', async ({ page }) => {
+  const response = await page.goto('/apple-touch-icon.png')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['content-type']).toBe('image/png')
+})
+
 test('网站图标：不存在的地址与后台地址图标相同', async ({ page }) => {
   // 后台地址声明带哈希的 SVG；边缘的 404 页什么都不声明，浏览器取 /favicon.ico（同一图案）
   await page.goto('/admin')

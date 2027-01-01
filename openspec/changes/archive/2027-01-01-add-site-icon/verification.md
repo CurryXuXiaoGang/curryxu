@@ -49,6 +49,8 @@ WARNING（1）：
 
 1. 「网站图标」写「每个页面……（包括页面不存在的地址），添加到 iPhone 主屏幕时 MUST 使用同一图案」，但边缘生成的 404 页不声明 `apple-touch-icon`（design D4、proposal Non-goals），站点根目录也没有 `/apple-touch-icon.png`。按此推断，从不存在的地址添加到主屏幕得不到笔尖图，而 `/admin` 能得到（未在 iPhone 上实看）。处理结论：本次不改；标签图标不受影响。需要时收窄规格措辞，或在 `public/` 根目录加一张 `apple-touch-icon.png`。
 
+   已解决（2027-01-01 归档后）：`apps/home/public/apple-touch-icon.png` 放了与 `icons/` 逐字节相同的一份，发布到网站根目录，没有声明图标的 404 页由 iPhone 按固定地址取到；边缘与规格未改。`site-icon.test.ts`、`site-icon.spec.ts` 各加一条，放文件前失败（文件不存在、404），放后通过。iPhone 上仍未实看。
+
 SUGGESTION（1）：
 
 1. e2e「不存在的地址与后台地址图标相同」只断言两页的图标声明，不比较 SVG 与 ico 的图案；两者相同靠看图确认。处理结论：不改，换图时需人工对照。
