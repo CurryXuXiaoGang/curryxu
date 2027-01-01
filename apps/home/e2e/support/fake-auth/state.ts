@@ -214,6 +214,9 @@ function defaultHtml(kind: LegalKind, lang: Lang) {
 }
 
 /** 一份全新的状态；reset 就是换一份新的。 */
+/** 总后台的统计样例（约定 §2.1）；没配时按两个站都没接上回 */
+export type Stats = { overview: (days: number) => object; users: object; user: object }
+
 export function createState(now: () => number, onMail?: (mail: Mail) => void) {
   const users = new Map<string, User>()
   const sessions = new Map<string, Session>()
@@ -229,7 +232,38 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
     blog: { status: 'not_ready' },
   }
 
+  let stats: Stats = {
+    overview: () => ({
+      from: '2026-12-02',
+      to: '2026-12-31',
+      users: { total: 0, new: 0 },
+      ...todo,
+    }),
+    users: {
+      items: [],
+      page: 1,
+      pageSize: 50,
+      total: 0,
+      secretaryStatus: 'not_ready',
+      blogStatus: 'not_ready',
+    },
+    user: { statusCode: 404, message: 'Not Found' },
+  }
+
   const timestamp = () => new Date(now()).toISOString()
+
+  /** 总后台的进入条件：不是所有者一律 404，没过两步验证 403 */
+  function asOwner(token: string | undefined, body: () => object) {
+    const session = findSession(token)
+    if (!session || session.user.id !== ownerId) {
+      return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
+    }
+    if (!session.mfa) {
+      const refused = { statusCode: 403, message: '请求格式不正确', mfaRequired: true }
+      return { status: 403, body: refused }
+    }
+    return { status: 200, body: body() }
+  }
 
   function addUser(u: Pick<User, 'email' | 'password' | 'nickname' | 'termsVersion'>) {
     const user: User = {
@@ -590,17 +624,15 @@ export function createState(now: () => number, onMail?: (mail: Mail) => void) {
       return issueRecoveryCodes(checkManage(token, body, { totpOnly: true }))
     },
 
-    /** 总后台的清单（docs/contracts/owner-console.md）：不是所有者一律 404 */
-    adminTodo(token: string | undefined): { status: number; body: object } {
-      const session = findSession(token)
-      if (!session || session.user.id !== ownerId) {
-        return { status: 404, body: { statusCode: 404, message: 'Not Found' } }
-      }
-      if (!session.mfa) {
-        const body = { statusCode: 403, message: '请求格式不正确', mfaRequired: true }
-        return { status: 403, body }
-      }
-      return { status: 200, body: todo }
+    /** 总后台的清单和统计（docs/contracts/owner-console.md） */
+    adminTodo: (token: string | undefined) => asOwner(token, () => todo),
+    adminOverview: (token: string | undefined, days: number) =>
+      asOwner(token, () => stats.overview(days)),
+    adminUsers: (token: string | undefined) => asOwner(token, () => stats.users),
+    adminUser: (token: string | undefined) => asOwner(token, () => stats.user),
+
+    setStats(value: Stats) {
+      stats = value
     },
 
     setTodo(value: object) {
