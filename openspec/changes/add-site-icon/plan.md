@@ -1,0 +1,35 @@
+# Implementation Plan: add-site-icon
+
+Spec: openspec/changes/add-site-icon/
+Execution: superpowers:subagent-driven-development（禁止 Native / executing-plans）
+Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
+
+> 实际执行偏离：任务要求本 worker 自己做、不开子代理，故按 TDD 在本会话内完成。
+
+## Global Constraints
+
+- arch.md §5：「每个 Scenario 至少由一个自动化测试证明，测试名包含 Requirement 或 Scenario 的名称。」
+- arch.md §6：首屏 JS（gzip）≤ 150 KB。
+- arch.md §4：「注释只写「为什么」，不解释「是什么」。」
+- 任务：图直接用不改；不碰 `apps/home/src/features/`、`apps/home/src/app/`、`apps/auth/`、`viewer-request.js`、`infra/`。
+
+## Tasks
+
+### Task 1: 网站图标
+- OpenSpec tasks: 1.1、1.2
+- Proves: home-page / 网站图标 / 全部四个 Scenario
+- Files: `apps/home/icons/{favicon.svg,apple-touch-icon.png}`、`apps/home/public/favicon.ico`、`apps/home/index.html`、`apps/home/src/site-icon.test.ts`、`apps/home/e2e/site-icon.spec.ts`
+- Interfaces: 无
+- RED: 两个测试文件；`index.html` 里没有图标声明，测试失败
+- GREEN: 从 `.superpowers/input/` 原样复制三个文件；`index.html` 加三个 `<link>`
+- Verify: 单元与 e2e 通过
+
+## Review Focus
+
+- 构建产物里 SVG / PNG 带哈希且没有内联成 `data:`。
+
+## Coverage: tasks.md → Plan Task
+| tasks.md | Plan Task |
+|---|---|
+| 1.1 | Task 1 |
+| 1.2 | Task 1 |
