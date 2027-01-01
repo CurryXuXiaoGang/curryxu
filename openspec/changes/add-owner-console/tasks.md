@@ -26,7 +26,7 @@
 
 - [x] 4.1 假登录服务加后台接口，写端到端与无障碍用例（Req: 后台在手机和键盘上可用；Verify: make e2e）
 - [x] 4.2 prod.md 能力地图加 owner-console（Req: 要我做的列出等待处理的事；Verify: 查表里有这一行）
-- [ ] 4.3 跑全量检查（Req: 后台数据只给过了两步验证的站点所有者；Verify: make check 与 make e2e 通过）
+- [x] 4.3 跑全量检查（Req: 后台数据只给过了两步验证的站点所有者；Verify: make check 与 make e2e 通过）
 
 ## Workflow follow-up
 

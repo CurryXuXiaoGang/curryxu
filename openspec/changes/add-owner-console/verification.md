@@ -21,7 +21,20 @@
 | `make infra-check` | Task 5 | 通过：194 个 Python 用例（跳过 1）、shell 测试、镜像主机名健康检查；本机没装 actionlint，那一步跳过 |
 | `playwright test e2e/admin.spec.ts` | Task 6，复用已有构建产物 | 10/10 通过 |
 | `openspec validate add-owner-console --strict` | Task 6 | valid |
-| `make check`、`make e2e`（整套） | — | **本机没跑**：协调者决定在 GitHub 上跑（D22），结果回来前 tasks 4.3 不勾 |
+| `make check`、`make e2e`（整套） | GitHub，草稿 PR #51 | 通过，见下一节（本机没跑，D22） |
+
+### GitHub 整套检查
+
+草稿 PR #51，头 `93cce87` 合到 `main` 的 `6bb0ed2`（已含隐私政策 V3.12）上跑，四项全过：
+
+| 检查 | 结果 | 用时 |
+|---|---|---|
+| ci / check（`make check`） | 通过 | 3 分 7 秒 |
+| ci / e2e（`make e2e`） | 通过 | 9 分 55 秒 |
+| ci / security | 通过 | 19 秒 |
+| sdd-check / check | 通过 | 11 秒 |
+
+之后本分支合入同一个 `main`（`404d948`），和 GitHub 测过的内容相比只多了本文件。
 
 ### Scenario → 测试
 
@@ -52,7 +65,7 @@
 
 ### 基线自检
 
-按 design.md 的 Baseline Compliance 表逐条看过，偏离只有已批准的 D10、D13、D14；整套检查一项见上表，未完成。
+按 design.md 的 Baseline Compliance 表逐条看过，偏离只有已批准的 D10、D13、D14；整套检查在 GitHub 上通过。
 
 ## OpenSpec Verify
 
@@ -84,7 +97,7 @@ verify 子代理按 arch.md 与 design.md 逐项核对。
 
 | 基线条款 | 证据 | 结论 |
 |---|---|---|
-| arch §2、§5 整套检查 | make check、make e2e 在 GitHub 上跑 | **待结果** |
+| arch §2、§5 整套检查 | GitHub 上 make check、make e2e 通过（PR #51） | 符合 |
 | arch §3 分层、适配层、接口约定、个人数据 | `apps/auth/src/admin/`、`features/admin`、`lib/admin-api`；不改表 | 符合 |
 | arch §4 配置与日志 | 启动时校验，只报变量名 | 符合 |
 | arch §6 首屏体积 | make build 体积检查通过 | 符合 |
