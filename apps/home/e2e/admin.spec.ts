@@ -228,6 +228,8 @@ test('只用键盘：标签、范围、图、表、点人、返回；编号只�
 
   await tabTo(page, '用户', 'Shift+Tab')
   await page.keyboard.press('Enter')
+  // 名单出来以后再按：没出来时标签后面没有可聚焦的东西，焦点会跑出页面
+  await expect(page.getByRole('region', { name: '用户名单' })).toBeVisible()
   await tabOnto(page, page.getByRole('region', { name: '用户名单' }))
   await tabTo(page, '小林')
   await page.keyboard.press('Enter')
