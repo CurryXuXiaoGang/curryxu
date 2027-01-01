@@ -2359,7 +2359,10 @@ describe('载明博客作者的数据', () => {
       ['博客的文章和草稿', '包括等待审核和没通过审核的文章'],
       ['上传到博客的图片', '30天内可以恢复'],
       ['草稿、文章和图片删除后留下的记录', '长期保留'],
-      ['博客的审核记录', '没通过或下架的原因只留最近一次'],
+      [
+        '博客的审核记录',
+        '等待审核的，保存到您撤回提交、下线文章或者审核通过；没通过或下架的，保存到您再次提交、放弃修改或者删除草稿，原因只留最近一次；您退出写作或注销账号时，都会删除',
+      ],
     ])
     rowsContain('en', [
       ['Blog author record', 'stop being an author or delete your account'],
@@ -2371,7 +2374,10 @@ describe('载明博客作者的数据', () => {
       ['Blog posts and drafts', 'waiting for review or were not approved'],
       ['Images uploaded to the blog', 'within 30 days'],
       ['Records that remain after drafts, posts, and images are deleted', 'Kept long-term'],
-      ['Review records on the blog', 'only the latest reason'],
+      [
+        'Review records on the blog',
+        'While waiting for review: kept until you withdraw the submission, unpublish the post, or it is approved; if not approved or taken down: kept until you submit again, discard the changes, or delete the draft, with only the latest reason kept; all are deleted when you stop being an author or delete your account',
+      ],
     ])
   })
 })
@@ -3161,14 +3167,14 @@ describe('载明博客内容谁能看到：用户文章的审核', () => {
       [
         '审核的人只有我们',
         '公开之前，只有您自己和我们能看到您提交的内容和里面的图片',
-        '提交的时间、您开始写作的日期、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间',
+        '您的笔名、主页地址和开始写作的日期（您开始写作以后就能看到）、提交的时间、您公开过的文章（包括已经下线的），以及您有没有被停用和停用的时间',
         '后台不显示您的邮箱和账号编号，也不显示您没提交的草稿、修改和图片',
         '没通过或下架的原因，只有您自己和我们能看到',
       ],
       [
         'are reviewed only by us',
         'only you and we can see what you submitted and the images in it',
-        'the date you started writing',
+        'your pen name, page address, and the date you started writing (from the time you start writing)',
         'The admin pages do not show your email or account number',
         'Only you and we can see why something was not approved or was taken down',
       ],
