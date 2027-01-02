@@ -281,6 +281,14 @@
   cursor: pointer;
 }
 
+/* 手机上点击目标 44px；用内距撑高，展开的小三角照旧 */
+@media (max-width: 767px) {
+  .details summary {
+    min-height: calc(var(--control-height) - 2 * var(--space-1));
+    padding-block: var(--space-3);
+  }
+}
+
 .scroll {
   max-height: 18rem;
   overflow: auto;

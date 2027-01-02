@@ -98,7 +98,7 @@ test('本次登录没过两步验证：输对验证码回到后台看到清单',
   await submitWithCode(page)
 
   await page.waitForURL(ADMIN)
-  await expect(page.getByRole('list', { name: '等我处理' })).toContainText('喝水打卡')
+  await expect(page.getByRole('list', { name: '我的秘书的待处理' })).toContainText('喝水打卡')
 })
 
 test('后台连不上时如实说明，重试后显示清单', async ({ page, auth }) => {
@@ -113,7 +113,7 @@ test('后台连不上时如实说明，重试后显示清单', async ({ page, au
   await expectAccessible(page, '暂时打不开')
   await page.getByRole('button', { name: '重试' }).click()
 
-  await expect(heading(page, /要我做的/)).toBeVisible()
+  await expect(heading(page, '有 4 件事等你处理')).toBeVisible()
 })
 
 test('后台不进导航与搜索：普通用户的主页与账号页没有指向后台的链接', async ({ page, auth }) => {
@@ -144,11 +144,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await signInWithCode(page)
     await page.goto('/admin')
 
-    await expect(heading(page, '要我做的 4')).toBeVisible()
+    await expect(heading(page, '有 4 件事等你处理')).toBeVisible()
     await expect(page.getByText(LONG)).toBeVisible()
     await expectAccessible(page, `320px ${colorScheme}`)
     await tabTo(page, '刷新')
-    for (const name of ['去审核', '去审核', '去审核', '去看看', '打开']) await tabTo(page, name)
+    const order = ['去审核', '去看看', '打开插件审核页', '用户反馈和程序错误']
+    for (const name of [...order, '去审核', '去审核', '打开博客后台']) await tabTo(page, name)
   })
 }
 
@@ -157,12 +158,14 @@ test('只用键盘打开一条的处理链接', async ({ page, auth }) => {
   auth.setTodo(TODO)
   await signInWithCode(page)
   await page.goto('/admin')
-  await expect(heading(page, /要我做的/)).toBeVisible()
+  await expect(heading(page, '有 4 件事等你处理')).toBeVisible()
   // 博客不在本次测试里：只看去了哪个地址
   await page.route('https://blog.curryxu.com/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>blog</title>' }),
   )
 
+  // 前面两块里秘书在先：越过它的链接，到博客的第一条
+  await tabTo(page, '用户反馈和程序错误')
   await tabTo(page, '去审核')
   await page.keyboard.press('Enter')
 
@@ -187,7 +190,10 @@ async function openStats(page: Page, auth: { seedUser: (user: typeof OWNER) => v
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`三页在 320px 上不横向滚动，axe 无严重问题（${colorScheme}）`, async ({ page, auth }) => {
+  test(`总览、名单、一个人在 320px 上不横向滚动，axe 无严重问题（${colorScheme}）`, async ({
+    page,
+    auth,
+  }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     auth.setStats(STATS)
@@ -199,7 +205,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByText('这 90 天新增 6 人')).toBeVisible()
     // 展开表格以后也不能把页面撑宽
     for (const summary of await page.locator('summary').all()) await summary.click()
-    await expectAccessible(page, `概况 ${colorScheme}`)
+    await expectAccessible(page, `总览 ${colorScheme}`)
 
     await page.getByRole('link', { name: '用户', exact: true }).click()
     await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
@@ -211,15 +217,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-test('只用键盘：标签、范围、图、表、点人、返回；编号只在请求正文里', async ({ page, auth }) => {
+test('只用键盘：范围、图、表、标签、点人、返回；编号只在请求正文里', async ({ page, auth }) => {
   auth.setStats(STATS)
   await openStats(page, auth)
   const seen = await recordOutput(page)
   await page.goto('/admin')
-  await expect(heading(page, /要我做的/)).toBeVisible()
-
-  await tabTo(page, '概况')
-  await page.keyboard.press('Enter')
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
   await tabTo(page, '近 7 天')
   await page.keyboard.press('Enter')
@@ -361,11 +363,8 @@ test('浏览器字号放大到 200%：四页不横向滚动，文字不被裁掉
 
   await page.goto('/admin')
   await expect(page.getByText(LONG)).toBeVisible()
-  await check('要我做的')
-
-  await page.getByRole('link', { name: '概况' }).click()
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
-  await check('概况')
+  await check('总览')
 
   await page.getByRole('link', { name: '用户', exact: true }).click()
   await expect(page.getByRole('button', { name: LONG_NAME })).toBeVisible()
@@ -430,7 +429,10 @@ test('身份确认之前与别人：没有页眉、页脚和跳到正文链接',
 const box = async (target: Locator) => (await target.boundingBox())!
 
 for (const width of [1440, 1920]) {
-  test(`后台铺满屏幕：${width}px 四个页面左右只留页边距，与页眉对齐`, async ({ page, auth }) => {
+  test(`后台铺满屏幕：${width}px 总览、用户、一个用户左右只留页边距，与页眉对齐`, async ({
+    page,
+    auth,
+  }) => {
     await page.setViewportSize({ width, height: 900 })
     auth.setStats(STATS)
     auth.setTodo(TODO)
@@ -442,26 +444,25 @@ for (const width of [1440, 1920]) {
       const site = await box(page.getByRole('banner').getByRole('link', { name: 'curryxu' }))
       // 页眉最右边的是导航里的账号入口
       const account = await box(page.getByRole('banner').getByRole('link', { name: '账号' }))
-      const tabs = await box(page.getByRole('navigation', { name: '后台的页面' }).locator('..'))
+      const head = await box(page.getByRole('navigation', { name: '后台的页面' }).locator('../..'))
+      const refresh = await box(page.getByRole('button', { name: '刷新' }))
       expect.soft(site.x, `${name} 站名左边`).toBe(24)
-      expect.soft(tabs.x, `${name} 内容左边`).toBe(24)
-      expect.soft(tabs.x + tabs.width, `${name} 内容右边`).toBe(width - 24)
+      expect.soft((await box(title)).x, `${name} 大标题左边`).toBe(24)
+      expect.soft(head.x + head.width, `${name} 内容右边`).toBe(width - 24)
+      expect.soft(refresh.x + refresh.width, `${name} 刷新靠右`).toBeCloseTo(width - 24, 0)
       expect.soft(account.x + account.width, `${name} 页眉右边`).toBeCloseTo(width - 24, 0)
-      return title
     }
-    const leftOf = async (title: Locator) => (await box(title)).x
 
     await page.goto('/admin')
-    expect(await leftOf(await check('要我做的'))).toBe(24)
-    // 清单和其他入口并排
-    const waiting = await box(section(page, '等我处理'))
-    const others = await box(section(page, '其他入口'))
-    expect(others.y).toBe(waiting.y)
-    expect(others.x).toBeGreaterThan(width / 2)
-
-    await page.getByRole('link', { name: '概况' }).click()
     await expect(section(page, '秘书：大家几点在用')).toBeVisible()
-    expect(await leftOf(await check('概况'))).toBe(24)
+    await check('总览')
+    // 两个站左右各一半
+    const panel = (name: string) =>
+      box(page.getByRole('heading', { level: 2, name, exact: true }).locator('../..'))
+    const [secretary, blog] = [await panel('我的秘书'), await panel('博客')]
+    expect(blog.y).toBe(secretary.y)
+    expect(blog.width).toBeCloseTo(secretary.width, 0)
+    expect(blog.x + blog.width).toBeCloseTo(width - 24, 0)
     const tops = await page
       .locator('main dl > div')
       .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top))
@@ -473,13 +474,13 @@ for (const width of [1440, 1920]) {
 
     await page.getByRole('link', { name: '用户', exact: true }).click()
     await expect(page.getByRole('button', { name: '小林' })).toBeVisible()
-    expect(await leftOf(await check('用户'))).toBe(24)
+    await check('用户')
     const table = await box(page.getByRole('table'))
     expect(table.width).toBeGreaterThan(width - 150)
 
     await page.getByRole('button', { name: '小林' }).click()
     await expect(heading(page, '小林')).toBeVisible()
-    expect(await leftOf(await check('一个用户'))).toBe(24)
+    await check('一个用户')
     const columns = await Promise.all(
       ['使用习惯', '最近 7 天做了什么', '博客'].map((name) => box(section(page, name))),
     )
@@ -488,12 +489,140 @@ for (const width of [1440, 1920]) {
   })
 }
 
+const FULL = STATS.overview(30)
+const NO_BLOG = { ...FULL.blog, daily: [], since: null, views: 0, topPosts: [] }
+const NO_SECRETARY = { ...FULL.secretary, daily: [], actions: [], hours: [] }
+const GAPS = {
+  博客没数: { blog: NO_BLOG },
+  秘书没数: { secretary: NO_SECRETARY },
+  两个都没数: { blog: NO_BLOG, secretary: NO_SECRETARY },
+  博客没接上: { blog: { status: 'not_ready' } },
+  秘书读不出来: { secretary: { status: 'unavailable' } },
+  只缺格子图: { secretary: { ...FULL.secretary, hours: [] } },
+}
+
+test('没有数的图合成说明卡：1280、1440、1920 下各种缺法每一行都排满', async ({ page, auth }) => {
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  for (const [name, over] of Object.entries(GAPS)) {
+    auth.setStats({ ...STATS, overview: () => ({ ...FULL, ...over }) })
+    await page.goto('/admin')
+    await expect(page.getByText('注册用户')).toBeVisible()
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 })
+      const rows = await page.locator('main dl + div').evaluate((grid) => {
+        const right = new Map<number, number>()
+        for (const cell of grid.children) {
+          const rect = cell.getBoundingClientRect()
+          const top = Math.round(rect.top)
+          right.set(top, Math.max(right.get(top) ?? 0, rect.right))
+        }
+        const edge = grid.getBoundingClientRect().right
+        return [...right.values()].map((value) => Math.round(edge - value))
+      })
+      expect.soft(rows, `${name} ${width}px 每行右边的空`).toEqual(rows.map(() => 0))
+    }
+  }
+})
+
+test('总览不等统计：统计很慢时两个站的事已经列出', async ({ page, auth }) => {
+  auth.setTodo(TODO)
+  await openStats(page, auth)
+  auth.fault('auth/admin/overview', { status: 200, delayMs: 8000 })
+  await page.goto('/admin')
+
+  await expect(page.getByRole('list', { name: '博客的待处理' })).toBeVisible()
+  await expect(page.getByText('注册用户')).toHaveCount(0)
+})
+
+test('两个站的空块：图标和说明从分隔线下面排起，两块一样高', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const empty = {
+    secretary: { status: 'ok', plugins: [], pluginsTotal: 0, reports: [], reportsTotal: 0 },
+    blog: { status: 'ok', posts: [], postsTotal: 0, profiles: [], profilesTotal: 0 },
+  }
+  auth.setTodo(empty)
+  await openStats(page, auth)
+  for (const [name, todo] of Object.entries({
+    博客还没接上: { ...empty, blog: { status: 'not_ready' } },
+    秘书读不出来: { ...empty, secretary: { status: 'unavailable' } },
+  })) {
+    auth.setTodo(todo)
+    await page.goto('/admin')
+    await expect(page.getByRole('heading', { level: 2, name: '博客', exact: true })).toBeVisible()
+    // 图标和说明各自的上边
+    for (const part of [':scope > span', ':scope > p']) {
+      const tops: number[] = []
+      for (const site of ['我的秘书', '博客']) {
+        const panel = page.getByRole('heading', { name: site, exact: true }).locator('../..')
+        tops.push(
+          await panel
+            .locator('div:has(> p > strong)')
+            .locator(part)
+            .evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+        )
+      }
+      expect.soft(tops[0], `${name} ${part}`).toBe(tops[1])
+    }
+  }
+})
+
+test('手机上清单里的日期和时分不拆开：390、320px', async ({ page, auth }) => {
+  // 笔名一个比一个长，总有几条正好在日期中间换行
+  const posts = Array.from({ length: 12 }, (_, i) => ({
+    id: `sub-${i}`,
+    title: '周末做的桌面天气屏',
+    penName: '南'.repeat(i + 1),
+    submittedAt: AT,
+    isUpdate: false,
+  }))
+  auth.setTodo({ ...TODO, blog: { ...TODO.blog, posts, postsTotal: posts.length } })
+  await openStats(page, auth)
+  await page.goto('/admin')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const split = await page.getByRole('list', { name: '博客的待处理' }).evaluate((list) => {
+      const walker = document.createTreeWalker(list, NodeFilter.SHOW_TEXT)
+      const found: string[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        // 今年的不写年份
+        const match = /(\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}/.exec(node.textContent!)
+        if (!match) continue
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const tops = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        if (tops.size > 1) found.push(node.textContent!)
+      }
+      return found
+    })
+    expect.soft(split, `${width}px 拆开的日期`).toEqual([])
+  }
+})
+
+test('手机上切换、按钮和链接至少 44px 高', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  auth.setTodo(TODO)
+  auth.setStats(STATS)
+  await openStats(page, auth)
+  await page.goto('/admin')
+  await expect(section(page, '秘书：大家几点在用')).toBeVisible()
+
+  const short = await page
+    .getByRole('main')
+    .locator('nav a, button, section a, summary')
+    .evaluateAll((els) =>
+      els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => el.textContent),
+    )
+  expect(short).toEqual([])
+})
+
 test('其他页面的宽度不变：离开后台后上限回到原样', async ({ page, auth }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   auth.setTodo(TODO)
   await openStats(page, auth)
   await page.goto('/admin')
-  await expect(heading(page, /要我做的/)).toBeVisible()
+  await expect(heading(page, '有 4 件事等你处理')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-wide')
 
   // 页眉的链接会整页重载，标记自然没了；用站内跳转才验得到离开时撤掉
@@ -512,6 +641,7 @@ test('其他页面的宽度不变：离开后台后上限回到原样', async ({
 test('跳到正文与回到顶部：留在原来的标签、页码和人', async ({ page, auth }) => {
   await page.setViewportSize({ width: 1280, height: 400 })
   auth.setStats(STATS)
+  auth.setTodo(TODO)
   await openStats(page, auth)
   const skip = page.getByRole('link', { name: '跳到正文' })
   const toTop = page.getByRole('contentinfo').getByRole('link', { name: '回到顶部' })
@@ -540,7 +670,7 @@ test('跳到正文与回到顶部：留在原来的标签、页码和人', async
 
   await page.goto('/admin#overview')
   await expect(section(page, '秘书：大家几点在用')).toBeVisible()
-  await check('概况')
+  await check('有 4 件事等你处理')
 
   await page.goto('/admin#users')
   await expect(page.getByRole('button', { name: '小林' })).toBeVisible()

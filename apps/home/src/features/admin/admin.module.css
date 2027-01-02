@@ -10,60 +10,97 @@
   max-width: 42rem;
 }
 
+/* 页眉行：左边标题和一句小字，右边切换和刷新 */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.headText {
+  flex: 1;
+  min-width: min(100%, 20rem);
+}
+
 /* 每个页面看得见的大标题 */
 .title {
-  margin: 0 0 var(--space-6);
+  margin: 0;
   font-size: var(--text-page-title-phone);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.crumb {
-  margin: 0 0 var(--space-4);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
-  border-bottom: 1px solid var(--border);
-}
-
-.tabList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.tabLink {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  padding-inline: var(--space-3);
-  border-bottom: 2px solid transparent;
+.sub {
+  margin: var(--space-2) 0 0;
   color: var(--fg-2);
+  font-size: var(--text-lg);
+}
+
+.back {
+  margin: 0 0 var(--space-2);
+}
+
+.headText .email,
+.headText .note {
+  margin: var(--space-2) 0 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.controls .segment {
+  flex: 1;
+}
+
+.controls .refresh {
+  width: auto;
+}
+
+/* 分段切换：两个标签和时间范围用同一个样子 */
+.segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-warm);
+}
+
+.segment > * {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-height) - 2 * var(--space-1));
+  padding-inline: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
 }
 
-.tabLink:hover {
+.segment > :hover {
   color: var(--fg);
   text-decoration: underline;
 }
 
-.tabLink:focus-visible {
+/* 选中的不只靠颜色：加粗，浮起一格 */
+.segment > [aria-current='page'],
+.segment > [aria-pressed='true'] {
+  border-color: var(--border-warm);
+  background-color: var(--surface);
   color: var(--fg);
-  text-decoration: underline;
-}
-
-/* 当前项不只靠颜色：加粗，下面一条线 */
-.tabLink[aria-current='page'] {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -73,12 +110,6 @@
   background-color: var(--accent);
   color: var(--accent-on);
   font-size: var(--text-sm);
-}
-
-.tabs .refresh {
-  width: auto;
-  margin-left: auto;
-  margin-bottom: var(--space-2);
 }
 
 .card {
@@ -96,16 +127,89 @@
   line-height: var(--leading-snug);
 }
 
-/* 清单与侧栏 */
-.columns {
+/* 两个站各一块 */
+.board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: var(--space-6);
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
 }
 
-.side {
+.panel {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.icon,
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--control-height) - 2 * var(--space-1));
+  height: calc(var(--control-height) - 2 * var(--space-1));
+}
+
+.icon svg,
+.mark svg {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.icon {
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--accent-text);
+}
+
+.mark {
+  border-radius: var(--radius-pill);
+  background-color: var(--surface);
+}
+
+.status {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* 三种状态：文字之外再加颜色 */
+.ok {
+  background-color: var(--success-soft);
+  color: var(--success-text);
+}
+
+.not_ready {
+  background-color: var(--surface);
+  color: var(--fg-2);
+}
+
+.unavailable {
+  background-color: var(--surface);
+  color: var(--warn-text);
+}
+
+.mark.ok {
+  background-color: var(--success-soft);
+}
+
+.count {
+  margin-left: auto;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
 }
 
 .list {
@@ -114,25 +218,31 @@
   list-style: none;
 }
 
-.row {
+.list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding-block: var(--space-3);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-warm);
 }
 
-.list + .row,
-.cardTitle + .list,
-.cardTitle + .row {
-  margin-top: var(--space-3);
+.blank {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  /* 从分隔线下面排起：两块高矮不同时说明仍在同一高度 */
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border-warm);
 }
 
 .what {
   display: flex;
-  flex: 1;
+  flex: 1 1 12rem;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -146,31 +256,45 @@
   font-size: var(--text-sm);
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .tag {
   display: inline-block;
   margin-right: var(--space-2);
   padding-inline: var(--space-2);
   border-radius: var(--radius-sm);
-  background-color: var(--surface-warm);
-  color: var(--fg-2);
+  background-color: var(--surface);
+  color: var(--accent-text);
 }
 
-.blog {
-  background-color: var(--accent-soft);
-}
-
-.warm {
-  background-color: var(--warn-soft);
-}
-
-.row .action {
+.action,
+.panel .action,
+.later .action {
   width: auto;
+  min-height: calc(var(--control-height) - 2 * var(--space-1));
 }
 
-.empty {
-  margin-bottom: 0;
+.panel .action {
+  background-color: var(--surface);
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--control-height) - 2 * var(--space-1));
+}
+
+/* 页面底部那句说明 */
 .box {
   max-width: 42rem;
   padding-left: var(--space-3);
@@ -186,14 +310,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-/* 读屏念成「要我做的 4」 */
-.count {
-  display: inline-block;
-  margin-left: var(--space-3);
-  color: var(--muted);
-  font-weight: 400;
 }
 
 .state {
@@ -261,19 +377,6 @@
   color: var(--muted);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
-}
-
-/* 一个用户：昵称、邮箱、注册时间 */
-.identity {
-  margin-bottom: var(--space-6);
-}
-
-.identity .title {
-  margin-bottom: var(--space-2);
-}
-
-.identity p {
-  margin: 0 0 var(--space-1);
 }
 
 .profile {
@@ -363,31 +466,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ranges {
+/* 使用情况 */
+.usageHead {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
-.ranges button {
-  min-height: var(--control-height);
-  padding-inline: var(--space-4);
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--fg-2);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-/* 选中的不只靠颜色：加粗、加粗边框 */
-.ranges button[aria-pressed='true'] {
-  border: 2px solid var(--accent);
-  background-color: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
+.usageHead h2 {
+  margin: 0;
+  font-size: var(--text-section-phone);
+  line-height: var(--leading-tight);
 }
 
 .kpis {
@@ -411,38 +503,59 @@
   font-size: var(--text-sm);
 }
 
+.kpis .number,
+.kpis .none {
+  /* 有数没数占一样高，几张卡上下对齐 */
+  line-height: calc(var(--text-2xl) * var(--leading-snug));
+  font-weight: 600;
+}
+
 .kpis .number {
   color: var(--fg);
   font-size: var(--text-2xl);
-  font-weight: 600;
-  line-height: var(--leading-snug);
 }
 
-/* 格子图的框：在图表格子里占多列 */
+.kpis .none {
+  color: var(--muted);
+  font-size: var(--text-xl);
+}
+
+/* 图表：换行排，行内伸长 */
 .charts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
 
-.heatCell {
+.cell {
   display: flex;
+  flex: 1 1 100%;
   flex-direction: column;
   min-width: 0;
 }
 
-.heatCell > * {
+.cell > * {
   flex: 1;
 }
 
-@media (max-width: 520px) {
-  .what {
-    flex-basis: 100%;
-  }
+.later {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-warm);
+}
 
-  .row .action {
-    width: 100%;
-  }
+.later p {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.later .action {
+  background-color: var(--surface);
 }
 
 /* 后台外壳里的正文：外壳的 main 没有内距，自己给上下 */
@@ -455,31 +568,47 @@
     font-size: var(--text-page-title);
   }
 
+  .console {
+    padding-block: var(--space-12);
+  }
+
+  .controls,
+  .controls .segment {
+    flex: none;
+    width: auto;
+  }
+
+  .controls .refresh {
+    padding-inline: var(--space-6);
+  }
+
+  .segment > * {
+    padding-inline: var(--space-6);
+  }
+
+  .panel {
+    padding: var(--space-8);
+  }
+
+  .usageHead h2 {
+    font-size: var(--text-2xl);
+  }
+
   .card {
     margin-bottom: var(--space-6);
     padding: var(--space-8);
   }
 
-  .columns,
+  .board,
   .profile,
   .charts,
   .stack {
     gap: var(--space-6);
   }
 
-  .side .card,
-  .columns > .card,
   .profile > *,
   .stack > * {
     margin-bottom: 0;
-  }
-
-  .columns {
-    row-gap: var(--space-6);
-  }
-
-  .side {
-    gap: var(--space-6);
   }
 
   .profile {
@@ -495,18 +624,18 @@
     padding: var(--space-6);
   }
 
-  .charts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .cell {
+    flex-basis: calc(50% - var(--space-6));
   }
 
-  .heatCell {
-    grid-column: 1 / -1;
+  .wide {
+    flex-basis: 100%;
   }
 }
 
 @media (min-width: 1024px) {
-  .columns {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   /* 左列是常做什么与使用习惯，右列是时间线和博客 */
@@ -538,12 +667,13 @@
 }
 
 @media (min-width: 1280px) {
-  .charts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .cell {
+    flex-basis: calc(33% - var(--space-6));
   }
 
-  .heatCell {
-    grid-column: span 2;
+  .wide {
+    flex-grow: 2;
+    flex-basis: calc(66% - var(--space-6));
   }
 
   .profile {

@@ -25,7 +25,8 @@ export function serve(routes: Partial<Record<'todo' | 'overview' | 'users' | 'us
     if (url.endsWith('/auth/session')) return new Response('{"status":"anonymous"}')
     calls.push(init?.body ? { url, body: JSON.parse(init.body as string) } : { url })
     const name = url.split('?')[0].split('/').pop() as keyof typeof routes
-    const route = routes[name] ?? MISSING
+    // 总览一打开就要统计：没配的当作一直不回，免得被当成失去资格
+    const route = routes[name] ?? (name === 'overview' ? 'hang' : MISSING)
     if (route === 'hang') return new Promise<Response>(() => {})
     const step = Array.isArray(route) ? (route.length > 1 ? route.shift()! : route[0]) : route
     const { status, body } = await step

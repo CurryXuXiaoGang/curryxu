@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
 // 路由里这页是懒加载的：先载进来，机器忙的时候第一个用例不会等超时
 import '.'
@@ -78,9 +78,11 @@ function serve(...replies: Reply[]) {
   const admin = vi.fn(() =>
     Promise.resolve(response(replies.length > 1 ? replies.shift()! : replies[0])),
   )
-  vi.stubGlobal('fetch', (url: string) =>
-    isSessionQuery(url) ? Promise.resolve(response(sessionReply)) : admin(),
-  )
+  vi.stubGlobal('fetch', (url: string) => {
+    if (isSessionQuery(url)) return Promise.resolve(response(sessionReply))
+    // 回复队列只给清单用；统计一直不回
+    return url.endsWith('/todo') ? admin() : new Promise<Response>(() => {})
+  })
   return admin
 }
 
@@ -89,6 +91,8 @@ function hold() {
   const pending: ((reply: Reply) => void)[] = []
   vi.stubGlobal('fetch', (url: string) => {
     if (isSessionQuery(url)) return Promise.resolve(response(sessionReply))
+    // 只手动放清单的回复；统计一直不回
+    if (!url.endsWith('/todo')) return new Promise<Response>(() => {})
     return new Promise<Response>((resolve) => pending.push((r) => resolve(response(r))))
   })
   return pending
@@ -102,7 +106,14 @@ function open(language = 'zh-CN') {
 }
 
 const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content')
-const rows = () => within(screen.getByRole('list', { name: '等我处理' })).getAllByRole('listitem')
+const rows = () =>
+  screen
+    .getAllByRole('list', { name: /的待处理$/ })
+    .flatMap((list) => within(list).getAllByRole('listitem'))
+const panel = (name: string) =>
+  screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement
+const title = () => screen.getByRole('heading', { level: 1 })
+const verdict = () => title().parentElement!.querySelector('p')!.textContent
 const rowOf = (text: RegExp) => rows().find((row) => text.test(row.textContent ?? ''))!
 
 afterEach(() => {
@@ -173,27 +184,36 @@ describe('后台连不上时如实说明', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
 
-    expect(await screen.findByRole('heading', { name: /要我做的/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /件事等你处理/ })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
 
-describe('要我做的列出等待处理的事', () => {
-  it('四类各一条：类型、谁、北京时间和总数；浏览器是英文也用中文', async () => {
+describe('总览列出等待处理的事', () => {
+  // 清单里的时间是今年的不写年份，「今年」按北京时间算
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2027-01-02T03:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('四类各一条：类型、谁、北京时间；浏览器是英文也用中文', async () => {
     serve(owner())
     open('en-US')
 
-    const heading = await screen.findByRole('heading', { level: 1 })
-    expect(heading).toHaveTextContent('要我做的4')
+    await screen.findByRole('heading', { level: 1, name: '有 4 件事等你处理' })
     expect(rows()).toHaveLength(4)
-    expect(rowOf(/部署笔记/)).toHaveTextContent('博客文章小林，新文章，2027-01-01 11:04 提交')
+    expect(rowOf(/部署笔记/)).toHaveTextContent('新文章小林，01-01 11:04 提交')
     expect(rowOf(/明明/)).toHaveTextContent('想改笔名：明明 → 阿明的笔记')
-    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件上架Luna，新插件，2027-01-01 11:04 提交')
+    expect(rowOf(/喝水打卡/)).toHaveTextContent('新插件Luna，01-01 11:04 送审')
     expect(rowOf(/英语晨读/)).toHaveTextContent('「英语晨读」被反映 2 个问题')
-    expect(rowOf(/英语晨读/)).toHaveTextContent('插件问题最近一条 2027-01-01 11:04')
+    expect(rowOf(/英语晨读/)).toHaveTextContent('插件问题最近一条 01-01 11:04')
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(document.title).toBe('后台 - curryxu')
-    expect(screen.getByText('curryxu.com / 后台')).toBeInTheDocument()
+    expect(screen.queryByText('curryxu.com / 后台')).toBeNull()
+    expect(screen.queryByText(/点「去审核」会打开/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: '其他入口' })).toBeNull()
   })
 
   it('只改简介、更新、没填作者名', async () => {
@@ -210,9 +230,32 @@ describe('要我做的列出等待处理的事', () => {
     open()
 
     await screen.findByRole('heading', { level: 1 })
-    expect(rowOf(/部署笔记/)).toHaveTextContent('小林，修改，')
+    expect(rowOf(/部署笔记/)).toHaveTextContent('修改小林，01-01 11:04 提交')
     expect(rowOf(/明明/)).toHaveTextContent('「明明」修改了简介')
-    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件上架更新，2027-01-01 11:04 提交')
+    expect(rowOf(/明明/)).toHaveTextContent('简介01-01 11:04 提交')
+    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件更新01-01 11:04 送审')
+  })
+
+  it('笔名和评论的标签', async () => {
+    serve(owner(emptySecretary, { ...blog, commentsTotal: 3 }))
+    open()
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(rowOf(/明明/)).toHaveTextContent('笔名01-01 11:04 提交')
+    expect(rowOf(/条评论待审核/).textContent).toBe('3 条评论待审核评论去审核')
+  })
+
+  it('不是今年的写全年份；跨年按北京时间算', async () => {
+    const plugins = [
+      { ...plugin, name: '去年的', submittedAt: '2026-12-31T13:40:00Z' },
+      { ...plugin, name: '今年的', submittedAt: '2026-12-31T16:30:00Z' },
+    ]
+    serve(owner({ ...emptySecretary, plugins, pluginsTotal: 2 }, emptyBlog))
+    open()
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(rowOf(/去年的/)).toHaveTextContent('Luna，2026-12-31 21:40 送审')
+    expect(rowOf(/今年的/)).toHaveTextContent('Luna，01-01 00:30 送审')
   })
 
   it('标题里的标签原样当文字', async () => {
@@ -223,15 +266,6 @@ describe('要我做的列出等待处理的事', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.getByText(`「${name}」`)).toBeInTheDocument()
     expect(document.querySelector('main img, main script')).toBeNull()
-  })
-
-  it('没有要处理的事：没有角标', async () => {
-    serve(owner(emptySecretary, emptyBlog))
-    open()
-
-    expect(await screen.findByText('没有要处理的事')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^要我做的$/)
-    expect(screen.queryByRole('list', { name: '等我处理' })).toBeNull()
   })
 
   it('超过一页：写还有几条并链到审核页', async () => {
@@ -248,16 +282,129 @@ describe('要我做的列出等待处理的事', () => {
     open()
 
     expect(await screen.findByRole('link', { name: '还有 10 条' })).toHaveAttribute('href', REVIEW)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('要我做的60')
+    expect(title()).toHaveTextContent('有 60 件事等你处理')
+  })
+})
+
+describe('总览的大标题直接说结论', () => {
+  const NOT_READY = { status: 'not_ready' }
+  const DOWN_SITE = { status: 'unavailable' }
+
+  it.each([
+    ['有事', secretary, blog, '有 4 件事等你处理', '我的秘书 2 件，博客 2 件'],
+    ['没事', emptySecretary, emptyBlog, '没有要你处理的事', '我的秘书和博客都查过了'],
+    [
+      '一个站没查到且读到 0 件',
+      emptySecretary,
+      NOT_READY,
+      '我的秘书没有要处理的事',
+      '博客还没接上，那边有没有事，这里看不到',
+    ],
+    [
+      '反过来：秘书读不出来、博客没事',
+      DOWN_SITE,
+      emptyBlog,
+      '博客没有要处理的事',
+      '我的秘书读不出来，那边有没有事，这里看不到',
+    ],
+    [
+      '一个站没查到但别处有事',
+      secretary,
+      DOWN_SITE,
+      '有 2 件事等你处理',
+      '我的秘书 2 件；博客读不出来，没算在内',
+    ],
+    [
+      '两个站都没查到',
+      DOWN_SITE,
+      NOT_READY,
+      '暂时看不到有没有事',
+      '我的秘书读不出来，博客还没接上',
+    ],
+  ])('%s', async (_name, s, b, heading, sub) => {
+    serve(owner(s, b))
+    open()
+
+    await screen.findByRole('heading', { level: 1, name: heading })
+    expect(verdict()).toBe(sub)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+})
+
+describe('总览里两个站各占一块', () => {
+  it('有事：状态、件数、链接；图标对读屏隐藏', async () => {
+    serve(owner())
+    open()
+    await screen.findByRole('heading', { level: 1 })
+
+    for (const name of ['我的秘书', '博客']) {
+      expect(panel(name)).toHaveTextContent('已接上')
+      expect(within(panel(name)).getByText('2', { exact: true })).toBeInTheDocument()
+      for (const svg of panel(name).querySelectorAll('svg')) {
+        expect(svg).toHaveAttribute('aria-hidden', 'true')
+      }
+      expect(panel(name).querySelector('svg')).not.toBeNull()
+    }
+    const links = (name: string) => within(panel(name)).getAllByRole('link')
+    expect(links('我的秘书').at(-2)).toHaveTextContent('打开插件审核页')
+    expect(links('我的秘书').at(-2)).toHaveAttribute('href', REVIEW)
+    expect(links('我的秘书').at(-1)).toHaveTextContent('用户反馈和程序错误')
+    expect(links('我的秘书').at(-1)).toHaveAttribute(
+      'href',
+      'https://github.com/CurryXuXiaoGang/mysecretary/issues',
+    )
+    expect(links('博客').at(-1)).toHaveTextContent('打开博客后台')
+    expect(links('博客').at(-1)).toHaveAttribute('href', 'https://blog.curryxu.com/write/admin')
+  })
+
+  it('没有事的一块：写什么时候会列在这里，0 件不写数字，没有角标', async () => {
+    serve(owner(emptySecretary, emptyBlog))
+    open()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(panel('我的秘书')).toHaveTextContent('没有要处理的事')
+    expect(panel('我的秘书')).toHaveTextContent('有人送审插件、反映插件有问题时，列在这里')
+    expect(panel('博客')).toHaveTextContent(
+      '有人提交文章、改笔名和简介时，列在这里；评论开放以后也列在这里',
+    )
+    for (const name of ['我的秘书', '博客']) {
+      expect(within(panel(name)).queryByText('0')).toBeNull()
+    }
+    expect(screen.queryByRole('list', { name: /的待处理$/ })).toBeNull()
+    expect(screen.getByRole('link', { name: '总览' })).toBeInTheDocument()
+  })
+
+  it('博客还没接上：说明一句，没有重试和「打开博客后台」', async () => {
+    serve(owner(secretary, { status: 'not_ready' }))
+    open()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(within(panel('博客')).getAllByText('还没接上')).toHaveLength(2)
+    expect(panel('博客')).toHaveTextContent(
+      '博客后台上线以后，这里列出待审核的文章、笔名和简介修改；评论开放以后也列在这里',
+    )
+    expect(within(panel('博客')).queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('link', { name: '打开博客后台' })).toBeNull()
+    expect(screen.getByRole('link', { name: '打开插件审核页' })).toBeInTheDocument()
+  })
+
+  it('秘书还没接上', async () => {
+    serve(owner({ status: 'not_ready' }, emptyBlog))
+    open()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(panel('我的秘书')).toHaveTextContent(
+      '秘书那边接上以后，这里列出送审的插件和被反映问题的插件',
+    )
   })
 })
 
 describe('处理事项在原站完成', () => {
-  it('每条的链接', async () => {
+  it('每条的链接；评论给了数就列成一条', async () => {
     serve(owner(secretary, { ...blog, commentsTotal: 3 }))
     open()
 
-    await screen.findByRole('heading', { level: 1 })
+    await screen.findByRole('heading', { level: 1, name: '有 7 件事等你处理' })
     const linkOf = (row: RegExp) => within(rowOf(row)).getByRole('link')
     expect(linkOf(/部署笔记/)).toHaveTextContent('去审核')
     expect(linkOf(/部署笔记/)).toHaveAttribute(
@@ -269,18 +416,24 @@ describe('处理事项在原站完成', () => {
     expect(linkOf(/英语晨读/)).toHaveTextContent('去看看')
     expect(linkOf(/英语晨读/)).toHaveAttribute('href', REVIEW)
     expect(linkOf(/3 条评论/)).toHaveAttribute('href', 'https://blog.curryxu.com/write/comments')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('要我做的7')
-    expect(screen.queryByText('博客开放评论以后才有')).toBeNull()
-    expect(screen.getByRole('link', { name: '打开' })).toHaveAttribute(
-      'href',
-      'https://github.com/CurryXuXiaoGang/mysecretary/issues',
-    )
+    expect(screen.queryByText(/评论开放以后/)).toBeNull()
   })
 
-  it('评论功能还没有', async () => {
+  it('评论功能还没有：博客那块带一句', async () => {
     serve(owner())
     open()
-    expect(await screen.findByText('博客开放评论以后才有')).toBeInTheDocument()
+    await screen.findByRole('heading', { level: 1 })
+    expect(panel('博客')).toHaveTextContent('评论开放以后也列在这里')
+  })
+
+  it('给了评论数是 0：不列，空块的说明里算上评论', async () => {
+    serve(owner(emptySecretary, { ...emptyBlog, commentsTotal: 0 }))
+    open()
+    await screen.findByRole('heading', { level: 1 })
+    expect(panel('博客')).toHaveTextContent(
+      '有人提交文章、改笔名和简介、发表待审的评论时，列在这里',
+    )
+    expect(screen.queryByText(/评论开放以后/)).toBeNull()
   })
 
   it('处理完点刷新，那一条没有了，总数少 1', async () => {
@@ -291,7 +444,7 @@ describe('处理事项在原站完成', () => {
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
 
     await waitFor(() => expect(screen.queryByText('「喝水打卡」')).toBeNull())
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('要我做的3')
+    expect(title()).toHaveTextContent('有 3 件事等你处理')
   })
 
   it('连点两次刷新，先发的回复后到也盖不掉后发的', async () => {
@@ -306,7 +459,7 @@ describe('处理事项在原站完成', () => {
     await act(async () => pending[2](owner(emptySecretary, emptyBlog)))
     await act(async () => pending[1](owner()))
 
-    expect(screen.getByText('没有要处理的事')).toBeInTheDocument()
+    expect(title()).toHaveTextContent('没有要你处理的事')
   })
 
   it('在别处退出后刷新：清单收起来', async () => {
@@ -326,46 +479,36 @@ describe('处理事项在原站完成', () => {
     await waitFor(() => expect(pending).toHaveLength(1))
     await act(async () => pending[0](owner()))
     await screen.findByRole('heading', { level: 1 })
+    const asked = pending.length
 
     act(() => {
       window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     })
 
     expect(document.body.textContent).toBe('')
-    expect(pending).toHaveLength(2)
+    expect(pending).toHaveLength(asked + 1)
   })
 })
 
 describe('一个站出问题只影响它那一块', () => {
-  it('读不出来：另一个站照常列出，有重试，不说没有要处理的事', async () => {
-    const fetch = serve(owner({ status: 'unavailable' }), owner())
+  it('读不出来：另一个站照常列出，重试后焦点到标题', async () => {
+    const admin = serve(owner({ status: 'unavailable' }))
     open()
 
-    expect(await screen.findByText('我的秘书：读不出来')).toBeInTheDocument()
+    await screen.findByRole('heading', { level: 1 })
+    expect(panel('我的秘书')).toHaveTextContent('读不出来')
+    expect(panel('我的秘书')).toHaveTextContent('这次没取到，可能是那边暂时出错或太慢')
     expect(screen.getByText(/部署笔记/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    admin.mockImplementation(() => Promise.resolve(response(owner())))
+    const retry = screen.getByRole('button', { name: '重试（我的秘书）' })
+    retry.focus()
+    await userEvent.keyboard('{Enter}')
 
-    await waitFor(() => expect(screen.queryByText('我的秘书：读不出来')).toBeNull())
-    expect(fetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('还没接上：没有重试', async () => {
-    serve(owner(secretary, { status: 'not_ready' }))
-    open()
-
-    expect(await screen.findByText('博客：还没接上')).toBeInTheDocument()
-    expect(screen.getByText('「喝水打卡」')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
-  })
-
-  it('两块都没接上也不说没有要处理的事', async () => {
-    serve(owner({ status: 'not_ready' }, { status: 'not_ready' }))
-    open()
-
-    await screen.findByText('博客：还没接上')
-    expect(screen.queryByText('没有要处理的事')).toBeNull()
-    expect(screen.queryByRole('list', { name: '等我处理' })).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '重试（我的秘书）' })).toBeNull(),
+    )
+    expect(title()).toHaveFocus()
   })
 })
 

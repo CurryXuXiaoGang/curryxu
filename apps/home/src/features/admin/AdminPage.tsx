@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Shell } from '../../app/Shell'
 import form from '../../components/form/form.module.css'
 import { useBackCacheRestore } from '../../components/useBackCacheRestore'
 import { useViewFocus } from '../../components/useViewFocus'
-import { createAdminApi, type TodoResult } from '../../lib/admin-api/client'
-import type { UserList } from '../../lib/admin-api/types'
+import { createAdminApi, type Result, type TodoResult } from '../../lib/admin-api/client'
+import type { UserDetail, UserList } from '../../lib/admin-api/types'
 import { origins } from '../../lib/config/origins'
 import { I18nProvider } from '../../lib/i18n'
 import { withNext } from '../../lib/next-url'
 import styles from './admin.module.css'
 import { NotFoundView } from './NotFoundView'
 import { OverviewView } from './OverviewView'
+import { day } from './format'
 import { text } from './text'
-import { TodoList, todoTotal } from './TodoList'
+import { TodoList } from './TodoList'
 import { UsersView } from './UsersView'
 import { UserView } from './UserView'
+import { verdict } from './verdict'
 
 const api = createAdminApi()
 
@@ -40,16 +42,15 @@ function stayOnHash(event: MouseEvent) {
 }
 
 const TABS = [
-  { tab: 'todo', hash: '', label: text.todo },
-  { tab: 'overview', hash: '#overview', label: text.overview },
+  { tab: 'overview', hash: '', label: text.overview },
   { tab: 'users', hash: '#users', label: text.users },
 ] as const
 
 // 标签和页码写在片段里，刷新停在原处；账号编号永远不进网址
 function parseHash(hash: string) {
-  if (hash === '#overview') return { tab: 'overview' as const, page: 1 }
   const users = /^#users(?:\/(.*))?$/.exec(hash)
-  if (!users) return { tab: 'todo' as const, page: 1 }
+  // 不认识的片段和旧地址 #overview 都是总览
+  if (!users) return { tab: 'overview' as const, page: 1 }
   const page = /^[1-9]\d{0,5}$/.test(users[1] ?? '') ? Number(users[1]) : 1
   return { tab: 'users' as const, page }
 }
@@ -83,9 +84,24 @@ export function AdminPage() {
   const detail =
     tab === 'users' && (location.state as { detail?: boolean } | null)?.detail ? selected : null
 
-  const lose = useCallback((kind: 'not_found' | 'mfa_required') => setResult({ kind }), [])
+  // 点开的那个人：页眉行要用
+  const [person, setPerson] = useState<Result<UserDetail> | null>(null)
+  const [version, setVersion] = useState(0)
+
+  // 哪个请求先发现失去资格都算：还在路上的清单回复作废，已经读到的数清掉
+  const lose = useCallback((kind: 'not_found' | 'mfa_required') => {
+    latest.current++
+    setUserList(null)
+    setPerson(null)
+    setResult({ kind })
+  }, [])
+  const refresh = () => {
+    setVersion((n) => n + 1)
+    load()
+  }
   const open = (id: string) => {
     setSelected(id)
+    setPerson(null)
     setGone(false)
     void navigate(location, { state: { detail: true } })
   }
@@ -101,6 +117,7 @@ export function AdminPage() {
     useCallback(() => {
       setResult(null)
       setUserList(null)
+      setPerson(null)
       load()
     }, [load]),
   )
@@ -135,6 +152,12 @@ export function AdminPage() {
     return () => document.removeEventListener('click', stayOnHash)
   }, [known])
 
+  // 点名单里的按钮进来的，按钮已经没了：人读到以后焦点给标题
+  const personKind = detail ? person?.kind : undefined
+  useEffect(() => {
+    if (personKind && document.activeElement === document.body) heading.current?.focus()
+  }, [personKind, heading])
+
   const retry = () => {
     expectChange()
     load()
@@ -156,51 +179,93 @@ export function AdminPage() {
     )
   }
 
-  const total = result.kind === 'ok' ? todoTotal(result.todo) : 0
+  const summary = result.kind === 'ok' ? verdict(result.todo) : null
+  const user = detail && person?.kind === 'ok' ? person.data.user : null
+  let title: string | null = summary?.title ?? null
+  let sub: ReactNode = summary && <p className={styles.sub}>{summary.sub}</p>
+  if (tab === 'users' && !detail) {
+    title = text.users
+    sub = userList && userList.total > 0 && (
+      <p className={styles.sub}>{text.total(userList.total)}</p>
+    )
+  } else if (detail) {
+    // 人还没读到时不画空标题
+    title = user
+      ? (user.nickname ?? text.noNickname)
+      : person?.kind === 'unreachable'
+        ? text.unreachable
+        : null
+    sub = user && (
+      <>
+        <p className={styles.email}>{user.email}</p>
+        <p className={styles.note}>
+          {text.registered(day(user.createdAt), user.lastSeenAt && day(user.lastSeenAt))}
+        </p>
+      </>
+    )
+  }
 
   // 页眉和页脚只在确认是所有者以后出现：别人看到的还是裸页
   return (
     <I18nProvider fixed="zh">
       <Shell variant="showcase">
         <div className={`container ${styles.console}`}>
-          <p className={styles.crumb}>{text.crumb}</p>
           {result.kind === 'ok' ? (
             <>
-              <div className={styles.tabs}>
-                <nav className={styles.tabList} aria-label={text.tabs}>
-                  {TABS.map((item) => (
-                    <Link
-                      key={item.tab}
-                      to={{ pathname: '/admin', hash: item.hash }}
-                      className={styles.tabLink}
-                      aria-current={item.tab === tab ? 'page' : undefined}
-                      onClick={() => setGone(false)}
+              {/* 切换和刷新一直是同一组节点：换标签时焦点不丢 */}
+              <div className={styles.head}>
+                <div className={styles.headText}>
+                  {detail && (
+                    <p className={styles.back}>
+                      <Link to={{ pathname: '/admin', hash: '#users' }}>{text.backToUsers}</Link>
+                    </p>
+                  )}
+                  {title !== null && (
+                    <h1
+                      // 换了画面就换一个节点：停在旧标题上的焦点不能跟过去
+                      key={detail ? 'detail' : tab}
+                      ref={heading}
+                      tabIndex={-1}
+                      className={styles.title}
                     >
-                      {item.label}
-                      {item.tab === 'todo' && total > 0 && (
-                        <span className={styles.badge}>{total}</span>
-                      )}
-                    </Link>
-                  ))}
-                </nav>
-                {tab === 'todo' && (
+                      {title}
+                    </h1>
+                  )}
+                  {sub}
+                </div>
+                <div className={styles.controls}>
+                  <nav className={styles.segment} aria-label={text.tabs}>
+                    {TABS.map((item) => (
+                      <Link
+                        key={item.tab}
+                        to={{ pathname: '/admin', hash: item.hash }}
+                        aria-current={item.tab === tab ? 'page' : undefined}
+                        onClick={() => setGone(false)}
+                      >
+                        {item.label}{' '}
+                        {item.tab === 'overview' && tab === 'users' && summary!.total > 0 && (
+                          <span className={styles.badge}>
+                            {summary!.total} <span className={styles.srOnly}>{text.badge}</span>
+                          </span>
+                        )}
+                      </Link>
+                    ))}
+                  </nav>
                   <button
                     type="button"
                     className={`${form.secondaryButton} ${styles.refresh}`}
-                    onClick={load}
+                    onClick={refresh}
                   >
                     {text.refresh}
                   </button>
-                )}
+                </div>
               </div>
-              {!detail && (
-                <h1 ref={heading} tabIndex={-1} className={styles.title}>
-                  {TABS.find((item) => item.tab === tab)!.label}
-                  {tab === 'todo' && total > 0 && <span className={styles.count}>{total}</span>}
-                </h1>
+              {tab === 'overview' && (
+                <>
+                  <TodoList todo={result.todo} onRetry={retry} />
+                  <OverviewView load={api.overview} onLost={lose} version={version} />
+                </>
               )}
-              {tab === 'todo' && <TodoList todo={result.todo} onRetry={retry} />}
-              {tab === 'overview' && <OverviewView load={api.overview} onLost={lose} />}
               {tab === 'users' &&
                 (detail ? (
                   <UserView
@@ -209,6 +274,8 @@ export function AdminPage() {
                     load={api.user}
                     onGone={leaveGone}
                     onLost={lose}
+                    onState={setPerson}
+                    version={version}
                   />
                 ) : (
                   <UsersView
@@ -221,6 +288,7 @@ export function AdminPage() {
                     onOpen={open}
                     onLoaded={setUserList}
                     onLost={lose}
+                    version={version}
                   />
                 ))}
             </>

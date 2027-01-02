@@ -42,6 +42,7 @@ export function UsersView({
   onOpen,
   onLoaded,
   onLost,
+  version,
 }: {
   page: number
   load: (page: number) => Promise<Result<UserList>>
@@ -52,11 +53,13 @@ export function UsersView({
   onOpen: (id: string) => void
   onLoaded: (list: UserList) => void
   onLost: (kind: 'not_found' | 'mfa_required') => void
+  version: number
 }) {
   const query = useCallback(() => load(page), [load, page])
   const [result, reload] = useAdminQuery(
     query,
     cached?.page === page ? { kind: 'ok', data: cached } : null,
+    version,
   )
   const back = useRef<HTMLButtonElement>(null)
   const restored = useRef(false)
@@ -162,7 +165,6 @@ export function UsersView({
           </div>
         </section>
       )}
-      {total > 0 && <p className={styles.note}>{text.total(total)}</p>}
       {items.length > 0 && <p className={styles.box}>{text.usersNote}</p>}
       {pages > 1 && items.length > 0 && (
         <nav className={styles.pager} aria-label={text.pagination}>

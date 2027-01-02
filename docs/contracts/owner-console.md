@@ -1,8 +1,8 @@
 # 站长后台的数据约定
 
-2027-01-01 第 1 版。curryxu（登录服务和主页）、mysecretary、blog 三个项目照这份做，各自写自己的接口。由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
+2027-01-01 第 1 版；2027-01-02 改 1.3 的提供时间和后台页面名称（`update-owner-console-overview`，字段不变）。curryxu（登录服务和主页）、mysecretary、blog 三个项目照这份做，各自写自己的接口。由 curryxu 仓库维护；要改先在 curryxu 的 change 里改，再通知另外两边。
 
-- 第一部分「要我做的」：change `add-owner-console`。
+- 第一部分「待处理的事」（后台「总览」页）：change `add-owner-console`。
 - 第二部分「统计」：change `add-owner-insights`（以后另开，等隐私政策新版上线）。博客的「每天阅读总数」必须等新版政策上线以后才能开始记，政策上线后越早越好，见第二部分 2.6。
 
 ## 0. 共同规则
@@ -74,7 +74,7 @@
 - 按天的字段一律是北京时间（`Asia/Shanghai`）的日历日期 `YYYY-MM-DD`，按天、按小时的统计也按北京时间分。
 - 秘书的测试账户（编号 0，`is_test`）在任何数字、名单和列表里都不算。登录服务和博客没有测试账号。站长自己算一个用户。
 
-## 第一部分：要我做的
+## 第一部分：待处理的事
 
 ### 1.1 页面接口 `GET /api/auth/admin/todo`
 
@@ -104,7 +104,7 @@
 
 ### 1.3 博客 `GET /api/v1/internal/owner/todo`
 
-**博客的 `add-post-review`、`add-profile-review`、`add-blog-admin` 三个 change 全部上线之后才提供这个接口**（下面链接指向的页面由后台那个 change 建）；在此之前一律 404，页面显示「还没接上」。
+**博客后台（`add-blog-admin`）第一期上线就提供这个接口**，不用等三个 change 全部上线（下面链接指向的页面由后台那个 change 建）；在此之前一律 404，页面显示「还没接上」。笔名部分在 `add-profile-review` 上线以前为空（`profiles` 为 `[]`、`profilesTotal` 为 `0`）。
 
 | 字段 | 内容 |
 |---|---|
