@@ -232,7 +232,7 @@ export function OverviewView({
   }, [result, onLost])
 
   return (
-    <div className={styles.usage}>
+    <div>
       <div className={styles.usageHead}>
         <h2 ref={heading} tabIndex={-1}>
           {text.usageTitle}

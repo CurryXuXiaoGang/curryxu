@@ -32,9 +32,9 @@ export const text = {
   allChecked: '我的秘书和博客都查过了',
   siteCount: (name: string, n: number) => `${name} ${n} 件`,
   notCounted: '，没算在内',
-  noneRead: (names: string) => `${names}都没查到`,
-  partRead: (read: string, missing: string) => `${read}没有事，${missing}还没查到`,
-  unseen: '有没有要处理的事，这里看不到',
+  noneRead: '暂时看不到有没有事',
+  partRead: (read: string) => `${read}没有要处理的事`,
+  unseen: '有没有事，这里看不到',
   // 两个站的块
   state: { ok: '已接上', not_ready: '还没接上', unavailable: '读不出来' },
   listOf: (name: string) => `${name}的待处理`,

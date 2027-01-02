@@ -2,7 +2,7 @@ import type { SiteStatus, Todo } from '../../lib/admin-api/types'
 import { siteCount } from './groups'
 import { text } from './text'
 
-/** 总览的大标题和小字：直接说结论，没查到的站点名说清楚，不能当成没有事 */
+/** 总览的大标题和小字：标题只能说读到的那个站没有事，没读到的站在小字里点名 */
 export function verdict(todo: Todo): { title: string; sub: string; total: number } {
   const sites = [
     { name: text.secretary, status: todo.secretary.status, count: siteCount(todo, 'secretary') },
@@ -27,13 +27,13 @@ export function verdict(todo: Todo): { title: string; sub: string; total: number
   if (read.length === 0) {
     return {
       total,
-      title: text.noneRead(missing.map((site) => site.name).join('和')),
-      sub: `${missing.map(state).join('，')}。${text.unseen}`,
+      title: text.noneRead,
+      sub: missing.map(state).join('，'),
     }
   }
   return {
     total,
-    title: text.partRead(read[0].name, missing[0].name),
+    title: text.partRead(read[0].name),
     sub: `${state(missing[0])}，那边${text.unseen}`,
   }
 }

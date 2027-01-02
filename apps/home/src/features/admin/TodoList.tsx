@@ -12,6 +12,19 @@ const SITES = [
   { site: 'blog', name: text.blog, icon: 'doc' },
 ] as const
 
+/** 日期和时分不从中间折开：放不下就整个换行 */
+function keepTimes(meta: string) {
+  return meta.split(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className={styles.nowrap}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  )
+}
+
 /** 没有事、没接上、读不出来：一个图标、一句结论、一句说明 */
 function Blank({
   status,
@@ -94,7 +107,7 @@ function SitePanel({
                     <strong>{row.title}</strong>
                     <span className={styles.note}>
                       <span className={styles.tag}>{row.tag}</span>
-                      {row.meta}
+                      {keepTimes(row.meta)}
                     </span>
                   </div>
                   <a className={`${form.secondaryButton} ${styles.action}`} href={row.href}>

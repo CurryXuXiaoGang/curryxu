@@ -535,6 +535,70 @@ test('总览不等统计：统计很慢时两个站的事已经列出', async ({
   await expect(page.getByText('注册用户')).toHaveCount(0)
 })
 
+test('两个站的空块：图标和说明从分隔线下面排起，两块一样高', async ({ page, auth }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const empty = {
+    secretary: { status: 'ok', plugins: [], pluginsTotal: 0, reports: [], reportsTotal: 0 },
+    blog: { status: 'ok', posts: [], postsTotal: 0, profiles: [], profilesTotal: 0 },
+  }
+  auth.setTodo(empty)
+  await openStats(page, auth)
+  for (const [name, todo] of Object.entries({
+    博客还没接上: { ...empty, blog: { status: 'not_ready' } },
+    秘书读不出来: { ...empty, secretary: { status: 'unavailable' } },
+  })) {
+    auth.setTodo(todo)
+    await page.goto('/admin')
+    await expect(page.getByRole('heading', { level: 2, name: '博客', exact: true })).toBeVisible()
+    // 图标和说明各自的上边
+    for (const part of [':scope > span', ':scope > p']) {
+      const tops: number[] = []
+      for (const site of ['我的秘书', '博客']) {
+        const panel = page.getByRole('heading', { name: site, exact: true }).locator('../..')
+        tops.push(
+          await panel
+            .locator('div:has(> p > strong)')
+            .locator(part)
+            .evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+        )
+      }
+      expect.soft(tops[0], `${name} ${part}`).toBe(tops[1])
+    }
+  }
+})
+
+test('手机上清单里的日期和时分不拆开：390、320px', async ({ page, auth }) => {
+  // 笔名一个比一个长，总有几条正好在日期中间换行
+  const posts = Array.from({ length: 12 }, (_, i) => ({
+    id: `sub-${i}`,
+    title: '周末做的桌面天气屏',
+    penName: '南'.repeat(i + 1),
+    submittedAt: AT,
+    isUpdate: false,
+  }))
+  auth.setTodo({ ...TODO, blog: { ...TODO.blog, posts, postsTotal: posts.length } })
+  await openStats(page, auth)
+  await page.goto('/admin')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const split = await page.getByRole('list', { name: '博客的待处理' }).evaluate((list) => {
+      const walker = document.createTreeWalker(list, NodeFilter.SHOW_TEXT)
+      const found: string[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const match = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.exec(node.textContent!)
+        if (!match) continue
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const tops = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        if (tops.size > 1) found.push(node.textContent!)
+      }
+      return found
+    })
+    expect.soft(split, `${width}px 拆开的日期`).toEqual([])
+  }
+})
+
 test('手机上切换、按钮和链接至少 44px 高', async ({ page, auth }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   auth.setTodo(TODO)
