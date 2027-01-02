@@ -14,7 +14,7 @@ const SITES = [
 
 /** 日期和时分不从中间折开：放不下就整个换行 */
 function keepTimes(meta: string) {
-  return meta.split(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/).map((part, i) =>
+  return meta.split(/((?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2})/).map((part, i) =>
     i % 2 ? (
       <span key={i} className={styles.nowrap}>
         {part}

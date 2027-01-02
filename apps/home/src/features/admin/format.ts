@@ -6,5 +6,10 @@ const beijing = new Intl.DateTimeFormat('sv-SE', {
 })
 
 export const at = (iso: string) => beijing.format(new Date(iso))
+/** 总览清单里的时间：北京时间是今年的不写年份 */
+export const recent = (iso: string) => {
+  const full = at(iso)
+  return full.startsWith(at(new Date().toISOString()).slice(0, 5)) ? full.slice(5) : full
+}
 export const day = (iso: string) => at(iso).slice(0, 10)
 export const clock = (iso: string) => at(iso).slice(11)

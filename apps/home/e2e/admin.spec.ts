@@ -585,7 +585,8 @@ test('手机上清单里的日期和时分不拆开：390、320px', async ({ pag
       const walker = document.createTreeWalker(list, NodeFilter.SHOW_TEXT)
       const found: string[] = []
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const match = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.exec(node.textContent!)
+        // 今年的不写年份
+        const match = /(\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}/.exec(node.textContent!)
         if (!match) continue
         const range = document.createRange()
         range.setStart(node, match.index)
@@ -609,7 +610,7 @@ test('手机上切换、按钮和链接至少 44px 高', async ({ page, auth }) 
 
   const short = await page
     .getByRole('main')
-    .locator('nav a, button, section a')
+    .locator('nav a, button, section a, summary')
     .evaluateAll((els) =>
       els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => el.textContent),
     )

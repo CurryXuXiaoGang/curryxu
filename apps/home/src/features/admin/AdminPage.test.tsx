@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
 // 路由里这页是懒加载的：先载进来，机器忙的时候第一个用例不会等超时
 import '.'
@@ -190,17 +190,25 @@ describe('后台连不上时如实说明', () => {
 })
 
 describe('总览列出等待处理的事', () => {
+  // 清单里的时间是今年的不写年份，「今年」按北京时间算
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2027-01-02T03:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('四类各一条：类型、谁、北京时间；浏览器是英文也用中文', async () => {
     serve(owner())
     open('en-US')
 
     await screen.findByRole('heading', { level: 1, name: '有 4 件事等你处理' })
     expect(rows()).toHaveLength(4)
-    expect(rowOf(/部署笔记/)).toHaveTextContent('博客文章小林，新文章，2027-01-01 11:04 提交')
+    expect(rowOf(/部署笔记/)).toHaveTextContent('新文章小林，01-01 11:04 提交')
     expect(rowOf(/明明/)).toHaveTextContent('想改笔名：明明 → 阿明的笔记')
-    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件上架Luna，新插件，2027-01-01 11:04 提交')
+    expect(rowOf(/喝水打卡/)).toHaveTextContent('新插件Luna，01-01 11:04 送审')
     expect(rowOf(/英语晨读/)).toHaveTextContent('「英语晨读」被反映 2 个问题')
-    expect(rowOf(/英语晨读/)).toHaveTextContent('插件问题最近一条 2027-01-01 11:04')
+    expect(rowOf(/英语晨读/)).toHaveTextContent('插件问题最近一条 01-01 11:04')
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(document.title).toBe('后台 - curryxu')
     expect(screen.queryByText('curryxu.com / 后台')).toBeNull()
@@ -222,9 +230,32 @@ describe('总览列出等待处理的事', () => {
     open()
 
     await screen.findByRole('heading', { level: 1 })
-    expect(rowOf(/部署笔记/)).toHaveTextContent('小林，修改，')
+    expect(rowOf(/部署笔记/)).toHaveTextContent('修改小林，01-01 11:04 提交')
     expect(rowOf(/明明/)).toHaveTextContent('「明明」修改了简介')
-    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件上架更新，2027-01-01 11:04 提交')
+    expect(rowOf(/明明/)).toHaveTextContent('简介01-01 11:04 提交')
+    expect(rowOf(/喝水打卡/)).toHaveTextContent('插件更新01-01 11:04 送审')
+  })
+
+  it('笔名和评论的标签', async () => {
+    serve(owner(emptySecretary, { ...blog, commentsTotal: 3 }))
+    open()
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(rowOf(/明明/)).toHaveTextContent('笔名01-01 11:04 提交')
+    expect(rowOf(/条评论待审核/).textContent).toBe('3 条评论待审核评论去审核')
+  })
+
+  it('不是今年的写全年份；跨年按北京时间算', async () => {
+    const plugins = [
+      { ...plugin, name: '去年的', submittedAt: '2026-12-31T13:40:00Z' },
+      { ...plugin, name: '今年的', submittedAt: '2026-12-31T16:30:00Z' },
+    ]
+    serve(owner({ ...emptySecretary, plugins, pluginsTotal: 2 }, emptyBlog))
+    open()
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(rowOf(/去年的/)).toHaveTextContent('Luna，2026-12-31 21:40 送审')
+    expect(rowOf(/今年的/)).toHaveTextContent('Luna，01-01 00:30 送审')
   })
 
   it('标题里的标签原样当文字', async () => {

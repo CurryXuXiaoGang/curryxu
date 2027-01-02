@@ -1,6 +1,6 @@
 import type { Todo } from '../../lib/admin-api/types'
 import { origins } from '../../lib/config/origins'
-import { at } from './format'
+import { recent } from './format'
 import { text } from './text'
 
 export interface Row {
@@ -30,8 +30,8 @@ function blogGroups({ blog }: Todo): Group[] {
   const posts = blog.posts.map((post) => ({
     key: `post:${post.id}`,
     title: post.title,
-    tag: text.post,
-    meta: `${post.penName}，${post.isUpdate ? '修改' : '新文章'}，${at(post.submittedAt)} 提交`,
+    tag: post.isUpdate ? text.editedPost : text.newPost,
+    meta: `${post.penName}，${recent(post.submittedAt)} 提交`,
     href: `${BLOG_ADMIN}/review?id=${encodeURIComponent(post.id)}`,
     action: text.review,
   }))
@@ -41,8 +41,8 @@ function blogGroups({ blog }: Todo): Group[] {
       profile.penName === profile.proposedPenName
         ? `「${profile.penName}」修改了简介`
         : `想改笔名：${profile.penName} → ${profile.proposedPenName}`,
-    tag: text.profile,
-    meta: `${at(profile.submittedAt)} 提交`,
+    tag: profile.penName === profile.proposedPenName ? text.bioChange : text.penNameChange,
+    meta: `${recent(profile.submittedAt)} 提交`,
     href: BLOG_ADMIN,
     action: text.review,
   }))
@@ -70,10 +70,8 @@ function secretaryGroups({ secretary }: Todo): Group[] {
   const plugins = secretary.plugins.map((plugin, i) => ({
     key: `plugin:${i}`,
     title: `「${plugin.name}」`,
-    tag: text.plugin,
-    meta: [plugin.authorName, plugin.isUpdate ? '更新' : '新插件', `${at(plugin.submittedAt)} 提交`]
-      .filter(Boolean)
-      .join('，'),
+    tag: plugin.isUpdate ? text.pluginUpdate : text.newPlugin,
+    meta: [plugin.authorName, `${recent(plugin.submittedAt)} 送审`].filter(Boolean).join('，'),
     href: PLUGIN_REVIEW,
     action: text.review,
   }))
@@ -81,7 +79,7 @@ function secretaryGroups({ secretary }: Todo): Group[] {
     key: `report:${i}`,
     title: `「${report.name}」被反映 ${report.count} 个问题`,
     tag: text.report,
-    meta: `最近一条 ${at(report.latestAt)}`,
+    meta: `最近一条 ${recent(report.latestAt)}`,
     href: PLUGIN_REVIEW,
     action: text.look,
   }))
