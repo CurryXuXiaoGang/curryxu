@@ -58,3 +58,16 @@
 | arch.md §7 隐私 | 只改说明文字和版本日期 |
 | arch.md §8、§10 发布、迁移、接口、基础设施 | 无迁移、接口、基础设施改动；发布和退回见 `infra/README.md` |
 | design.md 界面规范 | 只换静态正文，没有界面组件改动 |
+
+## 归档
+
+2027-01-02，owner 批准以后（见 design.md 批准记录）。归档前门禁：任务全部勾选，CRITICAL 为 0，分支包含最新的 `main`。
+
+| 命令 | 结果 |
+|---|---|
+| `openspec validate --specs --strict` | 10 passed, 0 failed |
+| `.sdd/scripts/check.sh` | 退出码 0，54 passed |
+| 四份正文与 `.superpowers/input/after/` 做 `cmp` | 逐字相同 |
+| `vitest run test/unit/legal-clauses.test.ts test/unit/legal-content.test.ts --maxWorkers=2` | 324 passed |
+
+整套检查交给 GitHub。
