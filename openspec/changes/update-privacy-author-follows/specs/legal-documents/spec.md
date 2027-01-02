@@ -22,9 +22,9 @@
 - **AND** 隐私政策注销段含「点赞、收藏、关注、评论和举报，以及别人对您的关注」和 `likes, saved posts, follows, comments, and reports, and other people's follows of you`
 
 #### Scenario: 登录凭证和访问日志
-- **WHEN** 读取两种语言隐私政策第一条第（十一）项的博客说明两段
-- **THEN** 中文含「点赞、收藏、关注、评论、举报和写文章需要登录」「有没有关注这位作者」「打开作者主页时也会问有没有关注」「打开「喜欢」页」「哪位作者的主页」「这些请求的网址里不写是哪篇文章、哪位作者」「可能猜得出来」「分别保留30天和14天」
-- **AND** 英文含 `liking, saving, following, commenting, reporting, and writing posts require you to log in`、`whether you follow its author`、`an author page also asks whether you follow that author`、`open the "Following" page`、`which posts and author pages were opened`、`do not name the post or the author`、`may make it possible to guess`、`30 and 14 days respectively`
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项的博客说明两段和「阅读量」段
+- **THEN** 博客说明两段中文含「点赞、收藏、关注、评论、举报和写文章需要登录」「有没有关注这位作者」「打开作者主页时也会问有没有关注」「打开「喜欢」页」，英文含 `liking, saving, following, commenting, reporting, and writing posts require you to log in`、`whether you follow its author`、`an author page also asks whether you follow that author`、`open the "Following" page`
+- **AND** 「阅读量」段中文含「哪位作者的主页」「这些请求的网址里不写是哪篇文章、哪位作者」「可能猜得出来」「分别保留30天和14天」，英文含 `which posts and author pages were opened`、`do not name the post or the author`、`may make it possible to guess`、`30 and 14 days respectively`
 
 #### Scenario: 限流、自助途径和协议
 - **WHEN** 读取两种语言隐私政策第一条第（八）项、亚马逊云科技行、产品表博客行和用户协议第四条第（一）款、第六条第（一）款、第十条第（二）款
@@ -41,7 +41,7 @@
 
 #### Scenario: 不显示是谁看过
 - **WHEN** 读取同一段落
-- **THEN** 中文含「但不显示是谁点的赞、谁看过」，英文含 `not who liked or viewed`
+- **THEN** 中文含「但不显示是谁点的赞、谁看过」，英文含 `not who liked or read it`
 
 ### Requirement: 载明备份里已删除数据的保留时间
 两种语言的隐私政策和用户协议 MUST 载明数据库备份每天一份、保留 7 天、实际清除可能晚几天，已删除的数据可能在备份中再保留约 10 天；MUST NOT 写成最长再保留 7 天。
