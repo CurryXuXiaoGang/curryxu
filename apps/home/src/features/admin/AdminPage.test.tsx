@@ -209,8 +209,9 @@ describe('总览列出等待处理的事', () => {
     expect(rowOf(/喝水打卡/)).toHaveTextContent('新插件Luna，01-01 11:04 送审')
     expect(rowOf(/英语晨读/)).toHaveTextContent('「英语晨读」被反映 2 个问题')
     expect(rowOf(/英语晨读/)).toHaveTextContent('插件问题最近一条 01-01 11:04')
+    // 标题在内容画出来之后的副作用里设
+    await waitFor(() => expect(document.title).toBe('后台 - curryxu'))
     expect(document.documentElement.lang).toBe('zh-CN')
-    expect(document.title).toBe('后台 - curryxu')
     expect(screen.queryByText('curryxu.com / 后台')).toBeNull()
     expect(screen.queryByText(/点「去审核」会打开/)).toBeNull()
     expect(screen.queryByRole('heading', { name: '其他入口' })).toBeNull()
