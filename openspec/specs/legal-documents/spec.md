@@ -247,7 +247,7 @@
 - **AND** 表前说明中文含「让三个站认出您的账号和您选的语言」，英文含 `recognize your account and the language you chose`
 
 ### Requirement: 载明注销与保存期限
-两种语言的隐私政策和用户协议 MUST 载明注销后账号立即停用并清除三个站的个人数据、秘书数据在收到通知后清除且通知重试到成功、充值订单和点数保留时带有用户编号、备份最长再留 7 天、用户编号保留到各接收方的通知都送达、每一条送达后立即删除；隐私政策 MUST 载明服务日志 14 天、访问日志 30 天、备份 7 天、验证码超过 24 小时后清理。
+两种语言的隐私政策和用户协议 MUST 载明注销后账号立即停用并清除三个站的个人数据、秘书数据在收到通知后清除且通知重试到成功、充值订单和点数保留时带有用户编号、已删除的数据可能在备份中再保留约 10 天、用户编号保留到各接收方的通知都送达、每一条送达后立即删除；隐私政策 MUST 载明服务日志 14 天、访问日志 30 天、备份保留 7 天、验证码超过 24 小时后清理。
 
 #### Scenario: 注销说明
 - **WHEN** 读取四份正文
@@ -273,6 +273,7 @@
 #### Scenario: 保存期限数字
 - **WHEN** 读取中文和英文隐私政策
 - **THEN** 含「14天」「30天」「7天」「24小时」，英文含 `14 days`、`30 days`、`7 days`、`24 hours`
+- **AND** 数据库备份行中文以「每天一份，保留7天」开头，英文以 `One a day, kept for 7 days` 开头
 
 #### Scenario: 日志和操作记录里的用户编号
 - **WHEN** 读取两种语言隐私政策的注销段落和保存期限表服务日志行
@@ -432,8 +433,8 @@
 
 #### Scenario: 删除时机
 - **WHEN** 读取保存期限表里两步验证数据一行
-- **THEN** 中文含「关闭两步验证、注销账号」「超过24小时」「备份中再保留7天」
-- **AND** 英文含 `turn two-step verification off, delete your account`、`more than 24 hours old`、`up to another 7 days`
+- **THEN** 中文含「关闭两步验证、注销账号」「超过24小时」「备份中再保留约10天」
+- **AND** 英文含 `turn two-step verification off, delete your account`、`more than 24 hours old`、`about another 10 days`
 
 #### Scenario: 保护办法与日志
 - **WHEN** 读取安全措施段落和两步验证段落
@@ -524,7 +525,7 @@
 - **WHEN** 读取两种语言的登录 Cookie 项里以「退出登录时」开头的段落（英文以 `Both cookies are cleared` 开头）和保存期限表
 - **THEN** 该段中文含「使用记录（见第（十四）项）」「为使用统计保存您的用户编号」「各项系统权限上一次的结果」
 - **AND** 该段英文含 `usage records (see item (14))`、`your user ID is also kept on your device for usage statistics`、`the last result of each system permission request`
-- **AND** 使用记录行中文含「超过180天」「注销账号时删除」「备份中再保留7天」「不含任何个人标识」，英文含 `more than 180 days old`、`delete your account`、`another 7 days`、`no personal identifier`
+- **AND** 使用记录行中文含「超过180天」「注销账号时删除」「备份中再保留约10天」「不含任何个人标识」，英文含 `more than 180 days old`、`delete your account`、`about another 10 days`、`no personal identifier`
 - **AND** 该段中文含「会立即从您当时使用的设备上删除」「发现统计已关闭或那台设备上的登录已失效时才删除」「手机系统自带的备份里可能还有一份」
 - **AND** 该段英文含 `deleted immediately from the device you are using`、`finds that the statistics are off or that your login on that device is no longer valid`、`own backup may also hold a copy`
 
@@ -539,15 +540,15 @@
 
 #### Scenario: 隐私政策的主要变化
 - **WHEN** 读取两种语言隐私政策的本次更新
-- **THEN** 中文含「本次更新（V3.13）的主要变化」，英文含 `Main changes in this update (V3.13)`
-- **AND** 中文含「能连接「印象笔记」（国内版）」「发送给印象笔记的运营方，在中国境内处理」「加密保存您填的令牌，断开连接、卸载插件或注销账号时删除」「这个插件开放之前，不收集也不发送这些信息」
-- **AND** 英文含 `able to connect to Yinxiang Biji`、`sent to the operator of Yinxiang Biji and processed in mainland China`、`delete it when you disconnect, uninstall the plugin, or delete your account`、`Until this plugin opens, none of this information is collected or sent`
+- **THEN** 中文含「本次更新（V3.14）的主要变化」，英文含 `Main changes in this update (V3.14)`
+- **AND** 中文含「博客将能关注作者」「保存您关注了谁和时间」「这个功能开放之前，不收集这些信息」「总阅读量也公开」「数据库备份中再保留约10天」
+- **AND** 英文含 `able to follow authors on the blog`、`store whom you follow and when`、`Until this feature opens, none of this information is collected`、`total number of views across their public posts is public`、`database backups for about another 10 days`
 
 #### Scenario: 用户协议的主要变化
 - **WHEN** 读取两种语言用户协议的本次更新
-- **THEN** 中文含「本次更新（V3.13）的主要变化」，英文含 `Main changes in this update (V3.13)`
-- **AND** 中文含「插件里加上「印象笔记」」「须遵守它的服务条款」「即同意我们加密保存您填的令牌」
-- **AND** 英文含 `Yinxiang Biji is added to the plugins`、`subject to its terms of service`、`by connecting it, you consent that we store the token`
+- **THEN** 中文含「本次更新（V3.14）的主要变化」，英文含 `Main changes in this update (V3.14)`
+- **AND** 中文含「博客将能关注作者」「备份中再保留约10天」
+- **AND** 英文含 `able to follow authors on the blog`、`backups for about another 10 days`
 
 ### Requirement: 载明账号语言的保存和共用
 两种语言的隐私政策 MUST 载明账号保存用户登录后选过的界面语言和它的更新计数、哪些地方共用它、从何时起共用、设备上记住什么、日志里记什么。
@@ -685,7 +686,7 @@
 - **AND** 英文含 `task titles, plugin names, and reminder text are handed to your phone system`、`cleared when you log out or delete your account in the app`、`reminders already scheduled may stay on your phone and keep appearing`
 
 ### Requirement: 载明博客互动的数据
-两种语言的隐私政策 MUST 载明博客的阅读量、点赞、收藏、评论、举报和读者资料收集什么、不记什么、保存多久、用途、存在哪里和怎样自助导出与删除；还没开放的功能 MUST 写明不收集对应的信息。
+两种语言的隐私政策 MUST 载明博客的阅读量、点赞、收藏、关注、评论、举报和读者资料收集什么、不记什么、保存多久、用途、存在哪里和怎样自助导出与删除；还没开放的功能 MUST 写明不收集对应的信息。
 
 #### Scenario: 阅读量
 - **WHEN** 读取两种语言隐私政策第一条第（十一）项
@@ -710,8 +711,8 @@
 
 #### Scenario: 用途、接收方和自助途径
 - **WHEN** 读取两种语言隐私政策
-- **THEN** 中文产品表博客行含「陆续开放」，限流、用途、法律依据、存储地点和亚马逊云科技行都写到博客（含「审核在博客提交的文章」），第五条（八）含「blog.curryxu.com/me」「导出或删除您的点赞、收藏、评论和举报」
-- **AND** 英文对应含 `being opened gradually`、`by your account number`、`reviewing comments and handling reports`、`reviewing posts submitted on the blog`、`export or delete your likes, saved posts, comments, and reports`、`blog databases`、`blog.curryxu.com/me`
+- **THEN** 中文产品表博客行含「陆续开放」，限流、用途、法律依据、存储地点和亚马逊云科技行都写到博客（含「审核在博客提交的文章」），第五条（八）含「blog.curryxu.com/me」「导出或删除您的点赞、收藏、关注、评论和举报」
+- **AND** 英文对应含 `being opened gradually`、`by your account number`、`reviewing comments and handling reports`、`reviewing posts submitted on the blog`、`export or delete your likes, saved posts, follows, comments, and reports`、`blog databases`、`blog.curryxu.com/me`
 - **AND** 中文第一条第（十五）项含「您在博客写的评论、文章、简介和上传的图片除外」，英文含 `the comments, posts, and bio you write`
 
 ### Requirement: 载明博客内容谁能看到
@@ -719,8 +720,8 @@
 
 #### Scenario: 评论和数量公开
 - **WHEN** 读取两种语言隐私政策第四条（二）
-- **THEN** 中文含「评论正文、昵称、评论时间」「阅读量也公开」「下次在博客点赞、收藏、评论或举报时更新」「收不回这些副本」
-- **AND** 英文含 `the text of your comments, your nickname, when you commented`、`the next time you like, save, comment, or report`、`cannot recall those copies`
+- **THEN** 中文含「评论正文、昵称、评论时间」「阅读量也公开」「下次在博客点赞、收藏、关注、评论或举报时更新」「收不回这些副本」
+- **AND** 英文含 `the text of your comments, your nickname, when you commented`、`the next time you like, save, follow, comment, or report`、`cannot recall those copies`
 
 #### Scenario: 不公开的部分
 - **WHEN** 读取两种语言隐私政策第四条（二）
@@ -949,8 +950,8 @@
 
 #### Scenario: 页面上看不到什么
 - **WHEN** 读取两种语言隐私政策第二条的管理页面段落
-- **THEN** 中文含「看不到：聊天内容、任务名字、笔记和插件里记的内容」「自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）」「您读了哪篇文章、点赞和收藏了哪一篇」「完整的邮箱和密码」
-- **AND** 英文含 `does not show: chat content, task names, notes, or what is recorded in plugins`、`the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)`、`which posts you read, or which ones you liked or saved`、`your full email address or password`
+- **THEN** 中文含「看不到：聊天内容、任务名字、笔记和插件里记的内容」「自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）」「您读了哪篇文章、点赞和收藏了哪一篇、关注了谁」「完整的邮箱和密码」
+- **AND** 英文含 `does not show: chat content, task names, notes, or what is recorded in plugins`、`the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)`、`which posts you read, which ones you liked or saved, or whom you follow`、`your full email address or password`
 
 ### Requirement: 载明印象笔记插件
 两种语言的隐私政策 MUST 载明印象笔记插件（国内版）的运营方、连接后保存什么和何时删除、什么发给印象笔记和 DeepSeek、什么不发送、在哪里处理、不做什么；用户协议 MUST 载明用户同意加密保存所填令牌并按操作发送需要的内容，且使用它须遵守它的服务条款。
@@ -983,3 +984,57 @@
 - **THEN** 跨境传输段落中文含「发送给印象笔记，在中国境内处理」，英文含 `sent to Yinxiang Biji and processed in mainland China`
 - **AND** 第四条（五）中文含「「有道云笔记」和「印象笔记」也一样」「须遵守它们的服务条款」，英文含 `The same applies to Youdao Note and Yinxiang Biji`、`subject to their terms of service`
 - **AND** 第六条（三）中文含「连接有道云笔记、印象笔记」「加密保存您填的密钥或令牌」，英文含 `By connecting Youdao Note or Yinxiang Biji`、`the key or token you enter in encrypted form`
+
+### Requirement: 载明博客关注作者的数据
+两种语言的隐私政策和用户协议 MUST 载明在博客关注作者时保存什么、用来做什么、在网站上只有本人看得到、存到什么时候、怎样取消和删除、访问日志里能看出什么和看不出什么。
+
+#### Scenario: 存什么和用来做什么
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项互动段和第二条第（一）项
+- **THEN** 互动段中文以「点赞、收藏、关注、评论和举报：」开头并含「关注了哪些作者」，英文以 `Likes, saved posts, follows, comments, and reports:` 开头并含 `which authors you follow`
+- **AND** 第二条（一）中文含「列出您关注的作者写的文章」，英文含 `listing posts by the authors you follow`
+
+#### Scenario: 谁看得到
+- **WHEN** 读取两种语言隐私政策第四条第（二）项
+- **THEN** 中文含「关注了谁，在网站上只有您自己能看到」「作者看不到是谁关注的」「博客后台和管理页面也不显示」「我们不公开关注的人数」
+- **AND** 英文含 `whom you follow can be seen on the site only by you`、`authors cannot see who follows them`、`the blog admin pages and the site management page do not show it either`、`we do not publish the number of followers`
+
+#### Scenario: 存到什么时候和注销
+- **WHEN** 读取两种语言隐私政策的保存期限表和注销段落
+- **THEN** 关注行中文含「您的账号编号、关注了哪位作者和关注的时间」「取消关注、在博客删除自己的数据或注销账号」「作者退出写作或注销账号时，对这位作者的关注也会删除」
+- **AND** 英文关注行含 `your account number, which author you follow, and when you followed them`、`until you unfollow them, delete your data on the blog, or delete your account`、`when an author stops writing or deletes their account, follows of that author are deleted as well`
+- **AND** 隐私政策注销段含「点赞、收藏、关注、评论和举报，以及别人对您的关注」和 `likes, saved posts, follows, comments, and reports, and other people's follows of you`
+
+#### Scenario: 登录凭证和访问日志
+- **WHEN** 读取两种语言隐私政策第一条第（十一）项的博客说明两段和「阅读量」段
+- **THEN** 博客说明两段中文含「点赞、收藏、关注、评论、举报和写文章需要登录」「有没有关注这位作者」「打开作者主页时也会问有没有关注」「打开「喜欢」页」，英文含 `liking, saving, following, commenting, reporting, and writing posts require you to log in`、`whether you follow its author`、`an author page also asks whether you follow that author`、`open the "Following" page`
+- **AND** 「阅读量」段中文含「哪位作者的主页」「这些请求的网址里不写是哪篇文章、哪位作者」「可能猜得出来」「分别保留30天和14天」，英文含 `which posts and author pages were opened`、`do not name the post or the author`、`may make it possible to guess`、`30 and 14 days respectively`
+
+#### Scenario: 限流、自助途径和协议
+- **WHEN** 读取两种语言隐私政策第一条第（八）项、亚马逊云科技行、产品表博客行和用户协议第四条第（一）款、第六条第（一）款、第十条第（二）款
+- **THEN** 中文分别含「点赞、收藏、关注、评论」「博客的点赞、收藏、关注」「关注作者（陆续开放）」「关注作者」「收藏、关注、评论和举报」「收藏、关注、评论和举报」
+- **AND** 英文对应含 `liking, saving, following`、`likes, saved posts, follows`、`follow authors`、`following authors`、`your likes, saved posts, follows`、`likes, saved posts, follows`
+- **AND** 第五条第（八）项含「取消关注」和 `unfollow authors`
+
+### Requirement: 载明作者的总阅读量公开
+两种语言的隐私政策 MUST 载明每位作者全部公开文章的总阅读量公开，且不显示是谁看过。
+
+#### Scenario: 公开说明里列出
+- **WHEN** 读取两种语言隐私政策第四条第（二）项
+- **THEN** 中文含「每位作者全部公开文章的总阅读量也公开」，英文含 `so is each author's total number of views across their public posts`
+
+#### Scenario: 不显示是谁看过
+- **WHEN** 读取同一段落
+- **THEN** 中文含「但不显示是谁点的赞、谁看过」，英文含 `not who liked or read it`
+
+### Requirement: 载明备份里已删除数据的保留时间
+两种语言的隐私政策和用户协议 MUST 载明数据库备份每天一份、保留 7 天、实际清除可能晚几天，已删除的数据可能在备份中再保留约 10 天；MUST NOT 写成最长再保留 7 天。
+
+#### Scenario: 备份行和注销段落
+- **WHEN** 读取两种语言保存期限表的数据库备份行和两份文件的注销段落
+- **THEN** 备份行中文含「每天一份，保留7天」「实际清除可能晚几天」「可能在备份中再保留约10天」，英文含 `One a day, kept for 7 days`、`a few days late`、`about another 10 days`
+- **AND** 两处注销段落中文含「备份可能再」「约10天」，英文含 `about another 10 days`
+
+#### Scenario: 旧说法不再出现
+- **WHEN** 读取四份正文
+- **THEN** 中文不含「最长可能在备份中再保留7天」「备份最长再留7天」「备份最长再保留7天」
+- **AND** 英文不含 `for up to another 7 days`

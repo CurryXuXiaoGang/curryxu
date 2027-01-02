@@ -429,35 +429,32 @@ describe('载明当前版本的主要变化', () => {
     )
 
   it.each(['privacy', 'terms'] as const)('版本号：%s', (type) => {
-    expect(update(type, 'zh')).toContain('本次更新（V3.13）的主要变化')
-    expect(update(type, 'en')).toContain('Main changes in this update (V3.13)')
+    expect(update(type, 'zh')).toContain('本次更新（V3.14）的主要变化')
+    expect(update(type, 'en')).toContain('Main changes in this update (V3.14)')
   })
 
   it('隐私政策的主要变化', () => {
     contains(update('privacy', 'zh'), [
-      '能连接「印象笔记」（国内版）',
-      '发送给印象笔记的运营方，在中国境内处理',
-      '加密保存您填的令牌，断开连接、卸载插件或注销账号时删除',
-      '这个插件开放之前，不收集也不发送这些信息',
+      '博客将能关注作者',
+      '保存您关注了谁和时间',
+      '这个功能开放之前，不收集这些信息',
+      '总阅读量也公开',
+      '数据库备份中再保留约10天',
     ])
     contains(update('privacy', 'en'), [
-      'able to connect to Yinxiang Biji',
-      'sent to the operator of Yinxiang Biji and processed in mainland China',
-      'delete it when you disconnect, uninstall the plugin, or delete your account',
-      'Until this plugin opens, none of this information is collected or sent',
+      'able to follow authors on the blog',
+      'store whom you follow and when',
+      'Until this feature opens, none of this information is collected',
+      'total number of views across their public posts is public',
+      'database backups for about another 10 days',
     ])
   })
 
   it('用户协议的主要变化', () => {
-    contains(update('terms', 'zh'), [
-      '插件里加上「印象笔记」',
-      '须遵守它的服务条款',
-      '即同意我们加密保存您填的令牌',
-    ])
+    contains(update('terms', 'zh'), ['博客将能关注作者', '备份中再保留约10天'])
     contains(update('terms', 'en'), [
-      'Yinxiang Biji is added to the plugins',
-      'subject to its terms of service',
-      'by connecting it, you consent that we store the token',
+      'able to follow authors on the blog',
+      'backups for about another 10 days',
     ])
   })
 })
@@ -626,15 +623,15 @@ describe('载明注销与保存期限：注销说明', () => {
 
   // 两份中文文件措辞不同：隐私政策写“再留”，协议写“再保留”
   it.each([
-    ['zh', ['备份最长再留7天', '备份最长再保留7天']],
+    ['zh', ['备份可能再留约10天', '备份可能再保留约10天']],
     [
       'en',
       [
-        'backups may keep deleted data for up to another 7 days',
-        'backups may keep deleted data for up to another 7 days',
+        'backups may keep deleted data for about another 10 days',
+        'backups may keep deleted data for about another 10 days',
       ],
     ],
-  ] as const)('备份最长再留 7 天：%s', (language, [privacy, terms]) => {
+  ] as const)('备份里再保留约 10 天：%s', (language, [privacy, terms]) => {
     const [privacyClause, termsClause] = deletionClauses(language)
     expect(privacyClause).toContain(privacy)
     expect(termsClause).toContain(terms)
@@ -723,7 +720,7 @@ describe('载明注销与保存期限：保存期限数字', () => {
       [
         ['服务日志', /^14天$/],
         ['负载均衡器访问日志', /^30天$/],
-        ['数据库备份', /^7天；/],
+        ['数据库备份', /^每天一份，保留7天/],
         ['注册和重置密码的验证码', /^超过24小时后/],
       ],
     ],
@@ -732,7 +729,7 @@ describe('载明注销与保存期限：保存期限数字', () => {
       [
         ['Service logs', /^14 days$/],
         ['Load balancer access logs', /^30 days$/],
-        ['Database backups', /^7 days;/],
+        ['Database backups', /^One a day, kept for 7 days/],
         ['Verification codes', /more than 24 hours old$/],
       ],
     ],
@@ -1073,14 +1070,14 @@ describe('载明两步验证的数据：保存的数据与用途', () => {
 
 describe('载明两步验证的数据：删除时机', () => {
   it.each([
-    ['zh', '两步验证数据', ['关闭两步验证、注销账号', '超过24小时', '备份中再保留7天']],
+    ['zh', '两步验证数据', ['关闭两步验证、注销账号', '超过24小时', '备份中再保留约10天']],
     [
       'en',
       'Two-step verification data',
       [
         'turn two-step verification off, delete your account',
         'more than 24 hours old',
-        'up to another 7 days',
+        'about another 10 days',
       ],
     ],
   ] as const)('%s', (language, dataRow, expected) => {
@@ -1546,8 +1543,13 @@ describe('载明使用记录：暂存和保存期限', () => {
   it('使用记录行', () => {
     bilingual(
       usageRow,
-      ['超过180天', '注销账号时删除', '备份中再保留7天', '不含任何个人标识'],
-      ['more than 180 days old', 'delete your account', 'another 7 days', 'no personal identifier'],
+      ['超过180天', '注销账号时删除', '备份中再保留约10天', '不含任何个人标识'],
+      [
+        'more than 180 days old',
+        'delete your account',
+        'about another 10 days',
+        'no personal identifier',
+      ],
     )
   })
 })
@@ -2151,7 +2153,7 @@ describe('载明博客互动的数据', () => {
       [
         'privacy',
         'zh',
-        '点赞、收藏、评论和举报：',
+        '点赞、收藏、关注、评论和举报：',
         [
           '账号编号、昵称和昵称修改过的次数',
           '您举报了哪条评论',
@@ -2163,7 +2165,7 @@ describe('载明博客互动的数据', () => {
       [
         'privacy',
         'en',
-        'Likes, saved posts, comments, and reports:',
+        'Likes, saved posts, follows, comments, and reports:',
         [
           'your account number, your nickname, and how many times it has been changed',
           'which comments you reported',
@@ -2206,9 +2208,9 @@ describe('载明博客互动的数据', () => {
   it('用途、接收方和自助途径', () => {
     expect(row(table(html('privacy', 'zh'), '产品'), '博客')).toContain('陆续开放')
     expect(row(table(html('privacy', 'en'), 'Product'), 'blog')).toContain('being opened gradually')
-    expect(row(recipients('zh'), '亚马逊云科技')).toContain('博客的点赞、收藏、评论、举报')
+    expect(row(recipients('zh'), '亚马逊云科技')).toContain('博客的点赞、收藏、关注、评论、举报')
     expect(row(recipients('en'), 'Amazon Web Services')).toContain(
-      'likes, saved posts, comments, reports, author records, posts, images, and review records',
+      'likes, saved posts, follows, comments, reports, author records, posts, images, and review records',
     )
     startingContains([
       ['privacy', 'zh', '（八）日志和网络信息', ['按 IP 地址或您的账号编号限流']],
@@ -2223,7 +2225,7 @@ describe('载明博客互动的数据', () => {
         'privacy',
         'zh',
         '（八）自助途径',
-        ['blog.curryxu.com/me', '导出或删除您的点赞、收藏、评论和举报'],
+        ['blog.curryxu.com/me', '导出或删除您的点赞、收藏、关注、评论和举报'],
       ],
       ['privacy', 'en', '(8) Logs and network information', ['by your account number']],
       ['privacy', 'en', '(15)', ['the comments, posts, and bio you write']],
@@ -2237,7 +2239,10 @@ describe('载明博客互动的数据', () => {
         'privacy',
         'en',
         '(8) Self-service',
-        ['blog.curryxu.com/me', 'export or delete your likes, saved posts, comments, and reports'],
+        [
+          'blog.curryxu.com/me',
+          'export or delete your likes, saved posts, follows, comments, and reports',
+        ],
       ],
     ])
   })
@@ -2256,7 +2261,7 @@ describe('载明博客内容谁能看到', () => {
         [
           '评论正文、昵称、评论时间',
           '阅读量也公开',
-          '下次在博客点赞、收藏、评论或举报时更新',
+          '下次在博客点赞、收藏、关注、评论或举报时更新',
           '收不回这些副本',
         ],
       ],
@@ -2266,7 +2271,7 @@ describe('载明博客内容谁能看到', () => {
         en,
         [
           'the text of your comments, your nickname, when you commented',
-          'the next time you like, save, comment, or report',
+          'the next time you like, save, follow, comment, or report',
           'cannot recall those copies',
         ],
       ],
@@ -3328,13 +3333,13 @@ describe('载明管理页面能看到什么：页面上看不到什么', () => {
       [
         '看不到：聊天内容、任务名字、笔记和插件里记的内容',
         '自建插件和市场插件的名字（送审或被反映问题、需要我们处理的除外）',
-        '您读了哪篇文章、点赞和收藏了哪一篇',
+        '您读了哪篇文章、点赞和收藏了哪一篇、关注了谁',
         '完整的邮箱和密码',
       ],
       [
         'does not show: chat content, task names, notes, or what is recorded in plugins',
         'the names of self-built plugins and market plugins (except ones submitted for review or reported, which we need to handle)',
-        'which posts you read, or which ones you liked or saved',
+        'which posts you read, which ones you liked or saved, or whom you follow',
         'your full email address or password',
       ],
     )
@@ -3518,5 +3523,146 @@ describe('载明印象笔记插件', () => {
       'By connecting Youdao Note or Yinxiang Biji',
       'the key or token you enter in encrypted form',
     ])
+  })
+})
+
+// 以下是 V3.14 的新增断言
+describe('载明博客关注作者的数据', () => {
+  it('存什么和用来做什么', () => {
+    startingContains([
+      ['privacy', 'zh', '点赞、收藏、关注、评论和举报：', ['关注了哪些作者']],
+      [
+        'privacy',
+        'en',
+        'Likes, saved posts, follows, comments, and reports:',
+        ['which authors you follow'],
+      ],
+      ['privacy', 'zh', '（一）提供服务', ['列出您关注的作者写的文章']],
+      ['privacy', 'en', '(1) Providing the service', ['listing posts by the authors you follow']],
+    ])
+  })
+
+  it('谁看得到', () => {
+    bilingual(
+      publication,
+      [
+        '关注了谁，在网站上只有您自己能看到',
+        '作者看不到是谁关注的',
+        '博客后台和管理页面也不显示',
+        '我们不公开关注的人数',
+      ],
+      [
+        'whom you follow can be seen on the site only by you',
+        'authors cannot see who follows them',
+        'the blog admin pages and the site management page do not show it either',
+        'we do not publish the number of followers',
+      ],
+    )
+  })
+
+  it('存到什么时候和注销', () => {
+    bilingual(
+      retentionRow('您在博客关注的作者', 'Authors you follow on the blog'),
+      [
+        '您的账号编号、关注了哪位作者和关注的时间',
+        '取消关注、在博客删除自己的数据或注销账号',
+        '作者退出写作或注销账号时，对这位作者的关注也会删除',
+      ],
+      [
+        'your account number, which author you follow, and when you followed them',
+        'until you unfollow them, delete your data on the blog, or delete your account',
+        'when an author stops writing or deletes their account, follows of that author are deleted as well',
+      ],
+    )
+    expect(deletionClauses('zh')[0]).toContain('点赞、收藏、关注、评论和举报，以及别人对您的关注')
+    expect(deletionClauses('en')[0]).toContain(
+      "likes, saved posts, follows, comments, and reports, and other people's follows of you",
+    )
+  })
+
+  it('登录凭证和访问日志', () => {
+    contains(blogPart('zh'), [
+      '点赞、收藏、关注、评论、举报和写文章需要登录',
+      '有没有关注这位作者',
+      '打开作者主页时也会问有没有关注',
+      '打开「喜欢」页',
+    ])
+    contains(blogPart('en'), [
+      'liking, saving, following, commenting, reporting, and writing posts require you to log in',
+      'whether you follow its author',
+      'an author page also asks whether you follow that author',
+      'open the "Following" page',
+    ])
+    bilingual(
+      privacyItem('阅读量：', 'View counts:'),
+      [
+        '哪位作者的主页',
+        '这些请求的网址里不写是哪篇文章、哪位作者',
+        '可能猜得出来',
+        '分别保留30天和14天',
+      ],
+      [
+        'which posts and author pages were opened',
+        'do not name the post or the author',
+        'may make it possible to guess',
+        '30 and 14 days respectively',
+      ],
+    )
+  })
+
+  it('限流、自助途径和协议', () => {
+    bilingual(logsAndLimits, ['点赞、收藏、关注、评论'], ['liking, saving, following'])
+    bilingual(awsRow, ['博客的点赞、收藏、关注'], ['likes, saved posts, follows'])
+    expect(row(table(html('privacy', 'zh'), '产品'), '博客')).toContain('关注作者（陆续开放）')
+    expect(row(table(html('privacy', 'en'), 'Product'), 'blog')).toContain('follow authors')
+    bilingual(selfService, ['取消关注'], ['unfollow authors'])
+    bilingual(
+      termsItem('（一）本服务包括', '(1) The Service includes'),
+      ['关注作者'],
+      ['following authors'],
+    )
+    bilingual(
+      termsItem('（一）为向您提供本服务', '(1) To provide the Service'),
+      ['收藏、关注、评论和举报'],
+      ['your likes, saved posts, follows'],
+    )
+    bilingual(
+      termsItem('（二）您可随时在 curryxu.com', '(2) You may delete your account'),
+      ['收藏、关注、评论和举报'],
+      ['likes, saved posts, follows'],
+    )
+  })
+})
+
+describe('载明作者的总阅读量公开', () => {
+  it('公开说明里列出', () => {
+    bilingual(
+      publication,
+      ['每位作者全部公开文章的总阅读量也公开'],
+      ["so is each author's total number of views across their public posts"],
+    )
+  })
+
+  it('不显示是谁看过', () => {
+    bilingual(publication, ['但不显示是谁点的赞、谁看过'], ['not who liked or read it'])
+  })
+})
+
+describe('载明备份里已删除数据的保留时间', () => {
+  it('备份行和注销段落', () => {
+    bilingual(
+      retentionRow('数据库备份', 'Database backups'),
+      ['每天一份，保留7天', '实际清除可能晚几天', '可能在备份中再保留约10天'],
+      ['One a day, kept for 7 days', 'a few days late', 'about another 10 days'],
+    )
+    for (const clause of deletionClauses('zh')) contains(clause, ['备份可能再', '约10天'])
+    for (const clause of deletionClauses('en')) contains(clause, ['about another 10 days'])
+  })
+
+  it('旧说法不再出现', () => {
+    for (const doc of all('zh')) {
+      lacks(doc, ['最长可能在备份中再保留7天', '备份最长再留7天', '备份最长再保留7天'])
+    }
+    for (const doc of all('en')) lacks(doc, ['for up to another 7 days'])
   })
 })
