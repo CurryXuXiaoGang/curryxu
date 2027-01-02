@@ -9,6 +9,7 @@ import { detail, item, list, MFA, MISSING, ok, serve, TODO, type Reply } from '.
 
 // 编的编号：查它有没有漏到网址、历史记录和存储里
 const ID = '9000001'
+const AT = '2027-01-01T03:04:05Z'
 const lin = item({ id: ID, nickname: '小林' })
 
 function open(entry = '/admin#users') {
@@ -32,17 +33,38 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe('后台分三个标签', () => {
-  it('三个链接，当前项带 aria-current；刷新停在原处', async () => {
+describe('后台分两个标签', () => {
+  it('两个链接，当前项带 aria-current；刷新停在原处', async () => {
     const calls = serve({ todo: TODO, users: ok(list([lin], { page: 2, total: 51 })) })
     open('/admin#users/2')
 
     await row('小林')
     expect(tab(/^用户$/)).toHaveAttribute('aria-current', 'page')
-    expect(tab(/^要我做的/)).not.toHaveAttribute('aria-current')
-    expect(tab(/^概况/)).toHaveAttribute('href', '/admin#overview')
+    expect(tab(/^总览/)).not.toHaveAttribute('aria-current')
+    expect(tab(/^总览/)).toHaveAttribute('href', '/admin')
+    const nav = screen.getByRole('navigation', { name: '后台的页面' })
+    expect(within(nav).getAllByRole('link')).toHaveLength(2)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('用户')
     expect(calls).toContainEqual({ url: '/api/auth/admin/users?page=2' })
+  })
+
+  it('在用户页看件数：总览标签带总数，读屏念得出', async () => {
+    const plugin = { name: '喝水打卡', authorName: null, submittedAt: AT, isUpdate: false }
+    const todo = ok({
+      secretary: {
+        status: 'ok',
+        plugins: [plugin],
+        pluginsTotal: 5,
+        reports: [],
+        reportsTotal: 0,
+      },
+      blog: { status: 'not_ready' },
+    })
+    serve({ todo, users: ok(list([lin])) })
+    open()
+
+    await row('小林')
+    expect(screen.getByRole('link', { name: '总览 5 件事等你处理' })).toBeInTheDocument()
   })
 
   it.each([
@@ -57,11 +79,28 @@ describe('后台分三个标签', () => {
     expect(calls).toContainEqual({ url })
   })
 
-  it('不认识的片段显示要我做的', async () => {
+  it.each(['#overview', '#nope'])('旧地址与不认识的片段 %s 显示总览', async (hash) => {
     serve({ todo: TODO })
-    open('/admin#nope')
-    expect(await screen.findByText('没有要处理的事')).toBeInTheDocument()
-    expect(tab(/^要我做的/)).toHaveAttribute('aria-current', 'page')
+    open(`/admin${hash}`)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '没有要你处理的事' }),
+    ).toBeInTheDocument()
+    expect(tab(/^总览/)).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('用户页点刷新：名单重新取', async () => {
+    const calls = serve({
+      todo: TODO,
+      users: [ok(list([lin])), ok(list([item({ id: ID, nickname: '阿明' })]))],
+    })
+    open()
+    await row('小林')
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }))
+
+    expect(await row('阿明')).toBeInTheDocument()
+    expect(calls.filter((c) => c.url.includes('/users'))).toHaveLength(2)
+    expect(calls.filter((c) => c.url.includes('/todo'))).toHaveLength(2)
   })
 
   it.each([
@@ -70,12 +109,12 @@ describe('后台分三个标签', () => {
   ] as [string, Reply, string][])('%s后切到用户：只剩提示', async (_name, reply, heading) => {
     serve({ todo: TODO, users: reply })
     open('/admin')
-    await screen.findByText('没有要处理的事')
+    await screen.findByRole('heading', { level: 1, name: '没有要你处理的事' })
 
     await userEvent.click(tab(/^用户$/))
 
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /要我做的/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /总览/ })).toBeNull()
   })
 })
 
@@ -113,11 +152,9 @@ describe('用户页列出每个人的概要', () => {
     expect(cells(await row('没填昵称')).slice(2)).toEqual(['查不到', '已关闭', '查不到', '查不到'])
     expect(cells(await row('阿明'))[3]).toBe('没有使用记录')
     expect(cells(await row('Luna'))[3]).toBe('查不到')
-    expect(screen.getByText('一共 4 人')).toBeInTheDocument()
+    expect(screen.getByText('一共 4 人，点名字看这个人的使用习惯')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        '点名字看这个人的使用习惯。关掉「使用数据统计」的人，秘书一栏只写「已关闭」。',
-      ),
+      screen.getByText('关掉「使用数据统计」的人，秘书一栏只写「已关闭」。'),
     ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '用户名单' })).toHaveAttribute('tabindex', '0')
     expect(screen.queryByRole('link', { name: '下一页' })).toBeNull()
@@ -181,7 +218,7 @@ describe('用户页列出每个人的概要', () => {
     serve({ todo: TODO, users: [{ status: 500, body: {} }, ok(list([lin]))] })
     open()
     expect(await screen.findByText('暂时打不开')).toBeInTheDocument()
-    expect(tab(/^要我做的/)).toBeInTheDocument()
+    expect(tab(/^总览/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await row('小林')).toBeInTheDocument()
   })

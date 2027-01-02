@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useEffect } from 'react'
 import form from '../../components/form/form.module.css'
 import { Delayed } from '../../components/Delayed'
 import type { Result } from '../../lib/admin-api/client'
@@ -133,16 +132,24 @@ export function UserView({
   load,
   onGone,
   onLost,
+  onState,
+  version,
 }: {
   id: string
   load: (id: string) => Promise<Result<UserDetail>>
   onGone: () => void
   onLost: (kind: 'mfa_required') => void
+  /** 页眉行在外面画：把读到的人交上去 */
+  onState: (result: Result<UserDetail> | null) => void
+  version: number
 }) {
   const query = useCallback(() => load(id), [load, id])
-  const [result, reload] = useAdminQuery(query)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const [result, reload] = useAdminQuery(query, null, version)
   const kind = result?.kind
+
+  useEffect(() => {
+    onState(result)
+  }, [result, onState])
 
   useEffect(() => {
     // 404 可能是账号注销，也可能是自己没资格了：回名单，让名单的回复来分清
@@ -150,25 +157,14 @@ export function UserView({
     if (kind === 'mfa_required') onLost(kind)
   }, [kind, onGone, onLost])
 
-  // 点名单里的按钮进来的，按钮已经没了：焦点给标题
-  useEffect(() => {
-    if (document.activeElement === document.body) heading.current?.focus()
-  }, [kind])
-
-  const back = (
-    <p>
-      <Link to={{ pathname: '/admin', hash: '#users' }}>{text.backToUsers}</Link>
-    </p>
-  )
-
   if (result?.kind === 'unreachable') {
     return (
       <div className={styles.intro}>
-        {back}
-        <h1 ref={heading} tabIndex={-1} className={styles.title}>
-          {text.unreachable}
-        </h1>
-        <button type="button" className={form.secondaryButton} onClick={reload}>
+        <button
+          type="button"
+          className={`${form.secondaryButton} ${styles.action}`}
+          onClick={reload}
+        >
           {text.retry}
         </button>
       </div>
@@ -176,28 +172,15 @@ export function UserView({
   }
   if (result?.kind !== 'ok') {
     return (
-      <>
-        {back}
-        <Delayed>
-          <p role="status">{text.loading}</p>
-        </Delayed>
-      </>
+      <Delayed>
+        <p role="status">{text.loading}</p>
+      </Delayed>
     )
   }
 
-  const { user, secretary, blog } = result.data
+  const { secretary, blog } = result.data
   return (
     <>
-      {back}
-      <div className={styles.identity}>
-        <h1 ref={heading} tabIndex={-1} className={styles.title}>
-          {user.nickname ?? text.noNickname}
-        </h1>
-        <p className={styles.email}>{user.email}</p>
-        <p className={styles.note}>
-          {text.registered(day(user.createdAt), user.lastSeenAt && day(user.lastSeenAt))}
-        </p>
-      </div>
       {/* 顺序即画面顺序：宽屏时分列 */}
       <div className={styles.profile}>
         <Secretary block={secretary} onRetry={reload} />

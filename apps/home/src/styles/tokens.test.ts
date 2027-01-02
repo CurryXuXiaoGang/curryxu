@@ -85,6 +85,7 @@ const COLOUR_TOKENS = [
   'meta',
   'border',
   'border-input',
+  'border-warm',
   'accent',
   'accent-on',
   'accent-hover',
@@ -123,6 +124,7 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     meta: '#b4b8bf',
     border: '#e6e6e6',
     'border-input': '#80868f',
+    'border-warm': '#e6e6e6',
     accent: '#4f6af0',
     'accent-on': '#ffffff',
     'accent-hover': '#4259d8',
@@ -156,6 +158,7 @@ const EXPECTED: Record<Scheme, Record<ColourToken, string>> = {
     meta: '#62666d',
     border: '#23252a',
     'border-input': '#70757d',
+    'border-warm': '#44474f',
     accent: '#8296f7',
     'accent-on': '#0f1011',
     'accent-hover': '#94a5fa',
@@ -195,6 +198,7 @@ describe('令牌', () => {
       'meta',
       'border',
       'border-input',
+      'border-warm',
       'accent',
       'accent-on',
       'accent-hover',
@@ -402,7 +406,7 @@ describe('对比度', () => {
       }
 
       // ── *-text on *-soft over bg and surface ≥ 4.5 ──────────────────
-      // (*-soft 只铺在 bg 与 surface 上，不铺在 surface-warm)
+      // (*-soft 只铺在 bg 与 surface 上；surface-warm 上只有下面单独量过的 success-soft)
       const softBases = [
         { label: 'bg', rgba: bg },
         { label: 'surface', rgba: surface },
@@ -432,6 +436,14 @@ describe('对比度', () => {
           `--accent-text on --accent-soft over ${label} (${scheme}): ${ratio.toFixed(2)} < 4.5`,
         ).toBeGreaterThanOrEqual(4.5)
       }
+
+      // 后台两个站的块是 surface-warm 底，「已接上」铺在它上面（设计基线 §2.4）
+      const okBg = over(parseColor(t['success-soft']), surfaceWarm)
+      const okRatio = contrastRatio(parseColor(t['success-text']), okBg)
+      expect(
+        okRatio,
+        `--success-text on --success-soft over surface-warm (${scheme}): ${okRatio.toFixed(2)} < 4.5`,
+      ).toBeGreaterThanOrEqual(4.5)
 
       // fg and fg-2 on accent-soft over surface ≥ 4.5
       const accentSoftOverSurface = over(accentSoft, surface)

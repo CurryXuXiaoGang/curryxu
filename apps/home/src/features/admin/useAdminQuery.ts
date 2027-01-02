@@ -5,6 +5,8 @@ import type { Result } from '../../lib/admin-api/client'
 export function useAdminQuery<T>(
   query: () => Promise<Result<T>>,
   initial: Result<T> | null = null,
+  /** 点了「刷新」就变：同样的参数再取一次，旧结果留到新的到 */
+  version = 0,
 ) {
   const [result, setResult] = useState(initial)
   const latest = useRef(0)
@@ -24,7 +26,7 @@ export function useAdminQuery<T>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
       latest.current++
     }
-  }, [load])
+  }, [load, version])
 
   return [result, load] as const
 }
