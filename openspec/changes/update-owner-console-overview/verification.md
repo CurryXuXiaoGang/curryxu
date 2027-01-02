@@ -45,3 +45,23 @@ design.md 的 Baseline Compliance 各条：样式测试（只用令牌、对比�
 ### 截图
 
 13 张，在 `.superpowers/shots/`（不提交，假数据），与样图图 2 到图 5 对过。
+
+## 评审后的修改
+
+时间 2027-01-02，代码 commit `7c7bf584`。协调会话看过代码和截图后提了四处：底部说明的 `.box` 样式删丢了（另有一个样式表里没有的 `.usage`）、两块的空说明不在同一高度、手机上日期从中间断开、一站或两站没读到时的标题措辞。
+
+先看红：类名测试缺 `.box`、`.usage`；两块说明上边差 28px；390px 和 320px 下日期被拆开；三个标题用例找不到新标题。
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir apps/home exec vitest run src/features/admin src/styles` | 9 个文件、150 个用例通过 |
+| `pnpm --dir apps/home lint`、`typecheck`、`format:check` | 通过 |
+| `pnpm --dir apps/home build` | 通过；首屏 125431 B，/news 151840 B（上限 153600 B） |
+| `make e2e E2E_ARGS="e2e/admin.spec.ts"` | 30 通过 |
+| `openspec validate update-owner-console-overview --strict` | 通过 |
+
+只跑了和改动有关的测试：没重跑整套单元测试、account 与 site-icon 的 E2E。
+
+新增测试：`src/styles/class-names.test.ts`（后台和图表组件用到的类名都在样式表里）；E2E「两个站的空块…两块一样高」「手机上清单里的日期和时分不拆开」。
+
+截图重拍了 1440-overview-blog-not-ready、1440-overview-secretary-unavailable、390-overview-some、1440-users、1440-user（另有 390 与深色的 blog-not-ready 两张，因为标题变了）。
