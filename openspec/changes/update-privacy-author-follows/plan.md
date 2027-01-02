@@ -40,12 +40,12 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: `cp .superpowers/input/{privacy,terms}.{zh,en}.html apps/auth/src/legal/content/`，改 `LEGAL_VERSION` 和两条文案
 - Verify: 同 RED 命令全过；`cmp` 四份无输出
 
-- [ ] **Step 1: 写测试**
-- [ ] **Step 2: 确认失败并记下条数**
-- [ ] **Step 3: 换正文、改日期、改文案**
-- [ ] **Step 4: 确认通过、`cmp`**
-- [ ] **Step 5: 提交** `feat: 协议 V3.14 写清楚博客关注作者`
-- [ ] **Step 6: 改 `infra/README.md`，单独提交**
+- [x] **Step 1: 写测试**
+- [x] **Step 2: 确认失败并记下条数**
+- [x] **Step 3: 换正文、改日期、改文案**
+- [x] **Step 4: 确认通过、`cmp`**
+- [x] **Step 5: 提交** `feat: 协议 V3.14 写清楚博客关注作者`
+- [x] **Step 6: 改 `infra/README.md`，单独提交**
 
 ### Task 2: 偶尔失败的标题断言
 
@@ -57,7 +57,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: 标题和 `lang` 两句放进 `await waitFor(...)`
 - Verify: 该文件连跑 20 遍都通过
 
-- [ ] **Step 1: 改断言，连跑 20 遍，单独提交**
+- [x] **Step 1: 改断言，连跑 20 遍，单独提交**
 
 ### Task 3: 全部检查
 
@@ -69,7 +69,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - GREEN: 无
 - Verify: 各项退出码 0
 
-- [ ] **Step 1: 跑检查，写 verification.md，单独提交**
+- [x] **Step 1: 跑检查，写 verification.md，单独提交**
 
 ## Coverage: tasks.md → Plan Task
 
