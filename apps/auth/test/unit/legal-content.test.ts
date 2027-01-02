@@ -62,8 +62,8 @@ describe('正文版本号一致：四份正文与接口版本号相同（隐私�
 
 describe('正文版本号一致', () => {
   it('正文版本号一致：版本号晚于上一版', () => {
-    expect(LEGAL_VERSION > '2027-01-02').toBe(true)
-    expect(LEGAL_VERSION).toBe('2027-01-03')
+    expect(LEGAL_VERSION > '2027-01-01').toBe(true)
+    expect(LEGAL_VERSION).toBe('2027-01-02')
   })
 
   it('正文版本号一致：历史版本列出上一版', () => {

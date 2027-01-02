@@ -15,7 +15,7 @@ Standards: docs/sdd/sdd-standard.md、docs/baseline/README.md
 - 本机跑两个应用的全部单元测试、lint、类型检查、格式检查和 `apps/home` 构建体积；不跑 `make check`、`make e2e`。
 - 「每个 Scenario 至少由一个自动化测试证明，测试名包含 Requirement 或 Scenario 的名称。」（arch.md §5）
 - 正文取 `.superpowers/input/`，逐字相同，不自己改。
-- `LEGAL_VERSION` 是 `2027-01-03`。
+- `LEGAL_VERSION` 是 `2027-01-02`。
 - 仓库公开：不写账号号码、本机路径、邮箱、密钥、没修的弱点，不对条款做法律判断。
 - 不推送、不合并、不发布、不归档。
 
